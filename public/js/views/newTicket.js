@@ -65,8 +65,9 @@ Views.newTicket = async function newTicket(el) {
 
               ${step(2, '<span id="nt-step2-tit">O que está acontecendo?</span>', '',
                 `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
-                   <label class="form-label fw-semibold mb-1" for="nt-manut-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
-                   <select class="form-select" id="nt-manut-equip"></select>
+                   <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
+                   <input type="hidden" id="nt-manut-equip" value="">
+                   <button type="button" class="nt-manut-escolha" id="nt-manut-btn" aria-haspopup="dialog"></button>
                    <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Requisição de materiais</b>.</div>
                    <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
                  </div>
@@ -86,16 +87,20 @@ Views.newTicket = async function newTicket(el) {
                  <input type="file" id="nt-photo" accept="image/*" capture="environment" hidden>
                  <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>`)}
 
-              ${step(3, 'Isso está afetando a operação?', '',
-                `<div class="row g-2" id="nt-impact-box"><div class="text-muted small">Carregando...</div></div>`)}
+              ${step(3, 'Isso está afetando a operação?', 'Clique no termômetro ou no cartão do nível.',
+                `<div class="nt-urg" id="nt-impact-box"><div class="text-muted small">Carregando...</div></div>`)}
 
-              ${step(4, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', '',
-                `<div class="d-flex flex-wrap gap-2 nt-prazo" role="group" aria-label="Para quando você precisa">
-                   <button type="button" class="btn btn-outline-primary btn-sm" data-prazo="hoje">Hoje</button>
-                   <button type="button" class="btn btn-outline-primary btn-sm" data-prazo="amanha">Amanhã</button>
-                   <button type="button" class="btn btn-outline-primary btn-sm" data-prazo="semana">Até sexta</button>
-                   <button type="button" class="btn btn-outline-primary btn-sm" data-prazo="sem">Sem pressa</button>
-                   <button type="button" class="btn btn-outline-secondary btn-sm" data-prazo="dia"><i class="bi bi-calendar3 me-1"></i>Escolher o dia</button>
+              ${step(4, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Arraste no termômetro e veja quantos chamados já estão marcados para o dia.',
+                `<div class="nt-prazo">
+                   <div class="nt-urg nt-prazo-t" id="nt-prazo-t">
+                     <div class="nt-prazo-mostra" id="nt-prazo-mostra"></div>
+                     <div class="nt-termo" aria-hidden="true" title="Clique ou arraste até quando você precisa">
+                       <div class="nt-termo-trilho"></div><div class="nt-termo-cor" style="background: linear-gradient(90deg, var(--u-req) 12.5%, var(--u-slow) 37.5%, var(--u-soon) 62.5%, var(--u-stop) 87.5%)"></div>
+                       <span class="nt-termo-bulbo"><i class="bi bi-clock-history"></i></span>
+                     </div>
+                     <div class="nt-prazo-rots" role="group" aria-label="Para quando você precisa"></div>
+                   </div>
+                   <button type="button" class="btn btn-outline-secondary nt-prazo-dia" data-prazo="dia" aria-pressed="false"><i class="bi bi-calendar3"></i><span>Escolher o dia</span></button>
                  </div>
                  <div class="small mt-2" id="nt-prazo-txt" aria-live="polite"></div>
                  <div id="nt-cal" class="mt-2" hidden></div>`)}
@@ -289,33 +294,159 @@ Views.newTicket = async function newTicket(el) {
   // ---------- solicitar manutenção ----------
   //   só equipamentos com etiqueta (periféricos e consumíveis não entram); vale o do local e o que está com a
   //   pessoa (ex.: o notebook de quem roda os postos). O chamado já abre a manutenção do equipamento.
+  //   A escolha é numa janela: primeiro os sugeridos (com você, no seu local, no local do chamado),
+  //   com busca pelo nome ou pela etiqueta digitada (ex.: ORC-0101).
+  let equipsManut = [];
   function modoManutencao(on) {
     ehManut = on;
     document.getElementById('nt-manut-box').classList.toggle('d-none', !on);
     textosPasso2();
     if (on) pintarManut();
   }
+  const tagNorm = (s) => semAcento(s).replace(/[\s\-_.]/g, '');
+  const ondeEquip = (a) => {
+    const partes = [];
+    if (a.location_name) partes.push(`<i class="bi bi-geo-alt"></i>${esc(a.location_name)}`);
+    if (a.responsible_name) partes.push(`<i class="bi bi-person"></i>com ${String(a.responsible_user_id || '') === String(user.id) ? 'você' : esc(a.responsible_name)}`);
+    return partes.join(' · ') || '<i class="bi bi-question-circle"></i>sem local';
+  };
+  const fotoEquip = (a) => (a.display_photo_id && typeof invPhotoUrl === 'function'
+    ? `<img src="${invPhotoUrl(a.id, a.display_photo_id)}" alt="" loading="lazy">`
+    : `<i class="bi ${window.Jogo ? Jogo.icone(a) : Item.icone(a.type)}"></i>`);
+  // o botão mostra o equipamento escolhido (ou o convite para escolher)
+  function pintarEscolhaManut() {
+    const btn = document.getElementById('nt-manut-btn');
+    const a = equipsManut.find((x) => String(x.id) === document.getElementById('nt-manut-equip').value);
+    btn.classList.toggle('tem', !!a);
+    btn.innerHTML = a
+      ? `<span class="nt-me-foto">${fotoEquip(a)}</span>
+         <span class="nt-me-tx"><b>${esc(a.name)}</b><small>${a.asset_tag ? `<span class="nt-me-etq">${esc(a.asset_tag)}</span>` : ''}${ondeEquip(a)}</small></span>
+         <span class="nt-me-acao"><i class="bi bi-arrow-repeat"></i>Trocar</span>`
+      : `<span class="nt-me-foto"><i class="bi bi-search"></i></span>
+         <span class="nt-me-tx"><b>Escolher o equipamento</b><small>Busque pelo nome ou digite a etiqueta (ex.: ORC-0101)</small></span>
+         <span class="nt-me-acao"><i class="bi bi-box-arrow-up-right"></i>Escolher</span>`;
+  }
   function pintarManut() {
     if (!ehManut) return;
-    const sel = document.getElementById('nt-manut-equip');
-    const atual = sel.value || (preAsset ? String(preAsset) : '');
-    const loc = document.getElementById('nt-location').value;
-    const equips = ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
-    const opt = (a) => `<option value="${a.id}" ${a.manut_status ? 'disabled' : ''}>${esc(a.asset_tag ? `${a.asset_tag} · ` : '')}${esc(a.name)}${
-      !a.location_id && a.responsible_name ? ` (com ${esc(a.responsible_name)})` : a.location_name && !(loc && String(a.location_id) === String(loc)) ? ` (${esc(a.location_name)})` : ''}${
-      !a.asset_tag ? ' — sem etiqueta cadastrada' : ''}${a.manut_status ? ' — já está em manutenção' : ''}</option>`;
-    const comigo = equips.filter((a) => String(a.responsible_user_id || '') === String(user.id));
-    const aqui = equips.filter((a) => !comigo.includes(a) && loc && String(a.location_id) === String(loc));
-    const comPessoas = equips.filter((a) => !comigo.includes(a) && !a.location_id && a.responsible_name);
-    const outros = equips.filter((a) => !comigo.includes(a) && !aqui.includes(a) && !comPessoas.includes(a));
-    sel.innerHTML = '<option value="">— escolha o equipamento —</option>'
-      + (comigo.length ? `<optgroup label="Com você">${comigo.map(opt).join('')}</optgroup>` : '')
-      + (aqui.length ? `<optgroup label="Neste local">${aqui.map(opt).join('')}</optgroup>` : '')
-      + (comPessoas.length ? `<optgroup label="Com outras pessoas">${comPessoas.map(opt).join('')}</optgroup>` : '')
-      + (outros.length ? `<optgroup label="${loc ? 'Outros locais' : 'Equipamentos'}">${outros.map(opt).join('')}</optgroup>` : '');
-    if (atual && [...sel.options].some((o) => o.value === atual && !o.disabled)) sel.value = atual;
-    document.getElementById('nt-manut-vazio').classList.toggle('d-none', equips.length > 0);
+    const campo = document.getElementById('nt-manut-equip');
+    const atual = campo.value || (preAsset ? String(preAsset) : '');
+    equipsManut = ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
+    const ainda = equipsManut.find((a) => String(a.id) === atual && !a.manut_status);
+    campo.value = ainda ? atual : '';
+    pintarEscolhaManut();
+    document.getElementById('nt-manut-vazio').classList.toggle('d-none', equipsManut.length > 0);
   }
+  function abrirEscolhaManut() {
+    const loc = document.getElementById('nt-location').value;
+    const locNome = loc ? (document.getElementById('nt-location').selectedOptions[0]?.textContent || '').trim() : '';
+    const meuLocal = user.location_id ? String(user.location_id) : '';
+    const comigo = (a) => String(a.responsible_user_id || '') === String(user.id);
+    const noMeuLocal = (a) => meuLocal && String(a.location_id || '') === meuLocal;
+    const noLocal = (a) => loc && String(a.location_id || '') === String(loc);
+    // quanto menor, mais perto da pessoa
+    const perto = (a) => (comigo(a) ? 0 : noMeuLocal(a) ? 1 : noLocal(a) ? 2 : 3);
+    const escolhido = document.getElementById('nt-manut-equip').value;
+    const m = document.createElement('div');
+    m.className = 'modal fade nt-me-modal';
+    m.tabIndex = -1;
+    m.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-tools me-2"></i>Qual equipamento precisa de manutenção?</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-header nt-me-cab">
+        <div class="nt-me-busca"><i class="bi bi-search"></i>
+          <input class="form-control" id="nt-me-q" placeholder="Buscar pelo nome ou digitar a etiqueta (ex.: ORC-0101)" autocomplete="off" inputmode="search" aria-label="Buscar equipamento ou digitar a etiqueta"></div>
+        <div class="nt-me-dica"><i class="bi bi-upc"></i>A etiqueta da ORCIM fica colada no equipamento. Só aparecem equipamentos com etiqueta (computador, notebook, impressora...).</div>
+      </div>
+      <div class="modal-body"><div id="nt-me-lista" class="nt-me-lista"></div></div>
+    </div></div>`;
+    document.body.appendChild(m);
+    const modal = new bootstrap.Modal(m);
+    const lista = m.querySelector('#nt-me-lista');
+    const inp = m.querySelector('#nt-me-q');
+    const item = (a, achouEtq) => `<button type="button" class="nt-me-item${String(a.id) === escolhido ? ' sel' : ''}${achouEtq ? ' achou' : ''}" data-id="${a.id}" ${a.manut_status ? 'disabled' : ''}>
+        <span class="nt-me-foto">${fotoEquip(a)}</span>
+        <span class="nt-me-tx"><b>${esc(a.name)}</b><small>${ondeEquip(a)}${a.model ? ` · ${esc(a.model)}` : ''}</small></span>
+        ${a.manut_status ? '<span class="nt-me-ja"><i class="bi bi-tools"></i>Já está em manutenção</span>' : ''}
+        <span class="nt-me-etq${a.asset_tag ? '' : ' sem'}">${a.asset_tag ? esc(a.asset_tag) : 'sem etiqueta'}</span>
+      </button>`;
+    const grupo = (tit, ico, itens, achouEtq) => (itens.length ? `<div class="nt-me-grupo"><div class="nt-me-gtit"><i class="bi ${ico}"></i>${tit}<span>${itens.length}</span></div>
+      ${itens.map((a) => item(a, achouEtq)).join('')}</div>` : '');
+    const ordenar = (arr) => arr.slice().sort((a, b) => perto(a) - perto(b) || Number(!!a.manut_status) - Number(!!b.manut_status)
+      || String(a.asset_tag || '~').localeCompare(String(b.asset_tag || '~'), 'pt-BR', { numeric: true }) || String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    const LIMITE_OUTROS = 30;
+    const pintar = () => {
+      const q = inp.value.trim();
+      if (!equipsManut.length) {
+        lista.innerHTML = '<div class="nt-me-vazio"><i class="bi bi-info-circle"></i>Não achamos equipamentos com etiqueta para você nesta empresa. Fale com a TI.</div>';
+        return;
+      }
+      if (!q) {
+        // sem busca: primeiro o que deve estar com a pessoa (cadastro dela e local do chamado)
+        const usados = new Set();
+        const pega = (f) => ordenar(equipsManut.filter((a) => !usados.has(a) && f(a))).map((a) => { usados.add(a); return a; });
+        const g1 = pega(comigo);
+        const g2 = pega(noMeuLocal);
+        const g3 = pega(noLocal);
+        const resto = ordenar(equipsManut.filter((a) => !usados.has(a)));
+        const sug = g1.length + g2.length + g3.length;
+        lista.innerHTML = (sug ? '<div class="nt-me-sug"><i class="bi bi-stars"></i>Sugeridos para você, pelo seu cadastro e pelo local do chamado</div>' : '')
+          + grupo('Com você', 'bi-person-check', g1)
+          + grupo(`No seu local${user.location_name ? ` · ${esc(user.location_name)}` : ''}`, 'bi-house', g2)
+          + grupo(`No local do chamado${locNome ? ` · ${esc(locNome)}` : ''}`, 'bi-geo-alt', g3)
+          + grupo(sug ? 'Outros equipamentos' : 'Equipamentos', 'bi-pc-display', resto.slice(0, LIMITE_OUTROS))
+          + (resto.length > LIMITE_OUTROS ? `<div class="nt-me-mais"><i class="bi bi-search"></i>Mais ${resto.length - LIMITE_OUTROS} equipamentos: digite o nome ou a etiqueta para achar.</div>` : '');
+        return;
+      }
+      // com busca: etiqueta igual primeiro; depois etiqueta parecida; depois nome, modelo, local e dono
+      const qt = tagNorm(q);
+      const palavras = semAcento(q).split(/\s+/).filter(Boolean);
+      const nota = (a) => {
+        const t = tagNorm(a.asset_tag);
+        if (t && qt && t === qt) return 0;
+        if (t && qt && t.startsWith(qt)) return 1;
+        if (t && qt && qt.length >= 2 && t.includes(qt)) return 2;
+        const tudo = semAcento([a.name, a.asset_tag, a.model, a.brand, a.serial_number, a.location_name, a.responsible_name].filter(Boolean).join(' '));
+        return palavras.every((p) => tudo.includes(p)) ? 3 : -1;
+      };
+      const achados = equipsManut.map((a) => ({ a, n: nota(a) })).filter((x) => x.n >= 0)
+        .sort((x, y) => x.n - y.n || perto(x.a) - perto(y.a) || String(x.a.name).localeCompare(String(y.a.name), 'pt-BR'));
+      const exatos = achados.filter((x) => x.n === 0).map((x) => x.a);
+      const outros = achados.filter((x) => x.n > 0).map((x) => x.a);
+      if (!achados.length) {
+        lista.innerHTML = `<div class="nt-me-vazio"><i class="bi bi-upc-scan"></i><b>Nada encontrado para "${esc(q)}".</b>
+          Confira a etiqueta colada no equipamento (ex.: ORC-0101) ou busque pelo nome. Se o equipamento não tiver etiqueta, escolha outra categoria (ex.: Computador com problema).</div>`;
+        return;
+      }
+      lista.innerHTML = grupo('Etiqueta encontrada', 'bi-upc-scan', exatos, true)
+        + grupo(exatos.length ? 'Parecidos' : `Resultados para "${esc(q)}"`, 'bi-search', outros.slice(0, 50));
+    };
+    lista.addEventListener('click', (e) => {
+      const b = e.target.closest('.nt-me-item');
+      if (!b || b.disabled) return;
+      document.getElementById('nt-manut-equip').value = b.dataset.id;
+      pintarEscolhaManut();
+      modal.hide();
+    });
+    inp.addEventListener('input', pintar);
+    inp.addEventListener('keydown', (e) => {
+      // Enter escolhe o primeiro (a etiqueta digitada, quando bate); seta para baixo vai para a lista
+      if (e.key === 'Enter') { e.preventDefault(); lista.querySelector('.nt-me-item:not([disabled])')?.click(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); lista.querySelector('.nt-me-item:not([disabled])')?.focus(); }
+    });
+    lista.addEventListener('keydown', (e) => {
+      if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+      const itens = [...lista.querySelectorAll('.nt-me-item:not([disabled])')];
+      const i = itens.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp' && i === 0) inp.focus(); else itens[Math.max(0, Math.min(itens.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+    });
+    m.addEventListener('shown.bs.modal', () => inp.focus());
+    m.addEventListener('hidden.bs.modal', () => { m.remove(); document.getElementById('nt-manut-btn').focus(); });
+    pintar();
+    modal.show();
+  }
+  document.getElementById('nt-manut-btn').addEventListener('click', abrirEscolhaManut);
   function escolherCategoria(id) {
     const box = document.getElementById('nt-cat-box');
     pickedSimple = String(id);
@@ -329,35 +460,124 @@ Views.newTicket = async function newTicket(el) {
     atualizarEquip();
   }
 
-  // ---------- data de necessidade (calendario aberto, obrigatorio) ----------
-  // ---------- data de necessidade (opcional, escolha rápida) ----------
-  // O calendário só abre (e só busca dados) se a pessoa quiser escolher um dia.
-  // A contagem de chamados por dia só aparece para a equipe.
+  // ---------- termômetro (urgência e prazo) ----------
+  // Clicar ou arrastar na barra escolhe o ponto mais perto; passar o mouse (ou arrastar) mostra a prévia.
+  function ligarTermometro(termo, pts, { escolher, previa }) {
+    const maisPerto = (x) => {
+      let melhor = 0; let dist = Infinity;
+      pts.forEach((p, i) => { const b = p.getBoundingClientRect(); const d = Math.abs(b.left + b.width / 2 - x); if (d < dist) { dist = d; melhor = i; } });
+      return melhor;
+    };
+    let arrastando = false;
+    termo.addEventListener('pointerdown', (e) => {
+      arrastando = true; try { termo.setPointerCapture(e.pointerId); } catch { /* sem captura */ }
+      const i = maisPerto(e.clientX); escolher(i); if (previa) previa(i);
+    });
+    termo.addEventListener('pointermove', (e) => {
+      if (!arrastando && e.pointerType !== 'mouse') return;
+      const i = maisPerto(e.clientX); if (arrastando) escolher(i); if (previa) previa(i);
+    });
+    const soltar = () => { arrastando = false; };
+    termo.addEventListener('pointerup', soltar); termo.addEventListener('pointercancel', soltar);
+    termo.addEventListener('pointerleave', () => { if (!arrastando && previa) previa(null); });
+  }
+  // pinta a barra até o ponto i (null = nenhum) na cor dele
+  function marcarTermometro(box, pts, i, tomVar) {
+    if (i == null) { box.style.removeProperty('--nivel'); box.style.removeProperty('--sel'); }
+    else { box.style.setProperty('--nivel', i + 1); box.style.setProperty('--sel', `var(--${tomVar})`); }
+    pts.forEach((p, j) => { p.classList.toggle('on', i != null && j <= i); p.classList.toggle('atual', j === i); });
+  }
+
+  // ---------- data de necessidade (opcional) ----------
+  // Termômetro do "Sem pressa" (padrão) até "Hoje"; "Escolher o dia" fica num botão separado e abre o calendário.
+  // O mostrador em cima conta quantos chamados em aberto (de todas as empresas, só o número) já precisam
+  // ficar prontos naquele dia ou até sexta, para a pessoa ter noção do movimento da TI.
   const dIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const prazoTxt = document.getElementById('nt-prazo-txt');
   const calBox = document.getElementById('nt-cal');
+  const prazoBox = document.getElementById('nt-prazo-t');
+  const mostra = document.getElementById('nt-prazo-mostra');
   let calendario = null;
   let prazo = null; // 'AAAA-MM-DD' ou null (sem pressa / não informado)
+  let escolhaPrazo = 'sem';
+  const hoje0 = new Date(); hoje0.setHours(12, 0, 0, 0);
+  const maisDias = (n) => { const d = new Date(hoje0); d.setDate(d.getDate() + n); return d; };
+  const sexta = maisDias((5 - hoje0.getDay() + 7) % 7);
+  const PRAZOS = [
+    { k: 'sem', nome: 'Sem pressa', tom: 'u-req', ico: 'bi-cup-hot', data: null },
+    { k: 'semana', nome: 'Até sexta', tom: 'u-slow', ico: 'bi-calendar-week', data: dIso(sexta) },
+    { k: 'amanha', nome: 'Amanhã', tom: 'u-soon', ico: 'bi-calendar-plus', data: dIso(maisDias(1)) },
+    { k: 'hoje', nome: 'Hoje', tom: 'u-stop', ico: 'bi-lightning-charge-fill', data: dIso(hoje0) },
+  ];
+  const diaCurto = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'numeric' }).replace('.', '');
+  prazoBox.style.setProperty('--n', PRAZOS.length);
+  prazoBox.querySelector('.nt-termo').insertAdjacentHTML('beforeend',
+    PRAZOS.map((p, i) => `<span class="nt-termo-pt ${p.tom}" style="--i:${i}"></span>`).join(''));
+  prazoBox.querySelector('.nt-prazo-rots').innerHTML = PRAZOS.map((p) => `
+    <button type="button" class="nt-prazo-rot ${p.tom}" data-prazo="${p.k}" aria-pressed="false">
+      <b><i class="bi ${p.ico}"></i>${p.nome}</b><small>${p.data ? diaCurto(p.data) : 'sem data'}</small></button>`).join('');
+  const ptsPrazo = [...prazoBox.querySelectorAll('.nt-termo-pt')];
+  // contagem por dia (vem uma vez; um dia do calendário fora da faixa é buscado na hora)
+  const contas = {};
+  const somar = (de, ate) => { let n = 0; for (let d = new Date(de + 'T12:00:00'); dIso(d) <= ate; d.setDate(d.getDate() + 1)) n += contas[dIso(d)] || 0; return n; };
+  const carregarContas = (de, ate) => API.get(`/tickets/calendar/load?from=${de}&to=${ate}`)
+    .then((r) => { for (let d = new Date(de + 'T12:00:00'); dIso(d) <= ate; d.setDate(d.getDate() + 1)) contas[dIso(d)] = Number((r || {})[dIso(d)]) || 0; return true; })
+    .catch(() => false);
+  // mostrador: meia-lua com ponteiro (movimento por dia) e o número
+  const MOV = [[0, 'dia tranquilo', 'mv-0'], [3, 'pouco movimento', 'mv-1'], [6, 'movimentado', 'mv-2'], [Infinity, 'bem cheio', 'mv-3']];
+  const SEMANA_MV = { 'mv-0': 'semana tranquila', 'mv-1': 'pouco movimento', 'mv-2': 'semana movimentada', 'mv-3': 'semana bem cheia' };
+  const pintarMostra = (k, dia) => {
+    const p = PRAZOS.find((x) => x.k === k);
+    const i = PRAZOS.indexOf(p);
+    mostra.dataset.lado = k === 'dia' || i === PRAZOS.length - 1 ? 'fim' : i === 0 ? 'ini' : 'meio';
+    mostra.style.setProperty('--i', k === 'dia' ? PRAZOS.length - 1 : i);
+    if (k === 'sem') {
+      mostra.className = 'nt-prazo-mostra mv-sem';
+      mostra.innerHTML = '<i class="bi bi-cup-hot nt-pm-ico"></i><span><b>Sem data</b><small>a equipe atende pela urgência</small></span>';
+      return;
+    }
+    const ate = k === 'dia' ? dia : p.data;
+    const de = k === 'semana' ? dIso(hoje0) : ate;
+    if (!ate) { mostra.className = 'nt-prazo-mostra mv-sem'; mostra.innerHTML = '<i class="bi bi-calendar3 nt-pm-ico"></i><span><b>Escolha o dia</b><small>no calendário abaixo</small></span>'; return; }
+    const pronto = de in contas && ate in contas;
+    const n = pronto ? somar(de, ate) : null;
+    const dias = Math.max(1, Math.round((new Date(ate + 'T12:00:00') - new Date(de + 'T12:00:00')) / 86400000) + 1);
+    const porDia = n == null ? 0 : n / dias;
+    const mv = MOV.find(([lim]) => porDia <= lim) || MOV[MOV.length - 1];
+    const fr = Math.min(1, porDia / 8);
+    const quando = k === 'hoje' ? 'para hoje' : k === 'amanha' ? 'para amanhã' : k === 'semana' ? 'de hoje até sexta' : `para ${diaCurto(ate)}`;
+    mostra.className = `nt-prazo-mostra ${n == null ? 'mv-sem' : mv[2]}`;
+    mostra.innerHTML = `<svg class="nt-pm-gauge" viewBox="0 0 48 28" aria-hidden="true">
+        <path class="g-fundo" d="M6 25 A18 18 0 0 1 42 25"/><path class="g-cor" d="M6 25 A18 18 0 0 1 42 25" pathLength="100" style="stroke-dasharray:${Math.max(4, fr * 100).toFixed(0)} 100"/>
+        <line class="g-ponteiro" x1="24" y1="25" x2="24" y2="11" style="transform:rotate(${(-90 + 180 * fr).toFixed(0)}deg)"/><circle cx="24" cy="25" r="2.6"/></svg>
+      <span><b>${n == null ? '…' : n === 0 ? 'Nenhum chamado' : `${n} ${n === 1 ? 'chamado' : 'chamados'}`}</b><small>${quando}${n == null ? '' : ` · ${k === 'semana' ? SEMANA_MV[mv[2]] : mv[1]}`}</small></span>`;
+  };
+  const marcarPrazo = (k) => {
+    const i = PRAZOS.findIndex((x) => x.k === k);
+    marcarTermometro(prazoBox, ptsPrazo, i >= 0 ? i : null, i >= 0 ? PRAZOS[i].tom : null);
+    prazoBox.classList.toggle('no-dia', k === 'dia');
+    document.querySelectorAll('[data-prazo]').forEach((b) => { const on = b.dataset.prazo === k; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+  };
   const mostrarPrazo = (escolha) => {
-    document.querySelectorAll('[data-prazo]').forEach((b) => {
-      const on = b.dataset.prazo === escolha;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', on);
-    });
+    escolhaPrazo = escolha;
+    marcarPrazo(escolha);
+    pintarMostra(escolha, prazo);
     prazoTxt.innerHTML = prazo
       ? `<i class="bi bi-calendar-check text-success me-1"></i>Precisa até <b>${esc(new Date(prazo + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))}</b>`
       : (escolha === 'sem' ? '<i class="bi bi-check2 me-1"></i>Sem data: a equipe atende pela urgência.' : '');
   };
-  document.querySelectorAll('[data-prazo]').forEach((b) => b.addEventListener('click', () => {
-    const d = new Date();
-    const tipo = b.dataset.prazo;
+  const escolherPrazo = (tipo) => {
     if (tipo === 'dia') {
       calBox.hidden = false;
       if (!calendario) {
         calendario = CalendarUI.picker(calBox, {
           atalhos: false,
-          loadCounts: Roles.isStaff(user) ? (from, to) => API.get(`/tickets/calendar/load?from=${from}&to=${to}`) : undefined,
-          onChange: (k) => { prazo = k; mostrarPrazo('dia'); },
+          // só os números por dia (nenhum detalhe dos chamados de outras pessoas)
+          loadCounts: (from, to) => API.get(`/tickets/calendar/load?from=${from}&to=${to}`),
+          onChange: async (k) => {
+            prazo = k; mostrarPrazo('dia');
+            if (k && !(k in contas) && await carregarContas(k, k) && escolhaPrazo === 'dia' && prazo === k) pintarMostra('dia', k);
+          },
         });
       }
       prazo = calendario.value || null;
@@ -365,36 +585,87 @@ Views.newTicket = async function newTicket(el) {
       return;
     }
     calBox.hidden = true;
-    if (tipo === 'hoje') prazo = dIso(d);
-    else if (tipo === 'amanha') { d.setDate(d.getDate() + 1); prazo = dIso(d); }
-    else if (tipo === 'semana') { d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7)); prazo = dIso(d); }
-    else prazo = null;
+    const p = PRAZOS.find((x) => x.k === tipo);
+    prazo = p ? p.data : null;
     mostrarPrazo(tipo);
-  }));
+  };
+  document.querySelectorAll('[data-prazo]').forEach((b) => {
+    b.addEventListener('click', () => escolherPrazo(b.dataset.prazo));
+    // passar o mouse num rótulo também mostra a contagem daquele dia
+    const i = PRAZOS.findIndex((x) => x.k === b.dataset.prazo);
+    if (i >= 0) {
+      b.addEventListener('mouseenter', () => pintarMostra(PRAZOS[i].k));
+      b.addEventListener('mouseleave', () => pintarMostra(escolhaPrazo, prazo));
+    }
+  });
+  ligarTermometro(prazoBox.querySelector('.nt-termo'), ptsPrazo, {
+    escolher: (i) => { if (escolhaPrazo !== PRAZOS[i].k) escolherPrazo(PRAZOS[i].k); },
+    previa: (i) => pintarMostra(i == null ? escolhaPrazo : PRAZOS[i].k, i == null ? prazo : undefined),
+  });
+  // começa em "Sem pressa"; as contagens de hoje até a próxima semana chegam logo depois
+  mostrarPrazo('sem');
+  carregarContas(dIso(hoje0), dIso(maisDias(7))).then(() => pintarMostra(escolhaPrazo, prazo));
   const neededCal = { get value() { return prazo; } };
 
   // ---------- urgencia (cada opção na cor da sua urgência) ----------
   const URG_ICON = { 4: 'bi-sign-stop-fill', 3: 'bi-exclamation-triangle-fill', 2: 'bi-hourglass-split', 1: 'bi-clipboard-check' };
   // as urgências vêm do perfil de opções da empresa: recarrega quando a empresa muda
+  // Cartões lado a lado, do azul (Requisição) ao vermelho (Operação parada), com um "termômetro" em cima:
+  //   clicar (ou arrastar) no termômetro ou clicar no cartão escolhe o nível; a barra enche até ele e muda de cor.
   async function loadImpacts(entityId) {
   try {
     pickedImpact = null;
     const levels = await API.get('/impact-levels' + (entityId ? `?entity_id=${encodeURIComponent(entityId)}` : ''));
     const box = document.getElementById('nt-impact-box');
-    // do azul (Requisição) ao vermelho (Operação parada)
-    box.innerHTML = levels.slice().sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order).map((l) => `
-      <div class="col-6">
-        <label class="choice-card urg-card ${URGENCY_TONE[l.priority] || 'u-req'} w-100 h-100 d-block" title="${esc(l.examples ? 'Ex.: ' + l.examples : '')}">
+    const lv = levels.slice().sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order);
+    const n = lv.length;
+    const tom = (l) => URGENCY_TONE[l.priority] || 'u-req';
+    box.className = 'nt-urg';
+    box.style.setProperty('--n', n || 1);
+    box.style.removeProperty('--nivel'); box.style.removeProperty('--sel');
+    if (!n) { box.innerHTML = '<div class="text-muted small">Nenhum nível de urgência cadastrado.</div>'; return; }
+    // cada cor fica no centro do seu cartão
+    const grad = lv.map((l, i) => `var(--${tom(l)}) ${(((i + 0.5) / n) * 100).toFixed(1)}%`).join(', ');
+    box.innerHTML = `
+      <div class="nt-termo" aria-hidden="true" title="Clique ou arraste até o nível da urgência">
+        <div class="nt-termo-trilho"></div><div class="nt-termo-cor" style="background: linear-gradient(90deg, ${grad})"></div>
+        <span class="nt-termo-fogo"><span class="ur-fogo"></span></span>
+        <span class="nt-termo-bulbo"><i class="bi bi-thermometer-half"></i></span>
+        ${lv.map((l, i) => `<span class="nt-termo-pt ${tom(l)}" style="--i:${i}"></span>`).join('')}
+      </div>
+      <div class="nt-urg-cards" role="radiogroup" aria-label="Isso está afetando a operação?">
+        ${lv.map((l) => `
+        <label class="choice-card urg-card ${tom(l)}" title="${esc(l.examples ? 'Ex.: ' + l.examples : '')}">
           <input class="visually-hidden" type="radio" name="nt-impact" value="${l.id}">
           <span class="urg-top"><i class="bi ${URG_ICON[l.priority] || 'bi-clipboard-check'} urg-ico"></i>
             <b class="urg-nome">${esc(l.name)}</b><i class="bi bi-check-circle-fill urg-ok"></i></span>
           <div class="small urg-desc">${esc(l.description || '')}</div>
-        </label>
-      </div>`).join('');
-    box.querySelectorAll('input[name="nt-impact"]').forEach((r) => r.addEventListener('change', () => {
-      pickedImpact = r.value;
-      box.querySelectorAll('.choice-card').forEach((c) => c.classList.toggle('sel', c.contains(r) && r.checked));
-    }));
+        </label>`).join('')}
+      </div>
+      <div class="nt-urg-emerg" role="status" hidden>
+        <span class="nt-fogo-ico" aria-hidden="true"><span class="ur-fogo"></span></span>
+        <div><b>Será gerado um chamado emergencial para a ORCIM.</b>
+          Ele aparece pegando fogo para a equipe e vai para a frente da fila. Use só quando não dá para trabalhar.</div>
+      </div>`;
+    const radios = [...box.querySelectorAll('input[name="nt-impact"]')];
+    const cards = [...box.querySelectorAll('.urg-card')];
+    const pts = [...box.querySelectorAll('.nt-termo-pt')];
+    const marcar = (i) => {
+      pickedImpact = radios[i].value;
+      marcarTermometro(box, pts, i, tom(lv[i]));
+      cards.forEach((c, j) => c.classList.toggle('sel', j === i));
+      // Operação parada: avisa que vira chamado emergencial e o termômetro pega fogo
+      const parada = Number(lv[i].priority) === 4;
+      box.classList.toggle('parada', parada);
+      box.querySelector('.nt-urg-emerg').hidden = !parada;
+    };
+    radios.forEach((r, i) => r.addEventListener('change', () => { if (r.checked) marcar(i); }));
+    const escolher = (i) => {
+      const r = radios[i];
+      if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+    };
+    // no termômetro vale o nível mais perto de onde a pessoa clicou (ou até onde arrastou)
+    ligarTermometro(box.querySelector('.nt-termo'), pts, { escolher });
   } catch (e) { showError(e); }
   }
 

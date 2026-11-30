@@ -859,8 +859,6 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
   
   .nt-simple .fs-4 { font-size: 1.7rem !important; }
   .nt-simple .small { display: none; }
-  /* urgência: um por linha, com texto inteiro */
-  #nt-impact-box > .col-6 { flex: 0 0 100%; max-width: 100%; }
   .choice-card { padding: 12px !important; border-radius: 12px !important; }
   /* foto e arquivo: botões largos */
   #nt-pick-photo, #nt-pick-files { flex: 1; padding: 10px; font-size: .95rem; }
@@ -3382,3 +3380,160 @@ label.ro-lv-item { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .kcard:hover { transform: none; } }
 /* abrir chamado: categorias e urgências também ganham o tom no hover */
 .nt-simple:not(.btn-primary):hover, .choice-card:not(.sel):hover { background-color: var(--hover-tom); }
+
+/* ---------- Abrir chamado: urgência lado a lado com termômetro (e o prazo no mesmo estilo) ----------
+   --n = quantos níveis; --g = espaço entre os cartões; --nivel = o escolhido (1..n); --sel = a cor dele.
+   O trilho vai do bulbo até o último nível; a cor enche até o ponto escolhido. */
+.nt-urg { --g: 10px; --larg: calc((100% - (var(--n) - 1) * var(--g)) / var(--n)); position: relative; }
+.nt-urg-cards { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--g); }
+.nt-urg-cards .urg-card { margin: 0; height: 100%; }
+.nt-urg-cards .urg-top { align-items: flex-start; }
+.nt-urg-cards .urg-nome { line-height: 1.2; }
+.nt-termo { position: relative; height: 34px; margin: 2px 0 10px; cursor: pointer; touch-action: pan-y; user-select: none; }
+.nt-termo-trilho { position: absolute; left: 0; right: calc(var(--larg) / 2); top: 50%; height: 12px; transform: translateY(-50%);
+  border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+/* a cor ocupa a largura toda (os tons ficam no centro de cada nível) e é cortada até o ponto escolhido */
+.nt-termo-cor { position: absolute; left: 0; right: 0; top: 50%; height: 12px; transform: translateY(-50%); border-radius: 999px; opacity: .95;
+  clip-path: inset(0 calc(100% - (var(--larg) * (var(--nivel, 0) - .5) + (var(--nivel, 0) - 1) * var(--g))) 0 0 round 999px);
+  transition: clip-path .35s ease; }
+.nt-urg:not([style*="--nivel"]) .nt-termo-cor { clip-path: inset(0 100% 0 0); }
+.nt-termo-bulbo { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--sel, var(--surface-3)); color: var(--muted); font-size: 1rem;
+  box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--border); transition: background .3s, color .3s; z-index: 1; }
+.nt-urg[style*="--sel"] .nt-termo-bulbo { color: #fff; }
+.nt-termo-pt { position: absolute; top: 50%; left: calc(var(--larg) * (var(--i) + .5) + var(--i) * var(--g));
+  width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 50%; background: var(--card);
+  border: 3px solid var(--u); transition: width .15s, height .15s, background .2s, box-shadow .2s; z-index: 2; }
+.nt-termo:hover .nt-termo-pt { box-shadow: 0 0 0 3px color-mix(in srgb, var(--u) 18%, transparent); }
+.nt-termo-pt.on { background: var(--u); }
+.nt-termo-pt.atual { width: 24px; height: 24px; border-color: var(--card); background: var(--u);
+  box-shadow: 0 0 0 2px var(--u), 0 0 0 6px color-mix(in srgb, var(--u) 28%, transparent); }
+[data-bs-theme="dark"] .nt-termo-trilho { background: color-mix(in srgb, var(--card) 70%, #000); }
+/* Operação parada: o bulbo pega fogo e aparece o aviso de chamado emergencial */
+.nt-termo-fogo { --fw: 22px; --fh: 33px; position: absolute; left: 15px; top: calc(50% + 12px); width: 0; height: 0; display: none; z-index: 2; pointer-events: none; }
+.nt-termo-fogo .ur-fogo { position: absolute; left: 0; bottom: 0; }
+.nt-urg.parada .nt-termo-fogo { display: block; }
+.nt-urg.parada .nt-termo-bulbo i { visibility: hidden; }
+.nt-urg.parada .nt-termo-bulbo { box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--u-stop), 0 0 14px 2px color-mix(in srgb, var(--u-stop) 55%, transparent); }
+.nt-urg-emerg { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 12px; border-radius: 10px;
+  border: 1.5px solid var(--u-stop); background: color-mix(in srgb, var(--u-stop) 9%, var(--card)); color: var(--ink); font-size: .88rem; }
+.nt-urg-emerg[hidden] { display: none; }
+.nt-urg-emerg b { color: color-mix(in srgb, var(--u-stop) 85%, var(--ink)); display: block; }
+[data-bs-theme="dark"] .nt-urg-emerg b { color: color-mix(in srgb, var(--u-stop) 55%, #fff); }
+.nt-fogo-ico { --fw: 20px; --fh: 30px; position: relative; flex: 0 0 24px; width: 24px; height: 30px; }
+.nt-fogo-ico .ur-fogo { position: absolute; left: 50%; bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .nt-termo-cor, .nt-termo-pt, .nt-termo-bulbo { transition: none; } }
+/* celular: dois por linha (o termômetro fica com os níveis espalhados) */
+@media (max-width: 575.98px) {
+  .nt-urg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nt-urg .urg-desc { font-size: .8rem; }
+  .nt-termo-bulbo { width: 26px; height: 26px; font-size: .9rem; }
+  .nt-termo-fogo { left: 13px; top: calc(50% + 10px); }
+}
+
+/* ---------- Abrir chamado: prazo em termômetro (Sem pressa → Hoje) e "Escolher o dia" separado ---------- */
+.nt-prazo { display: flex; align-items: flex-end; gap: 14px; }
+.nt-urg.nt-prazo-t { --g: 0px; flex: 1; min-width: 0; padding-top: 50px; }
+.nt-prazo-t .nt-termo { margin-bottom: 4px; }
+.nt-prazo-rots { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.nt-prazo-rot { background: none; border: 0; border-radius: 10px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  color: var(--ink); line-height: 1.15; }
+.nt-prazo-rot b { font-weight: 600; font-size: .9rem; display: inline-flex; align-items: center; gap: 5px; }
+.nt-prazo-rot b i { color: var(--u); }
+.nt-prazo-rot small { color: var(--muted); font-size: .74rem; }
+.nt-prazo-rot small::first-letter { text-transform: uppercase; }
+.nt-prazo-rot:hover { background: var(--hover-tom, var(--primary-soft)); }
+.nt-prazo-rot:focus-visible { outline: 2px solid var(--u); outline-offset: 1px; }
+.nt-prazo-rot.active { background: color-mix(in srgb, var(--u) 14%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--u); }
+.nt-prazo-rot.active b { color: color-mix(in srgb, var(--u) 80%, var(--ink)); }
+[data-bs-theme="dark"] .nt-prazo-rot.active b { color: color-mix(in srgb, var(--u) 55%, #fff); }
+.nt-prazo .nt-prazo-dia { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; margin-bottom: 2px; }
+.nt-prazo-t.no-dia .nt-termo-bulbo { background: var(--surface-3); }
+/* mostrador: acompanha o ponto (no arrastar ou no mouse) e diz quantos chamados já estão marcados */
+.nt-prazo-mostra { --mv: var(--muted); position: absolute; top: 0; left: calc(var(--larg) * (var(--i, 0) + .5) + var(--i, 0) * var(--g));
+  transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 4px 11px 4px 8px; border-radius: 10px;
+  background: var(--card); border: 1.5px solid color-mix(in srgb, var(--mv) 55%, var(--border)); box-shadow: 0 4px 12px rgba(19,37,58,.1);
+  white-space: nowrap; transition: left .2s ease, transform .2s ease, border-color .2s; z-index: 3; pointer-events: none; }
+.nt-prazo-mostra::after { content: ''; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent;
+  border-top-color: color-mix(in srgb, var(--mv) 55%, var(--border)); }
+.nt-prazo-mostra[data-lado="ini"] { transform: translateX(-24px); }
+.nt-prazo-mostra[data-lado="ini"]::after { left: 24px; }
+.nt-prazo-mostra[data-lado="fim"] { transform: translateX(calc(-100% + 24px)); }
+.nt-prazo-mostra[data-lado="fim"]::after { left: auto; right: 18px; margin-left: 0; }
+.nt-prazo-t.no-dia .nt-prazo-mostra { left: auto; right: 0; transform: none; }
+.nt-prazo-t.no-dia .nt-prazo-mostra::after { display: none; }
+.nt-prazo-mostra > span { display: flex; flex-direction: column; line-height: 1.15; }
+.nt-prazo-mostra b { font-size: .9rem; color: color-mix(in srgb, var(--mv) 70%, var(--ink)); }
+.nt-prazo-mostra small { font-size: .74rem; color: var(--muted); }
+.nt-pm-ico { font-size: 1.25rem; color: var(--primary); }
+.nt-pm-gauge { width: 44px; height: 26px; flex: none; overflow: visible; }
+.nt-pm-gauge .g-fundo { fill: none; stroke: var(--surface-3); stroke-width: 5; stroke-linecap: round; }
+.nt-pm-gauge .g-cor { fill: none; stroke: var(--mv); stroke-width: 5; stroke-linecap: round; transition: stroke-dasharray .3s; }
+.nt-pm-gauge .g-ponteiro { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; transform-origin: 24px 25px; transition: transform .3s; }
+.nt-pm-gauge circle { fill: var(--ink); }
+.mv-0 { --mv: #16a34a; } .mv-1 { --mv: var(--u-slow); } .mv-2 { --mv: var(--u-soon); } .mv-3 { --mv: var(--u-stop); } .mv-sem { --mv: var(--primary); }
+[data-bs-theme="dark"] .nt-prazo-mostra { box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+[data-bs-theme="dark"] .nt-pm-gauge .g-fundo { stroke: color-mix(in srgb, var(--card) 60%, #fff 10%); }
+@media (prefers-reduced-motion: reduce) { .nt-prazo-mostra, .nt-pm-gauge * { transition: none; } }
+@media (max-width: 575.98px) {
+  .nt-prazo { flex-direction: column; align-items: stretch; gap: 8px; }
+  .nt-prazo .nt-prazo-dia { justify-content: center; }
+  .nt-prazo-rot b { font-size: .8rem; gap: 3px; white-space: nowrap; }
+  .nt-prazo-rot b i { display: none; }
+  .nt-prazo-rot small { font-size: .68rem; }
+}
+
+/* ---------- Abrir chamado: escolher o equipamento da manutenção numa janela ---------- */
+.nt-manut-escolha { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 55%, var(--border)); background: var(--card); color: var(--ink);
+  transition: background-color .12s, border-color .12s, box-shadow .12s; }
+.nt-manut-escolha:hover { background: var(--hover-tom, var(--primary-soft)); border-color: var(--primary); }
+.nt-manut-escolha:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.nt-manut-escolha.tem { border-style: solid; border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
+.nt-me-foto { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; overflow: hidden;
+  background: var(--primary-soft); color: var(--primary); font-size: 1.35rem; }
+.nt-me-foto img { width: 100%; height: 100%; object-fit: cover; }
+.nt-me-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nt-me-tx b { color: var(--ink); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-me-tx small { color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.nt-me-tx small i { margin-right: 2px; }
+.nt-me-acao { flex: 0 0 auto; font-size: .82rem; font-weight: 600; color: var(--primary); display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border-radius: 999px; background: var(--primary-soft); }
+.nt-me-etq { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .78rem; font-weight: 700; letter-spacing: .02em;
+  padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); white-space: nowrap; }
+.nt-me-etq.sem { font-family: inherit; font-weight: 500; color: var(--muted); border-style: dashed; }
+/* a janela */
+.nt-me-modal .nt-me-cab { display: block; padding-top: 10px; padding-bottom: 10px; background: var(--surface-2); }
+.nt-me-busca { position: relative; }
+.nt-me-busca > i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.nt-me-busca input { padding-left: 36px; height: 44px; font-size: 1rem; }
+.nt-me-dica { font-size: .78rem; color: var(--muted); margin-top: 6px; }
+.nt-me-dica i { margin-right: 5px; }
+.nt-me-modal .modal-body { min-height: 320px; }
+.nt-me-sug { font-size: .82rem; color: var(--primary); font-weight: 600; margin-bottom: 8px; }
+.nt-me-sug i { margin-right: 5px; }
+.nt-me-grupo + .nt-me-grupo { margin-top: 12px; }
+.nt-me-gtit { font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px 2px;
+  display: flex; align-items: center; gap: 6px; }
+.nt-me-gtit span { font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; letter-spacing: 0; }
+.nt-me-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--ink); transition: background-color .1s, border-color .1s; }
+.nt-me-item:hover:not([disabled]), .nt-me-item:focus-visible { background: var(--hover-tom, var(--primary-soft)); border-color: var(--hover-borda, var(--primary)); outline: none; }
+.nt-me-item.sel { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent); }
+.nt-me-item.achou { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.nt-me-item.achou .nt-me-etq { background: var(--primary); color: #fff; border-color: var(--primary); }
+.nt-me-item[disabled] { opacity: .6; cursor: not-allowed; }
+.nt-me-item .nt-me-foto { flex-basis: 40px; width: 40px; height: 40px; font-size: 1.2rem; }
+.nt-me-ja { font-size: .74rem; font-weight: 600; color: var(--u-soon); white-space: nowrap; }
+.nt-me-ja i { margin-right: 3px; }
+.nt-me-mais, .nt-me-vazio { font-size: .85rem; color: var(--muted); padding: 10px 4px; }
+.nt-me-vazio { text-align: center; padding: 28px 12px; }
+.nt-me-vazio i { display: block; font-size: 1.8rem; margin-bottom: 6px; color: var(--primary); }
+.nt-me-vazio b { display: block; color: var(--ink); margin-bottom: 4px; }
+.nt-me-mais i { margin-right: 5px; }
+@media (max-width: 575.98px) {
+  .nt-me-acao { padding: 5px 8px; }
+  .nt-me-item { flex-wrap: wrap; }
+  .nt-me-item .nt-me-tx { flex-basis: calc(100% - 140px); }
+  .nt-me-ja { order: 5; flex-basis: 100%; padding-left: 52px; }
+}
