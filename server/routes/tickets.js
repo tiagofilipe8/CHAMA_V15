@@ -1473,13 +1473,17 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   const qtd = Math.min(Math.max(Number(m.quantity) || 1, 1), 200);
   const local = m.location_id || ticket.location_id || null;
   const tipo = TIPOS_EQUIP.includes(m.asset_type) ? m.asset_type : 'PERIPHERAL';
+  // sem etiqueta, um registro só com a quantidade: periférico (mouse, cabo...) e consumível (papel, bobina, toner...).
+  //   Só equipamento (notebook, monitor...) vira um item por unidade. (Antes o consumível, que chega como "Outro",
+  //   virava uma linha por unidade: 20 bobinas = 20 itens.)
+  const porQuantidade = m.tipo === 'consumivel' || tipo === 'PERIPHERAL';
   // deixou de ser periférico: o registro único "por quantidade" sai e entram os itens com etiqueta
-  if (tipo !== 'PERIPHERAL' && vivos.some((a) => a.controle === 'quantidade')) {
+  if (!porQuantidade && vivos.some((a) => a.controle === 'quantidade')) {
     await apagar(vivos.filter((a) => a.controle === 'quantidade'));
     vivos = vivos.filter((a) => a.controle !== 'quantidade');
   }
-  // periférico (mouse, teclado, cabo...): sem etiqueta, um registro só com a quantidade
-  if (tipo === 'PERIPHERAL') {
+  // periférico ou consumível: sem etiqueta, um registro só com a quantidade
+  if (porQuantidade) {
     const n = Math.max(Number(m.quantity) || 1, 1);
     const extras = vivos.slice(1);
     await apagar(extras);
