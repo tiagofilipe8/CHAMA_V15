@@ -457,7 +457,7 @@ router.get('/urgencia', async (req, res) => {
             e.name AS entity_name, l.name AS location_name, l.address, l.city, l.state, l.latitude, l.longitude,
             il.name AS impact_name, u.name AS assigned_name,
             COALESCE(sc.name, c.name) AS category_name,
-            COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe,
+            COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe, 'tipo', m.tipo,
                                                          'status', m.status, 'destino', m.destino, 'previsao', m.previsao, 'origem_orcim', m.origem_orcim, 'asset_type', m.asset_type, 'comprado', COALESCE(array_length(m.asset_ids, 1), 0) > 0) ORDER BY m.id)
                       FROM ticket_materials m WHERE m.ticket_id = t.id), '[]') AS materiais
      FROM tickets t

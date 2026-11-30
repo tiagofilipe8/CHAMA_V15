@@ -185,7 +185,7 @@ const Rotas = (() => {
   const MOTIVO = { solicitado: 'a TI ainda não comprou', comprado: 'ainda não chegou na ORCIM' };
   // modo: 'planejar' (caixinha marcada = vai nesta rota) | 'entregar' (rota em andamento) | 'ver' (só olhar)
   function itemLevar(m, { modo, fora, naOrcim, podeMexer }) {
-    const nome = Item.titulo({ name: m.name, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etapa: false, etiqueta: false });
+    const nome = Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etapa: false, etiqueta: false });
     const meio = `<span class="ro-lv-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="ro-lv-nome">${nome}${matDetalhe(m)}</span>
       <a class="ro-lv-tk" href="#/tickets/${m.ticket_id}" title="Chamado do pedido">${esc(m.ticket_number)}</a>`;
     const o = naOrcim[m.id];
@@ -303,6 +303,47 @@ const Rotas = (() => {
     </${tag}>`;
   }
 
+  // Rota não concluída: o sistema fechou (o dia passou sem concluir). Reagendar para outro dia volta a rota
+  //   para "agendada", avisa quem é dos locais e fica no histórico da rota.
+  function reagendar(r) {
+    return new Promise((resolve) => {
+      const h = hojeIso();
+      const m = document.createElement('div');
+      m.className = 'modal fade';
+      m.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title"><i class="bi bi-calendar-plus me-2"></i>Reagendar a rota</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body">
+          <div class="ro-fechada mb-3"><i class="bi bi-lock-fill"></i><span><b>Rota de ${nomeDia(r.data)}: não concluída.</b> O dia passou sem concluir e o sistema fechou a rota${r.fechada_em ? ` em ${fmt.date(r.fechada_em)}` : ''}.</span></div>
+          <div class="ro-trajeto mb-3">${(r.paradas || []).map((p) => `<span>${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</div>
+          <label class="form-label fw-semibold mb-1" for="ro-novo-dia">Novo dia</label>
+          <input type="date" class="form-control" id="ro-novo-dia" min="${h}" value="${h}">
+          <div class="form-text">Quem é dos locais recebe um aviso com o novo dia. Fica registrado no histórico da rota.</div>
+        </div>
+        <div class="modal-footer"><a class="btn btn-link me-auto" href="#/rotas/${r.id}">Ver a rota</a>
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Agora não</button>
+          <button type="button" class="btn btn-primary" id="ro-reag-ok"><i class="bi bi-calendar-check"></i> Reagendar</button></div>
+      </div></div>`;
+      document.body.appendChild(m);
+      const modal = new bootstrap.Modal(m);
+      let feito = false;
+      m.querySelector('a[href]').addEventListener('click', () => modal.hide());
+      m.querySelector('#ro-reag-ok').addEventListener('click', async () => {
+        const data = m.querySelector('#ro-novo-dia').value;
+        if (!data || data < h) { toast('Escolha um dia de hoje em diante.', 'warning'); return; }
+        const b = m.querySelector('#ro-reag-ok'); b.disabled = true;
+        try {
+          await API.post(`/rotas/${r.id}/reagendar`, { data });
+          feito = true;
+          toast(`Rota reagendada para ${nomeDia(data)}. Os locais foram avisados.`, 'success');
+          if (window.recarregarRotasHoje) window.recarregarRotasHoje();
+          modal.hide();
+        } catch (e) { b.disabled = false; showError(e); }
+      });
+      m.addEventListener('hidden.bs.modal', () => { m.remove(); resolve(feito); });
+      modal.show();
+    });
+  }
+
   async function agenda(el, { modoPosto = false } = {}) {
     let vista = 'lista';
     if (modoPosto) vista = 'mes';
@@ -323,6 +364,19 @@ const Rotas = (() => {
       marcarVista(); render();
     }));
     marcarVista();
+    // rota não concluída (o sistema fechou): clicar nela abre o "Reagendar" (com o atalho para ver a rota)
+    if (pode) {
+      corpo.addEventListener('click', async (e) => {
+        const a = e.target.closest('a.ro-cartao.ro-nao_concluida');
+        if (!a) return;
+        e.preventDefault();
+        const id = (a.getAttribute('href') || '').split('/').pop();
+        let r;
+        try { r = await API.get(`/rotas/${id}`); } catch (err) { showError(err); return; }
+        if (r.status === 'concluida' || !r.pode_editar) { location.hash = `#/rotas/${id}`; return; }
+        if (await reagendar(r)) render();
+      });
+    }
 
     async function lista() {
       let d;
@@ -418,6 +472,7 @@ const Rotas = (() => {
     const nomeBase = temBase ? (baseOrcim.nome || 'Base da ORCIM') : '';
     // manutenções abertas por local (buscar no local ou devolver consertado)
     const manutMap = manutPorLocal(manuts.itens);
+    if (plano && plano.status === 'nao_concluida') { toast('Essa rota não foi concluída e está fechada: reagende para outro dia.', 'warning'); location.hash = `#/rotas/${plano.id}`; return; }
     if (plano && (!plano.pode_editar || plano.status === 'concluida')) {
       toast(plano.status === 'concluida' ? 'Essa rota já foi concluída.' : 'Só quem agendou, o técnico da rota ou o admin mestre editam.', 'warning');
       location.hash = `#/rotas/${plano.id}`; return;
@@ -880,13 +935,17 @@ const Rotas = (() => {
           ${podeComecar ? '<button type="button" class="btn btn-primary" id="ro-comecar"><i class="bi bi-play-fill"></i> Começar rota</button>' : ''}
           ${podeConcluir ? '<button type="button" class="btn btn-success" id="ro-concluir"><i class="bi bi-check2-circle"></i> Concluir rota</button>' : ''}
           <button type="button" class="btn btn-outline-secondary" id="ro-imprimir"><i class="bi bi-printer"></i> Imprimir</button>
-          ${r.pode_editar && r.status !== 'concluida' ? `<a class="btn btn-outline-secondary" href="#/rotas/nova?editar=${r.id}"><i class="bi bi-pencil"></i> Editar</a>` : ''}
+          ${r.pode_editar && !['concluida', 'nao_concluida'].includes(r.status) ? `<a class="btn btn-outline-secondary" href="#/rotas/nova?editar=${r.id}"><i class="bi bi-pencil"></i> Editar</a>` : ''}
           ${r.pode_editar && r.status !== 'concluida' ? '<button type="button" class="btn btn-link text-danger" id="ro-cancelar">Cancelar rota</button>' : ''}
           ${r.pode_agendar && r.status === 'concluida' ? '<button type="button" class="btn btn-link" id="ro-reabrir">Reabrir</button>' : ''}
         </div></div>
           <div class="ro-cab-info"><span><i class="bi bi-person-badge"></i> ${esc(r.technician_name || 'técnico a definir')}</span>
             <span id="ro-lv-resumo"></span>
             ${r.nota ? `<span><i class="bi bi-chat-left-text"></i> ${esc(r.nota)}</span>` : ''}</div>
+          ${r.status === 'nao_concluida' ? `<div class="ro-fechada"><i class="bi bi-lock-fill"></i><span><b>Não concluída.</b> O dia passou sem concluir e o sistema fechou a rota${r.fechada_em ? ` em ${fmt.date(r.fechada_em)}` : ''}.</span>
+            ${r.pode_editar ? '<button type="button" class="btn btn-sm btn-primary ro-nao-imprime" id="ro-reagendar"><i class="bi bi-calendar-plus"></i> Reagendar para outro dia</button>' : ''}</div>` : ''}
+          ${(r.eventos || []).length ? `<details class="ro-eventos"><summary><i class="bi bi-clock-history"></i> Histórico da rota (${r.eventos.length})</summary>
+            <ul>${r.eventos.map((ev) => `<li><small>${fmt.dateTime(ev.created_at)}</small> ${esc(ev.detalhe || ev.acao)}</li>`).join('')}</ul></details>` : ''}
           ${Saida.bloco(saida, temBase, nomeBase)}
           <div id="ro-resumo-pag">${resumoBloco(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase), mapsUrl(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase)))}</div>
           ${quem ? `<small class="text-muted">${quem}</small>` : ''}
@@ -977,6 +1036,7 @@ const Rotas = (() => {
       if (!await confirmDialog({ title: 'Concluir rota', body: 'A rota fica concluída na agenda. Itens que ainda estão a caminho do local continuam esperando a confirmação da entrega.', confirmText: 'Concluir rota' })) return;
       try { await API.post(`/rotas/${r.id}/concluir`); if (window.recarregarRotasHoje) window.recarregarRotasHoje(); toast('Rota concluída.', 'success'); recarregar(); } catch (e) { showError(e); }
     });
+    el.querySelector('#ro-reagendar')?.addEventListener('click', async () => { if (await reagendar(r)) recarregar(); });
     el.querySelector('#ro-reabrir')?.addEventListener('click', async () => {
       try { await API.post(`/rotas/${r.id}/reabrir`); if (window.recarregarRotasHoje) window.recarregarRotasHoje(); toast('Rota reaberta.', 'info'); recarregar(); } catch (e) { showError(e); }
     });

@@ -44,7 +44,7 @@ router.get('/', async (req, res) => {
   if (TIPOS_MAT.includes(String(req.query.tipo || ''))) { params.push(req.query.tipo); conds.push(`m.tipo = $${params.length}`); }
   const { rows } = await query(
     `SELECT m.*, (SELECT count(*)::int FROM ticket_materials tm WHERE tm.material_id = m.id) AS pedidos
-     FROM materials m ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''} ORDER BY m.sort_order, m.name`, params);
+     FROM materials m ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''} ORDER BY CASE m.tipo WHEN 'equipamento' THEN 1 WHEN 'periferico' THEN 2 ELSE 3 END, m.sort_order, m.name`, params);
   res.json(rows);
 });
 

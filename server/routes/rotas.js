@@ -23,7 +23,7 @@ const dataBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 
 // campos de uma rota (com as paradas); $1.. vêm de quem chama
 const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.manut_fora,
-            p.started_at, p.concluded_at, t.name AS technician_name, c.name AS created_by_name,
+            p.started_at, p.concluded_at, p.fechada_em, t.name AS technician_name, c.name AS created_by_name,
             si.name AS started_by_name, co.name AS concluded_by_name,
             (SELECT json_agg(json_build_object('location_id', s.location_id, 'location_name', l.name, 'city', l.city, 'address', l.address,
                      'latitude', l.latitude, 'longitude', l.longitude, 'entity_id', l.entity_id, 'ordem', s.ordem) ORDER BY s.ordem)
@@ -47,7 +47,21 @@ async function carregar(id) {
 }
 
 // Rotas entre ?de= e ?ate= (padrão: de hoje até 60 dias)
+// Rota que passou do dia sem ser concluída: o sistema fecha ("não concluída") e registra no histórico.
+//   Roda quando alguém abre as rotas (não precisa de agendador). Dá para reagendar depois.
+async function fecharVencidas() {
+  const { rows } = await query(`UPDATE route_plans SET status = 'nao_concluida', fechada_em = now()
+     WHERE status IN ('agendada','em_andamento') AND data < $1::date
+     RETURNING id, to_char(data, 'YYYY-MM-DD') AS data, started_at`, [hojeSP()]);
+  for (const r of rows) {
+    await query("INSERT INTO route_plan_eventos (plan_id, acao, detalhe) VALUES ($1, 'fechada', $2)",
+      [r.id, `Não concluída: o dia ${dataBR(r.data)} passou sem concluir${r.started_at ? ' (a rota tinha começado)' : ''}. O sistema fechou a rota.`]);
+  }
+  return rows.length;
+}
+
 router.get('/', async (req, res) => {
+  await fecharVencidas().catch(() => {});
   const hoje = hojeSP();
   const de = dataValida(req.query.de) ? req.query.de : hoje;
   const ate = dataValida(req.query.ate) ? req.query.ate : new Date(Date.parse(de) + 60 * 86400000).toISOString().slice(0, 10);
@@ -70,6 +84,7 @@ router.get('/', async (req, res) => {
 // Quantas rotas de hoje ainda não foram concluídas (contador do menu)
 router.get('/hoje', async (req, res) => {
   if (!ehEquipe(req.user)) return res.json({ n: 0 });
+  await fecharVencidas().catch(() => {});
   const { rows } = await query(`SELECT count(*)::int AS n FROM route_plans WHERE data = $1 AND status <> 'concluida'`, [hojeSP()]);
   res.json({ n: rows[0].n });
 });
@@ -84,9 +99,12 @@ router.get('/tecnicos', async (req, res) => {
 // Uma rota (página da rota)
 router.get('/:id(\\d+)', async (req, res) => {
   if (!ehEquipe(req.user)) return res.status(403).json({ error: 'Só a equipe da TI abre as rotas.' });
+  await fecharVencidas().catch(() => {});
   const p = await carregar(req.params.id);
   if (!p) return res.status(404).json({ error: 'Rota não encontrada.' });
-  res.json({ ...p, hoje: hojeSP(), pode_agendar: podeAgendar(req.user), pode_editar: dono(req.user, p) });
+  const eventos = (await query(`SELECT e.acao, e.detalhe, e.created_at, u.name AS user_name FROM route_plan_eventos e
+     LEFT JOIN users u ON u.id = e.user_id WHERE e.plan_id = $1 ORDER BY e.created_at, e.id`, [p.id])).rows;
+  res.json({ ...p, eventos, hoje: hojeSP(), pode_agendar: podeAgendar(req.user), pode_editar: dono(req.user, p) });
 });
 
 // itens de pedido desmarcados no "O que levar" (ids de ticket_materials)
@@ -156,6 +174,7 @@ router.put('/:id(\\d+)', async (req, res) => {
   if (!p) return res.status(404).json({ error: 'Rota não encontrada.' });
   if (!dono(req.user, p)) return res.status(403).json({ error: 'Só quem agendou, o técnico da rota ou o admin mestre editam.' });
   if (p.status === 'concluida') return res.status(422).json({ error: 'Essa rota já foi concluída.' });
+  if (p.status === 'nao_concluida') return res.status(422).json({ error: 'Essa rota não foi concluída e está fechada. Reagende para outro dia primeiro.' });
   const v = await lerPlano(req.body || {}, { dataAntiga: p.data });
   if (v.error) return res.status(422).json({ error: v.error });
   await withTransaction(async (q) => {
@@ -249,6 +268,31 @@ router.post('/:id(\\d+)/concluir', async (req, res) => {
   if (p.data > hojeSP()) return res.status(422).json({ error: 'Só dá para concluir no dia da rota ou depois.' });
   await query(`UPDATE route_plans SET status = 'concluida', concluded_at = now(), concluded_by = $2,
                  started_at = COALESCE(started_at, now()), started_by = COALESCE(started_by, $2) WHERE id = $1`, [p.id, req.user.id]);
+  if (p.status === 'nao_concluida') {
+    await query("INSERT INTO route_plan_eventos (plan_id, user_id, acao, detalhe) VALUES ($1, $2, 'concluida', $3)", [p.id, req.user.id, `Concluída depois de fechada, por ${req.user.name}.`]);
+  }
+  res.json({ ok: true });
+});
+
+// Reagendar uma rota não concluída (fechada pelo sistema): { data } — volta a ser "agendada" no novo dia,
+//   avisa quem é dos locais e fica no histórico. Quem agendou, o técnico da rota ou o admin mestre.
+router.post('/:id(\\d+)/reagendar', async (req, res) => {
+  const p = await carregar(req.params.id);
+  if (!p) return res.status(404).json({ error: 'Rota não encontrada.' });
+  if (!dono(req.user, p)) return res.status(403).json({ error: 'Só quem agendou, o técnico da rota ou o admin mestre reagendam.' });
+  if (p.status !== 'nao_concluida') return res.status(422).json({ error: 'Só a rota não concluída é reagendada. Para mudar o dia de uma rota agendada, use Editar.' });
+  const data = String(req.body?.data || '');
+  if (!dataValida(data) || data < hojeSP()) return res.status(422).json({ error: 'Escolha um dia de hoje em diante.' });
+  await withTransaction(async (q) => {
+    await q(`UPDATE route_plans SET status = 'agendada', data = $2, fechada_em = NULL, started_at = NULL, started_by = NULL WHERE id = $1`, [p.id, data]);
+    await q("INSERT INTO route_plan_eventos (plan_id, user_id, acao, detalhe) VALUES ($1, $2, 'reagendada', $3)",
+      [p.id, req.user.id, `Reagendada de ${dataBR(p.data)} para ${dataBR(data)} por ${req.user.name}.`]);
+  });
+  const locais = (p.paradas || []).map((s) => String(s.location_id));
+  if (locais.length) await avisar(req, p.id, { data, tecnico: p.technician_id ? { id: p.technician_id, name: p.technician_name } : null, nota: p.nota }, locais, 'A rota da TI para o seu local foi reagendada');
+  if (p.technician_id && String(p.technician_id) !== String(req.user.id)) {
+    await notify.createInApp(p.technician_id, `Rota reagendada para ${dataBR(data)}`, (p.paradas || []).map((s) => s.location_name).join(' → '), null, `#/rotas/${p.id}`).catch(() => {});
+  }
   res.json({ ok: true });
 });
 

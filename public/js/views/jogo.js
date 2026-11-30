@@ -15,9 +15,10 @@ const Jogo = (() => {
   function abas(atual) {
     const preso = Roles.presoAoLocal(u());
     const lista = [
-      ['inventario', '#/inventario-teste', 'bi-controller', 'Inventário', can('inventory.view') || can('stock.withdraw')],
+      ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário', can('inventory.view') || can('stock.withdraw')],
       ['pedidos', '#/inventario-teste/pedidos', 'bi-cart3', 'Pedidos', can('inventory.view') && !preso],
       ['manutencao', '#/inventario-teste/manutencao', 'bi-tools', 'Manutenção', can('inventory.view') || can('stock.withdraw')],
+      ['orcim', '#/inventario-teste/orcim', 'bi-boxes', 'Estoque da ORCIM', can('inventory.manage') && (Roles.isMaster(u()) || can('ticket.view_all'))],
       ['relatorio', '#/inventario-teste/relatorio', 'bi-bar-chart-line', 'Relatório', can('stock.report')],
     ].filter((x) => x[4]);
     return `<nav class="ig-modos" aria-label="Telas do modo jogo">${lista.map(([k, href, ic, nome]) => `<a href="${href}" class="${k === atual ? 'on' : ''}"><i class="bi ${ic}"></i> ${nome}</a>`).join('')}</nav>`;
@@ -203,7 +204,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
       const col = ver.filter((x) => x.m.status === k);
       return `<section class="ig-painel jg-col jg-col-${raro}"><div class="ig-tit"><i class="bi ${ic}"></i> ${nome}<span class="ig-tit-n">${col.length}</span></div>
         <div class="ig-grade" data-etapa="${k}" data-min="3">${col.map((x) => Jogo.slot({
-          id: x.m.id, nome: x.m.name, icone: Jogo.icone({ name: x.m.name, type: x.m.asset_type }), raro, qtd: Number(x.m.quantity) > 1 ? x.m.quantity : null,
+          id: x.m.id, nome: x.m.name, icone: x.m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : Jogo.icone({ name: x.m.name, type: x.m.asset_type }), raro, qtd: Number(x.m.quantity) > 1 ? x.m.quantity : null,
           sel: sel && String(sel) === String(x.m.id), arrasta: podeMudar && !['entregue', 'cancelado'].includes(k),
           marcas: [Number(x.t.priority) === 4 ? '<i class="bi bi-fire ig-m ig-m-fogo" title="Operação parada"></i>' : '',
             atrasado(x.m) ? '<i class="bi bi-alarm ig-m ig-m-man" title="Entrega atrasada"></i>' : '',
@@ -218,7 +219,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
     const x = sel && achar(sel);
     if (!x) { box.innerHTML = '<span class="ig-vazio-tx">Clique num item para ver os detalhes.</span>'; return; }
     const { t, m } = x;
-    box.innerHTML = `<div class="ig-det-it">${Item.titulo({ name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, pedido_ticket_id: t.id, location_id: x.loc, location_name: x.locNome, entity_id: t.entity_id, asset_id: (m.asset_ids || [])[0] || null }, { estado: false })}</div>
+    box.innerHTML = `<div class="ig-det-it">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, pedido_ticket_id: t.id, location_id: x.loc, location_name: x.locNome, entity_id: t.entity_id, asset_id: (m.asset_ids || [])[0] || null }, { estado: false })}</div>
       ${m.detalhe ? `<div class="ig-det-info">${matDetalhe(m)}</div>` : ''}
       <div class="ig-det-info">${m.quantity} ${esc(m.unit || 'un')} · chamado <a href="#/tickets/${t.id}">#${t.id}</a> ${esc(t.title)} · pedido por ${esc(t.requester_name || '—')}${m.previsao && m.status !== 'entregue' ? ` · entrega prevista ${Jogo.dia(m.previsao)}` : ''}${vePreco && m.price != null ? ` · ${invMoeda(Number(m.price) * Number(m.quantity || 1))}` : ''}</div>
       <div class="ig-det-bt">${podeMudar && !['entregue', 'cancelado'].includes(m.status) ? '<button type="button" class="btn btn-sm ig-bt" data-atender><i class="bi bi-hand-index-thumb"></i> Atender</button>' : ''}

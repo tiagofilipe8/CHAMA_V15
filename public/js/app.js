@@ -59,7 +59,14 @@ function buildNav(u) {
   if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ href: '#/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM' });
   if (can('stock.report')) equip.push({ href: '#/inventario/relatorio', icon: 'bi-graph-up', label: 'Relatório de inventário' }); // item próprio, no mesmo nível do Inventário
   // Inventário teste: o mesmo inventário em estilo videogame (as telas antigas continuam)
-  if (can('inventory.view') || can('stock.withdraw')) equip.push({ href: '#/inventario-teste', icon: 'bi-controller', label: 'Inventário teste' });
+  if (can('inventory.view') || can('stock.withdraw')) {
+    equip.push({ href: '#/inventario-teste', icon: 'bi-controller', label: 'Inventário teste' });
+    // as abas do modo jogo também no menu, ligadas pelo "L" (cada uma abre a sua aba)
+    equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-grid-3x3-gap', label: 'Inventário', sub: true });
+    if (can('inventory.view') && !doLocal) equip.push({ href: '#/inventario-teste/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
+    equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
+    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
+  }
   grupo('Equipamentos', 'g-equip', equip);
 
   // Locais: Empresas e, logo abaixo (ligada por um "L"), as Localizações de cada empresa
@@ -73,9 +80,9 @@ function buildNav(u) {
   // Materiais e, ligados por um "L", os 3 tipos: consumíveis, equipamentos (com etiqueta) e periféricos
   if (can('materials.manage')) {
     cadastros.push({ href: '#/admin/materials', icon: 'bi-box-seam', label: 'Materiais' });
-    cadastros.push({ href: '#/admin/materials?tipo=consumivel', icon: 'bi-droplet-half', label: 'Consumíveis', sub: true });
     cadastros.push({ href: '#/admin/materials?tipo=equipamento', icon: 'bi-pc-display', label: 'Equipamentos', sub: true });
     cadastros.push({ href: '#/admin/materials?tipo=periferico', icon: 'bi-mouse2', label: 'Periféricos', sub: true });
+    cadastros.push({ href: '#/admin/materials?tipo=consumivel', icon: 'bi-droplet-half', label: 'Consumíveis', sub: true });
   }
   if (master) cadastros.push({ href: '#/admin/categories', icon: 'bi-diagram-3', label: 'Categorias e opções' });
   grupo('Cadastros', 'g-cad', cadastros);
@@ -114,7 +121,9 @@ function pageTitleFromPath() {
     '/manutencao': 'Itens em manutenção',
     '/inventario/relatorio': 'Relatório de inventário',
     '/inventario-teste': 'Inventário teste',
+    '/inventario-teste/inventario': 'Inventário (modo jogo)',
     '/inventario-teste/pedidos': 'Pedidos (modo jogo)',
+    '/inventario-teste/orcim': 'Estoque da ORCIM (modo jogo)',
     '/inventario-teste/manutencao': 'Manutenção (modo jogo)',
     '/inventario-teste/relatorio': 'Relatório (modo jogo)',
     '/admin/locations': 'Localizações',
@@ -169,6 +178,8 @@ function pageDescFromPath() {
     '/inventario/relatorio': 'Quanto vale o inventário, por que os itens saem do estoque e quanto custam as retiradas. Filtre por estoque de T.I. ou por localidade.',
     '/inventory/agents': 'Programas instalados nos computadores que enviam o inventário sozinhos.',
     '/inventario-teste': 'O inventário em estilo videogame (teste): escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico. As telas antigas continuam iguais.',
+    '/inventario-teste/inventario': 'O inventário em estilo videogame (teste): escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico.',
+    '/inventario-teste/orcim': 'O Estoque da ORCIM no mesmo layout do inventário: arraste um item para um local (ou para o Ativo do local escolhido) para enviar.',
     '/inventario-teste/pedidos': 'Os pedidos de material como missões de entrega: arraste cada item para a próxima etapa. Os itens de operação parada pegam fogo.',
     '/inventario-teste/manutencao': 'A oficina: cada item em manutenção numa coluna da etapa do conserto. Arraste para mudar a etapa; quem pediu é avisado.',
     '/inventario-teste/relatorio': 'Tela de status do inventário: placar dos postos, retiradas por motivo e por mês, e a coleção por categoria.',
@@ -427,7 +438,9 @@ const routes = [
   { re: /^#\/orcim$/, view: () => Views.orcim },
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },
+  { re: /^#\/inventario-teste\/inventario$/, view: () => Views.inventarioTeste },
   { re: /^#\/inventario-teste\/pedidos$/, view: () => Views.jogoPedidos },
+  { re: /^#\/inventario-teste\/orcim$/, view: () => (el) => Views.inventarioTeste(el, { modo: 'orcim' }) },
   { re: /^#\/inventario-teste\/manutencao$/, view: () => Views.jogoManutencao },
   { re: /^#\/inventario-teste\/relatorio$/, view: () => Views.jogoRelatorio },
   { re: /^#\/estoque\/relatorio$/, view: () => () => { location.replace('#/inventario/relatorio'); } }, // endereço antigo

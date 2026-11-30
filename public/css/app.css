@@ -3619,3 +3619,38 @@ label.ro-lv-item { cursor: pointer; }
 .nt-det-outra { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; font-size: .84rem; }
 .nt-det-outra label { color: var(--muted); }
 .nt-det-outra input { width: 90px; }
+
+/* ---------- Inventário teste: legenda = filtro (Equipamentos · Periféricos · Consumíveis), etiqueta e dono do equipamento ---------- */
+.ig-legenda > button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 999px; padding: 2px 9px; font-size: .78rem; cursor: pointer; }
+.ig-legenda > button:hover { border-color: var(--g); color: var(--ink); }
+.ig-legenda > button.on { border-color: var(--g); background: var(--gbg); color: var(--ink); font-weight: 700; }
+.ig-legenda.filtrando > button:not(.on) { opacity: .55; }
+.ig-legenda > button:focus-visible { outline: 2px solid var(--g); outline-offset: 1px; }
+.ig-etq-tag { position: absolute; left: 2px; right: 2px; bottom: 6px; text-align: center; font: 700 max(7px, calc(var(--slot) * .14))/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.02em; }
+.ig-slot:has(.ig-etq-tag) .ig-ico { transform: translateY(-14%); }
+.ig-dono { position: absolute; left: -5px; top: -5px; width: max(18px, calc(var(--slot) * .36)); height: max(18px, calc(var(--slot) * .36)); border-radius: 50%;
+  display: grid; place-items: center; background: var(--dono, #64748b); color: #fff; font: 700 max(8px, calc(var(--slot) * .15))/1 var(--bs-body-font-family);
+  box-shadow: 0 0 0 2px var(--card); z-index: 2; overflow: hidden; }
+.ig-dono img { width: 100%; height: 100%; object-fit: cover; }
+.ig-bt-manut { border-color: var(--u-soon) !important; color: color-mix(in srgb, var(--u-soon) 80%, var(--ink)) !important; }
+
+@media (max-width: 1200px) { .ig-legenda { display: inline-flex; flex-wrap: wrap; } }
+.ig-legenda { gap: 4px; }
+
+.ig-dois.ig-dois-orcim { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1100px) { .ig-dois.ig-dois-orcim { grid-template-columns: minmax(0, 1fr); } }
+.ig-cab-dica { font-size: .74rem; color: var(--muted); margin-left: 8px; }
+.ig-cab-dica i { margin-right: 3px; color: var(--primary); }
+
+/* ---------- Rotas: rota não concluída (fechada pelo sistema) e histórico ---------- */
+.ro-fechada { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; margin: 6px 0 8px;
+  background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 0 10px 10px 0; font-size: .86rem; color: var(--ink); }
+.ro-fechada > i { color: var(--muted); }
+.ro-fechada > span { flex: 1; min-width: 200px; }
+.ro-eventos { font-size: .8rem; margin: 0 0 8px; }
+.ro-eventos > summary { cursor: pointer; color: var(--muted); }
+.ro-eventos > summary i { margin-right: 4px; }
+.ro-eventos ul { margin: 6px 0 0; padding-left: 18px; }
+.ro-eventos li small { color: var(--muted); margin-right: 6px; }
+.ig-slot:has(.ig-dono) .ig-cat-mini { display: none; }

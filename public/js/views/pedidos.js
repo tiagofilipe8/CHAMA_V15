@@ -49,7 +49,7 @@ const PedidoUI = (() => {
     const ativos = (m.asset_ids || []).filter(Boolean);
     const noInventario = ativos.length ? `<a class="pd-inv" href="#/inventory/${ativos[0]}" title="Ver no inventário"><i class="bi ${st === 'entregue' && m.destino === 'estoque' ? 'bi-box-seam' : 'bi-hdd-stack'}"></i> ${ativos.length} no ${st === 'entregue' && m.destino === 'estoque' ? 'estoque' : 'inventário'}</a>` : '';
     // o item do pedido com o mesmo título do inventário: ícone do tipo, posto (link) e etapa
-    const comoItem = { asset_id: ativos[0] || null, name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: st,
+    const comoItem = { asset_id: ativos[0] || null, name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: st,
       location_id: m.location_id || t.location_id, location_name: m.location_name || t.location_name, entity_id: t.entity_id };
     if (!podeMudar) {
       return `<div class="pd-item"><span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="pd-nome">${Item.titulo(comoItem, { estado: false, depois: tipoESugestao })}</span></div>`;
@@ -99,7 +99,7 @@ const PedidoUI = (() => {
       outrosDoLocal = livres.filter((a) => !doLocal.includes(a));
       if (achados === null) semOrcim = true; else orc = achados[m.id] || null;
     }
-    const comoItem = { name: m.name, type: m.asset_type || 'PERIPHERAL' };
+    const comoItem = { name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' };
     const opcaoLocal = (a, marcar) => `<label class="pd-opc-it"><input type="checkbox" class="form-check-input" data-local="${a.id}" ${marcar ? 'checked' : ''}>
       ${Item.titulo(a, { link: false, local: false, estado: false })}</label>`;
     const postos = locais.length ? locais : [{ id: locId, name: locNome }];
@@ -404,7 +404,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         </div>
         <div class="mp-itens">${ms.map((m) => `
           <div class="mp-item">
-            <div class="mp-item-tx">${Item.titulo({ name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
+            <div class="mp-item-tx">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
               <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.location_name && m.status !== 'cancelado' && !m.origem_local ? ` · vai para ${esc(m.location_name)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
               ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>

@@ -131,7 +131,9 @@ const Item = {
     const nomeHtml = podeAbrir
       ? Item.link(`#/inventory/${id}`, esc(nome), 'Abrir a ficha do item', 'it-nome')
       : `<b class="it-nome">${esc(nome)}</b>`;
-    return `<span class="it-tit"><span class="it-ico" title="${esc(Item.tipoNome(tipo))}"><i class="bi ${Item.icone(tipo)}"></i></span>
+    // consumível (material do pedido) usa o ícone de Consumíveis do menu
+    const consumivel = a.tipo === 'consumivel' && window.MAT_TIPOS;
+    return `<span class="it-tit"><span class="it-ico" title="${esc(consumivel ? MAT_TIPOS.consumivel.nome : Item.tipoNome(tipo))}"><i class="bi ${op.icone || (consumivel ? MAT_TIPOS.consumivel.icone : Item.icone(tipo))}"></i></span>
       <span class="it-corpo">${nomeHtml}${o.depois || ''}${Item.tags(a, o)}</span></span>`;
   },
 };
@@ -154,9 +156,9 @@ document.addEventListener('keydown', (ev) => {
 
 // Tipos de material (Cadastros > Materiais): consumível, periférico e equipamento (com etiqueta)
 const MAT_TIPOS = {
-  consumivel: { nome: 'Consumível', plural: 'Consumíveis', icone: 'bi-droplet-half', ex: 'papel, toner, bobina' },
   equipamento: { nome: 'Equipamento', plural: 'Equipamentos', icone: 'bi-pc-display', ex: 'notebook, computador, monitor (com etiqueta)' },
   periferico: { nome: 'Periférico', plural: 'Periféricos', icone: 'bi-mouse2', ex: 'mouse, teclado, cabo, fone' },
+  consumivel: { nome: 'Consumível', plural: 'Consumíveis', icone: 'bi-droplet-half', ex: 'papel, toner, bobina' },
 };
 const matTipoTag = (t) => { const x = MAT_TIPOS[t]; return x ? `<span class="mt-tipo mt-tipo-${t}" title="${x.nome}"><i class="bi ${x.icone}"></i>${x.nome}</span>` : ''; };
 window.MAT_TIPOS = MAT_TIPOS; window.matTipoTag = matTipoTag;
@@ -224,8 +226,8 @@ Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise
 // Foto do material (Cadastros > Materiais). <img> não manda o cabeçalho: vai o token na URL; v= muda quando a foto muda
 const matFotoUrl = (m) => (m && m.foto_path && m.id
   ? `/api/materials/${m.id}/foto?token=${encodeURIComponent(API.token || '')}&v=${encodeURIComponent(m.foto_em || '')}` : null);
-// ícone padrão do material (sem foto): pelo nome (toner, mouse, notebook...) ou pelo tipo
-const matIcone = (m) => (window.Jogo ? Jogo.icone({ name: (m && m.name) || '', type: (m && m.asset_type) || ((m && m.tipo) === 'periferico' ? 'PERIPHERAL' : 'OTHER') })
+// ícone padrão do material (sem foto): consumível usa o ícone de Consumíveis do menu; os outros, pelo nome (mouse, notebook...) ou pelo tipo
+const matIcone = (m) => (m && m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : window.Jogo ? Jogo.icone({ name: (m && m.name) || '', type: (m && m.asset_type) || ((m && m.tipo) === 'periferico' ? 'PERIPHERAL' : 'OTHER') })
   : (MAT_TIPOS[m && m.tipo] || {}).icone || 'bi-box-seam');
 window.matFotoUrl = matFotoUrl; window.matIcone = matIcone;
 
