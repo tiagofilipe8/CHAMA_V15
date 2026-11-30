@@ -48,7 +48,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
       <a class="dp-ind" href="#/tickets" title="Chamados ainda não resolvidos">
         <b>${totalAbertos}</b><span>abertos<small>${num(v.open_today ?? c.open_today)} hoje · ${num(team.unassigned)} sem técnico</small></span></a>
       <div class="dp-ind dp-ind-urg" title="Abertos por urgência">
-        ${[4, 3, 2, 1].map((p) => `<span class="dp-pill ${TOM[p]}" title="${URG[p]}">${num(porPrio[p])}</span>`).join('')}
+        ${[1, 2, 3, 4].map((p) => `<span class="dp-pill ${TOM[p]}" title="${URG[p]}">${num(porPrio[p])}</span>`).join('')}
         <span>por urgência</span></div>
       <a class="dp-ind" href="${isClient ? '#/team-tickets' : '#/mine'}" title="${isClient ? 'Chamados em aberto da sua empresa' : 'Chamados atribuídos a você'}">
         <b class="dp-tx-azul">${num(data.my_open)}</b><span>${isClient ? 'da empresa' : 'comigo'}</span></a>

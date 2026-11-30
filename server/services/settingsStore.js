@@ -17,6 +17,7 @@ const ALLOWED_KEYS = {
   'chat.enabled': 'boolean', // chat interno: começa desligado; só o admin mestre liga (Configurações)
   'backup.auto_hour': null,
   'notify.templates': 'json',
+  'orcim.base': 'json', // Base da ORCIM: { nome, telefone, endereco, cidade, latitude, longitude } (de onde saem as rotas)
 };
 
 let cache = null;

@@ -3333,3 +3333,22 @@ label.ro-lv-item { cursor: pointer; }
   .ig-lado > .ig-painel + .ig-painel:hover { flex: 1 1 70%; }
   .ig-lado > .ig-painel { min-height: 120px; }
 }
+/* ---------- Rotas: lista de sugestão mais compacta, saída e Base da ORCIM (2026-11-30) ---------- */
+.ro-cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 4px; border: 0; border-radius: 0; overflow: visible; }
+.ro-cand { padding: 5px 9px; gap: 8px; border: 1px solid var(--border); border-radius: 9px; border-top: 1px solid var(--border); background: var(--card); }
+.ro-cand:first-child { border-top: 1px solid var(--border); }
+.ro-cand.sel { border-color: var(--primary); background: var(--c-blue-bg, var(--primary-soft)); }
+.ro-cand-tx { line-height: 1.2; }
+.ro-cand-tx b { font-size: .82rem; }
+.ro-cand-tx small { font-size: .68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ro-pos { width: 20px; font-size: .7rem; }
+.ro-cand .ro-score { font-size: .68rem; padding: 0 7px; }
+.ro-lista-tit { margin: 8px 0 5px; font-size: .72rem; }
+.ro-q { margin-bottom: 6px; }
+.ro-saida { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .8rem; color: var(--ink); margin: -4px 0 8px; }
+.ro-saida i { color: var(--primary); }
+.ro-saida small { color: var(--muted); }
+/* Base da ORCIM */
+.base-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary-soft); color: var(--primary); font-size: 1.2rem; }
+.base-orcim-card { max-width: 780px; }
+.base-orcim-linha { border-left: 4px solid var(--primary); }

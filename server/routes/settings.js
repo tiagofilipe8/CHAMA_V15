@@ -25,6 +25,12 @@ router.get('/public', async (req, res) => {
 
 router.use(requireAuth);
 
+// Base da ORCIM (de onde a equipe sai para as rotas): qualquer pessoa logada lê; quem grava é o admin (POST /settings)
+router.get('/base-orcim', async (req, res) => {
+  const b = (await settingsStore.getAll())['orcim.base'];
+  res.json(b && typeof b === 'object' && Number.isFinite(Number(b.latitude)) && Number.isFinite(Number(b.longitude)) ? b : null);
+});
+
 router.get('/', requireRoles('admin'), async (req, res) => {
   const s = await settingsStore.getAll(true);
   res.json(s);

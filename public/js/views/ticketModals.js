@@ -58,7 +58,7 @@ const TicketModals = (() => {
               <b>${esc(u.name)}${String(u.id) === String(eu.id) ? ' <span class="tg tg-teal">você</span>' : ''}${String(u.id) === atual ? ' <span class="tg tg-gray">atual</span>' : ''}</b>
               <small>${u.role === 'admin' ? 'Administrador Mestre' : 'Técnico'} · ${u.total ? `${u.total} chamado(s) em aberto` : 'sem chamados'}${u.atendendo ? ` · <span class="dp-ativo"><i class="dp-pulso"></i>atendendo #${u.atendendo.id}</span>` : ''}</small>
             </span>
-            <span class="dp-pills">${pill(4, u.p4)}${pill(3, u.p3)}${pill(2, u.p2)}${pill(1, u.p1)}</span>
+            <span class="dp-pills">${pill(1, u.p1)}${pill(2, u.p2)}${pill(3, u.p3)}${pill(4, u.p4)}</span>
           </label>`).join('')
           + (atual ? `<label class="at-op at-op-nenhum ${escolhido === '' ? 'sel' : ''}"><input type="radio" name="at-tec" value="" ${escolhido === '' ? 'checked' : ''}>
               <i class="bi bi-person-dash"></i><span class="at-op-tx"><b>Ninguém</b><small>Tira o técnico do chamado</small></span></label>` : '');

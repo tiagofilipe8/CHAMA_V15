@@ -381,7 +381,8 @@ Views.newTicket = async function newTicket(el) {
     pickedImpact = null;
     const levels = await API.get('/impact-levels' + (entityId ? `?entity_id=${encodeURIComponent(entityId)}` : ''));
     const box = document.getElementById('nt-impact-box');
-    box.innerHTML = levels.slice().sort((a, b) => b.sort_order - a.sort_order).map((l) => `
+    // do azul (Requisição) ao vermelho (Operação parada)
+    box.innerHTML = levels.slice().sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order).map((l) => `
       <div class="col-6">
         <label class="choice-card urg-card ${URGENCY_TONE[l.priority] || 'u-req'} w-100 h-100 d-block" title="${esc(l.examples ? 'Ex.: ' + l.examples : '')}">
           <input class="visually-hidden" type="radio" name="nt-impact" value="${l.id}">

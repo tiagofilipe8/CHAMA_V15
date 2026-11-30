@@ -439,7 +439,7 @@ const routes = [
   { re: /^#\/inventory\/(\d+)$/, view: (m) => (el) => Views.assetDetail(m[1], el) },
   { re: /^#\/admin\/users$/, view: () => Views.adminUsers },
   { re: /^#\/admin\/materials(\?.*)?$/, view: () => Views.adminMaterials },
-  { re: /^#\/admin\/entities$/, view: () => Views.adminEntities },
+  { re: /^#\/admin\/entities(\?.*)?$/, view: () => Views.adminEntities },
   { re: /^#\/admin\/categories$/, view: () => Views.adminCategories },
   { re: /^#\/admin\/settings$/, view: () => Views.adminSettings },
   { re: /^#\/admin\/roles$/, view: () => Views.adminRoles },

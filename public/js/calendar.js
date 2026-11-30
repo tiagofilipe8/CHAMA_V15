@@ -306,7 +306,7 @@ const CalendarUI = (() => {
         // número por urgência = só os em aberto; o reloginho fica em cima do número (atrasados daquela urgência)
         // e os resolvidos/fechados aparecem num ✓ verde ao lado
         const abertosDia = lst.filter((i) => !i.feito);
-        const cont = [4, 3, 2, 1].map((p) => [p, abertosDia.filter((i) => i.prioridade === p).length,
+        const cont = [1, 2, 3, 4].map((p) => [p, abertosDia.filter((i) => i.prioridade === p).length,
           abertosDia.filter((i) => i.prioridade === p && i.atrasado).length,
           abertosDia.filter((i) => i.prioridade === p && novo(i)).length]).filter(([, n]) => n);
         const feitos = lst.filter((i) => i.feito).length;
@@ -320,7 +320,7 @@ const CalendarUI = (() => {
         </button>`;
       }).join('');
 
-      $('.cg-legenda').innerHTML = `${[4, 3, 2, 1].map((p) => `<span><i class="cg-num ${URG_CLS[p]}"></i>${esc(nomes[p])}</span>`).join('')}
+      $('.cg-legenda').innerHTML = `${[1, 2, 3, 4].map((p) => `<span><i class="cg-num ${URG_CLS[p]}"></i>${esc(nomes[p])}</span>`).join('')}
         ${atraso ? '<span><i class="bi bi-alarm-fill cg-alarme"></i>atrasado (em cima do número)</span>' : ''}
         <span><i class="bi bi-check-lg cg-ok-leg"></i>resolvidos/fechados</span>
         <span><i class="bi bi-bell-fill cg-sino-leg"></i>teve novidade</span>
@@ -344,7 +344,7 @@ const CalendarUI = (() => {
         ${extras.length ? `<div class="cg-sep">Atrasados de antes (${extras.length})</div>${extras.map(itemLado).join('')}` : ''}`;
 
       const doMes = visiveis().filter((i) => i.dia.slice(0, 7) === mesIso);
-      $('.cg-resumo').textContent = `No mês: ${plural(doMes.length, 'chamado', 'chamados')} · ${[4, 3, 2, 1]
+      $('.cg-resumo').textContent = `No mês: ${plural(doMes.length, 'chamado', 'chamados')} · ${[1, 2, 3, 4]
         .map((p) => `${doMes.filter((i) => i.prioridade === p).length} ${nomes[p].toLowerCase()}`).join(' · ')} · ${doMes.filter((i) => i.aberto).length} ainda em aberto`;
       el.querySelectorAll('.cg-filtros [data-f]').forEach((b) => {
         b.classList.toggle('on', !!filtro[b.dataset.f]);

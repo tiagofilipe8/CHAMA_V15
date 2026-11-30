@@ -317,11 +317,16 @@ Views.adminUsers = async function adminUsers(el) {
 // ---------------- Entidades ----------------
 Views.adminEntities = async function adminEntities(el) {
   if (!(await guardRole('admin'))) return;
+  const abaIni = /aba=base/.test(location.hash) ? 'base' : 'empresas';
   el.innerHTML = `
-    <div class="d-flex justify-content-end mb-3">
-      <button class="btn btn-primary multi-empresa" id="btn-new-entity"><i class="bi bi-building-add"></i> Nova empresa</button>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+      <div class="seg" role="group" aria-label="O que ver">
+        <button type="button" data-aba-ent="empresas"><i class="bi bi-buildings"></i> ${window.EMPRESA_UNICA ? 'Empresa' : 'Empresas'}</button>
+        <button type="button" data-aba-ent="base"><i class="bi bi-house-gear"></i> Base da ORCIM</button></div>
+      <button class="btn btn-primary multi-empresa ms-auto" id="btn-new-entity"><i class="bi bi-building-add"></i> Nova empresa</button>
     </div>
-    <div class="row g-3" id="ent-grid">${spinner()}</div>`;
+    <div class="row g-3" id="ent-grid">${spinner()}</div>
+    <div class="d-none" id="base-orcim"></div>`;
 
   const load = async () => {
     try {
@@ -373,7 +378,70 @@ Views.adminEntities = async function adminEntities(el) {
     } catch (e) { showError(e); }
   };
 
+  // ---------- Base da ORCIM: de onde a equipe sai para as rotas (não é uma empresa atendida: só o básico e a localização) ----------
+  async function pintarBase() {
+    const box = document.getElementById('base-orcim');
+    let b = null;
+    try { b = await API.get('/settings/base-orcim'); } catch { /* ainda não cadastrada */ }
+    b = b || {};
+    box.innerHTML = `<div class="card panel-card base-orcim-card"><div class="card-body">
+      <div class="d-flex align-items-center gap-2 mb-3"><span class="base-ico"><i class="bi bi-house-gear-fill"></i></span>
+        <div><h6 class="mb-0">Base da ORCIM</h6><small class="text-muted">De onde a equipe sai para as rotas. Não é uma empresa atendida: basta o básico e a localização no mapa.</small></div></div>
+      <div class="row g-2">
+        <div class="col-md-6"><label class="form-label small mb-0" for="ob-nome">Nome</label><input class="form-control" id="ob-nome" maxlength="80" value="${esc(b.nome || 'Base da ORCIM')}"></div>
+        <div class="col-md-6"><label class="form-label small mb-0" for="ob-tel">Telefone</label><input class="form-control" id="ob-tel" maxlength="40" value="${esc(b.telefone || '')}"></div>
+        <div class="col-md-8"><label class="form-label small mb-0" for="ob-end">Endereço</label><input class="form-control" id="ob-end" maxlength="200" value="${esc(b.endereco || '')}"></div>
+        <div class="col-md-4"><label class="form-label small mb-0" for="ob-cid">Cidade / UF</label><input class="form-control" id="ob-cid" maxlength="80" value="${esc(b.cidade || '')}"></div>
+        <div class="col-md-4"><label class="form-label small mb-0" for="ob-lat">Latitude *</label><input class="form-control" id="ob-lat" inputmode="decimal" placeholder="-19.9191" value="${esc(b.latitude ?? '')}"></div>
+        <div class="col-md-4"><label class="form-label small mb-0" for="ob-lng">Longitude *</label><input class="form-control" id="ob-lng" inputmode="decimal" placeholder="-43.9386" value="${esc(b.longitude ?? '')}"></div>
+        <div class="col-md-4 d-flex align-items-end"><button type="button" class="btn btn-outline-secondary btn-sm w-100" id="ob-gps"><i class="bi bi-crosshair"></i> Usar minha localização</button></div>
+      </div>
+      <div class="form-text">Dica: no Google Maps, clique com o botão direito no lugar e clique nos números para copiar. Cole na Latitude: a Longitude vem junto.
+        <a href="#" id="ob-mapa" target="_blank" rel="noopener noreferrer">Ver no mapa</a></div>
+      <button class="btn btn-primary mt-3" id="ob-salvar"><i class="bi bi-check2"></i> Salvar a base</button>
+    </div></div>`;
+    const lat = box.querySelector('#ob-lat'); const lng = box.querySelector('#ob-lng');
+    const mapa = () => {
+      const a = box.querySelector('#ob-mapa');
+      const ok = Number.isFinite(parseFloat(lat.value)) && Number.isFinite(parseFloat(lng.value));
+      a.classList.toggle('d-none', !ok);
+      if (ok) a.href = `https://www.google.com/maps?q=${parseFloat(lat.value)},${parseFloat(lng.value)}`;
+    };
+    // colou "-19.91, -43.93" (do Google Maps) na latitude: separa os dois
+    lat.addEventListener('input', () => {
+      const m = lat.value.match(/^\s*(-?\d+\.\d+)\s*[,;]?\s+(-?\d+\.\d+)\s*$/) || lat.value.match(/^\s*(-?\d+\.\d+)\s*[,;]\s*(-?\d+\.\d+)\s*$/);
+      if (m) { lat.value = m[1]; lng.value = m[2]; }
+      mapa();
+    });
+    lng.addEventListener('input', mapa);
+    mapa();
+    box.querySelector('#ob-gps').addEventListener('click', () => {
+      if (!navigator.geolocation) { toast('Este navegador não informa a localização.', 'warning'); return; }
+      navigator.geolocation.getCurrentPosition((p) => { lat.value = p.coords.latitude.toFixed(6); lng.value = p.coords.longitude.toFixed(6); mapa(); },
+        () => toast('Não foi possível pegar a localização. Permita no navegador ou digite os números.', 'warning'), { enableHighAccuracy: true, timeout: 10000 });
+    });
+    box.querySelector('#ob-salvar').addEventListener('click', async () => {
+      const la = parseFloat(String(lat.value).replace(',', '.')); const lo = parseFloat(String(lng.value).replace(',', '.'));
+      if (!(la >= -90 && la <= 90) || !(lo >= -180 && lo <= 180)) { toast('Informe a latitude e a longitude da base (números do mapa).', 'warning'); lat.focus(); return; }
+      const base = {
+        nome: box.querySelector('#ob-nome').value.trim() || 'Base da ORCIM', telefone: box.querySelector('#ob-tel').value.trim(),
+        endereco: box.querySelector('#ob-end').value.trim(), cidade: box.querySelector('#ob-cid').value.trim(), latitude: la, longitude: lo,
+      };
+      try { await API.post('/settings', { 'orcim.base': base }); toast('Base da ORCIM salva. As rotas já podem sair dela.', 'success'); } catch (e) { showError(e); }
+    });
+  }
+  // abas: empresas | Base da ORCIM
+  const mostrarAba = (aba) => {
+    el.querySelectorAll('[data-aba-ent]').forEach((x) => x.classList.toggle('active', x.dataset.abaEnt === aba));
+    document.getElementById('ent-grid').classList.toggle('d-none', aba !== 'empresas');
+    document.getElementById('btn-new-entity').classList.toggle('d-none', aba !== 'empresas');
+    document.getElementById('base-orcim').classList.toggle('d-none', aba !== 'base');
+    if (aba === 'base') pintarBase();
+  };
+  el.querySelectorAll('[data-aba-ent]').forEach((x) => x.addEventListener('click', () => mostrarAba(x.dataset.abaEnt)));
+
   document.getElementById('btn-new-entity').onclick = () => openEntityModal(null);
+  mostrarAba(abaIni);
   await load();
 
   async function openEntityModal(id) {
@@ -1031,7 +1099,24 @@ Views.adminLocations = async function adminLocations(el) {
       <label class="form-check-label small d-flex align-items-center gap-1 ms-1"><input class="form-check-input mt-0" type="checkbox" id="l-inativas"> Mostrar inativas</label>
       <button class="btn btn-primary btn-sm ms-auto" id="btn-new-loc"><i class="bi bi-geo-alt"></i> Nova localização</button>
     </div></div>
+    <div id="l-base"></div>
     <div id="l-body">${spinner()}</div>`;
+  // a Base da ORCIM aparece em cima (é de onde saem as rotas); edita-se em Dados da empresa > Base da ORCIM
+  API.get('/settings/base-orcim').then((b) => {
+    const box = document.getElementById('l-base');
+    if (!box) return;
+    if (!b) {
+      box.innerHTML = Roles.isMaster(u) ? `<div class="aviso-org mb-3"><i class="bi bi-house-gear"></i> Cadastre a <b>Base da ORCIM</b> (de onde saem as rotas) em <a href="#/admin/entities?aba=base">Dados da empresa › Base da ORCIM</a>.</div>` : '';
+      return;
+    }
+    box.innerHTML = `<div class="card panel-card mb-3 base-orcim-linha"><div class="card-body py-2 d-flex align-items-center gap-3 flex-wrap">
+      <span class="base-ico"><i class="bi bi-house-gear-fill"></i></span>
+      <span class="flex-grow-1"><b>${esc(b.nome || 'Base da ORCIM')}</b> <span class="tg tg-teal">de onde saem as rotas</span>
+        <small class="d-block text-muted">${esc([b.endereco, b.cidade].filter(Boolean).join(' · ') || 'sem endereço')} · ${Number(b.latitude).toFixed(5)}, ${Number(b.longitude).toFixed(5)}${b.telefone ? ` · ${esc(b.telefone)}` : ''}</small></span>
+      <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps?q=${Number(b.latitude)},${Number(b.longitude)}"><i class="bi bi-map"></i> Mapa</a>
+      ${Roles.isMaster(u) ? '<a class="btn btn-sm btn-outline-primary" href="#/admin/entities?aba=base"><i class="bi bi-pencil"></i> Editar</a>' : ''}
+    </div></div>`;
+  }).catch(() => {});
 
   // Localizações separadas por empresa: um bloco por empresa, com as localizações dela em linhas
   let todas = [];

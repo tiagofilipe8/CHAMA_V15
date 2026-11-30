@@ -92,10 +92,10 @@ Views.relatorios = async function relatorios(el) {
             <button type="button" data-ag="">Automático</button><button type="button" data-ag="semana">Semana</button>
             <button type="button" data-ag="mes">Mês</button><button type="button" data-ag="ano">Ano</button>
           </div>
-          <span class="cz-flabel ms-md-3" id="rl-ent-rot" style="display:none"><i class="bi bi-building"></i> Empresa</span>
-          <select class="form-select form-select-sm cz-sel" id="rl-ent" style="display:none"></select>
-          <span class="cz-flabel"><i class="bi bi-geo-alt"></i> Posto</span>
-          <select class="form-select form-select-sm cz-sel" id="rl-posto"><option value="">Todos os postos</option></select>
+          <span class="cz-flabel ms-md-3" id="rl-ent-rot"><i class="bi bi-building"></i> Empresa</span>
+          <select class="form-select form-select-sm cz-sel" id="rl-ent"><option value="">Todas as empresas</option></select>
+          <span class="cz-flabel"><i class="bi bi-geo-alt"></i> Local</span>
+          <select class="form-select form-select-sm cz-sel" id="rl-posto"><option value="">Todos os locais</option></select>
         </div>
       </div>
 
@@ -168,18 +168,18 @@ Views.relatorios = async function relatorios(el) {
   let locais = [];
   const montarPostos = () => {
     const lista = locais.filter((l) => !prefs.entity || String(l.entity_id) === String(prefs.entity));
-    postoSel.innerHTML = '<option value="">Todos os postos</option>' + lista.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+    // os locais da empresa escolhida (com todas as empresas: os locais de todas)
+    postoSel.innerHTML = `<option value="">${prefs.entity ? 'Todos os locais da empresa' : 'Todos os locais'}</option>` + lista.sort((a, b) => a.name.localeCompare(b.name)).map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('');
     if (!lista.some((l) => String(l.id) === String(prefs.posto))) prefs.posto = '';
     postoSel.value = prefs.posto;
   };
   Promise.all([API.get('/entities').catch(() => []), API.get('/locations').catch(() => [])]).then(([ents, locs]) => {
     const ativas = (ents || []).filter((e) => e.active);
     locais = (locs || []).filter((l) => l.active !== false);
-    if (ativas.length > 1) {
-      entSel.innerHTML = '<option value="">Todas as empresas</option>' + ativas.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
-      entSel.value = ativas.some((e) => String(e.id) === String(prefs.entity)) ? prefs.entity : '';
-      entSel.style.display = ''; $('#rl-ent-rot').style.display = '';
-    } else prefs.entity = '';
+    // empresa sempre à mostra (mesmo com uma só); o local vem filtrado por ela
+    entSel.innerHTML = '<option value="">Todas as empresas</option>' + ativas.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+    entSel.value = ativas.some((e) => String(e.id) === String(prefs.entity)) ? prefs.entity : '';
+    prefs.entity = entSel.value;
     montarPostos();
   });
   entSel.addEventListener('change', () => { prefs.entity = entSel.value; salvar(); montarPostos(); });
