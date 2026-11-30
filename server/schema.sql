@@ -1143,3 +1143,53 @@ END $marco$;
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS detalhe TEXT;
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS metragem NUMERIC(6,1);
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS para_asset_id BIGINT REFERENCES assets(id) ON DELETE SET NULL;
+
+-- Catálogo genérico (30/11/2026): equipamentos, periféricos e consumíveis comuns nos postos, na conveniência e nos restaurantes.
+--   Nomes genéricos (sem marca). Só entra o que ainda não existe com nome parecido. O administrador muda em Cadastros > Materiais.
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'catalogo_generico') THEN
+    INSERT INTO materials (name, unit, description, sort_order, tipo, asset_type)
+    SELECT v.name, 'un', v.descr, v.ord, v.tipo, v.tp FROM (VALUES
+      ('Impressora multifuncional', 'Imprime, copia e digitaliza (escritório).', 26, 'equipamento', 'PRINTER', 'multifuncional'),
+      ('Impressora térmica (PDV)', 'Impressora de cupom do caixa.', 27, 'equipamento', 'PRINTER', 'impressora t[eé]rmica'),
+      ('Impressora de etiquetas', 'Para etiquetas de preço e de gôndola.', 28, 'equipamento', 'PRINTER', 'impressora de etiqueta'),
+      ('Mini PC', 'Computador pequeno (caixa, cardápio, painel).', 29, 'equipamento', 'COMPUTER', 'mini ?pc'),
+      ('Tablet', 'Tablet para comanda, pedidos ou conferência.', 30, 'equipamento', 'MOBILE_DEVICE', 'tablet'),
+      ('Roteador', 'Roteador de internet do local.', 31, 'equipamento', 'NETWORK_DEVICE', 'roteador'),
+      ('Switch de rede', 'Distribui a rede cabeada para os equipamentos.', 32, 'equipamento', 'NETWORK_DEVICE', 'switch'),
+      ('Access point (Wi-Fi)', 'Antena de Wi-Fi para ampliar o sinal.', 33, 'equipamento', 'NETWORK_DEVICE', 'access point|ponto de acesso'),
+      ('Servidor', 'Servidor local (sistema do posto, arquivos).', 34, 'equipamento', 'SERVER', 'servidor'),
+      ('TV / monitor de cardápio', 'Tela de cardápio ou de preços.', 35, 'equipamento', 'MONITOR', 'card[aá]pio|\btv\b'),
+      ('Estabilizador', 'Protege os equipamentos de variação de energia.', 36, 'equipamento', 'UPS', 'estabilizador'),
+      ('Câmera de segurança', 'Câmera do circuito interno (CFTV).', 37, 'equipamento', 'OTHER', 'c[aâ]mera de seguran|cftv'),
+      ('Mouse sem fio', 'Mouse com receptor USB (usa pilha).', 8, 'periferico', NULL, 'mouse sem fio'),
+      ('Teclado sem fio', 'Teclado com receptor USB (usa pilha).', 9, 'periferico', NULL, 'teclado sem fio'),
+      ('Kit teclado e mouse', 'Teclado e mouse juntos.', 10, 'periferico', NULL, 'kit teclado'),
+      ('Teclado numérico', 'Teclado só de números (caixa).', 11, 'periferico', NULL, 'teclado num'),
+      ('Webcam', 'Câmera para reunião e atendimento por vídeo.', 12, 'periferico', NULL, 'webcam'),
+      ('Leitor de código de barras', 'Leitor do caixa (USB).', 13, 'periferico', NULL, 'leitor de c[oó]digo'),
+      ('Gaveta de dinheiro (PDV)', 'Gaveta do caixa ligada à impressora.', 14, 'periferico', NULL, 'gaveta'),
+      ('Caixa de som', 'Caixa de som para o computador.', 15, 'periferico', NULL, 'caixa de som'),
+      ('Cabo HDMI', 'Liga o computador ao monitor ou à TV.', 16, 'periferico', NULL, 'cabo hdmi'),
+      ('Cabo VGA', 'Cabo de vídeo para monitor antigo.', 17, 'periferico', NULL, 'cabo vga'),
+      ('Cabo de força', 'Cabo de energia do computador, monitor ou impressora.', 18, 'periferico', NULL, 'cabo de for[cç]a'),
+      ('Cabo USB', 'Cabo USB (impressora, leitor, celular).', 19, 'periferico', NULL, 'cabo usb'),
+      ('Adaptador HDMI-VGA', 'Liga uma saída HDMI num monitor VGA.', 20, 'periferico', NULL, 'adaptador'),
+      ('Extensão / filtro de linha', 'Régua de tomadas com proteção.', 21, 'periferico', NULL, 'extens[aã]o|filtro de linha'),
+      ('Carregador de notebook', 'Fonte do notebook (informe o modelo).', 22, 'periferico', NULL, 'carregador'),
+      ('Fonte de alimentação (PC)', 'Fonte interna do computador.', 23, 'periferico', NULL, 'fonte de alimenta'),
+      ('Hub USB', 'Mais portas USB no computador.', 24, 'periferico', NULL, 'hub'),
+      ('Pen drive', 'Para levar arquivos.', 25, 'periferico', NULL, 'pen ?drive'),
+      ('HD externo', 'Backup e arquivos grandes.', 26, 'periferico', NULL, 'hd externo'),
+      ('SSD', 'Disco para deixar o computador mais rápido.', 27, 'periferico', NULL, '\bssd\b'),
+      ('Memória RAM', 'Mais memória para o computador.', 28, 'periferico', NULL, 'mem[oó]ria'),
+      ('Suporte de monitor', 'Suporte de mesa ou de parede.', 29, 'periferico', NULL, 'suporte'),
+      ('Mousepad', 'Base para o mouse.', 30, 'periferico', NULL, 'mousepad|mouse pad'),
+      ('Refil de tinta (impressora tanque)', 'Tinta para impressora de tanque. Informe a cor e o modelo.', 45, 'consumivel', NULL, 'refil'),
+      ('Fita dupla face', 'Para fixar etiquetas, cabos e suportes.', 46, 'consumivel', NULL, 'dupla face')
+    ) AS v(name, descr, ord, tipo, tp, chave)
+    WHERE NOT EXISTS (SELECT 1 FROM materials m WHERE m.name ~* v.chave OR lower(m.name) = lower(v.name));
+    INSERT INTO schema_marcos (nome) VALUES ('catalogo_generico');
+  END IF;
+END $marco$;
