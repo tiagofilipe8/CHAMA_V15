@@ -228,3 +228,7 @@ const matFotoUrl = (m) => (m && m.foto_path && m.id
 const matIcone = (m) => (window.Jogo ? Jogo.icone({ name: (m && m.name) || '', type: (m && m.asset_type) || ((m && m.tipo) === 'periferico' ? 'PERIPHERAL' : 'OTHER') })
   : (MAT_TIPOS[m && m.tipo] || {}).icone || 'bi-box-seam');
 window.matFotoUrl = matFotoUrl; window.matIcone = matIcone;
+
+// detalhe da linha do pedido: a metragem do cabo ou a impressora do toner / cilindro
+const matDetalhe = (m) => (m && m.detalhe ? `<span class="mt-det" title="${esc(m.detalhe)}"><i class="bi ${/impressora/i.test(m.detalhe) ? 'bi-printer' : 'bi-rulers'}"></i>${esc(m.detalhe)}</span>` : '');
+window.matDetalhe = matDetalhe;

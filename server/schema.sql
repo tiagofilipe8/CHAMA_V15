@@ -1125,3 +1125,9 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('consumiveis_sugeridos');
   END IF;
 END $marco$;
+
+-- Detalhe do item do pedido (30/11/2026): a metragem do cabo e a impressora do toner / cilindro.
+--   detalhe = o texto que aparece ao lado do nome ("3 m", "impressora ORC-0012 · HP M428").
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS detalhe TEXT;
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS metragem NUMERIC(6,1);
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS para_asset_id BIGINT REFERENCES assets(id) ON DELETE SET NULL;

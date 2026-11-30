@@ -234,6 +234,12 @@ Views.newTicket = async function newTicket(el) {
       const bt = e.target.closest('[data-d]');
       if (!bt && vistaMat === 'lista') return;
       const id = card.dataset.mat;
+      // toner / cilindro / cabo: o "+" e o clique abrem a janelinha (impressora ou metros); o "−" tira da última linha
+      const mat = materiais.find((x) => String(x.id) === id);
+      if (mat && tipoDetalhe(mat)) {
+        if (bt && Number(bt.dataset.d) < 0) { const ls = detalhes[mat.id] || []; if (ls.length) mudarLinha(mat, ls[ls.length - 1], -1); pintarMateriais(); } else abrirDetalhe(mat);
+        return;
+      }
       qtds[id] = Math.min(999, Math.max(0, (qtds[id] || 0) + (bt ? Number(bt.dataset.d) : 1)));
       pintarMateriais();
       caixa.querySelector(`[data-mat="${id}"]`)?.focus({ preventScroll: true });
@@ -258,21 +264,23 @@ Views.newTicket = async function newTicket(el) {
     else if (!ver.length) lista.innerHTML = `<div class="nt-mat-vazio"><i class="bi bi-search"></i> Nada encontrado${texto ? ` para "<b>${esc(texto)}</b>"` : ''}. Sugira o item aqui embaixo.</div>`;
     else if (vistaMat === 'grade') {
       lista.innerHTML = `<div class="nt-mat-grade">${ver.map((m) => {
-        const n = qtds[m.id] || 0;
+        const n = qtdDe(m);
+        const td = tipoDetalhe(m);
         return `<div class="nt-mat-card ${GRUPO_TIPO[m.tipo] || 'g-sem'} ${n ? 'on' : ''}" data-mat="${m.id}" role="button" tabindex="0" aria-label="${esc(m.name)}${n ? `, ${n} no pedido` : ''}" title="${esc(m.description || m.name)}">
           <span class="nt-mat-ico">${matFotoUrl(m) ? `<img src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${iconeMat(m)}"></i>`}</span>
           <span class="nt-mat-nome">${esc(m.name)}</span>
           <small>${esc((MAT_TIPOS[m.tipo] || {}).nome || '')}${m.unit ? ` · ${esc(m.unit)}` : ''}</small>
+          ${td ? `<small class="nt-mat-dica"><i class="bi ${td === 'impressora' ? 'bi-printer' : 'bi-rulers'}"></i>${n ? esc(resumoDet(m)) : td === 'impressora' ? 'escolha a impressora' : 'escolha os metros'}</small>` : ''}
           ${n ? `<b class="nt-mat-n">x${n}</b><span class="nt-mat-mm"><button type="button" data-d="-1" aria-label="Um a menos"><i class="bi bi-dash"></i></button><button type="button" data-d="1" aria-label="Um a mais"><i class="bi bi-plus"></i></button></span>` : ''}
         </div>`;
       }).join('')}</div>`;
     } else {
       lista.innerHTML = ver.map((m) => `
-        <div class="nt-mat-row ${qtds[m.id] ? 'on' : ''}" data-mat="${m.id}">
-          <span class="nt-mat-nome">${matFotoUrl(m) ? `<img class="nt-mat-mini" src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${iconeMat(m)} me-1"></i>`}${esc(m.name)}${m.unit ? ` <small class="text-muted">(${esc(m.unit)})</small>` : ''} ${matTipoTag(m.tipo)}</span>
+        <div class="nt-mat-row ${qtdDe(m) ? 'on' : ''}" data-mat="${m.id}">
+          <span class="nt-mat-nome">${matFotoUrl(m) ? `<img class="nt-mat-mini" src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${iconeMat(m)} me-1"></i>`}${esc(m.name)}${m.unit ? ` <small class="text-muted">(${esc(m.unit)})</small>` : ''} ${matTipoTag(m.tipo)}${tipoDetalhe(m) && qtdDe(m) ? ` <small class="nt-mat-dica"><i class="bi ${tipoDetalhe(m) === 'impressora' ? 'bi-printer' : 'bi-rulers'}"></i>${esc(resumoDet(m))}</small>` : ''}</span>
           <span class="nt-mat-qtd">
             <button type="button" class="btn btn-sm btn-outline-secondary" data-d="-1" aria-label="Menos ${esc(m.name)}"><i class="bi bi-dash-lg"></i></button>
-            <b>${qtds[m.id] || 0}</b>
+            <b>${qtdDe(m)}</b>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-d="1" aria-label="Mais ${esc(m.name)}"><i class="bi bi-plus-lg"></i></button>
           </span>
         </div>`).join('');
@@ -282,13 +290,114 @@ Views.newTicket = async function newTicket(el) {
   function pintarResumo() {
     const box = document.getElementById('nt-mat-resumo');
     if (!box || !materiais) return;
-    const escolhidos = materiais.filter((m) => qtds[m.id] > 0);
+    const escolhidos = materiais.filter((m) => qtdDe(m) > 0);
     if (!escolhidos.length && !sugestoes.length) { box.innerHTML = ''; return; }
     box.innerHTML = `<b><i class="bi bi-bag-check"></i> Seu pedido:</b>
-      ${escolhidos.map((m) => `<span class="nt-res-it ${GRUPO_TIPO[m.tipo] || ''}">${qtds[m.id]}× ${esc(m.name)}<button type="button" data-tirar="${m.id}" aria-label="Tirar ${esc(m.name)}">×</button></span>`).join('')}
+      ${escolhidos.map((m) => (tipoDetalhe(m)
+    ? (detalhes[m.id] || []).map((l) => `<span class="nt-res-it ${GRUPO_TIPO[m.tipo] || ''}">${l.quantity}× ${esc(m.name)} <em>${esc(l.rotulo)}</em><button type="button" data-tirar-det="${m.id}" data-k="${esc(l.k)}" aria-label="Tirar ${esc(m.name)} ${esc(l.rotulo)}">×</button></span>`).join('')
+    : `<span class="nt-res-it ${GRUPO_TIPO[m.tipo] || ''}">${qtds[m.id]}× ${esc(m.name)}<button type="button" data-tirar="${m.id}" aria-label="Tirar ${esc(m.name)}">×</button></span>`)).join('')}
       ${sugestoes.map((s, i) => `<span class="nt-res-it sug">${s.quantity}× ${esc(s.name)} <em>sugestão</em><button type="button" data-tirar-sug="${i}" aria-label="Tirar ${esc(s.name)}">×</button></span>`).join('')}`;
     box.querySelectorAll('[data-tirar]').forEach((b) => b.addEventListener('click', () => { qtds[b.dataset.tirar] = 0; pintarMateriais(); }));
     box.querySelectorAll('[data-tirar-sug]').forEach((b) => b.addEventListener('click', () => { sugestoes.splice(Number(b.dataset.tirarSug), 1); pintarResumo(); }));
+    box.querySelectorAll('[data-tirar-det]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.tirarDet; detalhes[id] = (detalhes[id] || []).filter((l) => l.k !== b.dataset.k); pintarMateriais();
+    }));
+  }
+
+  // ---------- detalhe do item: impressora (toner / cilindro) e metragem (cabos) ----------
+  //   ao pôr o item no pedido abre uma janelinha: para qual impressora do local é o toner? de quantos metros é o cabo?
+  //   O mesmo material pode ir em várias linhas (ex.: 2 cabos de 3 m e 1 de 10 m).
+  const detalhes = {}; // material_id -> [{ k, quantity, metragem, para_asset_id, rotulo }]
+  const METROS = [1, 1.5, 2, 3, 5, 10, 15, 20];
+  const fmtM = (v) => `${String(v).replace('.', ',')} m`;
+  const tipoDetalhe = (m) => {
+    const n = semAcento(m.name);
+    if (/toner|cartucho|cilindro|drum|unidade de imagem|fotocondutor/.test(n)) return 'impressora';
+    if (m.tipo === 'periferico' && /\bcabo/.test(n)) return 'metragem';
+    return null;
+  };
+  const qtdDe = (m) => (tipoDetalhe(m) ? (detalhes[m.id] || []).reduce((s, l) => s + l.quantity, 0) : (qtds[m.id] || 0));
+  const ehImpressora = (a) => a.type === 'PRINTER' || /impressora|multifuncional/.test(semAcento(a.name));
+  const mudarLinha = (m, linha, d) => {
+    const ls = detalhes[m.id] || [];
+    let l = ls.find((x) => x.k === linha.k);
+    if (!l) { if (d <= 0) return; l = { ...linha, quantity: 0 }; ls.push(l); }
+    l.quantity = Math.min(999, Math.max(0, l.quantity + d));
+    detalhes[m.id] = ls.filter((x) => x.quantity > 0);
+  };
+  const resumoDet = (m) => (detalhes[m.id] || []).map((l) => `${l.quantity}× ${l.rotulo}`).join(' · ');
+  function abrirDetalhe(m) {
+    const tipo = tipoDetalhe(m);
+    const locSel = document.getElementById('nt-location');
+    const loc = locSel.value;
+    const locNome = loc ? (locSel.selectedOptions[0]?.textContent || '').trim() : '';
+    const md = document.createElement('div');
+    md.className = 'modal fade nt-det-modal';
+    md.tabIndex = -1;
+    md.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi ${tipo === 'impressora' ? 'bi-printer' : 'bi-rulers'} me-2"></i>${tipo === 'impressora' ? 'Para qual impressora?' : 'De quantos metros?'}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <div class="nt-det-item"><span class="nt-det-ico"><i class="bi ${iconeMat(m)}"></i></span><span><b>${esc(m.name)}</b>
+          <small>${tipo === 'impressora' ? 'Escolha a impressora que vai receber. Cada impressora usa o seu modelo.' : 'Escolha o tamanho. Dá para pedir cabos de tamanhos diferentes.'}</small></span></div>
+        <div id="nt-det-corpo"></div>
+      </div>
+      <div class="modal-footer"><span class="me-auto small text-muted" id="nt-det-total"></span><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Pronto</button></div>
+    </div></div>`;
+    document.body.appendChild(md);
+    const modal = new bootstrap.Modal(md);
+    const corpo = md.querySelector('#nt-det-corpo');
+    const linhas = {}; // k -> linha
+    const qtdLinha = (k) => ((detalhes[m.id] || []).find((x) => x.k === k) || {}).quantity || 0;
+    const contador = (k) => `<span class="nt-det-qtd"><button type="button" class="btn btn-sm btn-outline-secondary" data-dd="-1" data-k="${esc(k)}" aria-label="Um a menos"><i class="bi bi-dash-lg"></i></button><b>${qtdLinha(k)}</b><button type="button" class="btn btn-sm btn-outline-secondary" data-dd="1" data-k="${esc(k)}" aria-label="Um a mais"><i class="bi bi-plus-lg"></i></button></span>`;
+    const impressoras = ativosCache.filter((a) => ehImpressora(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
+    const pintar = () => {
+      if (tipo === 'metragem') {
+        const extras = (detalhes[m.id] || []).filter((l) => !METROS.includes(l.metragem)).map((l) => l.metragem);
+        const todos = [...METROS, ...extras].sort((a, b) => a - b);
+        todos.forEach((v) => { linhas[`m${v}`] = { k: `m${v}`, metragem: v, rotulo: fmtM(v) }; });
+        corpo.innerHTML = `<div class="nt-det-grade">${todos.map((v) => `<div class="nt-det-linha ${qtdLinha(`m${v}`) ? 'on' : ''}"><b class="nt-det-m">${fmtM(v)}</b>${contador(`m${v}`)}</div>`).join('')}</div>
+          <div class="nt-det-outra"><label for="nt-det-m">Outro tamanho</label>
+            <input type="number" class="form-control form-control-sm" id="nt-det-m" min="0.5" max="300" step="0.5" placeholder="ex.: 25"><span>m</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="nt-det-add"><i class="bi bi-plus-lg"></i> Pôr no pedido</button></div>`;
+        corpo.querySelector('#nt-det-add').addEventListener('click', () => {
+          const v = Math.round(Number(String(corpo.querySelector('#nt-det-m').value).replace(',', '.')) * 10) / 10;
+          if (!(v > 0 && v <= 300)) { toast('Escolha de 0,5 a 300 metros.', 'warning'); return; }
+          mudarLinha(m, { k: `m${v}`, metragem: v, rotulo: fmtM(v) }, 1); pintar(); pintarMateriais();
+        });
+      } else {
+        const aqui = impressoras.filter((a) => loc && String(a.location_id || '') === String(loc));
+        const outras = impressoras.filter((a) => !aqui.includes(a));
+        const linhaImp = (a) => {
+          const k = `a${a.id}`;
+          linhas[k] = { k, para_asset_id: String(a.id), rotulo: `impressora ${a.asset_tag ? `${a.asset_tag} · ` : ''}${a.name}` };
+          return `<div class="nt-det-linha imp ${qtdLinha(k) ? 'on' : ''}"><span class="nt-det-foto">${a.display_photo_id && typeof invPhotoUrl === 'function' ? `<img src="${invPhotoUrl(a.id, a.display_photo_id)}" alt="" loading="lazy">` : '<i class="bi bi-printer"></i>'}</span>
+            <span class="nt-det-rot"><b>${esc(a.name)}</b><small>${a.asset_tag ? `<span class="nt-me-etq">${esc(a.asset_tag)}</span> ` : ''}${esc([a.model, a.location_name].filter(Boolean).join(' · '))}</small></span>${contador(k)}</div>`;
+        };
+        linhas.nao_sei = { k: 'nao_sei', para_asset_id: 'nao_sei', rotulo: 'impressora: não sei qual' };
+        corpo.innerHTML = `${aqui.length ? `<div class="nt-det-gtit"><i class="bi bi-geo-alt"></i>Neste local${locNome ? ` · ${esc(locNome)}` : ''}</div>${aqui.map(linhaImp).join('')}`
+          : `<div class="nt-det-aviso"><i class="bi bi-info-circle"></i>${loc ? `Nenhuma impressora cadastrada em <b>${esc(locNome)}</b>.` : 'Escolha a localização do chamado para ver as impressoras dela.'} Escolha outra abaixo ou "Não sei qual".</div>`}
+          ${outras.length ? `<details class="nt-det-outras" ${aqui.length ? '' : 'open'}><summary>${aqui.length ? 'Impressoras de outros locais' : 'Impressoras da empresa'} (${outras.length})</summary>${outras.map(linhaImp).join('')}</details>` : ''}
+          <div class="nt-det-linha nao ${qtdLinha('nao_sei') ? 'on' : ''}"><span class="nt-det-foto"><i class="bi bi-question-lg"></i></span>
+            <span class="nt-det-rot"><b>Não sei qual / não está na lista</b><small>A TI confere qual é a impressora.</small></span>${contador('nao_sei')}</div>`;
+      }
+      const total = qtdDe(m);
+      md.querySelector('#nt-det-total').textContent = total ? `${total} no pedido: ${resumoDet(m)}` : 'Nada escolhido ainda.';
+    };
+    corpo.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-dd]');
+      if (!b || !linhas[b.dataset.k]) return;
+      mudarLinha(m, linhas[b.dataset.k], Number(b.dataset.dd));
+      pintar(); pintarMateriais();
+    });
+    // só uma impressora no local e nada escolhido ainda: já põe 1 nela (dá para mudar)
+    if (tipo === 'impressora' && !qtdDe(m)) {
+      const aqui = impressoras.filter((a) => loc && String(a.location_id || '') === String(loc));
+      if (aqui.length === 1) mudarLinha(m, { k: `a${aqui[0].id}`, para_asset_id: String(aqui[0].id), rotulo: `impressora ${aqui[0].asset_tag ? `${aqui[0].asset_tag} · ` : ''}${aqui[0].name}` }, 1);
+    }
+    pintar();
+    md.addEventListener('hidden.bs.modal', () => { md.remove(); pintarMateriais(); });
+    modal.show();
   }
 
   // ---------- solicitar manutenção ----------
@@ -890,7 +999,9 @@ Views.newTicket = async function newTicket(el) {
     if (chooseEntity && !entityId) { needWhere(); return; }
     if (!locSel.disabled && !locSel.value) { needWhere(); return; }
     if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-1'), 'Escolha o que você precisa.'); return; }
-    const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([id, q]) => ({ material_id: Number(id), quantity: q }));
+    const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([id, q]) => ({ material_id: Number(id), quantity: q }))
+      .concat(Object.entries(detalhes).flatMap(([id, ls]) => ls.filter((l) => l.quantity > 0).map((l) => ({ material_id: Number(id), quantity: l.quantity,
+        ...(l.metragem ? { metragem: l.metragem } : {}), ...(l.para_asset_id ? { para_asset_id: l.para_asset_id } : {}) }))));
     if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-2'), 'Escolha pelo menos um material (ou sugira um item).'); return; }
     const manutSel = document.getElementById('nt-manut-equip');
     if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }

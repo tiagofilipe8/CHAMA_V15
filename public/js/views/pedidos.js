@@ -13,7 +13,7 @@ const PedidoUI = (() => {
       const m = document.createElement('div');
       m.className = 'modal fade';
       m.innerHTML = `<div class="modal-dialog modal-sm modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-arrow-in-down me-1"></i> Entregar: ${esc(item.name)}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-arrow-in-down me-1"></i> Entregar: ${esc(item.name)}${item.detalhe ? ` <small class="text-muted">(${esc(item.detalhe)})</small>` : ''}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <div class="small text-muted mb-2">Para onde vai no ${esc(item.location_name || 'posto')}?</div>
           <div class="es-razoes">
@@ -43,7 +43,7 @@ const PedidoUI = (() => {
     const st = m.status || 'solicitado';
     if (podeMudar) linhas.set(String(m.id), { t, m, op: { vePreco, locais } });
     // tipo do material (consumível, equipamento, periférico) e, se foi sugestão, o atalho para cadastrar
-    const tipoESugestao = `${matTipoTag(m.tipo)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
+    const tipoESugestao = `${matDetalhe(m)}${matTipoTag(m.tipo)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
     const total = m.price !== undefined && m.price !== null ? Number(m.price) * Number(m.quantity || 1) : null;
     const localSel = m.location_id || t.location_id || '';
     const ativos = (m.asset_ids || []).filter(Boolean);
@@ -108,7 +108,7 @@ const PedidoUI = (() => {
     md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h6 class="mb-0"><i class="bi bi-hand-index-thumb me-1"></i> Atender o pedido</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matTipoTag(m.tipo)}${pedidoTag(st)}</div>
+        <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${matTipoTag(m.tipo)}${pedidoTag(st)}</div>
         ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
         <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${esc(t.number || `#${t.id}`)}</a> · pedido por ${esc(t.requester_name || '—')} · vai para
           <select class="form-select form-select-sm d-inline-block w-auto" data-posto title="Posto para onde o item vai">${postos.map((l) => `<option value="${l.id}" ${String(l.id) === locId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
@@ -196,7 +196,7 @@ const PedidoUI = (() => {
         enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou' }); feito('Na ORCIM: pronto para sair para o local.'); });
       } else if (acao === 'entregar') {
         enviar(b, async () => {
-          const destino = await perguntarDestino({ name: m.name, location_name: locNome, padrao: m.destino || (m.tipo === 'consumivel' ? 'nenhum' : '') });
+          const destino = await perguntarDestino({ name: m.name, detalhe: m.detalhe, location_name: locNome, padrao: m.destino || (m.tipo === 'consumivel' ? 'nenhum' : '') });
           if (!destino) { b.disabled = false; return; }
           await API.post(`${url}/entregar`, { destino }); feito('Entregue e registrado.');
         });
@@ -404,7 +404,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         </div>
         <div class="mp-itens">${ms.map((m) => `
           <div class="mp-item">
-            <div class="mp-item-tx">${Item.titulo({ name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>` })}
+            <div class="mp-item-tx">${Item.titulo({ name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
               <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.location_name && m.status !== 'cancelado' && !m.origem_local ? ` · vai para ${esc(m.location_name)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
               ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>

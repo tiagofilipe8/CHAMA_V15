@@ -476,9 +476,16 @@ router.post('/', async (req, res) => {
     impact_id, needed_by, location_id, materials,
   } = req.body || {};
   // Pedido de material: itens da lista (o texto vira opcional)
+  //   cada linha pode trazer a metragem (cabos) e a impressora (toner / cilindro); o mesmo material pode vir
+  //   em mais de uma linha (ex.: 2 cabos de 3 m e 1 de 10 m)
   const itensPedidos = Array.isArray(materials)
-    ? materials.map((m) => ({ id: parseInt(m.material_id, 10), qtd: parseInt(m.quantity, 10) }))
-      .filter((m) => m.id > 0 && m.qtd > 0 && m.qtd <= 999)
+    ? materials.map((m) => {
+      const met = Number(String(m.metragem ?? '').replace(',', '.'));
+      const imp = String(m.para_asset_id ?? '');
+      return { id: parseInt(m.material_id, 10), qtd: parseInt(m.quantity, 10),
+        metragem: Number.isFinite(met) && met > 0 && met <= 300 ? Math.round(met * 10) / 10 : null,
+        para_asset_id: /^\d+$/.test(imp) ? imp : null, impNaoSei: imp === 'nao_sei' };
+    }).filter((m) => m.id > 0 && m.qtd > 0 && m.qtd <= 999).slice(0, 60)
     : [];
   let description = req.body?.description;
   let materiaisOk = [];
@@ -487,8 +494,13 @@ router.post('/', async (req, res) => {
       [itensPedidos.map((m) => m.id)]);
     const mapa = new Map(rows.map((r) => [r.id, r]));
     materiaisOk = itensPedidos.filter((m) => mapa.has(String(m.id)) || mapa.has(m.id))
-      .map((m) => ({ ...(mapa.get(String(m.id)) || mapa.get(m.id)), qtd: m.qtd }));
+      .map((m) => ({ ...(mapa.get(String(m.id)) || mapa.get(m.id)), qtd: m.qtd, metragem: m.metragem, para_asset_id: m.para_asset_id, impNaoSei: m.impNaoSei }));
   }
+  // o texto do detalhe (a impressora entra depois de conferir que é da empresa do chamado)
+  const detalheDe = (m, imp) => [m.metragem ? `${String(m.metragem).replace('.', ',')} m` : '',
+    imp ? `impressora ${imp.asset_tag ? `${imp.asset_tag} · ` : ''}${imp.name}${imp.model && !String(imp.name).includes(imp.model) ? ` ${imp.model}` : ''}`
+      : m.impNaoSei ? 'impressora: não sei qual (a TI confere)' : ''].filter(Boolean).join(' · ') || null;
+  materiaisOk.forEach((m) => { m.detalhe = detalheDe(m, null); });
   // itens que a pessoa não achou na lista e sugeriu (a ORCIM cadastra o material e ele entra no pedido)
   const TIPOS_MAT = ['consumivel', 'periferico', 'equipamento'];
   const sugestoes = Array.isArray(req.body?.sugestoes) ? req.body.sugestoes.slice(0, 10).map((s) => ({
@@ -498,12 +510,13 @@ router.post('/', async (req, res) => {
   if (materiaisOk.length || sugestoes.length) {
     const NOME_TIPO = { consumivel: 'consumível', periferico: 'periférico', equipamento: 'equipamento' };
     const lista = [
-      ...materiaisOk.map((m) => `- ${m.qtd} ${m.unit || 'un'} · ${m.name} (${NOME_TIPO[m.tipo] || 'periférico'})`),
+      ...materiaisOk.map((m) => `- ${m.qtd} ${m.unit || 'un'} · ${m.name}${m.detalhe ? ` — ${m.detalhe}` : ''} (${NOME_TIPO[m.tipo] || 'periférico'})`),
       ...sugestoes.map((s) => `- ${s.qtd} un · ${s.name} (sugestão: ainda não está na lista${s.tipo ? `; ${NOME_TIPO[s.tipo]}` : ''})`),
     ].join('\n');
     const obs = String(description || '').trim();
     description = `Requisição de materiais:\n${lista}${obs ? `\n\nObservações: ${obs}` : ''}`;
   }
+  const obsOriginal = String(req.body?.description || '').trim();
   if (!description || !String(description).trim()) {
     const cid = parseInt(simple_category_id || category_id, 10);
     const mat = cid ? (await query('SELECT is_material FROM categories WHERE id = $1', [cid])).rows[0] : null;
@@ -519,6 +532,25 @@ router.post('/', async (req, res) => {
     entId = entId && canAccessEntity(user, entId) ? entId : user.entity_id;
   }
   if (!entId) return res.status(422).json({ error: 'Informe a empresa do chamado.' });
+  // impressora do toner / cilindro: só vale uma impressora da empresa do chamado
+  const idsImp = [...new Set(materiaisOk.map((m) => m.para_asset_id).filter(Boolean))];
+  if (idsImp.length) {
+    const imps = (await query('SELECT id, name, asset_tag, model FROM assets WHERE id = ANY($1::bigint[]) AND entity_id = $2', [idsImp, entId])).rows;
+    const porId = new Map(imps.map((a) => [String(a.id), a]));
+    materiaisOk.forEach((m) => {
+      const a = m.para_asset_id ? porId.get(String(m.para_asset_id)) : null;
+      if (!a) m.para_asset_id = null;
+      m.detalhe = detalheDe(m, a);
+    });
+    const NOME_TIPO2 = { consumivel: 'consumível', periferico: 'periférico', equipamento: 'equipamento' };
+    const linhas = description.split('\n');
+    const ini = linhas.indexOf('Requisição de materiais:');
+    if (ini >= 0) {
+      materiaisOk.forEach((m, i) => { linhas[ini + 1 + i] = `- ${m.qtd} ${m.unit || 'un'} · ${m.name}${m.detalhe ? ` — ${m.detalhe}` : ''} (${NOME_TIPO2[m.tipo] || 'periférico'})`; });
+      description = linhas.join('\n');
+    }
+  }
+  void obsOriginal;
 
   // Categoria (obrigatoria), do perfil de opções da empresa
   const perfilEnt = await perfilDaEmpresa(entId);
@@ -655,8 +687,8 @@ router.post('/', async (req, res) => {
     for (const m of materiaisOk) {
       const tipo = m.tipo || 'periferico';
       const tipoInv = tipo === 'equipamento' ? (m.asset_type || 'OTHER') : tipo === 'consumivel' ? 'OTHER' : 'PERIPHERAL';
-      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null]);
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, detalhe, metragem, para_asset_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null, m.detalhe || null, m.metragem || null, m.para_asset_id || null]);
     }
     // sugestões: entram no pedido como item ainda sem cadastro; a ORCIM é avisada para cadastrar
     for (const s of sugestoes) {
@@ -728,7 +760,7 @@ router.get('/:id', async (req, res) => {
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.location_id, l.name AS location_name, u.name AS status_by_name,
-                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao
+                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id
            FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id
            WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);

@@ -219,6 +219,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
     if (!x) { box.innerHTML = '<span class="ig-vazio-tx">Clique num item para ver os detalhes.</span>'; return; }
     const { t, m } = x;
     box.innerHTML = `<div class="ig-det-it">${Item.titulo({ name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, pedido_ticket_id: t.id, location_id: x.loc, location_name: x.locNome, entity_id: t.entity_id, asset_id: (m.asset_ids || [])[0] || null }, { estado: false })}</div>
+      ${m.detalhe ? `<div class="ig-det-info">${matDetalhe(m)}</div>` : ''}
       <div class="ig-det-info">${m.quantity} ${esc(m.unit || 'un')} · chamado <a href="#/tickets/${t.id}">#${t.id}</a> ${esc(t.title)} · pedido por ${esc(t.requester_name || '—')}${m.previsao && m.status !== 'entregue' ? ` · entrega prevista ${Jogo.dia(m.previsao)}` : ''}${vePreco && m.price != null ? ` · ${invMoeda(Number(m.price) * Number(m.quantity || 1))}` : ''}</div>
       <div class="ig-det-bt">${podeMudar && !['entregue', 'cancelado'].includes(m.status) ? '<button type="button" class="btn btn-sm ig-bt" data-atender><i class="bi bi-hand-index-thumb"></i> Atender</button>' : ''}
         <a class="btn btn-sm ig-bt" href="#/tickets/${t.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir o chamado</a></div>`;
@@ -255,6 +256,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
     const { t, m } = x;
     const etapa = (ETAPAS.find(([k]) => k === m.status) || [])[1] || m.status;
     return `<b class="ig-tip-nome r-${RARO[m.status] || 'cz'}">${esc(m.name)}</b>
+      ${m.detalhe ? `<span>${esc(m.detalhe)}</span>` : ''}
       <span>${m.quantity} ${esc(m.unit || 'un')} · chamado #${t.id}</span>
       <span class="r-${RARO[m.status] || 'cz'}">${esc(etapa)}${m.origem_local ? ' · do estoque do local' : m.origem_orcim && m.status !== 'entregue' ? ' · sai da ORCIM' : ''}</span>
       <span><i class="bi bi-geo-alt"></i> vai para ${esc(x.locNome)}</span>
@@ -283,7 +285,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
       if (!(PODE[x.m.status] || []).includes(para)) { toast('Arraste para a etapa seguinte. Para outras mudanças, use "Atender".', 'warning'); return; }
       const nomePara = (ETAPAS.find(([k]) => k === para) || [])[1];
       if (para === 'entregue') {
-        const destino = await PedidoUI.perguntarDestino({ name: x.m.name, location_name: x.locNome, padrao: x.m.destino || (x.m.tipo === 'consumivel' ? 'nenhum' : '') });
+        const destino = await PedidoUI.perguntarDestino({ name: x.m.name, detalhe: x.m.detalhe, location_name: x.locNome, padrao: x.m.destino || (x.m.tipo === 'consumivel' ? 'nenhum' : '') });
         if (!destino) return;
         await API.post(`${url}/entregar`, { destino });
       } else {
