@@ -3332,7 +3332,8 @@ label.ro-lv-item { cursor: pointer; }
   .ig-lado > .ig-painel { min-height: 120px; }
 }
 /* ---------- Rotas: lista de sugestão mais compacta, saída e Base da ORCIM (2026-11-30) ---------- */
-.ro-cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 4px; border: 0; border-radius: 0; overflow: visible; }
+/* um local embaixo do outro (empilhados), do mais urgente para o menos */
+.ro-cands { display: flex; flex-direction: column; gap: 4px; border: 0; border-radius: 0; overflow: visible; }
 .ro-cand { padding: 5px 9px; gap: 8px; border: 1px solid var(--border); border-radius: 9px; border-top: 1px solid var(--border); background: var(--card); }
 .ro-cand:first-child { border-top: 1px solid var(--border); }
 .ro-cand.sel { border-color: var(--primary); background: var(--c-blue-bg, var(--primary-soft)); }
