@@ -3803,3 +3803,36 @@ label.ro-lv-item { cursor: pointer; }
 .tg-sgo { font-size: .7rem; padding: 1px 7px; }
 .tk-linha .tg-sgo { margin-left: 6px; flex-shrink: 0; }
 .sgo-card .card-header { color: var(--c-teal-tx); }
+
+/* ---------- Manutenção (01/12): etiqueta da ORCIM como adesivo, selo no quadrado, chave no score, vezes na manutenção ---------- */
+/* etiqueta: adesivo branco com borda escura (como a etiqueta colada no equipamento), legível em qualquer tema */
+/*   a letra diminui conforme o tamanho da etiqueta (--n = número de letras) para caber inteira; o adesivo passa um pouco da borda */
+.ig-etq-tag { left: -2px; right: -2px; bottom: 8px; padding: 2px 1px 1px; background: #fff; color: #0f172a; border: 1px solid #334155; border-radius: 3px;
+  font: 800 clamp(7px, min(calc(var(--slot) * .2), calc(var(--slot) / (var(--n, 6) * .62))), 14px)/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: -.01em; text-overflow: clip; box-shadow: 0 1px 0 rgba(15,23,42,.25); z-index: 1; }
+.ig-slot:has(.ig-etq-tag) .ig-ico { transform: translateY(-24%); font-size: calc(var(--slot) * .4); }
+[data-bs-theme="dark"] .ig-etq-tag { background: #f8fafc; color: #0b1220; border-color: #94a3b8; }
+.ig-tip-etq { display: inline-block; padding: 0 6px; background: #fff; color: #0f172a; border: 1px solid #334155; border-radius: 3px;
+  font: 800 .8rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.it-etq { border-radius: 4px; border-color: #64748b; background: #fff; }
+[data-bs-theme="dark"] .it-etq { background: #f8fafc; color: #0b1220; border-color: #94a3b8; }
+/* em manutenção: selo redondo no canto de cima à direita; "a buscar" fica laranja e pulsando */
+.ig-manut { position: absolute; right: -6px; top: -6px; width: max(18px, calc(var(--slot) * .36)); height: max(18px, calc(var(--slot) * .36)); border-radius: 50%;
+  display: grid; place-items: center; background: #b45309; color: #fff; font-size: max(10px, calc(var(--slot) * .19)); line-height: 1;
+  box-shadow: 0 0 0 2px var(--card); z-index: 2; }
+.ig-manut.mt-pedida { background: #ea580c; animation: ig-manut-pulsa 1.6s ease-in-out infinite; }
+@keyframes ig-manut-pulsa { 0%, 100% { box-shadow: 0 0 0 2px var(--card), 0 0 0 2px rgba(234,88,12,.6); } 50% { box-shadow: 0 0 0 2px var(--card), 0 0 0 7px rgba(234,88,12,0); } }
+.ig-slot:has(.ig-manut) .ig-qtd { top: auto; bottom: -5px; }
+.ig-slot:has(.ig-manut) .ig-marcas { right: calc(max(18px, var(--slot) * .36) - 2px); }
+/* quantas vezes foi para a manutenção */
+.it-chip.it-mvezes { background: #ffedd5; color: #9a3412; }
+[data-bs-theme="dark"] .it-chip.it-mvezes { background: rgba(234,88,12,.2); color: #fdba74; }
+/* score e rotas: a chave (itens a buscar para manutenção) ao lado da caixinha de entregas */
+.ur-loc-caixa { gap: 8px; align-items: flex-end; }
+.ur-manut > b { color: #475569; }
+.ur-manut.em-chamas > b { color: #b91c1c; }
+[data-bs-theme="dark"] .ur-manut > b { color: #cbd5e1; }
+[data-bs-theme="dark"] .ur-manut.em-chamas > b { color: #fca5a5; }
+.ro-cand .ur-manut, .ro-parada-cab .ur-manut { margin-right: 2px; }
+.ur-ch-tx .mt-tag { font-size: .68rem; padding: 0 6px; vertical-align: 1px; }
+@media (prefers-reduced-motion: reduce) { .ig-manut.mt-pedida { animation: none; } }

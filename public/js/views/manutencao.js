@@ -46,7 +46,7 @@ Views.manutencao = async function manutencao(el) {
 
   function cartao(m, podeAtender) {
     const item = { asset_id: m.asset_id, name: m.name, asset_tag: m.asset_tag, type: m.type, status: m.asset_status, controle: m.controle,
-      quantity: m.quantity, location_id: m.location_id, location_name: m.location_name, entity_id: m.entity_id, entity_name: m.entity_name };
+      quantity: m.quantity, location_id: m.location_id, location_name: m.location_name, entity_id: m.entity_id, entity_name: m.entity_name, manut_vezes: m.manut_vezes };
     const fim = ['devolvida', 'sem_conserto', 'cancelada'].includes(m.status);
     const podeCancelar = !podeAtender && m.status === 'pedida' && String(m.pedido_por) === String(u.id);
     return `<div class="card panel-card mt-card mt-card-${esc(m.status)}" data-id="${m.id}">

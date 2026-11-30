@@ -77,7 +77,8 @@ router.get('/', async (req, res) => {
     `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.price, a.manufacturer, a.model, a.notes, a.updated_at, a.controle, a.quantity,
             a.entity_id, e.name AS entity_name, a.location_id, l.name AS location_name,
             (SELECT max(m.created_at) FROM stock_movements m WHERE m.asset_id = a.id AND m.kind IN ('entry','return','transfer')) AS desde,
-            pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status
+            pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status,
+            (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = a.id AND mv.status <> 'cancelada') AS manut_vezes
      FROM assets a JOIN entities e ON e.id = a.entity_id LEFT JOIN locations l ON l.id = a.location_id
      LEFT JOIN LATERAL (SELECT mt.id AS manut_id, mt.status AS manut_status FROM manutencoes mt
        WHERE mt.asset_id = a.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada') ORDER BY mt.id DESC LIMIT 1) mt ON TRUE

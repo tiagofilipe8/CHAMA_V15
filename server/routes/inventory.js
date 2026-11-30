@@ -120,7 +120,11 @@ const PEDIDO_DO_ITEM = `LEFT JOIN LATERAL (
      LEFT JOIN LATERAL (
        SELECT mt.id AS manut_id, mt.status AS manut_status FROM manutencoes mt
        WHERE mt.asset_id = a.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')
-       ORDER BY mt.id DESC LIMIT 1) mt ON TRUE`;
+       ORDER BY mt.id DESC LIMIT 1) mt ON TRUE
+     LEFT JOIN LATERAL (
+       -- quantas vezes o item foi para a manutenção (todas as pedidas, menos as canceladas; conta a atual)
+       SELECT count(*)::int AS manut_vezes FROM manutencoes mv
+       WHERE mv.asset_id = a.id AND mv.status <> 'cancelada') mv ON TRUE`;
 
 // Pessoas da empresa (para escolher com quem o item fica): usuários ativos da empresa ou com acesso a ela
 router.get('/pessoas', requireInv, async (req, res) => {
@@ -219,7 +223,7 @@ router.get('/assets', requireInv, async (req, res) => {
               a.primary_photo_id,
               (SELECT ap.id FROM asset_photos ap WHERE ap.asset_id=a.id ORDER BY ap.is_primary DESC, ap.created_at ASC LIMIT 1)
             ) AS display_photo_id,
-            ag.status AS agent_status, ag.last_seen_at AS agent_last_seen, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status
+            ag.status AS agent_status, ag.last_seen_at AS agent_last_seen, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status, mv.manut_vezes
      FROM assets a
      JOIN entities e ON e.id=a.entity_id
      LEFT JOIN users u ON u.id=a.responsible_user_id
@@ -234,7 +238,7 @@ router.get('/assets', requireInv, async (req, res) => {
 // Detalhe do ativo
 router.get('/assets/:id', requireInv, async (req, res) => {
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status
+    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status, mv.manut_vezes
      FROM assets a
      LEFT JOIN entities e ON e.id=a.entity_id
      LEFT JOIN users u ON u.id=a.responsible_user_id

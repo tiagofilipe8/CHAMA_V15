@@ -39,8 +39,9 @@ const Jogo = (() => {
   };
 
   // um quadradinho: { id, icone, raro, qtd, marcas (html), arrasta, sel, nome, extra (atributos) }
+  //   etq: a etiqueta da ORCIM (aparece como um adesivo embaixo do ícone)
   const slot = (o) => `<div class="ig-slot r-${o.raro || 'cz'} ${o.sel ? 'sel' : ''}" data-id="${esc(String(o.id))}" ${o.arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(o.nome || '')}" ${o.extra || ''}>
-    <i class="bi ${o.icone} ig-ico"></i>${o.marcas || ''}${o.qtd !== undefined && o.qtd !== null ? `<b class="ig-qtd ${Number(o.qtd) > 0 ? '' : 'zero'}">${o.qtd}</b>` : ''}</div>`;
+    <i class="bi ${o.icone} ig-ico"></i>${o.marcas || ''}${o.qtd !== undefined && o.qtd !== null ? `<b class="ig-qtd ${Number(o.qtd) > 0 ? '' : 'zero'}">${o.qtd}</b>` : ''}${o.etq ? `<span class="ig-etq-tag" style="--n:${String(o.etq).length}" title="Etiqueta da ORCIM ${esc(o.etq)}">${esc(o.etq)}</span>` : ''}</div>`;
 
   // completa as grades com quadrados vazios (cara de inventário de jogo)
   function completar(raiz, minLinhas = 3) {
@@ -362,7 +363,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
       const col = ver.filter((m) => coluna(m.status) === k);
       return `<section class="ig-painel jg-col jg-col-${raro}"><div class="ig-tit"><i class="bi ${ic}"></i> ${nome}<span class="ig-tit-n">${col.length}</span></div>
         <div class="ig-grade" data-etapa="${k}" data-min="3">${col.map((m) => Jogo.slot({
-          id: m.id, nome: m.name, icone: Jogo.icone(m), raro: RARO[m.status], sel: sel && String(sel) === String(m.id), arrasta: d.pode_atender && !FINAIS.includes(m.status),
+          id: m.id, nome: m.name, icone: Jogo.icone(m), raro: RARO[m.status], sel: sel && String(sel) === String(m.id), arrasta: d.pode_atender && !FINAIS.includes(m.status), etq: m.asset_tag,
           marcas: [atrasado(m) ? '<i class="bi bi-alarm ig-m ig-m-man" title="Volta atrasada"></i>' : '',
             m.status === 'sem_conserto' ? '<i class="bi bi-x-octagon ig-m ig-m-fogo" title="Sem conserto"></i>' : m.status === 'cancelada' ? '<i class="bi bi-x-circle ig-m ig-m-ped" title="Cancelada"></i>' : ''].join(''),
         })).join('')}</div></section>`;
@@ -376,7 +377,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
     const m = sel && achar(sel);
     if (!m) { box.innerHTML = '<span class="ig-vazio-tx">Clique num item para ver os detalhes.</span>'; return; }
     const item = { asset_id: m.asset_id, name: m.name, asset_tag: m.asset_tag, type: m.type, status: m.asset_status, controle: m.controle, quantity: m.quantity,
-      location_id: m.location_id, location_name: m.location_name, entity_id: m.entity_id, entity_name: m.entity_name };
+      location_id: m.location_id, location_name: m.location_name, entity_id: m.entity_id, entity_name: m.entity_name, manut_vezes: m.manut_vezes };
     box.innerHTML = `<div class="ig-det-it">${Item.titulo(item, { manut: false, estado: false })} ${manutTag(m.status)}</div>
       <div class="ig-det-info"><i class="bi bi-chat-left-text"></i> ${esc(m.problema)} · pedido por ${esc(m.pedido_por_name || '—')}${m.ticket_id ? ` · <a href="#/tickets/${m.ticket_id}">chamado #${m.ticket_id}</a>` : ''}${m.previsao && !FINAIS.includes(m.status) ? ` · volta prevista ${Jogo.dia(m.previsao)}` : ''}${m.solucao ? `<br><i class="bi bi-wrench-adjustable"></i> ${esc(m.solucao)}` : ''}</div>
       <div class="ig-det-bt"><a class="btn btn-sm ig-bt" href="#/inventory/${m.asset_id}"><i class="bi bi-box-arrow-up-right"></i> Ficha do item</a>

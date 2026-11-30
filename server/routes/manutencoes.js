@@ -16,7 +16,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 const ETAPAS = {
-  pedida: 'Manutenção pedida', retirada: 'Retirado pela TI', em_conserto: 'Em conserto', pronta: 'Pronto, na ORCIM',
+  pedida: 'A buscar para manutenção', retirada: 'Retirado pela TI', em_conserto: 'Em conserto', pronta: 'Pronto, na ORCIM',
   rota: 'A caminho do local', devolvida: 'Devolvido', sem_conserto: 'Sem conserto', cancelada: 'Cancelada',
 };
 const FINAIS = ['devolvida', 'sem_conserto', 'cancelada'];
@@ -38,7 +38,8 @@ function escopo(u, params) {
 const CAMPOS = `m.id, m.asset_id, m.ticket_id, m.entity_id, m.location_id, m.problema, m.status, m.etapas, m.previsao, m.solucao,
        m.pedido_por, m.created_at, m.status_at, a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity,
        l.name AS location_name, l.latitude, l.longitude, e.name AS entity_name, u.name AS pedido_por_name,
-       t.title AS ticket_title, t.status AS ticket_status`;
+       t.title AS ticket_title, t.status AS ticket_status, t.priority AS ticket_priority,
+       (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes`;
 const JUNTA = `FROM manutencoes m JOIN assets a ON a.id = m.asset_id
        LEFT JOIN locations l ON l.id = m.location_id LEFT JOIN entities e ON e.id = m.entity_id
        LEFT JOIN users u ON u.id = m.pedido_por LEFT JOIN tickets t ON t.id = m.ticket_id`;

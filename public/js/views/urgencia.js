@@ -142,7 +142,7 @@ const Urgencia = (() => {
   const linhaChamado = (c, { semConta = false } = {}) => `
     <a class="ur-ch ${TOM[c.priority] || 'u-req'}" href="#/tickets/${c.id}">
       <span class="ur-ch-num">${esc(c.number)}</span>
-      <span class="ur-ch-tx"><b>${esc(c.title)}</b><small><span class="ur-tag-urg ${TOM[c.priority] || 'u-req'}"><i class="ur-dot ${TOM[c.priority] || 'u-req'}"></i>${esc(c.impact_name || URG[c.priority] || '')}</span>${c.category_name ? ` · ${esc(c.category_name)}` : ''} · ${c.assigned_name ? esc(c.assigned_name) : 'sem técnico'}</small></span>
+      <span class="ur-ch-tx"><b>${esc(c.title)}</b><small><span class="ur-tag-urg ${TOM[c.priority] || 'u-req'}"><i class="ur-dot ${TOM[c.priority] || 'u-req'}"></i>${esc(c.impact_name || URG[c.priority] || '')}</span>${c.manut_status && window.manutTag ? ` ${manutTag(c.manut_status)}` : ''}${c.category_name ? ` · ${esc(c.category_name)}` : ''} · ${c.assigned_name ? esc(c.assigned_name) : 'sem técnico'}</small></span>
       <span class="ur-ch-prazo">${situacaoPrazo(c)}</span>
       <span class="ur-ch-score" title="1 ponto × urgência × atraso × prazo">${numScore(c.score, ALVO_CHAMADO, '', 0.9, Number(c.priority) === 4)}${semConta ? '' : `<small>${conta(c)}</small>`}</span>
     </a>`;
@@ -167,7 +167,7 @@ const Urgencia = (() => {
               <span class="ur-loc-tx"><b>${esc(l.location_name)}</b><small>${esc(l.entity_name)}${l.city ? ` · ${esc(l.city)}` : ''}${l.latitude === null ? ' · <span class="text-warning-emphasis">sem coordenadas</span>' : ''}</small></span>
               <span class="ur-barra" title="quanto maior e mais vermelha, mais urgente"><i style="--w:${Math.max(4, Math.round((l.score / max) * 100))}%"></i></span>
               <span class="ur-loc-n">${l.chamados.length} chamado(s)${l.atrasados ? ` · <b class="text-danger">${l.atrasados} atrasado(s)</b>` : ''}</span>
-              <span class="ur-loc-caixa">${caixaEntregas(l.entregas, 22)}</span>
+              <span class="ur-loc-caixa">${manutIcone(l.manutencoes, 22)}${caixaEntregas(l.entregas, 22)}</span>
               <span class="ur-loc-score">${numScore(l.score, ALVO_LOCAL, '', 1.05, temParada(l.chamados))}<small>score</small></span>
             </summary>
             <div class="ur-chs">${l.chamados.map(linhaChamado).join('')}</div>
@@ -217,8 +217,40 @@ const Urgencia = (() => {
   // entregas pendentes por id do local (vem junto do /dashboard/urgencia)
   const entregasPorLocal = (d) => new Map((d && d.entregas ? d.entregas : []).filter((e) => e.location_id).map((e) => [String(e.location_id), e]));
 
+  // ---------------- Chave de boca em pixel art (ícone da manutenção) ----------------
+  const CHAVE_PIX = [
+    '.......OOOO...',
+    '......OWWWW...',
+    '......OWMS..O.',
+    '.....OWMSO..WO',
+    '.....OWSO.OWSO',
+    '.....OWMWOWMSO',
+    '.....OWMMWMSSO',
+    '....OWMSSSSOO.',
+    '...OWMSOOOO...',
+    '.OOWMSO.......',
+    'OWWMSO........',
+    'OWMSO.........',
+    'OWSSO.........',
+    '.OOO..........',
+  ];
+  const CORES_CHAVE = { O: '#26313b', W: '#eef2f6', M: '#a9b5c1', S: '#6b7987' };
+  const chavePixel = (tam = 20) => {
+    const r = CHAVE_PIX.flatMap((lin, y) => [...lin].map((c, x) => (CORES_CHAVE[c] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${CORES_CHAVE[c]}"/>` : ''))).join('');
+    return `<svg class="caixa-pix chave-pix" width="${tam}" height="${tam}" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+  };
+  // Itens a buscar para manutenção no local: a chave com o número. Se algum é de chamado de operação parada,
+  //   a chave pega fogo (igual à caixinha de entregas). Não muda o score.
+  const manutIcone = (m, tam = 20) => {
+    if (!m || !m.n) return '';
+    const lista = (m.itens || []).map((i) => `• ${i.asset_tag ? `${i.asset_tag} · ` : ''}${i.name}`).join('\n');
+    const titulo = `${m.n} ${m.n === 1 ? 'item' : 'itens'} a buscar para manutenção neste local${m.parada ? ` · ${m.parada} de operação parada` : ''}${lista ? `\n${lista}` : ''}`;
+    return `<span class="ur-caixa ur-manut ${m.parada ? 'em-chamas' : ''}" title="${esc(titulo)}" style="--cx:${tam}px">${m.parada ? '<span class="ur-fogo" aria-hidden="true"></span>' : ''}${chavePixel(tam)}<b>${m.n}</b></span>`;
+  };
+  const manutPorLocal = (d) => new Map((d && d.manutencoes ? d.manutencoes : []).filter((e) => e.location_id).map((e) => [String(e.location_id), e]));
+
   // peças usadas pela tela de Rotas (public/js/views/rotas.js)
-  return { pagina, km, FATOR_ESTRADA, VELOCIDADE, caixaPixel, caixaEntregas, entregasPorLocal, temParada, ALVO_LOCAL, n1 };
+  return { pagina, km, FATOR_ESTRADA, VELOCIDADE, caixaPixel, caixaEntregas, entregasPorLocal, chavePixel, manutIcone, manutPorLocal, temParada, ALVO_LOCAL, n1 };
 })();
 
 Views.urgencia = (el) => Urgencia.pagina(el);

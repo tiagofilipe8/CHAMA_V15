@@ -34,7 +34,7 @@ const INV_ICONES = {
 const invEstado = (s) => `<span class="est est-${esc(s)}">${esc(INV_STATUS[s] || s)}</span>`;
 // Etapas da manutenção de um item (Itens em manutenção): [nome, ícone]
 const MANUT_ETAPAS = {
-  pedida: ['Manutenção pedida', 'bi-tools'], retirada: ['Retirado pela TI', 'bi-box-arrow-in-down'],
+  pedida: ['A buscar para manutenção', 'bi-tools'], retirada: ['Retirado pela TI', 'bi-box-arrow-in-down'],
   em_conserto: ['Em conserto', 'bi-wrench-adjustable'], pronta: ['Pronto, na ORCIM', 'bi-check2-square'],
   rota: ['A caminho do local', 'bi-signpost-split'], devolvida: ['Devolvido', 'bi-check2-circle'],
   sem_conserto: ['Sem conserto', 'bi-x-octagon'], cancelada: ['Cancelada', 'bi-x-circle'],
@@ -108,6 +108,11 @@ const Item = {
       const st = a.manut_status;
       const [n, ic] = MANUT_ETAPAS[st] || [st, 'bi-tools'];
       partes.push(Item.link('#/manutencao', `<i class="bi ${ic}"></i>${esc(n)}`, `Manutenção: ${n}`, `mt-tag mt-${esc(st)} it-etapa`));
+    }
+    // quantas vezes o item já foi para a manutenção (conta a atual; as canceladas não contam)
+    const vezes = Number(Item.campo(a, 'manut_vezes')) || 0;
+    if (o.vezes !== false && vezes > 0) {
+      partes.push(`<span class="it-chip it-mvezes" title="Foi para a manutenção ${vezes} ${vezes === 1 ? 'vez' : 'vezes'}${a.manut_status ? ' (contando a atual)' : ''}"><i class="bi bi-tools"></i>${vezes}× na manutenção</span>`);
     }
     if (o.etapa) {
       const etapa = Item.campo(a, 'pedido_status');

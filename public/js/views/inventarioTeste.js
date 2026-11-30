@@ -332,18 +332,22 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const arrasta = origem === 'orcim' ? podeMexer : (podeMexer || (podeRetirar && origem === 'estoque'));
     const marcas = [
       a.pedido_status && !['entregue', 'cancelado'].includes(a.pedido_status) ? '<i class="bi bi-cart3 ig-m ig-m-ped" title="Pedido"></i>' : '',
-      a.manut_status ? '<i class="bi bi-wrench-adjustable ig-m ig-m-man" title="Manutenção"></i>' : '',
+
       !a.location_id && a.responsible_name && grupo(a) !== 'etq' ? '<i class="bi bi-person-fill ig-m ig-m-pes" title="Com uma pessoa"></i>' : '',
     ].join('');
     // equipamento: é individual, mostra a etiqueta e, no canto, a bolinha de quem está com ele
     const equip = grupo(a) === 'etq';
     const dono = equip && a.responsible_name ? `<span class="ig-dono" style="--dono:${corDono(a.responsible_name)}" title="Com ${esc(a.responsible_name)}">${esc(iniciais(a.responsible_name))}</span>` : '';
-    const etq = equip && a.asset_tag ? `<span class="ig-etq-tag">${esc(a.asset_tag)}</span>` : '';
+    // etiqueta da ORCIM: um adesivo branco embaixo do ícone, fácil de ler
+    const etq = equip && a.asset_tag ? `<span class="ig-etq-tag" style="--n:${String(a.asset_tag).length}" title="Etiqueta da ORCIM ${esc(a.asset_tag)}">${esc(a.asset_tag)}</span>` : '';
+    // em manutenção: selo no canto de cima (laranja e piscando enquanto a TI ainda tem que ir buscar)
+    const [manNome, manIco] = a.manut_status ? (MANUT_ETAPAS[a.manut_status] || ['Manutenção', 'bi-tools']) : [];
+    const manut = a.manut_status ? `<span class="ig-manut mt-${esc(a.manut_status)}" title="Manutenção: ${esc(manNome)}"><i class="bi ${a.manut_status === 'pedida' ? 'bi-tools' : manIco}"></i></span>` : '';
     return `<div class="ig-slot g-${grupo(a)} r-${RARO[a.status] || 'cz'} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
       ${arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(a.name)}">
       <i class="bi ${INV_ICONES[a.type] || 'bi-box'} ig-cat-mini" aria-hidden="true"></i>
       <i class="bi ${grupo(a) === 'cons' ? GRUPOS.cons[1] : icone(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
-      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}
+      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}${manut}
     </div>`;
   }
   // iniciais e uma cor fixa por pessoa (a bolinha do dono)
@@ -612,6 +616,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}</dd>
         ${a.ip_address ? `<dt>IP</dt><dd><i class="bi bi-diagram-3"></i> ${esc(a.ip_address)}</dd>` : ''}
         ${a.warranty_expiration ? `<dt>Garantia</dt><dd><i class="bi bi-shield-check"></i> até ${esc(fmtData(a.warranty_expiration))}</dd>` : ''}
+        ${a.asset_tag ? `<dt>Etiqueta</dt><dd><span class="ig-tip-etq">${esc(a.asset_tag)}</span></dd>` : ''}
+        ${Number(a.manut_vezes) > 0 ? `<dt>Manutenções</dt><dd><i class="bi bi-tools"></i> foi ${Number(a.manut_vezes)} ${Number(a.manut_vezes) === 1 ? 'vez' : 'vezes'}${a.manut_status ? ' (contando a atual)' : ''}</dd>` : ''}
         ${a.next_maintenance_date ? `<dt>Manutenção</dt><dd><i class="bi bi-calendar-event"></i> ${esc(fmtData(a.next_maintenance_date))}</dd>` : ''}
         ${valor ? `<dt>Valor</dt><dd><i class="bi bi-cash-coin"></i> ${valor}</dd>` : ''}
       </dl>

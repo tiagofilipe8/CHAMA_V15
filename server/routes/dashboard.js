@@ -457,6 +457,8 @@ router.get('/urgencia', async (req, res) => {
             e.name AS entity_name, l.name AS location_name, l.address, l.city, l.state, l.latitude, l.longitude,
             il.name AS impact_name, u.name AS assigned_name,
             COALESCE(sc.name, c.name) AS category_name,
+            (SELECT mt.status FROM manutencoes mt WHERE mt.ticket_id = t.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')
+              ORDER BY mt.id DESC LIMIT 1) AS manut_status,
             COALESCE((SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe, 'tipo', m.tipo,
                                                          'status', m.status, 'destino', m.destino, 'previsao', m.previsao, 'origem_orcim', m.origem_orcim, 'asset_type', m.asset_type, 'comprado', COALESCE(array_length(m.asset_ids, 1), 0) > 0) ORDER BY m.id)
                       FROM ticket_materials m WHERE m.ticket_id = t.id), '[]') AS materiais
@@ -485,7 +487,7 @@ router.get('/urgencia', async (req, res) => {
     loc.score += calc.score;
     loc.chamados.push({
       id: t.id, number: `#${t.id}`, title: t.title, status: t.status, priority: t.priority, impact_name: t.impact_name,
-      category_name: t.category_name, assigned_name: t.assigned_name, materiais: t.materiais, ...calc,
+      category_name: t.category_name, assigned_name: t.assigned_name, materiais: t.materiais, manut_status: t.manut_status, ...calc,
     });
   }
   // Entregas pendentes por local (a caixinha): itens de pedido que ainda não chegaram ao posto de destino.
@@ -498,14 +500,30 @@ router.get('/urgencia', async (req, res) => {
      WHERE m.status IN ('solicitado','comprado','chegou','rota') AND ${condsEnt.join(' AND ')}
      GROUP BY 1, 2`, params)).rows;
   const entPorLocal = new Map(entregas.map((e) => [`${e.entity_id}:${e.location_id || 'sem'}`, e]));
+  // Itens a buscar para manutenção por local (o ícone de manutenção ao lado da caixinha): manutenção pedida
+  //   e a TI ainda não foi buscar. Não mexe no score. parada = quantos são de chamado de operação parada (pega fogo).
+  const paramsMan = [];
+  let condMan = "m.status = 'pedida'";
+  const entsMan = entityIdsOf(user);
+  if (entsMan !== null) { paramsMan.push(entsMan); condMan += ` AND m.entity_id::text = ANY($${paramsMan.length}::text[])`; }
+  if (req.query.entity_id && /^\d+$/.test(req.query.entity_id)) { paramsMan.push(req.query.entity_id); condMan += ` AND m.entity_id = $${paramsMan.length}`; }
+  const manutencoes = (await query(
+    `SELECT m.location_id, m.entity_id, count(*)::int AS n,
+            count(*) FILTER (WHERE t.priority = 4 AND t.status NOT IN (5,6,7))::int AS parada,
+            json_agg(json_build_object('id', m.id, 'asset_id', m.asset_id, 'name', a.name, 'asset_tag', a.asset_tag, 'ticket_id', m.ticket_id) ORDER BY m.id) AS itens
+     FROM manutencoes m JOIN assets a ON a.id = m.asset_id LEFT JOIN tickets t ON t.id = m.ticket_id
+     WHERE ${condMan}
+     GROUP BY 1, 2`, paramsMan)).rows;
+  const manPorLocal = new Map(manutencoes.map((x) => [`${x.entity_id}:${x.location_id || 'sem'}`, x]));
   const lista = [...locais.values()].map((l) => ({
     ...l,
     score: Math.round(l.score * 100) / 100,
     chamados: l.chamados.sort((a, b) => b.score - a.score),
     atrasados: l.chamados.filter((c) => c.dias_atraso > 0).length,
     entregas: entPorLocal.get(`${l.entity_id}:${l.location_id || 'sem'}`) || null,
+    manutencoes: manPorLocal.get(`${l.entity_id}:${l.location_id || 'sem'}`) || null,
   })).sort((a, b) => b.score - a.score);
-  res.json({ hoje, regras: REGRAS, locais: lista, pausados, entregas });
+  res.json({ hoje, regras: REGRAS, locais: lista, pausados, entregas, manutencoes });
 });
 
 module.exports = router;
