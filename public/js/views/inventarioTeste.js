@@ -1,5 +1,8 @@
 // ---------------------------------------------------------------
 // Inventário teste (#/inventario-teste): o inventário em estilo videogame (desenho do Lucas, 27/11/2026).
+//   Tela inteira como no papel: Filtros em cima; Empresas (grupo e locais) e Pessoas à esquerda;
+//   Ativo e Estoque ocupando o resto da altura. Detalhes do item abrem num cartão por cima do item
+//   e o log/histórico abre numa gaveta pelo botão "Log" (não ocupa espaço fixo na tela).
 //   Não substitui as telas antigas (Inventário da Empresa, Estoque de T.I., Estoque da ORCIM): usa os
 //   mesmos dados e as mesmas ações, só que num formato de "inventário de jogo".
 //   - Esquerda: EMPRESAS (cada empresa com os seus locais) e PESSOAS (com quem os itens ficam).
@@ -23,6 +26,8 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const FORA = ['DISPOSED', 'LOST'];
   const CAT = { COMPUTER: 'PCs', NOTEBOOK: 'Notebooks', SERVER: 'Servidores', PRINTER: 'Impressoras', MONITOR: 'Monitores', UPS: 'Nobreaks',
     NETWORK_DEVICE: 'Rede', MOBILE_DEVICE: 'Celulares', PERIPHERAL: 'Periféricos', OTHER: 'Outros' };
+  const ORDEM_ATIVO = ['COMPUTER', 'PERIPHERAL', 'NOTEBOOK', 'MONITOR', 'PRINTER', 'MOBILE_DEVICE', 'NETWORK_DEVICE', 'UPS', 'SERVER', 'OTHER'];
+  const ORDEM_ESTOQUE = ['PRINTER', 'PERIPHERAL', 'COMPUTER', 'NOTEBOOK', 'MONITOR', 'MOBILE_DEVICE', 'NETWORK_DEVICE', 'UPS', 'SERVER', 'OTHER'];
   const RARO = { OPERATING: 'ok', STOCK: 'est', READY: 'orc', ORDERED: 'cmp', REPAIR: 'cns', BROKEN: 'qbr', DISPOSED: 'cz', LOST: 'cz' };
   const TAM = { p: 44, m: 56, g: 70 };
   const un = (a) => (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1);
@@ -51,18 +56,24 @@ Views.inventarioTeste = async function inventarioTeste(el) {
           <div class="ig-lista" id="ig-pessoas"></div></section>`}
       </aside>
       <div class="ig-main">
-        <div class="ig-cab"><span class="ig-cab-tit">Inventário</span><span class="ig-cab-onde" id="ig-onde"></span><span class="ig-cab-dica">${podeMexer ? 'Arraste os itens para mover: tudo fica no histórico' : podeRetirar ? 'Arraste do Estoque para o Ativo para dar baixa' : ''}</span></div>
+        <div class="ig-cab"><span class="ig-cab-tit">Inventário</span><span class="ig-cab-onde" id="ig-onde"></span>
+          <span class="ig-legenda" aria-label="Cores dos itens" title="${podeMexer ? 'Clique e arraste os itens para transferir: tudo fica no log' : ''}"><span class="g-etq"><i></i>Com etiqueta</span><span class="g-sem"><i></i>Sem etiqueta</span><span class="g-cons"><i></i>Consumível</span></span>
+          <button type="button" class="btn btn-sm ig-bt ig-log-bt" id="ig-log-bt" aria-controls="ig-gaveta" aria-expanded="false"><i class="bi bi-journal-text"></i> Log <b id="ig-log-n"></b></button></div>
         <div class="ig-dois">
           <section class="ig-painel ig-inv" id="ig-ativo"></section>
           <section class="ig-painel ig-inv" id="ig-estoque"></section>
         </div>
-        <div class="ig-baixo">
-          <section class="ig-painel ig-det"><div class="ig-tit"><i class="bi bi-hand-index"></i> Item</div><div id="ig-det" class="ig-det-corpo"><span class="ig-vazio-tx">Clique num item para ver os detalhes.</span></div></section>
-          <section class="ig-painel ig-log"><div class="ig-tit"><i class="bi bi-journal-text"></i> Log</div><div id="ig-log" class="ig-log-corpo"></div></section>
-        </div>
       </div>
     </div>
     <div class="ig-tip d-none" id="ig-tip"></div>
+    <section class="ig-painel ig-pop d-none" id="ig-pop" role="dialog" aria-label="Item escolhido">
+      <div class="ig-tit"><i class="bi bi-hand-index"></i> Item<button type="button" class="ig-x" data-fecha-pop aria-label="Fechar"><i class="bi bi-x-lg"></i></button></div>
+      <div id="ig-det" class="ig-det-corpo"></div>
+    </section>
+    <aside class="ig-painel ig-gaveta" id="ig-gaveta" hidden aria-label="Log / histórico">
+      <div class="ig-tit"><i class="bi bi-journal-text"></i> Log / histórico<button type="button" class="ig-x" data-fecha-log aria-label="Fechar"><i class="bi bi-x-lg"></i></button></div>
+      <div id="ig-log" class="ig-log-corpo"></div>
+    </aside>
   </div>`;
   const raiz = el.querySelector('.ig');
   const tip = el.querySelector('#ig-tip');
@@ -83,6 +94,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const locPorId = new Map(locs.map((l) => [String(l.id), l]));
   const entNome = (id) => (ents.find((e) => String(e.id) === String(id)) || {}).name || '';
   const principal = (n) => (/beija/i.test(n || '') ? 0 : 1);
+  const GRUPO = 'Grupo Beija-Flor';
 
   // escolha inicial: o local do Usuário, o que estava escolhido ou o primeiro local com itens
   const escolherInicial = () => {
@@ -128,10 +140,13 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     });
     const lista = [...grupos.entries()].sort((a, b) => principal(entNome(a[0])) - principal(entNome(b[0])) || entNome(a[0]).localeCompare(entNome(b[0])));
     if (!lista.length) { box.innerHTML = '<div class="ig-vazio-tx">Nenhum local.</div>'; return; }
-    box.innerHTML = lista.map(([eid, ls]) => {
+    // como no papel: o nome do grupo em cima e os locais embaixo (com uma empresa só, sem o nível da empresa)
+    const umaSo = lista.length === 1 && !!window.EMPRESA_UNICA;
+    const grupo = `<div class="ig-grupo"><i class="bi bi-buildings-fill"></i> ${esc(GRUPO)}</div>`;
+    box.innerHTML = grupo + lista.map(([eid, ls]) => {
       const fechada = !!prefs.fechadas[eid];
       const tot = ls.reduce((s, l) => { const c = porLoc.get(String(l.id)); return s + (c ? c.ativo + c.estoque : 0); }, 0);
-      return `<div class="ig-emp ${fechada ? 'fechada' : ''}" data-emp="${eid}">
+      return `<div class="ig-emp ${fechada && !umaSo ? 'fechada' : ''} ${umaSo ? 'so-uma' : ''}" data-emp="${eid}">
         <button type="button" class="ig-emp-cab" data-abre-emp="${eid}"><i class="bi bi-caret-down-fill"></i><b>${esc(entNome(eid) || 'Empresa')}</b><span>${tot}</span></button>
         <div class="ig-emp-locais">${ls.sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
           const c = porLoc.get(String(l.id)) || { ativo: 0, estoque: 0 };
@@ -164,6 +179,14 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     }).join('');
   }
 
+  // ---------- altura: o corpo ocupa até o fim da tela ----------
+  function ajustarAltura() {
+    const corpo = el.querySelector('.ig-corpo');
+    if (!corpo || window.innerWidth < 992) { if (corpo) corpo.style.height = ''; return; }
+    const topo = corpo.getBoundingClientRect().top + window.scrollY;
+    corpo.style.height = `${Math.max(480, window.innerHeight - topo - 16)}px`;
+  }
+
   // ---------- centro: painéis Ativo e Estoque ----------
   const palavra = (nome) => {
     const w = String(nome || '').toUpperCase().replace(/[^A-ZÀ-Ú0-9 ]/g, ' ').split(/\s+/).find((x) => x.length > 2 && !/^(DE|DA|DO|COM|PARA|SEM)$/.test(x));
@@ -172,7 +195,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const titulo = (s) => s.charAt(0) + s.slice(1).toLowerCase();
   // ícone pelo nome do item (teclado, cabo, fone, toner...); se não reconhecer, o da categoria
   const ICONE_NOME = [[/MOUSE/, 'bi-mouse2'], [/TECLAD/, 'bi-keyboard'], [/HEADSET|\bFONE\b|FONES/, 'bi-headset'], [/WEBCAM|CAMERA/, 'bi-webcam'],
-    [/CABO|PATCH|\bHDMI\b|\bVGA\b|EXTENSAO|ADAPTADOR/, 'bi-plug'], [/PAPEL|\bA4\b|BOBINA|ETIQUETA/, 'bi-file-earmark-text'], [/TONER|CARTUCHO|TINTA|CILINDRO/, 'bi-droplet-half'],
+    [/CABO|PATCH|\bHDMI\b|\bVGA\b|EXTENSAO|ADAPTADOR/, 'bi-plug'], [/PAPEL|\bA4\b|BOBINA|ETIQUETA/, 'bi-file-earmark-text'], [/TONER|CARTUCHO|TINTA|CILINDRO|\bDRUM\b/, 'bi-droplet-half'],
     [/MONITOR|\bTV\b/, 'bi-display'], [/NOTEBOOK/, 'bi-laptop'], [/CELULAR|SMARTPHONE|TABLET/, 'bi-phone'], [/ROTEADOR|SWITCH|ACCESS POINT|MODEM/, 'bi-router'],
     [/NOBREAK|ESTABILIZADOR/, 'bi-battery-charging'], [/IMPRESSORA/, 'bi-printer'], [/LEITOR|SCANNER/, 'bi-upc-scan'], [/\bSSD\b|\bHD\b|PENDRIVE|MEMORIA/, 'bi-device-ssd'],
     [/FONTE|CARREGADOR/, 'bi-lightning-charge'], [/CAIXA DE SOM|SOM\b/, 'bi-speaker'], [/MICROFONE/, 'bi-mic']];
@@ -181,6 +204,17 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     const achou = ICONE_NOME.find(([re]) => re.test(n));
     return achou ? achou[1] : INV_ICONES[a.type] || 'bi-box';
   };
+  // três grupos de item, cada um com a sua cor:
+  //   com etiqueta (equipamentos específicos e maiores: PCs, impressoras...), sem etiqueta (periféricos, contados por quantidade)
+  //   e consumíveis (papel, toner, drum...)
+  const CONSUMIVEL = /TONER|CARTUCHO|TINTA|CILINDRO|\bDRUM\b|PAPEL|\bA4\b|BOBINA|ETIQUETA|PILHA|BATERIA|FITA|REFIL/;
+  const GRUPOS = { etq: ['Com etiqueta', 'bi-upc'], sem: ['Sem etiqueta', 'bi-mouse2'], cons: ['Consumível', 'bi-droplet-half'] };
+  const grupo = (a) => {
+    const n = String(a.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    if (CONSUMIVEL.test(n)) return 'cons';
+    if (a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL')) return 'etq';
+    return 'sem';
+  };
   function slot(a, origem) {
     const arrasta = origem === 'orcim' ? podeMexer : (podeMexer || (podeRetirar && origem === 'estoque'));
     const marcas = [
@@ -188,10 +222,11 @@ Views.inventarioTeste = async function inventarioTeste(el) {
       a.manut_status ? '<i class="bi bi-wrench-adjustable ig-m ig-m-man" title="Manutenção"></i>' : '',
       !a.location_id && a.responsible_name ? '<i class="bi bi-person-fill ig-m ig-m-pes" title="Com uma pessoa"></i>' : '',
     ].join('');
-    return `<div class="ig-slot r-${RARO[a.status] || 'cz'} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
+    return `<div class="ig-slot g-${grupo(a)} r-${RARO[a.status] || 'cz'} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
       ${arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(a.name)}">
-      <i class="bi ${icone(a)} ig-ico"></i>${marcas}
-      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">${Number(a.quantity) || 0}</b>` : ''}
+      <i class="bi ${INV_ICONES[a.type] || 'bi-box'} ig-cat-mini" aria-hidden="true"></i>
+      <i class="bi ${icone(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
+      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}
     </div>`;
   }
   function painel(lado) {
@@ -203,32 +238,48 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     else base = itens.filter((a) => ESTOQUE.includes(a.status));
     if (prefs.estado) base = base.filter((a) => a.status === prefs.estado);
     // abas de cima: categorias que existem aqui; abas de baixo: o tipo pelo nome
-    const cats = [...new Set(base.map((a) => a.type))].sort((x, y) => (CAT[x] || x).localeCompare(CAT[y] || y));
+    // ordem do papel: PCs e Periféricos primeiro no Ativo; Impressoras (toner, drum) primeiro no Estoque
+    const ordem = lado === 'estoque' ? ORDEM_ESTOQUE : ORDEM_ATIVO;
+    const pos = (c) => { const i = ordem.indexOf(c); return i < 0 ? 99 : i; };
+    const cats = [...new Set(base.map((a) => a.type))].sort((x, y) => pos(x) - pos(y) || (CAT[x] || x).localeCompare(CAT[y] || y));
     let aba = prefs.aba[lado]; if (aba !== 'todos' && !cats.includes(aba)) aba = 'todos';
     const daAba = base.filter((a) => aba === 'todos' || a.type === aba);
     const conta = {}; daAba.forEach((a) => { const w = palavra(a.name); conta[w] = (conta[w] || 0) + un(a); });
     const subs = Object.entries(conta).sort((x, y) => y[1] - x[1]).map(([w]) => w);
     let sub = prefs.sub[lado]; if (sub && !subs.includes(sub)) sub = '';
-    const mostrar = daAba.filter((a) => !sub || palavra(a.name) === sub).sort((x, y) => (CAT[x.type] || '').localeCompare(CAT[y.type] || '') || String(x.name).localeCompare(String(y.name)));
+    const mostrar = daAba.filter((a) => !sub || palavra(a.name) === sub).sort((x, y) => pos(x.type) - pos(y.type) || String(x.name).localeCompare(String(y.name)));
     const total = mostrar.reduce((s, a) => s + un(a), 0);
     const tit = lado === 'ativo' ? '<i class="bi bi-pc-display"></i> Ativo' : daOrcim ? '<i class="bi bi-boxes"></i> Estoque da ORCIM' : '<i class="bi bi-box-seam"></i> Estoque';
     const podeSoltar = lado === 'ativo' ? (podeMexer || podeRetirar) : podeMexer;
-    box.innerHTML = `<div class="ig-tit">${tit}<span class="ig-tit-n">${total} ${total === 1 ? 'item' : 'itens'}</span></div>
+    const totalLado = base.reduce((s2, a) => s2 + un(a), 0);
+    const nomeAba = aba === 'todos' ? 'Todos' : (CAT[aba] || aba);
+    // estrutura de inventário de jogo: uma fileira de ícones (categorias), o nome da categoria escolhida
+    // embaixo, os tipos e, no rodapé, quantos itens aparecem de quantos tem
+    box.innerHTML = `<div class="ig-tit">${tit}</div>
       <div class="ig-abas">
-        <div class="ig-abas-l1"><button type="button" data-aba="todos" class="${aba === 'todos' ? 'on' : ''}">Todos</button>${cats.map((c) => `<button type="button" data-aba="${c}" class="${aba === c ? 'on' : ''}"><i class="bi ${INV_ICONES[c] || 'bi-box'}"></i> ${esc(CAT[c] || c)}</button>`).join('')}</div>
+        <div class="ig-abas-l1 ig-icones" role="tablist" aria-label="Categorias">
+          <button type="button" role="tab" aria-selected="${aba === 'todos'}" data-aba="todos" class="${aba === 'todos' ? 'on' : ''}" title="Todos" aria-label="Todos"><i class="bi bi-grid-3x3-gap-fill"></i></button>
+          ${cats.map((c) => `<button type="button" role="tab" aria-selected="${aba === c}" data-aba="${c}" class="${aba === c ? 'on' : ''}" title="${esc(CAT[c] || c)}" aria-label="${esc(CAT[c] || c)}"><i class="bi ${INV_ICONES[c] || 'bi-box'}"></i></button>`).join('')}
+        </div>
+        <div class="ig-aba-nome">${esc(nomeAba)}</div>
         <div class="ig-abas-l2">${subs.slice(0, 8).map((w) => `<button type="button" data-sub="${esc(w)}" class="${sub === w ? 'on' : ''}">${esc(titulo(w))} <small>${conta[w]}</small></button>`).join('')}${subs.length > 8 ? `<span class="ig-mais">+${subs.length - 8}</span>` : ''}
           ${lado === 'estoque' && veOrcim ? `<button type="button" class="ig-orcim ${daOrcim ? 'on' : ''}" data-fonte="${daOrcim ? 'local' : 'orcim'}" title="${daOrcim ? 'Voltar para o Estoque de T.I. do local' : 'Ver o Estoque da ORCIM'}"><i class="bi bi-boxes"></i> ORCIM</button>` : ''}</div>
       </div>
-      <div class="ig-grade" data-drop="${lado}" ${podeSoltar ? '' : 'data-nao-solta="1"'}>${mostrar.map((a) => slot(a, daOrcim ? 'orcim' : lado)).join('')}</div>`;
+      <div class="ig-grade" data-drop="${lado}" ${podeSoltar ? '' : 'data-nao-solta="1"'}>${mostrar.map((a) => slot(a, daOrcim ? 'orcim' : lado)).join('')}</div>
+      <div class="ig-rodape"><i class="bi bi-box-seam"></i> <b>${total}</b> / ${totalLado} ${totalLado === 1 ? 'item' : 'itens'}</div>`;
     box._itens = mostrar;
   }
   // completa a grade com quadrados vazios (fica com cara de inventário de jogo)
   function completar() {
+    ajustarAltura();
     el.querySelectorAll('.ig-grade').forEach((g) => {
       g.querySelectorAll('.ig-slot.vazio').forEach((s) => s.remove());
       const cols = Math.max(1, getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length);
       const n = g.querySelectorAll('.ig-slot').length;
-      const linhas = Math.max(4, Math.ceil(n / cols) + (n % cols === 0 ? 1 : 0));
+      // enche a grade até embaixo (a tela inteira, como no desenho)
+      const lado = (TAM[prefs.tam] || 56) + 4;
+      const cabe = Math.floor((g.clientHeight - 16 + 4) / lado);
+      const linhas = Math.max(4, cabe, Math.ceil(n / cols) + (n % cols === 0 ? 1 : 0));
       g.insertAdjacentHTML('beforeend', '<div class="ig-slot vazio"></div>'.repeat(Math.max(0, linhas * cols - n)));
     });
   }
@@ -250,7 +301,8 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   function desenharDetalhe() {
     const box = el.querySelector('#ig-det');
     const a = selecionado && achar(selecionado.id, selecionado.origem);
-    if (!a) { box.innerHTML = '<span class="ig-vazio-tx">Clique num item para ver os detalhes.</span>'; return; }
+    const pop = el.querySelector('#ig-pop');
+    if (!a) { pop.classList.add('d-none'); return; }
     const noEstoque = ESTOQUE.includes(a.status) && selecionado.origem !== 'orcim';
     box.innerHTML = `<div class="ig-det-it">${Item.titulo(a, { link: selecionado.origem !== 'orcim' })}</div>
       <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVeSegredos() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
@@ -266,7 +318,25 @@ Views.inventarioTeste = async function inventarioTeste(el) {
       else if (b.dataset.acao === 'devolver') Estoque.devolver(a, fim);
       else Estoque.transferir(a, fim);
     }));
+    // o cartão abre junto do item, sem cobrir a grade inteira
+    pop.classList.remove('d-none');
+    const s = el.querySelector(`.ig-slot.sel`);
+    const r = s ? s.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2, top: 200, bottom: 200 };
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    let x = r.right + 10; if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 10);
+    let y = Math.min(Math.max(8, r.top - 10), innerHeight - h - 8);
+    pop.style.left = `${x}px`; pop.style.top = `${y}px`;
   }
+  function fecharPop() { selecionado = null; el.querySelectorAll('.ig-slot.sel').forEach((x) => x.classList.remove('sel')); el.querySelector('#ig-pop').classList.add('d-none'); }
+  // gaveta do log
+  const gaveta = el.querySelector('#ig-gaveta');
+  const logBt = el.querySelector('#ig-log-bt');
+  function abrirLog(abrir) {
+    gaveta.hidden = !abrir;
+    logBt.setAttribute('aria-expanded', String(abrir));
+    logBt.classList.toggle('on', abrir);
+  }
+  logBt.addEventListener('click', () => abrirLog(gaveta.hidden));
   const TIPO_MOV = { withdraw: ['bi-box-arrow-up', 'saiu do estoque'], return: ['bi-box-arrow-in-down', 'voltou ao estoque'], transfer: ['bi-arrow-left-right', 'transferido'], entry: ['bi-box-seam', 'entrou no estoque'] };
   function desenharLog() {
     const box = el.querySelector('#ig-log');
@@ -281,6 +351,9 @@ Views.inventarioTeste = async function inventarioTeste(el) {
         return `<div class="ig-log-l"><span>${hora(m.created_at)}</span><i class="bi ${ic}"></i> <b>${esc(m.asset_name)}</b>${m.quantity > 1 ? ` ×${m.quantity}` : ''} ${txt}${rota}${m.user_name ? ` <em>(${esc(m.user_name)})</em>` : ''}</div>`; }),
     ];
     box.innerHTML = linhas.length ? linhas.join('') : '<span class="ig-vazio-tx">Nenhuma movimentação ainda.</span>';
+    const hoje = new Date().toDateString();
+    const n = logSessao.length + daqui.filter((m) => new Date(m.created_at).toDateString() === hoje).length;
+    el.querySelector('#ig-log-n').textContent = n ? String(n) : '';
   }
 
   async function recarregar({ contagem = true, log = true } = {}) {
@@ -290,11 +363,20 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     desenharLocais(); desenharPessoas(); desenharCentro(); desenharDetalhe(); desenharLog();
   }
   // depois de uma ação: registra no log da tela e recarrega
-  const depois = (texto) => { if (texto) logSessao.unshift(texto); if (logSessao.length > 6) logSessao.pop(); recarregar(); };
+  const depois = (texto) => {
+    if (texto) logSessao.unshift(texto); if (logSessao.length > 6) logSessao.pop();
+    selecionado = null;
+    // avisa que foi registrado: o botão Log pisca uma vez
+    logBt.classList.remove('ig-avisa'); void logBt.offsetWidth; logBt.classList.add('ig-avisa');
+    recarregar();
+  };
 
   // ---------- cliques ----------
   raiz.addEventListener('click', (e) => {
     const t = e.target;
+    if (t.closest('[data-fecha-pop]')) { fecharPop(); return; }
+    if (t.closest('[data-fecha-log]')) { abrirLog(false); return; }
+    if (t.closest('#ig-pop, #ig-gaveta, #ig-log-bt')) return;
     const emp = t.closest('[data-abre-emp]');
     if (emp) { const k = emp.dataset.abreEmp; prefs.fechadas[k] = !prefs.fechadas[k]; salvar(); emp.closest('.ig-emp').classList.toggle('fechada', !!prefs.fechadas[k]); return; }
     const loc = t.closest('.ig-loc');
@@ -314,9 +396,18 @@ Views.inventarioTeste = async function inventarioTeste(el) {
       selecionado = { id: s.dataset.id, origem: s.dataset.origem };
       el.querySelectorAll('.ig-slot.sel').forEach((x) => x.classList.remove('sel'));
       s.classList.add('sel');
+      tip.classList.add('d-none');
       desenharDetalhe();
+      return;
     }
+    if (selecionado) fecharPop();
   });
+  const teclaEsc = (e) => {
+    if (!document.body.contains(raiz)) { document.removeEventListener('keydown', teclaEsc); return; }
+    if (e.key !== 'Escape') return;
+    if (!el.querySelector('#ig-pop').classList.contains('d-none')) fecharPop(); else if (!gaveta.hidden) abrirLog(false);
+  };
+  document.addEventListener('keydown', teclaEsc);
   raiz.addEventListener('dblclick', (e) => {
     const s = e.target.closest('.ig-slot:not(.vazio)');
     if (s && s.dataset.origem !== 'orcim') location.hash = `#/inventory/${s.dataset.id}`;
@@ -338,25 +429,51 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   raiz.addEventListener('mouseover', (e) => {
     const s = e.target.closest('.ig-slot:not(.vazio)');
     if (!s) return;
+    if (!el.querySelector('#ig-pop').classList.contains('d-none')) { tip.classList.add('d-none'); return; } // cartão do item aberto: sem dica por cima
     const a = achar(s.dataset.id, s.dataset.origem);
     if (!a) return;
     const onde = s.dataset.origem === 'orcim' ? 'Estoque da ORCIM' : a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local');
     const ped = a.pedido_status && PEDIDO_STATUS[a.pedido_status] && !['entregue', 'cancelado'].includes(a.pedido_status) ? `Pedido: ${PEDIDO_STATUS[a.pedido_status][0]}${a.pedido_ticket_id ? ` (#${a.pedido_ticket_id})` : ''}` : '';
     const man = a.manut_status && MANUT_ETAPAS[a.manut_status] ? `Manutenção: ${MANUT_ETAPAS[a.manut_status][0]}` : '';
-    tip.innerHTML = `<b class="ig-tip-nome r-${RARO[a.status] || 'cz'}">${esc(a.name)}</b>
-      <span>${esc(INV_TYPES[a.type] || a.type)}${a.asset_tag ? ` · ${esc(a.asset_tag)}` : a.controle === 'quantidade' ? ` · ×${Number(a.quantity) || 0}` : ''}</span>
-      <span class="r-${RARO[a.status] || 'cz'}">${esc(INV_STATUS[a.status] || a.status)}</span>
-      <span><i class="bi bi-geo-alt"></i> ${esc(onde)}</span>
-      ${a.responsible_name && a.location_id ? `<span><i class="bi bi-person"></i> ${esc(a.responsible_name)}</span>` : ''}
-      ${ped ? `<span class="ig-tip-ped">${esc(ped)}</span>` : ''}${man ? `<span class="ig-tip-man">${esc(man)}</span>` : ''}
-      ${a.price != null && invVeSegredos() ? `<span class="ig-tip-preco">${invMoeda(a.price)}${a.controle === 'quantidade' ? ' / un' : ''}</span>` : ''}
-      <em>${s.getAttribute('draggable') ? 'Arraste para mover · ' : ''}clique duplo abre a ficha</em>`;
+    const fmtData = (d) => { const x = new Date(String(d).slice(0, 10) + 'T12:00:00'); return isNaN(x) ? String(d) : x.toLocaleDateString('pt-BR'); };
+    const g = grupo(a);
+    const qtd = a.controle === 'quantidade' ? `x${Number(a.quantity) || 0}` : (a.asset_tag || 'x1');
+    const desc = [
+      [a.manufacturer, a.model].filter(Boolean).join(' '),
+      a.serial_number ? `S/N ${a.serial_number}` : '',
+      [a.cpu_info, a.memory_info, a.hd_info].filter(Boolean).join(' · '),
+      a.description || '',
+    ].filter(Boolean);
+    const valor = a.price != null && invVeSegredos() ? invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1)) : '';
+    // como o painel da direita do inventário do Dragon's Dogma 2: nome em cima; ícone grande à esquerda com a
+    // quantidade embaixo; descrição à direita; e uma fileira de informações curtas no pé
+    tip.innerHTML = `<div class="ig-tip-cab"><b>${esc(a.name)}</b></div>
+      <div class="ig-tip-corpo">
+        <div class="ig-tip-img g-${g} r-${RARO[a.status] || 'cz'}"><i class="bi ${icone(a)}"></i><small>${esc(qtd)}</small></div>
+        <div class="ig-tip-desc">
+          <span class="ig-tip-grupo g-${g}"><i class="bi ${GRUPOS[g][1]}"></i> ${GRUPOS[g][0]} · ${esc(CAT[a.type] || INV_TYPES[a.type] || a.type)}</span>
+          ${desc.length ? desc.map((d) => `<span>${esc(d)}</span>`).join('') : '<span class="ig-tip-sem">Sem descrição.</span>'}
+          ${ped ? `<span class="ig-tip-ped"><i class="bi bi-cart3"></i> ${esc(ped)}</span>` : ''}${man ? `<span class="ig-tip-man"><i class="bi bi-wrench-adjustable"></i> ${esc(man)}</span>` : ''}
+        </div>
+      </div>
+      <dl class="ig-tip-stats">
+        <dt>Estado</dt><dd class="r-${RARO[a.status] || 'cz'}"><i class="bi bi-circle-fill"></i> ${esc(INV_STATUS[a.status] || a.status)}</dd>
+        <dt>Onde está</dt><dd><i class="bi bi-geo-alt"></i> ${esc(onde)}${a.department ? ` · ${esc(a.department)}` : ''}</dd>
+        <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}</dd>
+        ${a.ip_address ? `<dt>IP</dt><dd><i class="bi bi-diagram-3"></i> ${esc(a.ip_address)}</dd>` : ''}
+        ${a.warranty_expiration ? `<dt>Garantia</dt><dd><i class="bi bi-shield-check"></i> até ${esc(fmtData(a.warranty_expiration))}</dd>` : ''}
+        ${a.next_maintenance_date ? `<dt>Manutenção</dt><dd><i class="bi bi-calendar-event"></i> ${esc(fmtData(a.next_maintenance_date))}</dd>` : ''}
+        ${valor ? `<dt>Valor</dt><dd><i class="bi bi-cash-coin"></i> ${valor}</dd>` : ''}
+      </dl>
+      <em>${s.getAttribute('draggable') ? 'Arraste para mover · ' : ''}clique para ações · clique duplo abre a ficha</em>`;
     tip.classList.remove('d-none');
-  });
-  raiz.addEventListener('mousemove', (e) => {
-    if (tip.classList.contains('d-none')) return;
-    const x = Math.min(e.clientX + 16, window.innerWidth - tip.offsetWidth - 8);
-    const y = e.clientY + 18 + tip.offsetHeight > window.innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 18;
+    // fica parado ao lado do item (não segue o mouse)
+    const r = s.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    // deixa aparecer uns 22,5% do quadrado ao lado, para a pessoa saber que tem item ali
+    const pulo = 6 + Math.round(r.width * 0.225);
+    let x = r.right + pulo; if (x + w > innerWidth - 8) x = Math.max(8, r.left - pulo - w);
+    const y = Math.min(Math.max(8, r.top), innerHeight - h - 8);
     tip.style.left = `${x}px`; tip.style.top = `${y}px`;
   });
   raiz.addEventListener('mouseout', (e) => { if (e.target.closest('.ig-slot') && !e.relatedTarget?.closest?.('.ig-slot')) tip.classList.add('d-none'); });

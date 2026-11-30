@@ -2804,8 +2804,18 @@ label.ro-lv-item { cursor: pointer; }
 .ig-tam button + button { border-left: 2px solid var(--ig-borda); }
 .ig-tam button.on { background: var(--ig-ouro); color: #1b1300; }
 /* corpo: lista à esquerda, inventário à direita */
-.ig-corpo { display: grid; grid-template-columns: 265px minmax(0, 1fr); gap: 12px; align-items: start; }
-.ig-lado { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 8px; }
+.ig-corpo { display: grid; grid-template-columns: 265px minmax(0, 1fr); gap: 12px; align-items: stretch; min-height: 480px; }
+.ig-lado { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+/* Empresas ocupa a coluna; Pessoas fica embaixo, menor (como no papel) */
+.ig-lado > .ig-painel { display: flex; flex-direction: column; min-height: 0; }
+.ig-lado > .ig-painel:first-child { flex: 1 1 auto; }
+.ig-lado > .ig-painel:first-child .ig-lista { max-height: none; flex: 1 1 auto; }
+.ig-lado > .ig-painel + .ig-painel { flex: 0 0 auto; max-height: 34%; }
+.ig-lado > .ig-painel + .ig-painel .ig-lista { max-height: none; flex: 1 1 auto; }
+.ig-grupo { font: 900 .8rem var(--ig-fonte); color: #fff; text-transform: uppercase; letter-spacing: 1px; padding: 4px 4px 7px; margin-bottom: 4px; border-bottom: 2px solid #3a4357; }
+.ig-grupo i { color: var(--ig-ouro); margin-right: 4px; }
+.ig-emp.so-uma > .ig-emp-cab { display: none; }
+.ig-emp.so-uma > .ig-emp-locais { border-left: 0; margin-left: 0; padding-left: 0; }
 .ig-lista { max-height: 38vh; overflow: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; scrollbar-color: #4a5470 #1b2130; }
 .ig-lista-busca { padding: 6px 6px 0; }
 .ig-emp-cab { width: 100%; display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--ig-ouro); font: 800 .74rem var(--ig-fonte); text-transform: uppercase; letter-spacing: 1px; padding: 4px 4px; text-align: left; }
@@ -2825,12 +2835,20 @@ label.ro-lv-item { cursor: pointer; }
 .ig-loc-n i { margin-right: 2px; }
 .ig-pessoa.sem { opacity: .6; }
 /* cabeçalho do inventário */
-.ig-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ig-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .ig-cab { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .ig-cab-tit { font: 900 1.15rem var(--ig-fonte); letter-spacing: 4px; text-transform: uppercase; color: var(--ink); text-shadow: 2px 2px 0 rgba(245,200,76,.55); }
 .ig-cab-onde { font-size: .9rem; color: var(--ink); } .ig-cab-onde small { color: var(--muted); margin-left: 4px; }
 .ig-cab-dica { margin-left: auto; font-size: .72rem; color: var(--muted); }
-.ig-dois { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; align-items: start; }
+.ig-cab { align-items: center; }
+.ig-log-bt b { background: var(--ig-ouro); color: #1b1300; border-radius: 8px; padding: 0 5px; margin-left: 2px; font-size: .66rem; }
+.ig-log-bt b:empty { display: none; }
+.ig-log-bt.on { background: var(--ig-ouro); color: #1b1300; }
+.ig-log-bt.ig-avisa { animation: ig-avisa .5s steps(2) 3; }
+@keyframes ig-avisa { 50% { background: var(--ig-ouro); color: #1b1300; } }
+.ig-dois { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; align-items: stretch; }
+.ig-inv { display: flex; flex-direction: column; min-height: 0; }
+.ig-inv > .ig-grade { flex: 1 1 auto; min-height: 0; overflow: auto; align-content: start; scrollbar-color: #4a5470 #1b2130; }
 /* abas: em cima a categoria, embaixo o tipo pelo nome */
 .ig-abas { padding: 8px 8px 0; background: #1f2534; }
 .ig-abas-l1, .ig-abas-l2 { display: flex; flex-wrap: wrap; gap: 3px; }
@@ -2866,8 +2884,13 @@ label.ro-lv-item { cursor: pointer; }
 /* onde dá para soltar */
 .ig-arrastando .ig-grade[data-drop]:not([data-nao-solta]), .ig-arrastando .ig-loc, .ig-arrastando .ig-pessoa { transition: background .1s; }
 .ig-alvo { outline: 3px dashed var(--ig-ouro) !important; outline-offset: -3px; background-color: rgba(245,200,76,.14) !important; }
-/* item escolhido e log */
-.ig-baixo { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+/* item escolhido (cartão por cima) e log (gaveta) */
+.ig-pop { position: fixed; z-index: 1060; width: 340px; max-width: calc(100vw - 16px); box-shadow: inset 0 0 0 2px var(--ig-luz), 0 10px 30px rgba(0,0,0,.45); }
+.ig-gaveta { position: fixed; z-index: 1055; top: 12px; right: 12px; bottom: 12px; width: 380px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; box-shadow: inset 0 0 0 2px var(--ig-luz), -8px 0 30px rgba(0,0,0,.4); }
+.ig-gaveta[hidden] { display: none; }
+.ig-gaveta .ig-log-corpo { max-height: none; flex: 1 1 auto; }
+.ig-x { margin-left: auto; border: 0; background: transparent; color: var(--ig-mut); padding: 0 2px; font-size: .9rem; line-height: 1; }
+.ig-x:hover { color: #fff; }
 .ig-det-corpo, .ig-log-corpo { padding: 8px 10px; font-size: .8rem; }
 .ig-det-it .it-tit b, .ig-det-it .it-nome { color: #fff; }
 .ig-det-it .it-tit { color: var(--ig-tx); }
@@ -2889,11 +2912,172 @@ label.ro-lv-item { cursor: pointer; }
 .ig-modal-it { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
 @media (max-width: 991px) {
   .ig-corpo { grid-template-columns: 1fr; }
-  .ig-lado { position: static; }
-  .ig-lista { max-height: 200px; }
-  .ig-baixo { grid-template-columns: 1fr; }
+  .ig-lado > .ig-painel + .ig-painel { max-height: none; }
+  .ig-lista, .ig-lado > .ig-painel:first-child .ig-lista { max-height: 200px; }
+  .ig-inv > .ig-grade { overflow: visible; }
   .ig-cab-dica { margin-left: 0; }
 }
+/* =====================================================================
+   Inventário teste com as cores do sistema
+   (mesmo jeito de jogo — grade de quadrados, arrastar e soltar —, mas com os
+   cartões brancos, bordas, verde e textos do resto do sistema; funciona no modo escuro)
+   ===================================================================== */
+/* letras do sistema em todo o inventário teste */
+.ig { --ig-fundo: var(--surface-2); --ig-painel: var(--card); --ig-borda: var(--border); --ig-luz: var(--border);
+  --ig-tx: var(--text); --ig-mut: var(--muted); --ig-ouro: var(--primary);
+  --ig-fonte: inherit; color: var(--text); }
+.ig-painel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(19,37,58,.05); }
+.ig-tit { font-family: inherit; font-weight: 600; font-size: .8rem; line-height: 1; letter-spacing: .06em; padding: 11px 14px; background: var(--card); border-bottom: 1px solid var(--border);
+  color: var(--ink); text-shadow: none; }
+.ig-tit > i:first-child { color: var(--primary); }
+.ig-tit-n { color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.ig .form-control, .ig .form-select { background-color: var(--card); border: 1px solid var(--border); color: var(--text); font-family: inherit; }
+.ig .form-control::placeholder { color: var(--muted); }
+.ig .form-select { background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%235d6b7a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
+.ig .form-control:focus, .ig .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.ig-filtros-corpo { padding: 10px 14px; }
+/* tamanho P/M/G igual ao seletor Quadro/Lista */
+.ig-tam { border: 1px solid var(--border); border-radius: 9px; }
+.ig-tam button { background: var(--card); color: var(--muted); font-family: inherit; font-weight: 600; font-size: .78rem; padding: 5px 11px; }
+.ig-tam button + button { border-left: 1px solid var(--border); }
+.ig-tam button.on { background: var(--dark); color: #fff; }
+/* lista de empresas, locais e pessoas */
+.ig-lista { scrollbar-color: var(--surface-3) transparent; }
+.ig-grupo { font-family: inherit; font-weight: 700; font-size: .8rem; color: var(--ink); letter-spacing: .06em; border-bottom: 1px solid var(--border); }
+.ig-grupo i { color: var(--primary); }
+.ig-emp-cab { color: var(--muted); font-family: inherit; font-weight: 600; font-size: .72rem; letter-spacing: .06em; }
+.ig-emp-locais { border-left: 1px dashed var(--border); }
+.ig-loc, .ig-pessoa { background: var(--card); border: 1px solid var(--border); border-radius: 9px; color: var(--text); box-shadow: none; padding: 7px 9px; }
+.ig-loc:hover, .ig-pessoa:hover { background: var(--surface-2); }
+.ig-loc.sel, .ig-pessoa.sel { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.ig-loc > i { color: var(--u-stop); } .ig-pessoa > i { color: var(--u-req); }
+.ig-loc-nome small { color: var(--muted); }
+.ig-loc-n { font-family: inherit; font-weight: 600; font-size: .7rem; color: var(--muted); }
+/* cabeçalho "Inventário" */
+.ig-cab-tit { font-family: inherit; font-weight: 700; font-size: 1.05rem; letter-spacing: .14em; color: var(--ink); text-shadow: none; }
+/* abas: em cima como o seletor do sistema, embaixo como os chips de filtro */
+.ig-abas { background: var(--card); padding: 10px 12px 0; border-bottom: 1px solid var(--border); }
+.ig-abas button { border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: inherit; font-weight: 500; font-size: .78rem; padding: 4px 10px; border-radius: 8px; box-shadow: none; }
+.ig-abas-l1 { gap: 5px; }
+.ig-abas-l2 { gap: 5px; padding: 7px 0 10px; }
+.ig-abas-l2 button { border-radius: 999px; font-size: .74rem; padding: 2px 10px; background: var(--surface-2); }
+.ig-abas button small { color: var(--muted); }
+.ig-abas button:hover { color: var(--ink); background: var(--surface-2); }
+.ig-abas-l1 button.on { background: var(--dark); border-color: var(--dark); color: #fff; box-shadow: none; }
+.ig-abas-l2 button.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); box-shadow: none; }
+.ig-abas-l1 button.on small, .ig-abas-l2 button.on small { color: inherit; opacity: .8; }
+.ig-abas .ig-orcim { background: var(--c-violet-bg, #ede9fe); color: var(--c-violet-tx, #6d28d9); border-color: transparent; }
+.ig-abas .ig-orcim.on { background: #7c3aed; color: #fff; box-shadow: none; }
+.ig-mais { font-family: inherit; font-weight: 500; font-size: .72rem; color: var(--muted); }
+/* grade e quadrados */
+.ig-grade { background: var(--surface-2); gap: 6px; padding: 12px; }
+.ig-slot { background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 2px rgba(19,37,58,.06); }
+.ig-slot.vazio { background: transparent; border: 1px dashed var(--border); box-shadow: none; }
+.ig-slot::after { left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 3px; }
+.ig-ico { filter: none; }
+.ig-qtd { font-family: inherit; font-weight: 700; font-size: max(11px, calc(var(--slot) * .19)); line-height: 1; color: #fff; text-shadow: none; background: var(--ink); border-radius: 999px; padding: 2px 5px; right: -5px; top: -5px; bottom: auto; min-width: 18px; text-align: center; }
+[data-bs-theme="dark"] .ig-qtd { background: var(--primary); color: #0b131c; }
+.ig-slot { overflow: visible; }
+.ig-qtd.zero { color: var(--u-stop); }
+.ig-m { text-shadow: none; }
+.ig-slot:not(.vazio):hover { background: var(--card); border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.ig-slot.sel { outline: 2px solid var(--primary); outline-offset: 1px; animation: none; box-shadow: 0 0 0 4px var(--primary-soft); }
+/* cores por estado = as mesmas das etiquetas do Inventário da Empresa */
+.ig .r-ok { --r: #16a34a; } .ig .r-est { --r: var(--u-req); } .ig .r-orc { --r: #7c3aed; } .ig .r-cmp { --r: var(--u-slow); }
+.ig .r-cns { --r: var(--u-soon); } .ig .r-qbr { --r: var(--u-stop); } .ig .r-cz { --r: #94a3b8; }
+[data-bs-theme="dark"] .ig .r-ok { --r: #4ade80; } [data-bs-theme="dark"] .ig .r-est { --r: #60a5fa; } [data-bs-theme="dark"] .ig .r-orc { --r: #a78bfa; }
+/* onde dá para soltar */
+.ig-alvo { outline: 2px dashed var(--primary) !important; outline-offset: -2px; background-color: var(--primary-soft) !important; }
+/* botões, cartão do item e log */
+.ig-bt { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-weight: 500; font-size: .8rem; box-shadow: none; }
+.ig-bt:hover { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.ig-log-bt b { background: var(--primary); color: #fff; }
+.ig-log-bt.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.ig-log-bt.on b { background: #fff; color: var(--primary); }
+@keyframes ig-avisa { 50% { background: var(--primary); color: #fff; border-color: var(--primary); } }
+.ig-pop { box-shadow: 0 12px 32px rgba(19,37,58,.18); }
+.ig-gaveta { box-shadow: -10px 0 32px rgba(19,37,58,.18); }
+.ig-det-it .it-tit b, .ig-det-it .it-nome { color: var(--ink); }
+.ig-det-it .it-tit { color: var(--text); }
+.ig-det-info { color: var(--muted); font-size: .8rem; }
+.ig-log-corpo { font-family: inherit; font-size: .8rem; gap: 6px; }
+.ig-log-l { color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.ig-log-l span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ig-log-l b { color: var(--ink); } .ig-log-l em { color: var(--muted); }
+.ig-log-l.novo, .ig-log-l.novo span { color: var(--primary); }
+.ig-x { color: var(--muted); } .ig-x:hover { color: var(--ink); }
+.ig-vazio-tx { color: var(--muted); }
+/* dica do item: escura como os avisos do sistema */
+.ig-tip { background: var(--dark); border: 1px solid var(--dark-2); border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.25); color: #e2e8f0; font-family: inherit; font-size: .78rem; line-height: 1.45; padding: 8px 11px; }
+.ig-tip .ig-tip-nome { font-size: .85rem; text-shadow: none; }
+.ig-tip .r-ok { --r: #4ade80; } .ig-tip .r-est { --r: #60a5fa; } .ig-tip .r-orc { --r: #a78bfa; } .ig-tip .r-cz { --r: #cbd5e1; }
+.ig-tip em { color: #94a3b8; }
+[data-bs-theme="dark"] .ig-abas-l1 button.on, [data-bs-theme="dark"] .ig-tam button.on { background: var(--primary); border-color: var(--primary); color: #0b131c; }
+/* estrutura das categorias como num inventário de jogo (só a posição; cores do sistema) */
+.ig-abas { padding: 0; }
+.ig-icones { display: flex; flex-wrap: nowrap; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: thin; }
+.ig-icones button { flex: 0 0 auto; width: 44px; height: 40px; padding: 0; border: 0; border-right: 1px solid var(--border); border-radius: 0; background: var(--card);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem; color: var(--muted); }
+.ig-icones button:hover { background: var(--surface-2); color: var(--ink); }
+.ig-icones button.on { background: var(--primary-soft); color: var(--primary); box-shadow: inset 0 -3px 0 var(--primary); border-color: var(--border); }
+[data-bs-theme="dark"] .ig-icones button.on { background: var(--primary-soft); color: var(--primary); }
+.ig-aba-nome { text-align: center; font-weight: 600; font-size: .85rem; color: var(--ink); padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.ig-abas-l2 { padding: 8px 12px; align-items: center; border-bottom: 0; }
+.ig-abas-l2:empty { display: none; }
+/* quadrado: ícone pequeno da categoria em cima à esquerda, quantidade "x4" embaixo à direita */
+.ig-cat-mini { position: absolute; top: 3px; left: 4px; font-size: max(9px, calc(var(--slot) * .17)); color: var(--muted); line-height: 1; }
+.ig-marcas { position: absolute; top: 3px; right: 4px; display: flex; gap: 2px; }
+.ig-marcas .ig-m { position: static; font-size: max(9px, calc(var(--slot) * .18)); }
+.ig .ig-qtd { top: auto; bottom: 7px; right: 4px; left: auto; background: transparent; color: var(--ink); border: 0; padding: 0; min-width: 0;
+  font-size: max(10px, calc(var(--slot) * .19)); font-weight: 600; text-shadow: 0 0 2px var(--card), 0 0 2px var(--card); }
+[data-bs-theme="dark"] .ig .ig-qtd { background: transparent; color: var(--ink); }
+.ig .ig-qtd.zero { color: var(--u-stop); }
+/* rodapé: quantos aparecem / quantos tem */
+.ig-rodape { flex: 0 0 auto; display: flex; justify-content: flex-end; align-items: center; gap: 6px; padding: 7px 14px; border-top: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.ig-rodape b { color: var(--ink); }
+/* três grupos de item, cada um com a sua cor (o estado continua na faixa de baixo do quadrado) */
+.ig { --g-etq: #4f46e5; --g-etq-bg: #eef2ff; --g-sem: #0e7c66; --g-sem-bg: #e3f4ef; --g-cons: #b45309; --g-cons-bg: #fef3c7; }
+[data-bs-theme="dark"] .ig { --g-etq: #a5b4fc; --g-etq-bg: rgba(99,102,241,.18); --g-sem: #5fd3b3; --g-sem-bg: rgba(43,184,148,.16); --g-cons: #fbbf24; --g-cons-bg: rgba(245,158,11,.16); }
+.ig .g-etq { --g: var(--g-etq); --gbg: var(--g-etq-bg); }
+.ig .g-sem { --g: var(--g-sem); --gbg: var(--g-sem-bg); }
+.ig .g-cons { --g: var(--g-cons); --gbg: var(--g-cons-bg); }
+.ig-slot[class*="g-"]:not(.vazio) { background: var(--gbg); border-color: color-mix(in srgb, var(--g) 35%, var(--border)); }
+.ig-slot[class*="g-"] .ig-ico { color: var(--g); }
+.ig-slot[class*="g-"] .ig-cat-mini { color: var(--g); opacity: .75; }
+.ig-slot[class*="g-"]:not(.vazio):hover { background: var(--gbg); border-color: var(--g); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 22%, transparent); }
+.ig .ig-qtd { text-shadow: 0 0 2px var(--gbg, var(--card)), 0 0 2px var(--gbg, var(--card)); }
+/* legenda das cores */
+.ig-legenda { display: inline-flex; gap: 12px; font-size: .78rem; color: var(--muted); align-items: center; }
+.ig-legenda > span { display: inline-flex; align-items: center; gap: 5px; }
+.ig-legenda i { width: 12px; height: 12px; border-radius: 4px; background: var(--gbg); border: 2px solid var(--g); display: inline-block; }
+/* cartão flutuante do item ao passar o mouse (estrutura do painel do Dragon's Dogma 2, cores do sistema) */
+.ig .ig-tip { width: 340px; max-width: calc(100vw - 16px); gap: 0; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(19,37,58,.2); font-size: .8rem; line-height: 1.4; overflow: hidden; }
+.ig-tip-cab { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.ig-tip-cab b { color: var(--ink); font-size: .92rem; }
+.ig-tip-corpo { display: flex; gap: 12px; padding: 12px; }
+.ig-tip-img { flex: 0 0 92px; height: 92px; border-radius: 10px; background: var(--gbg); border: 1px solid color-mix(in srgb, var(--g) 35%, var(--border));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; position: relative; }
+.ig-tip-img::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 3px; border-radius: 3px; background: var(--r); }
+.ig-tip-img i { font-size: 2.4rem; color: var(--g); line-height: 1; }
+.ig-tip-img small { font-weight: 600; color: var(--ink); font-size: .72rem; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-tip-desc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--text); }
+.ig-tip-desc span { overflow-wrap: anywhere; }
+.ig-tip-grupo { color: var(--g); font-weight: 600; font-size: .74rem; margin-bottom: 3px; }
+.ig-tip-sem { color: var(--muted); font-style: italic; }
+.ig .ig-tip-ped { color: #a16207; } .ig .ig-tip-man { color: #c2410c; }
+.ig-tip-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: .76rem; }
+.ig-tip-stats i { margin-right: 2px; }
+.ig-tip-stats span[class*="r-"] { color: var(--r); font-weight: 600; }
+.ig-tip-stats .bi-circle-fill { font-size: .5rem; vertical-align: middle; }
+.ig .ig-tip em { display: block; padding: 6px 12px 8px; color: var(--muted); font-size: .72rem; margin: 0; }
+@media (max-width: 1200px) { .ig-legenda { display: none; } }
+.ig-legenda { margin-left: auto; }
+.ig-cab .ig-log-bt { margin-left: 8px; }
+.ig .ig-tip-stats { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.ig .ig-tip-stats dt { font-weight: 500; color: var(--muted); }
+.ig .ig-tip-stats dd { margin: 0; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.ig .ig-tip-stats dd[class*="r-"] { color: var(--r); font-weight: 600; }
 /* ---------- Modo jogo: abas (Inventário, Pedidos, Manutenção, Relatório) ---------- */
 .ig-modos { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 3px solid var(--ig-borda); padding: 0 4px; }
 .ig-modos a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font: 800 .74rem var(--ig-fonte); letter-spacing: 1px; text-transform: uppercase;
@@ -2962,3 +3146,33 @@ label.ro-lv-item { cursor: pointer; }
 .jg-cat b { font-size: .8rem; color: #fff; } .jg-cat small { font-size: .68rem; color: var(--ig-mut); }
 .jg-itens-posto .ig-slot { cursor: pointer; }
 .ig-tit-x { margin-left: auto; border: 0; background: transparent; color: var(--ig-ouro); font: 900 1rem var(--ig-fonte); line-height: 1; }
+
+/* abas do modo jogo (Inventário, Pedidos, Manutenção, Relatório) com as cores do sistema */
+.ig-modos { border-bottom: 1px solid var(--border); gap: 4px; padding: 0; }
+.ig-modos a { font-family: inherit; font-weight: 600; font-size: .8rem; letter-spacing: .04em; text-transform: none; color: var(--muted); background: var(--card);
+  border: 1px solid var(--border); border-bottom: 0; border-radius: 10px 10px 0 0; padding: 8px 16px; box-shadow: none; }
+.ig-modos a:hover { color: var(--ink); background: var(--surface-2); }
+.ig-modos a.on { background: var(--dark); color: #fff; border-color: var(--dark); box-shadow: none; }
+[data-bs-theme="dark"] .ig-modos a.on { background: var(--primary); border-color: var(--primary); color: #0b131c; }
+/* telas do modo jogo (Pedidos, Manutenção, Relatório) com as cores e letras do sistema */
+.jg-stat small, .jg-stat b, .jg-rank-l b, .jg-rank-l em, .jg-pos, .jg-barra-l b, .jg-mes, .ig-det-prev { font-family: inherit; }
+.jg-stat small { font-weight: 600; font-size: .66rem; letter-spacing: .06em; color: var(--muted); }
+.jg-stat b { font-weight: 700; font-size: 1.25rem; color: var(--ink); text-shadow: none; }
+.jg-stat em { color: var(--muted); }
+.jg-stat > i { filter: none; }
+.jg-rank-l { background: var(--card); border: 1px solid var(--border); border-radius: 9px; color: var(--text); }
+.jg-rank-l:hover { background: var(--surface-2); }
+.jg-rank-l.sel { border-color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+.jg-rank-l b { color: #15803d; font-weight: 700; }
+.jg-rank-l em { color: var(--u-stop); font-weight: 600; }
+.jg-rank-nome small { color: var(--muted); }
+.jg-pos i { filter: none; }
+.jg-gomos { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; }
+.jg-gomos i { background: var(--surface-3, #e2e8f0); border-radius: 1px; }
+.jg-gomos i.on { box-shadow: none; }
+.jg-barra-l b { color: var(--u-stop); font-weight: 600; }
+.ig-tit.jg-sub { border-top: 1px solid var(--border); }
+.jg-col-mes { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; }
+[data-bs-theme="dark"] .jg-rank-l b { color: #4ade80; }
+/* nomes das categorias e números dos meses (estavam brancos sobre o cartão branco) */
+.jg-cat b, .jg-mes b { color: var(--ink); }
