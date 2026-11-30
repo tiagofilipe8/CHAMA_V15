@@ -1193,3 +1193,29 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('catalogo_generico');
   END IF;
 END $marco$;
+
+-- Integração SGO (30/11/2026): pedidos de TI que chegam do SGO Operação Postos e do SGO Restaurantes
+--   pela API pública /api/publico/sgo (cabeçalho x-sge-chave). Uma chave por origem; só o hash SHA-256 fica aqui.
+--   user_id: o usuário da integração daquela origem (abre os chamados; não faz login).
+CREATE TABLE IF NOT EXISTS integracao_chaves (
+    origem      TEXT PRIMARY KEY CHECK (origem IN ('sgo_postos','sgo_restaurantes')),
+    chave_hash  TEXT,
+    user_id     BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    gerada_em   TIMESTAMPTZ,
+    gerada_por  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    ultimo_uso  TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_integracao_chave_hash ON integracao_chaves (chave_hash) WHERE chave_hash IS NOT NULL;
+-- o chamado guarda de onde veio, quem pediu de verdade, onde exatamente e a avaliação do SGO
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS origem TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS id_externo TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sgo_categoria TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS solicitante_nome TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS solicitante_contato TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS local_detalhe TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS melhor_horario TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliacao_nota SMALLINT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliacao_comentario TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliado_em TIMESTAMPTZ;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelamento_motivo TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_tickets_origem_externo ON tickets (origem, id_externo) WHERE origem IS NOT NULL;

@@ -91,7 +91,7 @@ const attUpload = multer({
 
 const TICKET_SELECT = `
   SELECT t.*,
-         u_req.name AS requester_name, u_req.email AS requester_email,
+         COALESCE(t.solicitante_nome, u_req.name) AS requester_name, u_req.email AS requester_email,
          u_asg.name AS assigned_name,
          u_mod.name AS moderator_name,
          e.name AS entity_name, e.category_mode,
@@ -135,6 +135,8 @@ function decorate(ticket, user) {
   const simpleView = !(seesAll(user) || has(user, 'ticket.triage'))
     && ticket.category_mode === 'simple' && ticket.simple_category_name;
   const out = { ...ticket };
+  // telefone de quem pediu pelo SGO: dado pessoal, só a equipe de TI vê
+  if (!canInternal(user)) delete out.solicitante_contato;
   if (!has(user, 'ticket.rating')) {
     // a nota dada ao usuario e a causa sao informacoes internas da equipe
     delete out.requester_rating;
@@ -470,7 +472,8 @@ router.get('/calendar', async (req, res) => {
 const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)/i;
 const ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
 
-router.post('/', async (req, res) => {
+// Abrir chamado: o mesmo caminho para a tela e para a integração do SGO (publicoSgo.js chama criarChamado)
+async function criarChamado(req, res) {
   const {
     title, category_id, simple_category_id, priority, entity_id, due_at, asset_id,
     impact_id, needed_by, location_id, materials,
@@ -728,7 +731,8 @@ router.post('/', async (req, res) => {
   } catch (err) {
     res.status(400).json({ error: 'Não foi possível abrir o chamado.', details: err.message });
   }
-});
+}
+router.post('/', criarChamado);
 
 // ---------------------------------------------------------------------
 // Detalhe do chamado
@@ -1077,6 +1081,10 @@ router.post('/:id/status', async (req, res) => {
   if (toStatus === ticket.status) {
     return res.status(422).json({ error: 'O chamado já está neste status.' });
   }
+  // chamado do SGO: cancelar sempre com motivo (o gerente lê no SGO)
+  if (toStatus === 7 && ticket.origem && !String(comment || '').trim()) {
+    return res.status(422).json({ error: 'Conte o motivo do cancelamento: ele aparece para quem pediu no SGO.', cancel_reason: true });
+  }
   const triage = canTriage(user, ticket);
   const full = canStatusAny(user, ticket) || canWork(user, ticket);
   if (!full) {
@@ -1145,6 +1153,7 @@ router.post('/:id/status', async (req, res) => {
   // chamado cancelado: os pedidos de material que não foram entregues são cancelados junto
   //   (o que já tinha sido comprado vai para o Estoque da ORCIM)
   if (toStatus === 7) await cancelarPedidosDoChamado(ticket, user);
+  if (toStatus === 7 && String(comment || '').trim()) await query('UPDATE tickets SET cancelamento_motivo = $2 WHERE id = $1', [ticket.id, String(comment).trim().slice(0, 1000)]);
   if (pausa) {
     await query(
       `UPDATE tickets SET pause_reason = $2, pause_until = $3, pause_prev_status = $4, paused_at = now(), paused_by = $5 WHERE id = $1`,
@@ -1169,6 +1178,7 @@ router.post('/:id/status', async (req, res) => {
      resolution ? `Chamado ${toStatus === 6 ? 'fechado' : 'resolvido'}.\n\nO que foi feito: ${resolution.notes}`
        : pausa ? `Chamado em pausa: ${pausas.MOTIVOS_PAUSA[pausa.motivo]}. Volta para a fila em ${pausa.ate.split('-').reverse().join('/')}.${comment ? `\n\n${comment}` : ''}`
          : reopened && comment ? `Chamado reaberto. O que não ficou resolvido: ${comment}`
+           : toStatus === 7 && comment ? `Chamado cancelado. Motivo: ${comment}`
            : comment || `${user.name} alterou o status de "${notify.STATUS_LABELS[ticket.status]}" para "${notify.STATUS_LABELS[toStatus]}".`,
      toStatus]);
   if (triage) await claimModerator(ticket, user);
@@ -1996,3 +2006,4 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.criarChamado = criarChamado;

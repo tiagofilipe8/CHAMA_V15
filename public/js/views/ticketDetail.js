@@ -90,6 +90,23 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="resp-tx"><span class="resp-rot">${rotulo}</span><span class="resp-val">${valor}</span></div>
         ${acoes ? `<div class="resp-acoes">${acoes}</div>` : ''}
       </div>`;
+    // pedido que veio do SGO: quem pediu de verdade, onde, quando dá para ir e a avaliação do gerente
+    const telSgo = t.solicitante_contato ? String(t.solicitante_contato).replace(/[^\d+]/g, '') : '';
+    const sgoCard = !t.origem ? '' : `
+      <div class="card panel-card mb-3 sgo-card">
+        <div class="card-header"><i class="bi bi-box-arrow-in-down-right me-1"></i> Veio do ${esc(ORIGEM_SGO_NOME[t.origem] || 'SGO')}</div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0 info-table"><tbody>
+            <tr><th>Pedido no SGO</th><td><code>${esc(t.id_externo || '—')}</code></td></tr>
+            ${t.solicitante_nome ? `<tr><th>Quem pediu</th><td>${esc(t.solicitante_nome)}${t.solicitante_contato ? `<br><a href="tel:${esc(telSgo)}"><i class="bi bi-telephone"></i> ${esc(t.solicitante_contato)}</a>` : ''}</td></tr>` : ''}
+            ${t.local_detalhe ? `<tr><th>Onde</th><td>${esc(t.local_detalhe)}</td></tr>` : ''}
+            ${t.melhor_horario ? `<tr><th>Melhor horário</th><td>${esc(t.melhor_horario)}</td></tr>` : ''}
+            ${t.avaliacao_nota ? `<tr><th>Avaliação</th><td>${starsHtml(t.avaliacao_nota)} <b>${t.avaliacao_nota}</b>${t.avaliacao_comentario ? `<br><small>“${esc(t.avaliacao_comentario)}”</small>` : ''}${t.avaliado_em ? `<br><small class="text-muted">em ${fmt.dateTime(t.avaliado_em)}</small>` : ''}</td></tr>`
+              : [5, 6].includes(Number(t.status)) ? '<tr><th>Avaliação</th><td><span class="tg tg-amber"><i class="bi bi-hourglass-split"></i> esperando o gerente avaliar no SGO</span></td></tr>' : ''}
+            ${Number(t.status) === 7 && t.cancelamento_motivo ? `<tr><th>Cancelado</th><td>${esc(t.cancelamento_motivo)}</td></tr>` : ''}
+          </tbody></table>
+        </div>
+      </div>`;
     const respCard = `
       <div class="card panel-card mb-3 resp-card">
         <div class="card-header"><i class="bi bi-people me-1"></i> Responsáveis</div>
@@ -268,6 +285,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
         <div class="col-lg-4">
           ${respCard}
+          ${sgoCard}
           <div class="card panel-card mb-3">
             <div class="card-header"><i class="bi bi-info-circle me-1"></i> Informações</div>
             <div class="card-body p-0">
@@ -432,12 +450,7 @@ Views.ticketDetail = function ticketDetail(id) {
         } catch (e) { showError(e); }
       }));
 
-      el.querySelector('#act-cancel')?.addEventListener('click', async () => {
-        const ok = await confirmDialog({ title: 'Cancelar chamado', body: `Cancelar o chamado ${t.number}?`, confirmText: 'Cancelar', danger: true });
-        if (!ok) return;
-        try { await API.post(`/tickets/${t.id}/status`, { status: 7 }); toast('Chamado cancelado.', 'warning'); afterReload(); }
-        catch (e) { showError(e); }
-      });
+      el.querySelector('#act-cancel')?.addEventListener('click', () => TicketModals.cancelar(t, { onDone: () => afterReload() }));
 
       el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { onDone: () => afterReload() }));
 
@@ -501,7 +514,7 @@ Views.ticketDetail = function ticketDetail(id) {
                 `<option value="${s}">${LABELS.status[s]}</option>`).join('')}
             </select>
             <textarea class="form-control" id="s-comment" rows="3" placeholder="Comentário (opcional)..."></textarea>
-            <div class="form-text">Para <b>Fechar</b>, o sistema abre o formulário de encerramento (causa e checklist da nota). <b>Em pausa</b> pede o motivo e a data para voltar.</div>
+            <div class="form-text">Para <b>Fechar</b>, o sistema abre o formulário de encerramento (causa e checklist da nota). <b>Em pausa</b> pede o motivo e a data para voltar. <b>Cancelado</b> pede o motivo.</div>
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -567,6 +580,12 @@ Views.ticketDetail = function ticketDetail(id) {
         if (novo === 4) {
           hideModal('modal-status');
           TicketModals.pause(t, { onDone: () => afterReload() });
+          return;
+        }
+        // Cancelar: janela do motivo (obrigatório quando o pedido veio do SGO; o gerente lê lá)
+        if (novo === 7) {
+          hideModal('modal-status');
+          TicketModals.cancelar(t, { motivo: el.querySelector('#s-comment').value.trim(), onDone: () => afterReload() });
           return;
         }
         // Fechar sem ter resolvido antes (ou o usuário avisou que resolveu): passa pelo formulário de encerramento

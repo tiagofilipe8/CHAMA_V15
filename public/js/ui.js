@@ -236,6 +236,16 @@ function fmtHistValue(action, v) {
   return String(v);
 }
 
+// Pedido que veio do SGO (integração): selo curto na lista e no quadro
+const ORIGEM_SGO = { sgo_postos: 'SGO Postos', sgo_restaurantes: 'SGO Restaurantes' };
+const ORIGEM_SGO_NOME = { sgo_postos: 'SGO Operação Postos', sgo_restaurantes: 'SGO Restaurantes' };
+function seloSgo(t) {
+  if (!t || !t.origem) return '';
+  const espera = [5, 6].includes(Number(t.status)) && !t.avaliacao_nota;
+  const dica = `Pedido ${t.id_externo || ''} do ${ORIGEM_SGO_NOME[t.origem] || t.origem}${t.avaliacao_nota ? ` · avaliado com nota ${t.avaliacao_nota}` : espera ? ' · esperando a avaliação do gerente' : ''}`;
+  return `<span class="tg tg-teal tg-sgo" title="${esc(dica)}"><i class="bi bi-box-arrow-in-down-right"></i>${esc(ORIGEM_SGO[t.origem] || 'SGO')}${t.avaliacao_nota ? ` <i class="bi bi-star-fill"></i>${t.avaliacao_nota}` : ''}</span>`;
+}
+
 // Estrelas (0 a 5) somente leitura
 function starsHtml(n) {
   const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));

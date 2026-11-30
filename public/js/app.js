@@ -90,6 +90,7 @@ function buildNav(u) {
   grupo('Sistema', 'g-sis', master ? [
     { href: '#/admin/roles', icon: 'bi-shield-check', label: 'Perfis e permissões' },
     { href: '#/admin/settings', icon: 'bi-gear', label: 'Configurações' },
+    { href: '#/admin/integracao', icon: 'bi-plug', label: 'Integração SGO' },
   ] : []);
   return items;
 }
@@ -137,6 +138,7 @@ function pageTitleFromPath() {
     '/admin/categories': 'Categorias e opções',
     '/admin/settings': 'Configurações',
     '/admin/roles': 'Perfis e permissões',
+    '/admin/integracao': 'Integração SGO',
     '/perfil': 'Meu Perfil',
   };
   if (path.startsWith('/tickets/')) return 'Chamado';
@@ -190,6 +192,7 @@ function pageDescFromPath() {
     '/admin/categories': 'Tipos de problema, níveis de urgência e causas de encerramento usados nos chamados.',
     '/admin/roles': 'O que cada perfil (Técnico, Gestor, Usuário...) pode ver e fazer no sistema.',
     '/admin/settings': 'Opções gerais: nome do sistema, avisos por e-mail e WhatsApp, backup.',
+    '/admin/integracao': 'Chaves do SGO Operação Postos e do SGO Restaurantes: os gerentes pedem TI por lá e o pedido chega aqui.',
     '/perfil': 'Seus dados de contato e sua senha.',
   };
   if (/^\/tickets\/\d+/.test(path)) return 'Situação, conversa e histórico do chamado.';
@@ -316,7 +319,7 @@ function moduloAtual() {
   if (p.startsWith('/inventory') || p.startsWith('/inventario') || p.startsWith('/estoque') || p.startsWith('/pedidos') || p.startsWith('/orcim') || p.startsWith('/manutencao')) return ['Equipamentos', 'tg-amber', 'bi-hdd-stack'];
   if (p.startsWith('/chat')) return ['Chat', 'tg-teal', 'bi-chat-dots'];
   if (p.startsWith('/admin/locations')) return ['Locais', 'tg-teal', 'bi-geo-alt'];
-  if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings')) return ['Sistema', 'tg-gray', 'bi-gear'];
+  if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao')) return ['Sistema', 'tg-gray', 'bi-gear'];
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
   return ['Atendimento', 'tg-blue', 'bi-headset'];
@@ -465,7 +468,7 @@ function activeNav() {
 // ---------------- Roteador ----------------
 const routes = [
   { re: /^#\/dashboard$/, view: () => Views.dashboard },
-  { re: /^#\/tickets$/, view: () => Views.tickets },
+  { re: /^#\/tickets(\?.*)?$/, view: () => Views.tickets },
   { re: /^#\/team-tickets$/, view: () => (el) => Views.tickets(el, { team: true }) },
   { re: /^#\/watching$/, view: () => () => { location.replace('#/mine'); } }, // observadores saíram do sistema
   { re: /^#\/mine$/, view: () => (el) => Views.tickets(el, { mine: true }) },
@@ -503,6 +506,7 @@ const routes = [
   { re: /^#\/admin\/entities(\?.*)?$/, view: () => Views.adminEntities },
   { re: /^#\/admin\/categories$/, view: () => Views.adminCategories },
   { re: /^#\/admin\/settings$/, view: () => Views.adminSettings },
+  { re: /^#\/admin\/integracao$/, view: () => Views.integracao },
   { re: /^#\/admin\/roles$/, view: () => Views.adminRoles },
   { re: /^#\/perfil$/, view: () => Views.profile },
 ];

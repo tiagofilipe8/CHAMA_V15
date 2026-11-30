@@ -17,6 +17,7 @@ const ALLOWED_KEYS = {
   'chat.enabled': 'boolean', // chat interno: começa desligado; só o admin mestre liga (Configurações)
   'backup.auto_hour': null,
   'notify.templates': 'json',
+  'integracao.sgo': 'json', // Integração SGO: { notaMinima (1-5, padrão 3), prioridades: { critica, alta, normal, baixa } -> prioridade da urgência }
   'orcim.base': 'json', // Base da ORCIM: { nome, telefone, endereco, cidade, latitude, longitude } (de onde saem as rotas)
 };
 

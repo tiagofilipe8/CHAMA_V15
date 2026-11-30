@@ -455,5 +455,36 @@ const TicketModals = (() => {
     }, opts);
   }
 
-  return { assign, resolve, pause, encerrarUsuario, reopen };
+  // ---------------- Cancelar (com motivo; obrigatório quando o pedido veio do SGO) ----------------
+  function cancelar(t, opts = {}) {
+    const sgo = !!t.origem;
+    const html = `<div class="modal fade" tabindex="-1">
+      <div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h6><i class="bi bi-x-octagon me-1"></i> Cancelar · ${esc(t.number)}</h6>
+          <button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <div class="small text-muted mb-2">${esc(t.title || '')}</div>
+          <label class="form-label small fw-semibold mb-1">Por que cancelar?${sgo ? ' *' : ''}</label>
+          <textarea class="form-control" data-f="motivo" rows="3" maxlength="1000" placeholder="Ex.: pedido repetido; já foi resolvido no chamado #120">${esc(opts.motivo || '')}</textarea>
+          <div class="form-text">${sgo ? `<i class="bi bi-box-arrow-in-down-right"></i> Este pedido veio do ${esc(ORIGEM_SGO_NOME[t.origem] || 'SGO')}: o gerente lê este motivo lá.` : 'O motivo fica na conversa do chamado.'}</div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Voltar</button>
+          <button class="btn btn-danger" data-f="save"><i class="bi bi-x-octagon"></i> Cancelar o chamado</button></div>
+      </div></div></div>`;
+    return open(html, (m, finish) => {
+      const motivo = m.querySelector('[data-f="motivo"]');
+      m.addEventListener('shown.bs.modal', () => motivo.focus());
+      m.querySelector('[data-f="save"]').addEventListener('click', async (ev) => {
+        const txt = motivo.value.trim();
+        if (sgo && !txt) { toast('Conte o motivo do cancelamento: o gerente lê no SGO.', 'warning'); motivo.focus(); return; }
+        ev.currentTarget.disabled = true;
+        try {
+          await API.post(`/tickets/${t.id}/status`, { status: 7, ...(txt ? { comment: txt } : {}) });
+          toast('Chamado cancelado.', 'warning'); finish(true);
+        } catch (e) { showError(e); ev.currentTarget.disabled = false; }
+      });
+    }, opts);
+  }
+
+  return { assign, resolve, pause, encerrarUsuario, reopen, cancelar };
 })();

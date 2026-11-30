@@ -54,6 +54,9 @@ Views.tickets = async function tickets(el, opts = {}) {
     locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false,
   }, loadBoardPrefs(prefKey));
   if (!Array.isArray(prefs.entities)) prefs.entities = [];
+  // link com busca pronta (ex.: #/tickets?busca=SGO Postos, vindo da tela da integração)
+  const buscaLink = new URLSearchParams(location.hash.split('?')[1] || '').get('busca');
+  if (buscaLink !== null) prefs.q = buscaLink;
   const save = () => saveBoardPrefs(prefKey, prefs);
 
   let all = [];
@@ -247,7 +250,7 @@ Views.tickets = async function tickets(el, opts = {}) {
   function filtered() {
     const q = prefs.q.toLowerCase();
     return all.filter((t) =>
-      (!q || `${t.number} ${t.numero_antigo || ''} ${t.title} ${t.requester_name || ''}`.toLowerCase().includes(q))
+      (!q || `${t.number} ${t.numero_antigo || ''} ${t.title} ${t.requester_name || ''} ${t.origem ? ORIGEM_SGO[t.origem] || '' : ''} ${t.id_externo || ''}`.toLowerCase().includes(q))
       && (!prefs.impacts.length || prefs.impacts.includes(String(t.impact_id)))
       && (!prefs.entities.length || prefs.entities.includes(String(t.entity_id)))
       && (!prefs.locations.length || prefs.locations.includes(t.location_id ? String(t.location_id) : 'none')))
@@ -294,8 +297,9 @@ Views.tickets = async function tickets(el, opts = {}) {
           <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
         </header>
         <h4>${esc(t.title)}</h4>
-        ${(t.location_name || cat || prefs.group !== 'status') ? `
+        ${(t.location_name || cat || t.origem || prefs.group !== 'status') ? `
         <div class="kmeta">
+          ${t.origem ? seloSgo(t) : ''}
           ${t.location_name ? `<span class="kloc"><i class="bi bi-geo-alt-fill"></i>${esc(t.location_name)}</span>` : ''}
           ${cat ? `<span class="kcat" title="${esc(t.display_category)}">${esc(cat)}</span>` : ''}
           ${prefs.group !== 'status' ? `<span class="kstatus">${esc(LABELS.status[t.status])}</span>` : ''}
@@ -409,6 +413,7 @@ Views.tickets = async function tickets(el, opts = {}) {
         if (to === de) return;
         if (to === 5 || (to === 6 && (de !== 5 || t.awaiting_evaluation))) { TicketModals.resolve(t, { toStatus: to, onDone: load, onCancel: render }); return; }
         if (to === 4) { TicketModals.pause(t, { onDone: load, onCancel: render }); return; }
+        if (to === 7) { TicketModals.cancelar(t, { onDone: load, onCancel: render }); return; }
         if (to === 2 && !t.assigned_user_id) {
           if (P('ticket.take') && !P('ticket.assign')) { await API.post(`/tickets/${t.id}/assign`, { assumir: true }); toast(`${t.number} assumido por você.`, 'success'); return load(); }
           TicketModals.assign(t, { onDone: load, onCancel: render }); return;
@@ -500,7 +505,7 @@ Views.tickets = async function tickets(el, opts = {}) {
               <tr class="ticket-row ${URGENCY_TONE[t.priority] || ''} ${(window.temNovidade && window.temNovidade(t.id)) || (window.semTecnicoParaMim && window.semTecnicoParaMim(t)) ? 'atencao' : ''}" data-sem-tecnico="${window.semTecnicoParaMim && window.semTecnicoParaMim(t) ? 1 : 0}" data-id="${t.id}">
                 <td class="tk-col"><div class="tk-linha"><span class="tk-num">${esc(t.number)}</span>
                   <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
-                  <span class="tk-tit" title="${esc(t.title)}">${esc(t.title)}</span></div>
+                  <span class="tk-tit" title="${esc(t.title)}">${esc(t.title)}</span>${t.origem ? seloSgo(t) : ''}</div>
                   <small class="text-muted">${esc(t.display_category || '')}</small></td>
                 <td>${badgeStatus(t.status)}</td>
                 <td>${badgeImpact(t)}</td>
