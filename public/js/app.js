@@ -270,6 +270,7 @@ function renderNav() {
   });
   fecha();
   nav.innerHTML = html;
+  montarAbas(items);
   pintarNovidades();
   Atendimento.carregar();
   Chat.pintarBolinha();
@@ -395,10 +396,57 @@ function aplicarTema(tema) {
   if (b) b.innerHTML = tema === 'dark' ? '<i class="bi bi-sun-fill"></i>' : '<i class="bi bi-moon-stars-fill"></i>';
 }
 
+// ---------------- Celular: barra de abas embaixo ----------------
+//   3 telas mais usadas pelo perfil + "Abrir chamado" no meio + "Menu" (abre o menu lateral). O resto fica no Menu.
+//   As bolinhas de novidade copiam as do menu lateral.
+function montarAbas(items) {
+  const bar = document.getElementById('tabbar');
+  if (!bar) return;
+  const u = currentUser();
+  const acha = (href) => items.find((i) => i.href === href && !i.cta);
+  const equipe = Roles.can(u, 'dashboard.view');
+  const cand = equipe
+    ? [['#/dashboard', 'Painel'], [acha('#/tickets') ? '#/tickets' : '#/mine', 'Chamados'], ['#/rotas', 'Rotas'], ['#/inventory', 'Inventário'], ['#/estoque', 'Estoque']]
+    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos', 'Pedidos'], ['#/inventory', 'Inventário'], ['#/estoque', 'Estoque'], ['#/manutencao', 'Manutenção']];
+  const abas = cand.filter(([h]) => acha(h)).slice(0, 3).map(([href, label]) => ({ href, label, icon: acha(href).icon }));
+  const ESPELHO = { '#/mine': '#nav-mine .nav-bell b', '#/meus-pedidos': '#nav-pedidos .nav-bell b', '#/rotas': '#nav-rotas.nav-item .nav-rotas-n' };
+  if (!equipe) ESPELHO['#/tickets'] = '#nav-mine .nav-bell b';
+  const aba = (a) => `<a class="tab" href="${a.href}" data-tab="${a.href}"><span class="tab-ico"><i class="bi ${a.icon}"></i><b class="tab-n d-none" ${ESPELHO[a.href] ? `data-espelho="${ESPELHO[a.href]}"` : ''}></b></span><span class="tab-tx">${esc(a.label)}</span></a>`;
+  const novo = Roles.can(u, 'ticket.create') ? '<a class="tab tab-novo" href="#/new" data-tab="#/new" aria-label="Abrir chamado"><span class="tab-mais"><i class="bi bi-plus-lg"></i></span><span class="tab-tx">Abrir</span></a>' : '';
+  const menu = '<button type="button" class="tab" id="tab-menu" aria-label="Abrir o menu" aria-controls="sidebar"><span class="tab-ico"><i class="bi bi-list"></i></span><span class="tab-tx">Menu</span></button>';
+  bar.innerHTML = [aba(abas[0] || { href: '#/perfil', label: 'Perfil', icon: 'bi-person' }), abas[1] ? aba(abas[1]) : '', novo, abas[2] ? aba(abas[2]) : '', menu].join('');
+  bar.style.setProperty('--abas', bar.children.length);
+  document.body.classList.add('tem-abas');
+  bar.querySelector('#tab-menu').onclick = (ev) => { ev.stopPropagation(); document.body.classList.toggle('sidebar-open'); };
+  espelharBolinhas();
+  // as bolinhas do menu lateral mudam sozinhas (novidades, rotas de hoje): as das abas acompanham
+  if (!montarAbas.obs) {
+    montarAbas.obs = new MutationObserver(() => espelharBolinhas());
+    montarAbas.obs.observe(document.getElementById('side-nav'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  }
+}
+function espelharBolinhas() {
+  document.querySelectorAll('#tabbar [data-espelho]').forEach((b) => {
+    const src = document.querySelector(b.dataset.espelho);
+    const vis = src && !src.closest('.d-none') && !src.classList.contains('d-none') && src.textContent.trim();
+    b.classList.toggle('d-none', !vis);
+    b.textContent = vis ? src.textContent.trim() : '';
+  });
+}
+
 function activeNav() {
   marcarModulo();
   const fab = document.getElementById('fab-novo');
   if (fab) fab.classList.toggle('show', Roles.can(currentUser(), 'ticket.create') && !/^#\/new/.test(location.hash));
+  // celular: a aba da tela atual fica acesa (a página de um chamado acende "Chamados")
+  const atual = location.hash.split('?')[0] || '#/';
+  document.querySelectorAll('#tabbar [data-tab]').forEach((a) => {
+    const t = a.dataset.tab;
+    // "Chamados" acende na lista (#/tickets ou #/mine) e na página de um chamado
+    const chamados = ['#/tickets', '#/mine'];
+    a.classList.toggle('active', atual === t || atual.startsWith(t + '/') || (chamados.includes(t) && (chamados.includes(atual) || /^#\/tickets\/\d/.test(atual))));
+    if (a.classList.contains('active')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   const path = location.hash.replace(/^#/, '');
   // quando um item do menu bate exatamente com a tela (ex.: Agenda de rotas), só ele fica marcado
   const itens = [...document.querySelectorAll('#side-nav .nav-item')];
@@ -898,3 +946,20 @@ function logout() {
 }
 
 document.addEventListener('DOMContentLoaded', boot);
+
+// ---------------- Celular: tabela larga rola dentro do cartão ----------------
+//   (sem isso o navegador do celular encolhe a página inteira para caber a tabela)
+(function embrulharTabelas() {
+  const view = document.getElementById('view');
+  if (!view || !window.MutationObserver) return;
+  const embrulha = () => view.querySelectorAll('table').forEach((tb) => {
+    if (tb.closest('.table-responsive, .rolagem-x, .modal')) return;
+    const w = document.createElement('div');
+    w.className = 'table-responsive rolagem-x';
+    tb.parentNode.insertBefore(w, tb); w.appendChild(tb);
+  });
+  let fila = null;
+  new MutationObserver(() => { if (fila) return; fila = requestAnimationFrame(() => { fila = null; embrulha(); }); }).observe(view, { childList: true, subtree: true });
+}());
+// descrição da página (topo): no celular fica numa linha; tocar abre e fecha
+document.getElementById('page-desc')?.addEventListener('click', (e) => e.currentTarget.classList.toggle('aberta'));

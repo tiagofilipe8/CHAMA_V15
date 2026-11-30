@@ -524,7 +524,7 @@ Views.assetDetail = async function assetDetail(id, el) {
   el.innerHTML = `
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h4 class="mb-0">${Item.titulo(a, { link: false, semEtiqueta: true }).replace('class="it-tit"', 'class="it-tit it-grande"')}</h4>
-      <div class="d-flex gap-2">
+      <div class="d-flex gap-2 flex-wrap iv-ficha-botoes">
         ${a.entity_id !== null && !a.manut_status && Roles.can(user, 'ticket.create') && !['DISPOSED', 'LOST', 'ORDERED'].includes(a.status) ? `<a class="btn btn-sm btn-warning" href="#/new?entity_id=${a.entity_id}&asset_id=${a.id}&manutencao=1" title="Abre um chamado para a TI buscar e consertar este item"><i class="bi bi-tools"></i> Pedir manutenção</a>` : ''}
         ${a.manut_status ? `<a class="btn btn-sm btn-outline-warning" href="#/manutencao"><i class="bi bi-tools"></i> Ver a manutenção</a>` : ''}
         ${a.entity_id === null ? '<a class="btn btn-sm btn-outline-primary" href="#/orcim"><i class="bi bi-boxes"></i> Abrir no Estoque da ORCIM</a>' : !Roles.can(user, 'inventory.manage') ? '' : `

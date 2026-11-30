@@ -55,7 +55,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       </div>
     </section>
     <div class="ig-corpo">
-      <aside class="ig-lado">
+      <aside class="ig-lado" id="ig-lado">
         <section class="ig-painel"><div class="ig-tit"><i class="bi bi-buildings"></i> Empresas
             <button type="button" class="ig-lupa" data-lupa="emp" title="Buscar empresa, local ou cidade" aria-label="Buscar empresa, local ou cidade" aria-expanded="false"><i class="bi bi-search"></i></button></div>
           <div class="ig-lista-busca d-none" data-busca="emp"><input class="form-control form-control-sm" id="ig-lq" placeholder="Buscar empresa, local ou cidade"></div>
@@ -66,7 +66,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
           <div class="ig-lista" id="ig-pessoas"></div></section>`}
       </aside>
       <div class="ig-main">
-        <div class="ig-cab"><span class="ig-cab-tit">${modoOrcim ? 'Estoque da ORCIM' : 'Inventário'}</span><span class="ig-cab-onde" id="ig-onde"></span>${modoOrcim ? '<span class="ig-cab-dica"><i class="bi bi-hand-index"></i> Arraste um item para um local à esquerda ou para o Ativo do local para enviar</span>' : ''}
+        <div class="ig-cab"><span class="ig-cab-tit">${modoOrcim ? 'Estoque da ORCIM' : 'Inventário'}</span><span class="ig-cab-onde" id="ig-onde"></span><button type="button" class="ig-trocar ig-so-cel" id="ig-trocar" aria-controls="ig-lado"><i class="bi bi-geo-alt-fill"></i> Trocar local ou pessoa</button>${modoOrcim ? '<span class="ig-cab-dica"><i class="bi bi-hand-index"></i> Arraste um item para um local à esquerda ou para o Ativo do local para enviar</span>' : ''}
           <span class="ig-legenda" role="group" aria-label="Mostrar só um tipo" title="Clique para mostrar só esse tipo${podeMexer ? '. Arraste os itens para transferir: tudo fica no log' : ''}">${[['etq', 'Equipamentos'], ['sem', 'Periféricos'], ['cons', 'Consumíveis']].map(([k, n]) => `<button type="button" class="g-${k} ${prefs.grupo === k ? 'on' : ''}" data-grupo="${k}" aria-pressed="${prefs.grupo === k}"><i></i>${n}</button>`).join('')}</span>
           <button type="button" class="btn btn-sm ig-bt ig-log-bt" id="ig-log-bt" aria-controls="ig-gaveta" aria-expanded="false"><i class="bi bi-journal-text"></i> Log <b id="ig-log-n"></b></button></div>
         <div class="ig-dois ${modoOrcim ? 'ig-dois-orcim' : ''}">
@@ -86,6 +86,12 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     </aside>
   </div>`;
   const raiz = el.querySelector('.ig');
+  // celular: local e pessoas numa folha que sobe de baixo (escolher fecha); filtros recolhidos (toque no título abre)
+  raiz.insertAdjacentHTML('beforeend', '<div class="ig-fundo-folha" data-fecha-folha></div>');
+  el.querySelector('#ig-trocar').addEventListener('click', () => raiz.classList.add('lado-aberto'));
+  raiz.querySelector('[data-fecha-folha]').addEventListener('click', () => raiz.classList.remove('lado-aberto'));
+  el.querySelector('#ig-lado').addEventListener('click', (e) => { if (e.target.closest('.ig-loc, .ig-pessoa')) setTimeout(() => raiz.classList.remove('lado-aberto'), 120); });
+  el.querySelector('.ig-filtros > .ig-tit').addEventListener('click', () => el.querySelector('.ig-filtros').classList.toggle('aberto'));
   const tip = el.querySelector('#ig-tip');
   const selEnt = el.querySelector('#ig-ent');
 
