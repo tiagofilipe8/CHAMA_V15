@@ -127,7 +127,7 @@ router.get('/pessoas', requireInv, async (req, res) => {
   if (!/^\d+$/.test(ent)) return res.json([]);
   if (!canAccessEntity(req.user, ent)) return res.status(403).json({ error: 'Acesso negado a esta entidade' });
   const { rows } = await query(
-    `SELECT u.id, u.name, l.name AS location_name FROM users u LEFT JOIN locations l ON l.id = u.location_id
+    `SELECT u.id, u.name, u.role, u.client_level, u.location_id, l.name AS location_name FROM users u LEFT JOIN locations l ON l.id = u.location_id
      WHERE u.active AND (u.entity_id = $1 OR EXISTS (SELECT 1 FROM user_entities ue WHERE ue.user_id = u.id AND ue.entity_id = $1))
      ORDER BY u.name`, [ent]);
   res.json(rows);

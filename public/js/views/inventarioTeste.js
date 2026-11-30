@@ -32,7 +32,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const TAM = { p: 44, m: 56, g: 70 };
   const un = (a) => (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1);
 
-  let prefs = { sel: null, q: '', ent: '', estado: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', fechadas: {} };
+  let prefs = { sel: null, q: '', ent: '', estado: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', abertas: {}, pesAbertas: {} };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('invgame_prefs') || '{}') }; } catch { /* padrão */ }
   if (!veOrcim) prefs.fonte = 'local';
   const salvar = () => { try { localStorage.setItem('invgame_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ } };
@@ -50,9 +50,13 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     </section>
     <div class="ig-corpo">
       <aside class="ig-lado">
-        <section class="ig-painel"><div class="ig-tit"><i class="bi bi-buildings"></i> Empresas</div><div class="ig-lista" id="ig-locais">${spinner()}</div></section>
-        ${doLocal ? '' : `<section class="ig-painel"><div class="ig-tit"><i class="bi bi-people"></i> Pessoas</div>
-          <div class="ig-lista-busca"><input class="form-control form-control-sm" id="ig-pq" placeholder="Procurar pessoa"></div>
+        <section class="ig-painel"><div class="ig-tit"><i class="bi bi-buildings"></i> Empresas
+            <button type="button" class="ig-lupa" data-lupa="emp" title="Buscar empresa, local ou cidade" aria-label="Buscar empresa, local ou cidade" aria-expanded="false"><i class="bi bi-search"></i></button></div>
+          <div class="ig-lista-busca d-none" data-busca="emp"><input class="form-control form-control-sm" id="ig-lq" placeholder="Buscar empresa, local ou cidade"></div>
+          <div class="ig-lista" id="ig-locais">${spinner()}</div></section>
+        ${doLocal ? '' : `<section class="ig-painel"><div class="ig-tit"><i class="bi bi-people"></i> Pessoas
+            <button type="button" class="ig-lupa" data-lupa="pes" title="Procurar pessoa" aria-label="Procurar pessoa" aria-expanded="false"><i class="bi bi-search"></i></button></div>
+          <div class="ig-lista-busca d-none" data-busca="pes"><input class="form-control form-control-sm" id="ig-pq" placeholder="Procurar pessoa"></div>
           <div class="ig-lista" id="ig-pessoas"></div></section>`}
       </aside>
       <div class="ig-main">
@@ -80,7 +84,8 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const selEnt = el.querySelector('#ig-ent');
 
   // ---------- dados ----------
-  let ents = []; let locs = []; let cont = { locais: [], pessoas: [] }; let pessoas = []; let pessoasEnt = null;
+  let ents = []; let locs = []; let cont = { locais: [], pessoas: [] };
+  const pessoasPorEnt = new Map(); // id da empresa -> pessoas (carrega quando o grupo dela abre ou na busca)
   let itens = []; let orcim = []; let movs = []; let selecionado = null;
   const logSessao = [];
   try {
@@ -94,7 +99,8 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const locPorId = new Map(locs.map((l) => [String(l.id), l]));
   const entNome = (id) => (ents.find((e) => String(e.id) === String(id)) || {}).name || '';
   const principal = (n) => (/beija/i.test(n || '') ? 0 : 1);
-  const GRUPO = 'Grupo Beija-Flor';
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const nf = (n) => Number(n || 0).toLocaleString('pt-BR');
 
   // escolha inicial: o local do Usuário, o que estava escolhido ou o primeiro local com itens
   const escolherInicial = () => {
@@ -110,11 +116,19 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   async function carregarContagem() {
     try { cont = await API.get('/inventory/contagem'); } catch { cont = { locais: [], pessoas: [] }; }
   }
-  async function carregarPessoas() {
+  // empresas que aparecem (o filtro de empresa vale para as duas listas)
+  const entsVisiveis = () => ents.filter((e) => !prefs.ent || String(e.id) === String(prefs.ent)).map((e) => String(e.id))
+    .sort((a, b) => principal(entNome(a)) - principal(entNome(b)) || entNome(a).localeCompare(entNome(b)));
+  // acordeão: o que a pessoa abriu ou fechou; se nunca mexeu, abre a empresa do local escolhido (ou a única)
+  const empAberta = (eid, total) => (prefs.abertas[eid] !== undefined ? prefs.abertas[eid]
+    : total === 1 || (prefs.sel?.tipo === 'local' && String((locPorId.get(String(prefs.sel.id)) || {}).entity_id) === String(eid)));
+  const pesAberta = (eid) => (prefs.pesAbertas[eid] !== undefined ? prefs.pesAbertas[eid] : eid === entFoco() || entsVisiveis().length === 1);
+  async function carregarPessoas(todas = false) {
     if (doLocal) return;
-    const ent = entFoco();
-    if (!ent || ent === pessoasEnt) return;
-    try { pessoas = await API.get(`/inventory/pessoas?entity_id=${ent}`); pessoasEnt = ent; } catch { pessoas = []; }
+    const faltam = entsVisiveis().filter((eid) => (todas || pesAberta(eid)) && !pessoasPorEnt.has(eid));
+    await Promise.all(faltam.map(async (eid) => {
+      try { pessoasPorEnt.set(eid, await API.get(`/inventory/pessoas?entity_id=${eid}`)); } catch { pessoasPorEnt.set(eid, []); }
+    }));
   }
   async function carregarItens() {
     const p = new URLSearchParams({ limit: '500' });
@@ -129,9 +143,15 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   }
 
   // ---------- esquerda: empresas e locais, pessoas ----------
+  // cabeçalho de empresa no acordeão: seta, ícone, nome e um número (localidades ou pessoas)
+  const cabEmpresa = (eid, attr, aberta, icone, n, tituloN, iconeN) => `<button type="button" class="ig-emp-cab" ${attr}="${eid}" data-emp-info="${eid}" aria-expanded="${aberta}">
+      <i class="bi bi-chevron-down ig-seta"></i><span class="ig-emp-ico bi ${icone}" aria-hidden="true"></span>
+      <b>${esc(entNome(eid) || 'Empresa')}</b><span class="ig-emp-n" title="${esc(tituloN)}"><span class="bi ${iconeN}" aria-hidden="true"></span>${n}</span></button>`;
+
   function desenharLocais() {
     const box = el.querySelector('#ig-locais');
     const porLoc = new Map(cont.locais.map((c) => [String(c.location_id), c]));
+    const busca = semAcento((el.querySelector('#ig-lq')?.value || '').trim());
     const grupos = new Map();
     locs.filter((l) => !prefs.ent || String(l.entity_id) === String(prefs.ent)).forEach((l) => {
       const k = String(l.entity_id);
@@ -140,43 +160,123 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     });
     const lista = [...grupos.entries()].sort((a, b) => principal(entNome(a[0])) - principal(entNome(b[0])) || entNome(a[0]).localeCompare(entNome(b[0])));
     if (!lista.length) { box.innerHTML = '<div class="ig-vazio-tx">Nenhum local.</div>'; return; }
-    // como no papel: o nome do grupo em cima e os locais embaixo (com uma empresa só, sem o nível da empresa)
-    const umaSo = lista.length === 1 && !!window.EMPRESA_UNICA;
-    const grupo = `<div class="ig-grupo"><i class="bi bi-buildings-fill"></i> ${esc(GRUPO)}</div>`;
-    box.innerHTML = grupo + lista.map(([eid, ls]) => {
-      const fechada = !!prefs.fechadas[eid];
-      const tot = ls.reduce((s, l) => { const c = porLoc.get(String(l.id)); return s + (c ? c.ativo + c.estoque : 0); }, 0);
-      return `<div class="ig-emp ${fechada && !umaSo ? 'fechada' : ''} ${umaSo ? 'so-uma' : ''}" data-emp="${eid}">
-        <button type="button" class="ig-emp-cab" data-abre-emp="${eid}"><i class="bi bi-caret-down-fill"></i><b>${esc(entNome(eid) || 'Empresa')}</b><span>${tot}</span></button>
-        <div class="ig-emp-locais">${ls.sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
+    // acordeão: clicar na empresa (ex.: Grupo Beija-flor) abre e fecha os locais dela
+    const html = lista.map(([eid, ls]) => {
+      const daEmpresa = busca && semAcento(entNome(eid)).includes(busca);
+      const ver = !busca || daEmpresa ? ls : ls.filter((l) => semAcento(`${l.name} ${l.city || ''} ${l.code || ''}`).includes(busca));
+      if (busca && !ver.length) return '';
+      const aberta = busca ? true : empAberta(eid, lista.length);
+      return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp="${eid}">
+        ${cabEmpresa(eid, 'data-abre-emp', aberta, 'bi-buildings-fill', ls.length, `${ls.length} localidade(s)`, 'bi-geo-alt-fill')}
+        <div class="ig-emp-locais">${ver.sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
           const c = porLoc.get(String(l.id)) || { ativo: 0, estoque: 0 };
           const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !prefs.q;
-          return `<button type="button" class="ig-loc ${sel ? 'sel' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}" title="${esc(l.name)}${l.city ? ` · ${esc(l.city)}` : ''}">
+          return `<button type="button" class="ig-loc ${sel ? 'sel' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}">
             <i class="bi bi-geo-alt-fill"></i><span class="ig-loc-nome">${esc(l.name)}</span>
             <span class="ig-loc-n">${c.ativo ? `<span title="Em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque ? `<span title="No Estoque de T.I."><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
         }).join('')}</div></div>`;
     }).join('');
+    box.innerHTML = html || '<div class="ig-vazio-tx">Nada encontrado.</div>';
   }
+
+  // quantos itens ficam com a pessoa (usuário cadastrado ou só o nome)
+  const itensDaPessoa = (eid, uid, nome) => cont.pessoas.filter((p) => String(p.entity_id) === String(eid)
+    && (uid ? String(p.responsible_user_id) === String(uid) : !p.responsible_user_id && p.dono_nome === nome)).reduce((s, p) => s + p.n, 0);
   function desenharPessoas() {
     const box = el.querySelector('#ig-pessoas');
     if (!box) return;
-    const ent = entFoco();
-    const contagem = cont.pessoas.filter((p) => String(p.entity_id) === String(ent));
-    const n = (uid, nome) => contagem.filter((p) => (uid ? String(p.responsible_user_id) === String(uid) : !p.responsible_user_id && p.dono_nome === nome)).reduce((s, p) => s + p.n, 0);
-    const filtro = (el.querySelector('#ig-pq')?.value || '').trim().toLowerCase();
-    const lista = [
-      ...pessoas.map((p) => ({ uid: String(p.id), nome: p.name, sub: p.location_name || '', n: n(p.id) })),
-      // quem não tem cadastro (o nome foi escrito no item)
-      ...[...new Set(contagem.filter((p) => !p.responsible_user_id && p.dono_nome).map((p) => p.dono_nome))].map((nome) => ({ uid: '', nome, sub: 'sem cadastro', n: n(null, nome) })),
-    ].filter((p) => !filtro || p.nome.toLowerCase().includes(filtro))
-      .sort((a, b) => (b.n > 0) - (a.n > 0) || a.nome.localeCompare(b.nome));
-    if (!lista.length) { box.innerHTML = `<div class="ig-vazio-tx">${ent ? 'Ninguém encontrado.' : 'Escolha uma empresa.'}</div>`; return; }
-    box.innerHTML = lista.slice(0, 200).map((p) => {
-      const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && (p.uid ? String(prefs.sel.uid) === p.uid : !prefs.sel.uid && prefs.sel.nome === p.nome);
-      return `<button type="button" class="ig-pessoa ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" ${p.uid ? `data-uid="${p.uid}"` : `data-nome="${esc(p.nome)}"`} data-ent="${ent}">
-        <i class="bi ${p.uid ? 'bi-person-fill' : 'bi-person'}"></i><span class="ig-loc-nome">${esc(p.nome)}<small>${esc(p.sub)}</small></span>
-        ${p.n ? `<span class="ig-loc-n"><span title="Itens com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span>` : ''}</button>`;
+    const busca = semAcento((el.querySelector('#ig-pq')?.value || '').trim());
+    const eids = entsVisiveis();
+    // por empresa, também em acordeão; cada pessoa com o número de itens que ficam com ela
+    const html = eids.map((eid) => {
+      const cadastradas = pessoasPorEnt.get(eid);
+      const semCadastro = [...new Set(cont.pessoas.filter((p) => String(p.entity_id) === eid && !p.responsible_user_id && p.dono_nome).map((p) => p.dono_nome))];
+      const aberta = busca ? true : pesAberta(eid);
+      let corpo = '';
+      let total = cadastradas ? cadastradas.length + semCadastro.length : '…';
+      if (!cadastradas) {
+        if (busca) return '';
+        corpo = aberta ? '<div class="ig-vazio-tx">Carregando…</div>' : '';
+      } else {
+        const lista = [
+          ...cadastradas.map((p) => ({ uid: String(p.id), nome: p.name, sub: p.location_name || Roles.label(p), n: itensDaPessoa(eid, p.id) })),
+          ...semCadastro.map((nome) => ({ uid: '', nome, sub: 'sem cadastro', n: itensDaPessoa(eid, null, nome) })),
+        ].filter((p) => !busca || semAcento(p.nome).includes(busca))
+          .sort((a, b) => (b.n > 0) - (a.n > 0) || a.nome.localeCompare(b.nome));
+        if (busca && !lista.length) return '';
+        if (busca) total = lista.length;
+        corpo = lista.length ? lista.slice(0, 300).map((p) => {
+          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && (p.uid ? String(prefs.sel.uid) === p.uid : !prefs.sel.uid && prefs.sel.nome === p.nome);
+          return `<button type="button" class="ig-pessoa ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" ${p.uid ? `data-uid="${p.uid}"` : `data-nome="${esc(p.nome)}"`} data-ent="${eid}">
+            <i class="bi ${p.uid ? 'bi-person-fill' : 'bi-person'}"></i><span class="ig-loc-nome">${esc(p.nome)}<small>${esc(p.sub)}</small></span>
+            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" title="${p.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
+        }).join('') : '<div class="ig-vazio-tx">Ninguém cadastrado.</div>';
+      }
+      return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp-pes="${eid}">
+        ${cabEmpresa(eid, 'data-abre-pes', aberta, 'bi-people-fill', total, 'pessoas', 'bi-person-fill')}
+        <div class="ig-emp-locais">${corpo}</div></div>`;
     }).join('');
+    box.innerHTML = html || '<div class="ig-vazio-tx">Ninguém encontrado.</div>';
+  }
+
+  // cartão de informações ao passar o mouse num local, numa empresa ou numa pessoa (como nos itens)
+  function dicaLista(alvo) {
+    if (!el.querySelector('#ig-pop').classList.contains('d-none')) { tip.classList.add('d-none'); return; }
+    const sem = (t) => `<span class="ig-tip-sem">${t}</span>`;
+    let cab; let ico; let desc = []; let stats = []; let pe = '';
+    if (alvo.classList.contains('ig-loc')) {
+      const l = locPorId.get(String(alvo.dataset.loc));
+      if (!l) return;
+      const c = cont.locais.find((x) => String(x.location_id) === String(l.id)) || { ativo: 0, estoque: 0 };
+      const gente = pessoasPorEnt.get(String(l.entity_id));
+      const comPessoas = gente ? gente.filter((p) => String(p.location_id) === String(l.id)).length : null;
+      cab = l.name; ico = 'bi-geo-alt-fill';
+      desc = [`<span class="ig-tip-grupo"><span class="bi bi-buildings"></span> ${esc(entNome(l.entity_id))}</span>`,
+        l.address ? `<span>${esc(l.address)}</span>` : '', l.city || l.state ? `<span>${esc([l.city, l.state].filter(Boolean).join(' / '))}</span>` : '',
+        l.cep ? `<span>CEP ${esc(l.cep)}</span>` : '', l.code ? `<span>Código ${esc(l.code)}</span>` : ''];
+      stats = [['Em uso', `<span class="bi bi-pc-display"></span> ${nf(c.ativo)} item(ns)`], ['No estoque', `<span class="bi bi-box-seam"></span> ${nf(c.estoque)} item(ns)`],
+        comPessoas !== null ? ['Pessoas', `<span class="bi bi-people"></span> ${comPessoas} cadastrada(s) aqui`] : null,
+        l.latitude == null || l.latitude === '' ? ['Mapa', sem('sem coordenadas (fica fora das rotas)')] : null];
+      pe = `Clique para ver o inventário${podeMexer ? ' · solte um item aqui para transferir' : ''}`;
+    } else if (alvo.classList.contains('ig-pessoa')) {
+      const eid = String(alvo.dataset.ent);
+      const p = alvo.dataset.uid ? (pessoasPorEnt.get(eid) || []).find((x) => String(x.id) === String(alvo.dataset.uid)) : null;
+      const n = itensDaPessoa(eid, alvo.dataset.uid, alvo.dataset.nome);
+      cab = p ? p.name : alvo.dataset.nome; ico = p ? 'bi-person-fill' : 'bi-person';
+      desc = [`<span class="ig-tip-grupo"><span class="bi bi-person-badge"></span> ${p ? esc(Roles.label(p)) : 'Sem cadastro no sistema'}</span>`,
+        `<span><span class="bi bi-buildings"></span> ${esc(entNome(eid))}</span>`,
+        p && p.location_name ? `<span><span class="bi bi-geo-alt"></span> ${esc(p.location_name)}</span>` : ''];
+      stats = [['Itens com ela', `<span class="bi bi-backpack"></span> ${nf(n)}`], ['Perfil', p ? esc(Roles.label(p)) : sem('só o nome, escrito no item')],
+        ['Local', p && p.location_name ? esc(p.location_name) : sem('sem local no cadastro')]];
+      pe = `Clique para ver os itens${podeMexer ? ' · solte um item em uso aqui para deixar com ela' : ''}`;
+    } else {
+      const eid = String(alvo.dataset.empInfo);
+      const e = ents.find((x) => String(x.id) === eid) || {};
+      const c = cont.locais.filter((x) => String(x.entity_id) === eid);
+      const gente = pessoasPorEnt.get(eid);
+      cab = e.name || entNome(eid) || 'Empresa'; ico = 'bi-buildings-fill';
+      desc = [e.description ? `<span>${esc(e.description)}</span>` : '', e.address ? `<span>${esc(e.address)}</span>` : '',
+        e.phone ? `<span><span class="bi bi-telephone"></span> ${esc(e.phone)}</span>` : '', e.email ? `<span><span class="bi bi-envelope"></span> ${esc(e.email)}</span>` : ''];
+      stats = [['Localidades', `<span class="bi bi-geo-alt"></span> ${nf(locs.filter((l) => String(l.entity_id) === eid).length)}`],
+        ['Em uso', `<span class="bi bi-pc-display"></span> ${nf(c.reduce((s, x) => s + x.ativo, 0))} item(ns)`],
+        ['No estoque', `<span class="bi bi-box-seam"></span> ${nf(c.reduce((s, x) => s + x.estoque, 0))} item(ns)`],
+        ['Com pessoas', `<span class="bi bi-backpack"></span> ${nf(cont.pessoas.filter((x) => String(x.entity_id) === eid).reduce((s, x) => s + x.n, 0))} item(ns)`],
+        gente ? ['Pessoas', `<span class="bi bi-people"></span> ${nf(gente.length)} cadastrada(s)`] : null];
+      pe = 'Clique para abrir ou fechar a lista';
+    }
+    desc = desc.filter(Boolean);
+    tip.innerHTML = `<div class="ig-tip-cab"><b>${esc(cab)}</b></div>
+      <div class="ig-tip-corpo"><div class="ig-tip-img ig-tip-lugar"><span class="bi ${ico}"></span></div>
+        <div class="ig-tip-desc">${desc.length ? desc.join('') : sem('Sem mais informações.')}</div></div>
+      <dl class="ig-tip-stats">${stats.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      ${pe ? `<em>${pe}</em>` : ''}`;
+    tip.classList.remove('d-none');
+    // fica parado ao lado da linha (a lista está à esquerda: o cartão abre à direita)
+    const r = alvo.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = r.right + 10; if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 10);
+    const y = Math.min(Math.max(8, r.top - 4), innerHeight - h - 8);
+    tip.style.left = `${x}px`; tip.style.top = `${y}px`;
   }
 
   // ---------- altura: o corpo ocupa até o fim da tela ----------
@@ -377,8 +477,22 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     if (t.closest('[data-fecha-pop]')) { fecharPop(); return; }
     if (t.closest('[data-fecha-log]')) { abrirLog(false); return; }
     if (t.closest('#ig-pop, #ig-gaveta, #ig-log-bt')) return;
+    if (t.closest('.ig-lado')) tip.classList.add('d-none');
+    // lupa ao lado do título: mostra (ou esconde e limpa) a busca daquela lista
+    const lupa = t.closest('[data-lupa]');
+    if (lupa) {
+      const caixa = el.querySelector(`[data-busca="${lupa.dataset.lupa}"]`);
+      const abrir = caixa.classList.contains('d-none');
+      caixa.classList.toggle('d-none', !abrir); lupa.classList.toggle('on', abrir); lupa.setAttribute('aria-expanded', String(abrir));
+      const campo = caixa.querySelector('input');
+      if (abrir) campo.focus(); else if (campo.value) { campo.value = ''; campo.dispatchEvent(new Event('input')); }
+      return;
+    }
+    // acordeão das empresas (locais) e das pessoas
     const emp = t.closest('[data-abre-emp]');
-    if (emp) { const k = emp.dataset.abreEmp; prefs.fechadas[k] = !prefs.fechadas[k]; salvar(); emp.closest('.ig-emp').classList.toggle('fechada', !!prefs.fechadas[k]); return; }
+    if (emp) { prefs.abertas[emp.dataset.abreEmp] = emp.getAttribute('aria-expanded') !== 'true'; salvar(); desenharLocais(); return; }
+    const grupoPes = t.closest('[data-abre-pes]');
+    if (grupoPes) { prefs.pesAbertas[grupoPes.dataset.abrePes] = grupoPes.getAttribute('aria-expanded') !== 'true'; salvar(); desenharPessoas(); carregarPessoas().then(desenharPessoas); return; }
     const loc = t.closest('.ig-loc');
     if (loc) { prefs.sel = { tipo: 'local', id: loc.dataset.loc }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const pes = t.closest('.ig-pessoa');
@@ -416,8 +530,10 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     const s = e.target.closest('.ig-slot:not(.vazio)');
     if (s && e.key === 'Enter') s.click();
   });
-  el.querySelector('#ig-pq')?.addEventListener('input', desenharPessoas);
-  selEnt.addEventListener('change', () => { prefs.ent = selEnt.value; salvar(); desenharLocais(); carregarPessoas().then(desenharPessoas); if (prefs.q) recarregar({ contagem: false, log: false }); });
+  // busca de pessoas: procura em todas as empresas da lista (carrega as que faltam)
+  el.querySelector('#ig-pq')?.addEventListener('input', (e) => { if (e.target.value.trim()) carregarPessoas(true).then(desenharPessoas); else desenharPessoas(); });
+  el.querySelector('#ig-lq')?.addEventListener('input', desenharLocais);
+  selEnt.addEventListener('change', () => { prefs.ent = selEnt.value; salvar(); desenharLocais(); desenharPessoas(); carregarPessoas().then(desenharPessoas); if (prefs.q) recarregar({ contagem: false, log: false }); });
   el.querySelector('#ig-estado').addEventListener('change', (e) => { prefs.estado = e.target.value; salvar(); desenharCentro(); });
   let esperaQ = null;
   el.querySelector('#ig-q').addEventListener('input', (e) => {
@@ -427,6 +543,8 @@ Views.inventarioTeste = async function inventarioTeste(el) {
 
   // ---------- dica (tooltip de jogo) ----------
   raiz.addEventListener('mouseover', (e) => {
+    const naLista = e.target.closest('.ig-loc, .ig-pessoa, [data-emp-info]');
+    if (naLista) { dicaLista(naLista); return; }
     const s = e.target.closest('.ig-slot:not(.vazio)');
     if (!s) return;
     if (!el.querySelector('#ig-pop').classList.contains('d-none')) { tip.classList.add('d-none'); return; } // cartão do item aberto: sem dica por cima
@@ -476,7 +594,10 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     const y = Math.min(Math.max(8, r.top), innerHeight - h - 8);
     tip.style.left = `${x}px`; tip.style.top = `${y}px`;
   });
-  raiz.addEventListener('mouseout', (e) => { if (e.target.closest('.ig-slot') && !e.relatedTarget?.closest?.('.ig-slot')) tip.classList.add('d-none'); });
+  const COM_DICA = '.ig-slot:not(.vazio), .ig-loc, .ig-pessoa, [data-emp-info]';
+  raiz.addEventListener('mouseout', (e) => { if (e.target.closest(COM_DICA) && !e.relatedTarget?.closest?.(COM_DICA)) tip.classList.add('d-none'); });
+  // rolou alguma lista ou grade: o cartão sai (ele fica parado ao lado do que estava embaixo do mouse)
+  raiz.addEventListener('scroll', () => tip.classList.add('d-none'), true);
 
   // ---------- arrastar e soltar ----------
   let arrastando = null;
