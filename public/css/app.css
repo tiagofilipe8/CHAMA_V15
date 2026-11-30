@@ -3352,3 +3352,8 @@ label.ro-lv-item { cursor: pointer; }
 .base-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary-soft); color: var(--primary); font-size: 1.2rem; }
 .base-orcim-card { max-width: 780px; }
 .base-orcim-linha { border-left: 4px solid var(--primary); }
+/* Rotas: "Calcular a partir de [Minha localização] [Base da ORCIM]" */
+.ro-saida > span:first-child { font-weight: 600; color: var(--muted); font-size: .76rem; }
+.ro-saida-seg button { padding: 3px 10px; font-size: .76rem; }
+.ro-saida-seg button.active i { color: inherit; }
+.ro-ordem-campos .ro-saida, .ro-cab-tx .ro-saida { margin: 0; }

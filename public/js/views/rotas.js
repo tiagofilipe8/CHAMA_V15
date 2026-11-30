@@ -87,6 +87,52 @@ const Rotas = (() => {
     </div>`;
   };
 
+  // ---------------- Ponto de partida das contas (km, tempo e Google Maps) ----------------
+  //   padrão: a localização atual (o navegador informa); dá para trocar para a Base da ORCIM (Dados da empresa).
+  //   A escolha fica guardada neste navegador (rotas_prefs.saida). Sem acesso à localização: usa a base, se tiver.
+  const Saida = {
+    cache: null,
+    negado: false,
+    ler(temBase) {
+      let v = 'gps';
+      try { v = JSON.parse(localStorage.getItem('rotas_prefs') || '{}').saida || 'gps'; } catch { /* padrão */ }
+      return v === 'base' && !temBase ? 'gps' : v;
+    },
+    gravar(v) {
+      try { const p = JSON.parse(localStorage.getItem('rotas_prefs') || '{}'); p.saida = v; localStorage.setItem('rotas_prefs', JSON.stringify(p)); } catch { /* ok */ }
+    },
+    gps() {
+      return new Promise((resolve) => {
+        if (Saida.cache && Date.now() - Saida.cache.em < 5 * 60000) { resolve(Saida.cache); return; }
+        if (!navigator.geolocation) { Saida.negado = true; resolve(null); return; }
+        navigator.geolocation.getCurrentPosition((pos) => {
+          Saida.negado = false;
+          Saida.cache = { lat: pos.coords.latitude, lng: pos.coords.longitude, location_name: 'sua localização', em: Date.now() };
+          resolve(Saida.cache);
+        }, () => { Saida.negado = true; resolve(null); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+      });
+    },
+    // o ponto: { lat, lng, location_name } ou null (aí a conta começa na primeira parada)
+    ponto(v, base, nomeBase) {
+      if (v === 'base' && base) return { lat: Number(base.latitude), lng: Number(base.longitude), location_name: nomeBase };
+      return v === 'gps' ? Saida.cache : null;
+    },
+    seletor(v, temBase) {
+      return `<span class="seg ro-saida-seg" role="group" aria-label="Calcular a partir de">
+        <button type="button" data-saida="gps" class="${v === 'gps' ? 'active' : ''}" title="Calcula a partir de onde você está agora"><i class="bi bi-crosshair"></i> Minha localização</button>${temBase
+        ? `<button type="button" data-saida="base" class="${v === 'base' ? 'active' : ''}" title="Calcula a partir da Base da ORCIM"><i class="bi bi-house-gear"></i> Base da ORCIM</button>` : ''}</span>`;
+    },
+    texto(v, nomeBase) {
+      if (v === 'base') return `saindo da ${esc(nomeBase)}`;
+      if (Saida.cache) return 'saindo de onde você está agora';
+      return Saida.negado ? 'sem acesso à sua localização: conta a partir da primeira parada' : 'pegando a sua localização…';
+    },
+    // bloco "Calcular a partir de [Minha localização] [Base da ORCIM] · texto"
+    bloco(v, temBase, nomeBase) {
+      return `<div class="ro-saida"><span>Calcular a partir de</span>${Saida.seletor(v, temBase)}<small data-saida-tx>${Saida.texto(v, nomeBase)}</small></div>`;
+    },
+  };
+
   // Caminho mais curto saindo de "inicio" (opcional) e terminando em "fim" (opcional).
   //   Até 8 paradas soltas testa todas as ordens; acima disso, vizinho mais próximo + 2-opt.
   function maisCurto(paradas, inicio, fimId) {
@@ -414,14 +460,12 @@ const Rotas = (() => {
     let prefs = { n: 3, inicio: '' };
     try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('rotas_prefs') || '{}') }; } catch { /* padrão */ }
     const salvarPrefs = () => { try { localStorage.setItem('rotas_prefs', JSON.stringify(prefs)); } catch { /* ok */ } };
-    // sem escolha da pessoa, a rota sai da Base da ORCIM (quando ela está cadastrada)
-    if (temBase && !prefs.inicioEscolhido) prefs.inicio = 'base';
-    if (!temBase && prefs.inicio === 'base') prefs.inicio = '';
+    // ponto de partida das contas: a localização atual (padrão) ou a Base da ORCIM
+    let saida = Saida.ler(temBase);
     let passo = 1;
     let escolhidos = []; // ids dos locais da rota
     let modoOrdem = 'curto'; // 'curto' (o sistema calcula) | 'manual' (a pessoa arrastou)
     let ordemManual = null; let fimId = '';
-    let meuGps = null;
     const fora = new Set(); // pedidos desmarcados
     const foraM = new Set(); // manutenções desmarcadas (buscar ou devolver)
     let naOrcim = {};
@@ -439,12 +483,7 @@ const Rotas = (() => {
       (plano.manut_fora || []).forEach((x) => foraM.add(String(x)));
     } else escolhidos = candidatos().slice(0, Math.max(1, prefs.n));
 
-    const pontoInicio = () => {
-      if (prefs.inicio === 'gps') return meuGps;
-      if (prefs.inicio === 'base' && temBase) return { lat: Number(baseOrcim.latitude), lng: Number(baseOrcim.longitude), location_name: nomeBase };
-      const l = todos.find((x) => String(x.id) === String(prefs.inicio));
-      return l ? { lat: Number(l.latitude), lng: Number(l.longitude), location_name: l.name } : null;
-    };
+    const pontoInicio = () => Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase);
     const ordemAtual = () => {
       const ps = escolhidos.map(pegar).filter(Boolean);
       if (modoOrdem === 'manual' && ordemManual) {
@@ -466,6 +505,20 @@ const Rotas = (() => {
       passo = n; pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => ir(Number(b.dataset.ir))));
+    // a localização atual: pede ao navegador; sem acesso, usa a Base da ORCIM (se tiver) e avisa
+    const usarGps = () => Saida.gps().then((g) => {
+      if (!g && saida === 'gps' && temBase) { saida = 'base'; toast('Não deu para pegar a sua localização: as contas saem da Base da ORCIM.', 'warning'); }
+      pintar();
+    });
+    // trocar o ponto de partida em qualquer etapa
+    tela.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-saida]');
+      if (!b || b.dataset.saida === saida) return;
+      saida = b.dataset.saida; Saida.gravar(saida);
+      pintar();
+      if (saida === 'gps' && !Saida.cache) usarGps();
+    });
+    if (saida === 'gps' && !Saida.cache) usarGps();
 
     // ---- tela 1: quantos e quais locais ----
     function tela1() {
@@ -490,8 +543,7 @@ const Rotas = (() => {
           <span class="ro-contador"><button type="button" class="btn btn-sm" data-menos aria-label="Um local a menos"><i class="bi bi-dash-lg"></i></button><b>${escolhidos.length}</b><button type="button" class="btn btn-sm" data-mais aria-label="Um local a mais"><i class="bi bi-plus-lg"></i></button></span>
           <small>Os mais urgentes já vêm marcados. Marque ou desmarque à vontade.</small></div>
         ${escolhidos.length ? `${resumoBloco(ordemAtual(), pontoInicio(), null)}
-          <div class="ro-saida"><i class="bi ${prefs.inicio === 'base' ? 'bi-house-gear-fill' : 'bi-geo-fill'}"></i> ${pontoInicio() ? `Saindo de <b>${esc(pontoInicio().location_name || 'sua localização')}</b>` : 'Saindo da primeira parada'}
-            <small>· pelo caminho mais curto · troca na etapa 2</small></div>` : ''}
+          ${Saida.bloco(saida, temBase, nomeBase)}` : ''}
         <h6 class="ro-lista-tit">Locais mais urgentes <small>${cand.length} com chamado aberto, do mais urgente para o menos</small></h6>
         <div class="ro-cands">${cand.length ? cand.map((id, i) => linha(id, `${i + 1}º`)).join('') : '<div class="dp-vazio">Nenhum local com chamado aberto e coordenadas. Inclua um local abaixo.</div>'}</div>
         ${extras.length ? `<h6 class="ro-lista-tit">Outros locais <small>sem chamado aberto</small></h6><div class="ro-cands">${extras.map((id) => linha(id, '')).join('')}</div>` : ''}
@@ -534,11 +586,7 @@ const Rotas = (() => {
           <div class="seg" role="group" aria-label="Como ordenar"><button type="button" data-modo="curto"><i class="bi bi-magic"></i> Caminho mais curto</button><button type="button" data-modo="manual"><i class="bi bi-arrows-move"></i> Eu arrumo</button></div></div>
         ${resumoBloco(ordem, inicio, url)}
         <div class="ro-ordem-campos">
-          <label>Saindo de<select class="form-select form-select-sm" id="ro-inicio">
-            ${temBase ? `<option value="base">🏢 ${esc(nomeBase)}</option>` : ''}
-            <option value="">— da primeira parada —</option>
-            <option value="gps">📍 Minha localização agora</option>
-            ${locaisCoord.map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('')}</select></label>
+          ${Saida.bloco(saida, temBase, nomeBase)}
           ${modoOrdem === 'curto' ? `<label>Terminar em<select class="form-select form-select-sm" id="ro-fim">
             <option value="">— o sistema escolhe —</option>
             ${escolhidos.map((id) => pegar(id)).filter(Boolean).map((p) => `<option value="${p.location_id}" ${String(p.location_id) === fimId ? 'selected' : ''}>${esc(p.location_name)}</option>`).join('')}</select></label>`
@@ -570,17 +618,6 @@ const Rotas = (() => {
           if (b.dataset.modo === 'manual' && modoOrdem !== 'manual') ordemManual = ordemAtual().map((p) => String(p.location_id));
           modoOrdem = b.dataset.modo; pintar();
         });
-      });
-      $('#ro-inicio').value = prefs.inicio;
-      $('#ro-inicio').addEventListener('change', (e) => {
-        prefs.inicio = e.target.value; prefs.inicioEscolhido = true; salvarPrefs();
-        if (prefs.inicio === 'gps' && !meuGps) {
-          if (!navigator.geolocation) { toast('Este navegador não informa a localização.', 'warning'); return; }
-          navigator.geolocation.getCurrentPosition((pos) => { meuGps = { lat: pos.coords.latitude, lng: pos.coords.longitude, location_name: 'sua localização' }; pintar(); },
-            () => toast('Não foi possível pegar a sua localização (permissão negada?).', 'warning'), { enableHighAccuracy: true, timeout: 10000 });
-          return;
-        }
-        pintar();
       });
       $('#ro-fim')?.addEventListener('change', (e) => { fimId = e.target.value; pintar(); });
       const mover = (id, passoMov) => {
@@ -689,9 +726,10 @@ const Rotas = (() => {
   // ---------------- Página da rota ----------------
   async function pagina(id, el) {
     el.innerHTML = spinner();
-    let r; let urg; let manuts;
+    let r; let urg; let manuts; let baseOrcim = null;
     try {
-      [r, urg, manuts] = await Promise.all([API.get(`/rotas/${id}`), API.get('/dashboard/urgencia'), API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] }))]);
+      [r, urg, manuts, baseOrcim] = await Promise.all([API.get(`/rotas/${id}`), API.get('/dashboard/urgencia'), API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })),
+        API.get('/settings/base-orcim').catch(() => null)]);
     } catch (e) { el.innerHTML = emptyState('Não foi possível abrir a rota', e.message, 'bi-exclamation-triangle'); return; }
     if (window.migalhaDetalhe) window.migalhaDetalhe(`Rota de ${nomeDia(r.data)}`);
     const porLoc = new Map(urg.locais.filter((l) => l.location_id).map((l) => [String(l.location_id), l]));
@@ -710,7 +748,10 @@ const Rotas = (() => {
     const todosItens = ordem.flatMap(itensDaParada);
     const naOrcim = modo === 'ver' ? {} : await procurarOrcim(todosItens);
     const res = resumoKm(ordem, null);
-    const url = mapsUrl(ordem, null);
+    // contas (km, tempo e Google Maps) a partir da localização atual (padrão) ou da Base da ORCIM
+    const temBase = !!(baseOrcim && Number.isFinite(Number(baseOrcim.latitude)) && Number.isFinite(Number(baseOrcim.longitude)));
+    const nomeBase = temBase ? (baseOrcim.nome || 'Base da ORCIM') : '';
+    let saida = Saida.ler(temBase);
     const h = r.hoje || hojeIso();
     const podeComecar = r.pode_agendar && r.status === 'agendada' && r.data <= h;
     const podeConcluir = r.pode_agendar && r.status !== 'concluida' && r.data <= h && (r.status === 'em_andamento' || sit === 'nao_concluida');
@@ -749,7 +790,8 @@ const Rotas = (() => {
           <div class="ro-cab-info"><span><i class="bi bi-person-badge"></i> ${esc(r.technician_name || 'técnico a definir')}</span>
             <span id="ro-lv-resumo"></span>
             ${r.nota ? `<span><i class="bi bi-chat-left-text"></i> ${esc(r.nota)}</span>` : ''}</div>
-          ${resumoBloco(ordem, null, url)}
+          ${Saida.bloco(saida, temBase, nomeBase)}
+          <div id="ro-resumo-pag">${resumoBloco(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase), mapsUrl(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase)))}</div>
           ${quem ? `<small class="text-muted">${quem}</small>` : ''}
           ${r.status === 'agendada' && r.data > h ? `<small class="text-muted">Você começa a rota no dia (${dataCurta(r.data)}). Até lá, marque ou desmarque o que vai levar em cada parada.</small>` : ''}
         </div>
@@ -762,6 +804,24 @@ const Rotas = (() => {
           ${levarDaParada(p)}
         </li>`).join('')}</ol>`;
     const recarregar = () => pagina(id, el);
+    // ponto de partida: troca o resumo (km, tempo e o link do Google Maps) sem recarregar a página
+    const pintarSaida = () => {
+      const ini = Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase);
+      const box = el.querySelector('#ro-resumo-pag');
+      if (box) box.innerHTML = resumoBloco(ordem, ini, mapsUrl(ordem, ini));
+      el.querySelectorAll('[data-saida]').forEach((b) => b.classList.toggle('active', b.dataset.saida === saida));
+      const tx = el.querySelector('[data-saida-tx]'); if (tx) tx.innerHTML = Saida.texto(saida, nomeBase);
+    };
+    const usarGps = () => Saida.gps().then((g) => {
+      if (!g && saida === 'gps' && temBase) { saida = 'base'; toast('Não deu para pegar a sua localização: as contas saem da Base da ORCIM.', 'warning'); }
+      pintarSaida();
+    });
+    el.querySelectorAll('[data-saida]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.saida === saida) return;
+      saida = b.dataset.saida; Saida.gravar(saida); pintarSaida();
+      if (saida === 'gps' && !Saida.cache) usarGps();
+    }));
+    if (saida === 'gps' && !Saida.cache) usarGps();
     const abertos = todosItens.filter((m) => m.status !== 'entregue');
     const resumoLevar = () => {
       const c = contarLevar(todosItens, fora, naOrcim, todasManut, foraM);
