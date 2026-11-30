@@ -24,7 +24,9 @@ const Jogo = (() => {
   }
 
   // ícone pelo nome do item (teclado, cabo, fone, toner...); se não reconhecer, o da categoria
-  const ICONE_NOME = [[/MOUSE/, 'bi-mouse2'], [/TECLAD/, 'bi-keyboard'], [/HEADSET|\bFONE\b|FONES/, 'bi-headset'], [/WEBCAM|CAMERA/, 'bi-webcam'],
+  const ICONE_NOME = [[/PATRIMON/, 'bi-upc'], [/MAQUININHA/, 'bi-credit-card'], [/ETIQUETAS ADESIVAS|RIBBON/, 'bi-tags'], [/PILHA|CR ?2032/, 'bi-battery-half'],
+    [/RJ ?45/, 'bi-ethernet'], [/ABRACADEIRA|FITA ISOLANTE/, 'bi-scissors'], [/ALCOOL|FLANELA|LIMPEZA DE TELA/, 'bi-droplet'], [/PASTA TERMICA/, 'bi-thermometer-half'],
+    [/MOUSE/, 'bi-mouse2'], [/TECLAD/, 'bi-keyboard'], [/HEADSET|\bFONE\b|FONES/, 'bi-headset'], [/WEBCAM|CAMERA/, 'bi-webcam'],
     [/CABO|PATCH|\bHDMI\b|\bVGA\b|EXTENSAO|ADAPTADOR/, 'bi-plug'], [/PAPEL|\bA4\b|BOBINA|ETIQUETA/, 'bi-file-earmark-text'], [/TONER|CARTUCHO|TINTA|CILINDRO/, 'bi-droplet-half'],
     [/MONITOR|\bTV\b/, 'bi-display'], [/NOTEBOOK/, 'bi-laptop'], [/CELULAR|SMARTPHONE|TABLET/, 'bi-phone'], [/ROTEADOR|SWITCH|ACCESS POINT|MODEM/, 'bi-router'],
     [/NOBREAK|ESTABILIZADOR/, 'bi-battery-charging'], [/IMPRESSORA/, 'bi-printer'], [/LEITOR|SCANNER/, 'bi-upc-scan'], [/\bSSD\b|\bHD\b|PENDRIVE|MEMORIA/, 'bi-device-ssd'],

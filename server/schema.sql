@@ -1097,3 +1097,31 @@ DO $marco$ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('materiais_tres_tipos');
   END IF;
 END $marco$;
+
+-- Consumíveis sugeridos (30/11/2026): o que a TI mais repõe nos postos, na conveniência e nos restaurantes.
+--   Só entra o que ainda não existe com nome parecido (o administrador muda em Cadastros > Materiais > Consumíveis).
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'consumiveis_sugeridos') THEN
+    INSERT INTO materials (name, unit, description, sort_order, tipo)
+    SELECT v.name, v.unit, v.descr, v.ord, 'consumivel' FROM (VALUES
+      ('Bobina da maquininha de cartão (57 mm)', 'un', 'Rolo de 57 mm da maquininha de cartão (POS/TEF). Não é a do PDV, que é de 80 mm.', 30, 'maquininha|57 ?mm'),
+      ('Etiquetas adesivas (impressora de etiquetas)', 'rolo', 'Rolo de etiquetas para a impressora de etiquetas, como as de preço da conveniência.', 31, 'etiquetas? adesiv'),
+      ('Ribbon (impressora de etiquetas)', 'un', 'Fita que imprime nas etiquetas. Informe o modelo da impressora.', 32, 'ribbon'),
+      ('Bobina de etiqueta da balança', 'rolo', 'Etiquetas da balança (restaurante por quilo, açougue).', 33, 'balan[cç]a'),
+      ('Etiqueta patrimonial da ORCIM', 'un', 'Etiqueta com código para identificar equipamentos novos.', 34, 'patrimon'),
+      ('Pilhas AA / AAA', 'par', 'Para mouse e teclado sem fio e controles remotos. Diga na observação se é AA ou AAA.', 35, 'pilha'),
+      ('Bateria CR2032 (placa-mãe)', 'un', 'Bateria do relógio do computador: troque quando a data e a hora voltam sozinhas.', 36, 'cr ?2032'),
+      ('Bateria de nobreak (12V 7Ah)', 'un', 'Bateria interna do nobreak que não segura mais a energia.', 37, 'bateria.*nobreak|nobreak.*bateria'),
+      ('Cilindro / unidade de imagem', 'un', 'Peça da impressora laser que gasta com o uso (impressão manchada ou falhando). Informe o modelo.', 38, 'cilindro|drum|unidade de imagem'),
+      ('Conector RJ45 (com capa)', 'un', 'Conector para montar ou consertar cabo de rede.', 39, 'rj ?45'),
+      ('Abraçadeiras de nylon', 'pacote', 'Para organizar cabos (enforca-gato).', 40, 'abra[cç]adeira|enforca'),
+      ('Fita isolante', 'rolo', 'Para isolar emendas e organizar cabos.', 41, 'fita isolante'),
+      ('Álcool isopropílico', 'frasco', 'Limpeza de telas, teclados e placas.', 42, 'isoprop'),
+      ('Flanela / pano de limpeza de telas', 'un', 'Pano que não risca, para telas e monitores.', 43, 'flanela|limpa.?tela'),
+      ('Pasta térmica', 'un', 'Para a manutenção de computadores que esquentam.', 44, 'pasta t[eé]rmica')
+    ) AS v(name, unit, descr, ord, chave)
+    WHERE NOT EXISTS (SELECT 1 FROM materials m WHERE m.name ~* v.chave OR lower(m.name) = lower(v.name));
+    INSERT INTO schema_marcos (nome) VALUES ('consumiveis_sugeridos');
+  END IF;
+END $marco$;
