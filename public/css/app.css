@@ -3357,3 +3357,28 @@ label.ro-lv-item { cursor: pointer; }
 .ro-saida-seg button { padding: 3px 10px; font-size: .76rem; }
 .ro-saida-seg button.active i { color: inherit; }
 .ro-ordem-campos .ro-saida, .ro-cab-tx .ro-saida { margin: 0; }
+/* ---------- Chamados: hover com mais contraste (claro e escuro) ---------- */
+:root { --hover-tom: color-mix(in srgb, var(--primary) 9%, var(--card)); --hover-borda: color-mix(in srgb, var(--primary) 65%, var(--border)); }
+[data-bs-theme="dark"] { --hover-tom: color-mix(in srgb, var(--primary) 22%, var(--card)); --hover-borda: color-mix(in srgb, var(--primary) 85%, var(--border)); }
+/* tabelas em geral: o tom do Bootstrap era quase invisível */
+.table { --bs-table-hover-bg: color-mix(in srgb, var(--primary) 8%, transparent); --bs-table-hover-color: var(--ink); }
+[data-bs-theme="dark"] .table { --bs-table-hover-bg: color-mix(in srgb, var(--primary) 18%, transparent); --bs-table-hover-color: var(--ink); }
+/* lista de chamados (e as do Painel): a linha inteira ganha o tom, inclusive o título, com contorno */
+.ticket-table tr.ticket-row > td, .dashboard-table tr.ticket-row > td { transition: background-color .12s; }
+.ticket-table tr.ticket-row:hover > td, .dashboard-table tr.ticket-row:hover > td {
+  --bs-table-bg-state: transparent; background-color: var(--hover-tom); color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--hover-borda), inset 0 -1px 0 var(--hover-borda); }
+.ticket-table tr.ticket-row:hover > td:first-child { box-shadow: inset 4px 0 0 var(--u, var(--primary)), inset 0 1px 0 var(--hover-borda), inset 0 -1px 0 var(--hover-borda); }
+.dashboard-table tr.ticket-row:hover > td:first-child { box-shadow: inset 3px 0 0 var(--u, var(--primary)), inset 0 1px 0 var(--hover-borda), inset 0 -1px 0 var(--hover-borda); }
+.ticket-table tr.ticket-row:hover > td:last-child, .dashboard-table tr.ticket-row:hover > td:last-child { box-shadow: inset -1px 0 0 var(--hover-borda), inset 0 1px 0 var(--hover-borda), inset 0 -1px 0 var(--hover-borda); }
+.ticket-table tr.ticket-row.atencao:hover > td { background-color: color-mix(in srgb, var(--primary) 12%, var(--atencao)); }
+/* quadro: o cartão sobe de leve, com contorno e sombra */
+.kcard { transition: border-color .12s, box-shadow .12s, transform .12s, background-color .12s; }
+.kcard:hover { border-color: var(--primary); transform: translateY(-1px);
+  box-shadow: inset 4px 0 0 var(--u, var(--u-req)), 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent), 0 8px 18px rgba(19,37,58,.16); }
+[data-bs-theme="dark"] .kcard:hover { background-color: color-mix(in srgb, var(--card) 86%, #fff);
+  box-shadow: inset 4px 0 0 var(--u, var(--u-req)), 0 0 0 2px color-mix(in srgb, var(--primary) 40%, transparent), 0 8px 18px rgba(0,0,0,.45); }
+[data-bs-theme="dark"] .kcard.atencao:hover { background-color: color-mix(in srgb, var(--atencao) 80%, #fff); }
+@media (prefers-reduced-motion: reduce) { .kcard:hover { transform: none; } }
+/* abrir chamado: categorias e urgências também ganham o tom no hover */
+.nt-simple:not(.btn-primary):hover, .choice-card:not(.sel):hover { background-color: var(--hover-tom); }
