@@ -457,7 +457,7 @@ const Rotas = (() => {
     (futuras.rotas || []).filter((r) => String(r.id) !== String(editarId || '') && r.status !== 'concluida')
       .forEach((r) => (r.paradas || []).forEach((p) => { const k = String(p.location_id); if (!jaTemRota[k] || r.data < jaTemRota[k]) jaTemRota[k] = r.data; }));
 
-    let prefs = { n: 3, inicio: '' };
+    let prefs = { tempo: 'dia' };
     try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('rotas_prefs') || '{}') }; } catch { /* padrão */ }
     const salvarPrefs = () => { try { localStorage.setItem('rotas_prefs', JSON.stringify(prefs)); } catch { /* ok */ } };
     // ponto de partida das contas: a localização atual (padrão) ou a Base da ORCIM
@@ -481,7 +481,7 @@ const Rotas = (() => {
       modoOrdem = 'manual'; ordemManual = [...escolhidos];
       (plano.itens_fora || []).forEach((x) => fora.add(String(x)));
       (plano.manut_fora || []).forEach((x) => foraM.add(String(x)));
-    } else escolhidos = candidatos().slice(0, Math.max(1, prefs.n));
+    }
 
     const pontoInicio = () => Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase);
     const ordemAtual = () => {
@@ -494,7 +494,7 @@ const Rotas = (() => {
       return ps.length ? maisCurto(ps, pontoInicio(), fimId) : [];
     };
 
-    const PASSOS = [[1, 'Locais'], [2, 'Ordem'], [3, 'Dia e técnico']];
+    const PASSOS = [[1, 'Locais e ordem'], [2, 'Dia e técnico']];
     el.innerHTML = `<div class="ro-passos ro-nao-imprime">${PASSOS.map(([n, t]) => `<button type="button" class="ro-passo-bt" data-ir="${n}"><span class="ro-pn">${n}</span>${t}</button>`).join('<i class="bi bi-chevron-right"></i>')}
         ${plano ? `<a class="btn btn-sm btn-link ms-auto" href="#/rotas/${plano.id}">Voltar sem salvar</a>` : ''}</div>
       <div id="ro-tela"></div>`;
@@ -508,22 +508,126 @@ const Rotas = (() => {
     // a localização atual: pede ao navegador; sem acesso, usa a Base da ORCIM (se tiver) e avisa
     const usarGps = () => Saida.gps().then((g) => {
       if (!g && saida === 'gps' && temBase) { saida = 'base'; toast('Não deu para pegar a sua localização: as contas saem da Base da ORCIM.', 'warning'); }
-      pintar();
+      reSugerir(); pintar();
     });
     // trocar o ponto de partida em qualquer etapa
     tela.addEventListener('click', (e) => {
       const b = e.target.closest('[data-saida]');
       if (!b || b.dataset.saida === saida) return;
       saida = b.dataset.saida; Saida.gravar(saida);
-      pintar();
+      reSugerir(); pintar();
       if (saida === 'gps' && !Saida.cache) usarGps();
     });
     if (saida === 'gps' && !Saida.cache) usarGps();
 
-    // ---- tela 1: quantos e quais locais ----
-    function tela1() {
+    // ---- Sugerir rota (varinha) ----
+    //   Começa pelo local mais urgente (operação parada pesa mais) e junta os que ficam no caminho, dando
+    //   preferência a quem traz mais urgência por hora a mais de viagem, até encher o tempo escolhido
+    //   (meio dia ou dia inteiro). Conta a estrada (estimativa pela distância) + ~40 min em cada parada.
+    //   Pula os locais que já têm rota agendada. "Outra sugestão" monta a próxima com os que ficaram de fora.
+    const TEMPOS = { meio: { h: 4, nome: 'meio dia', bt: 'Meio dia' }, dia: { h: 8, nome: 'um dia inteiro', bt: 'Dia inteiro' } };
+    const PARADA_H = 40 / 60;
+    if (!TEMPOS[prefs.tempo]) prefs.tempo = 'dia';
+    let sugestao = null; // { ids, motivos, horas, fora, comRota, tempo, ajustada } ou { vazia, comRota }
+    const jaSugeridos = new Set();
+    const horasEstrada = (a, b) => (temPonto(a) && temPonto(b) ? (dist(a, b) * U.FATOR_ESTRADA) / U.VELOCIDADE : 0);
+    const manutDoLocal = (p) => (p.manut || []).filter((o) => tipoManut(o) !== 'conserto').length;
+    const valor = (p) => (Number(p.score) || 0) + 2 * manutDoLocal(p) + (U.temParada(p.chamados || []) ? 10 : 0);
+    const porque = (p) => [U.temParada(p.chamados || []) ? 'operação parada' : '', (p.chamados || []).length ? `score ${U.n1(p.score)}` : '',
+      manutDoLocal(p) ? `${manutDoLocal(p)} de manutenção para buscar/devolver` : ''].filter(Boolean).join(', ');
+    function sugerir(outra = false) {
+      if (!outra) jaSugeridos.clear();
+      const ini = pontoInicio();
+      const cands = candidatos().map(pegar).filter((p) => p && temPonto(p));
+      const comRota = cands.filter((p) => jaTemRota[String(p.location_id)]).length;
+      const livres = cands.filter((p) => !jaTemRota[String(p.location_id)] && !jaSugeridos.has(String(p.location_id)))
+        .sort((a, b) => valor(b) - valor(a));
+      if (!livres.length && outra && jaSugeridos.size) {
+        toast('Todos os locais urgentes já entraram nas sugestões: voltei para a primeira.', 'info');
+        sugerir(false); return;
+      }
+      if (!livres.length) { sugestao = { vazia: true, comRota }; return; }
+      const limite = TEMPOS[prefs.tempo].h;
+      const ancora = livres[0];
+      const rota = [ancora];
+      let horas = horasEstrada(ini, ancora) + PARADA_H;
+      while (rota.length < 10) {
+        let melhor = null;
+        livres.forEach((c) => {
+          if (rota.includes(c)) return;
+          // quanto de viagem a mais custa encaixar este local no melhor ponto da rota atual
+          //   (pos = onde ele entra na rota; a rota fica sempre na ordem da viagem)
+          const temIni = temPonto(ini);
+          const seq = temIni ? [ini, ...rota] : rota;
+          let extra = temIni ? Infinity : horasEstrada(c, seq[0]); let pos = 0;
+          seq.forEach((a, i) => {
+            const b = seq[i + 1];
+            const d = b ? horasEstrada(a, c) + horasEstrada(c, b) - horasEstrada(a, b) : horasEstrada(a, c);
+            if (d < extra) { extra = d; pos = temIni ? i : i + 1; }
+          });
+          const custo = extra + PARADA_H;
+          if (horas + custo > limite + 1e-9) return;
+          const nota = valor(c) / custo;
+          if (!melhor || nota > melhor.nota) melhor = { c, custo, nota, pos };
+        });
+        if (!melhor) break;
+        rota.splice(melhor.pos, 0, melhor.c); horas += melhor.custo;
+      }
+      const ordem = maisCurto(rota, ini, '');
+      const res = resumoKm(ordem, ini);
+      const motivos = {};
+      ordem.forEach((p) => {
+        const id = String(p.location_id);
+        if (p === ancora) { motivos[id] = `o mais urgente (${porque(p)})`; return; }
+        let perto = null; let dm = Infinity;
+        ordem.forEach((o) => { if (o !== p) { const d = dist(o, p); if (d < dm) { dm = d; perto = o; } } });
+        const kmPerto = Math.round(dm * U.FATOR_ESTRADA);
+        motivos[id] = `${kmPerto <= 25 ? 'no caminho: ' : ''}a ~${U.n1(kmPerto)} km de ${esc(perto.location_name)} (${porque(p)})`;
+      });
+      const estradaH = res.trechos.reduce((s, d) => s + d, 0) / U.VELOCIDADE;
+      escolhidos = ordem.map((p) => String(p.location_id));
+      escolhidos.forEach((id) => jaSugeridos.add(id));
+      modoOrdem = 'curto'; ordemManual = null; fimId = '';
+      // operação parada que ficou de fora (longe demais para caber): avisa pelo nome
+      const paradaFora = livres.filter((p) => !rota.includes(p) && U.temParada(p.chamados || [])).map((p) => p.location_name);
+      sugestao = { ids: [...escolhidos], motivos, horas: estradaH + ordem.length * PARADA_H, fora: livres.length - rota.length, paradaFora, comRota, tempo: prefs.tempo, ajustada: false };
+    }
+    // a pessoa mexeu na rota sugerida
+    const ajustou = () => { if (sugestao && !sugestao.vazia) sugestao.ajustada = true; };
+    // o ponto de partida mudou: refaz a sugestão (se a pessoa ainda não mexeu nela)
+    function reSugerir() { if (sugestao && !sugestao.vazia && !sugestao.ajustada) sugerir(false); }
+    const varinhaHtml = () => {
+      const s = sugestao;
+      let corpo = '<small class="ro-var-dica">Começa pelo local mais urgente e junta os que ficam no caminho até encher o tempo. Depois é só ajustar.</small>';
+      if (s && s.vazia) corpo = `<small class="ro-var-dica">Nenhum local com chamado aberto para sugerir${s.comRota ? ` (${s.comRota} já tem rota agendada)` : ''}. Inclua um local na lista.</small>`;
+      else if (s) {
+        const fora = [s.fora ? `${s.fora} ${s.fora === 1 ? 'local com chamado ficou' : 'locais com chamado ficaram'} de fora (não cabe${s.fora === 1 ? '' : 'm'} no tempo)` : '',
+          s.comRota ? `${s.comRota} já ${s.comRota === 1 ? 'tem' : 'têm'} rota agendada` : ''].filter(Boolean).join(' · ');
+        corpo = `<div class="ro-var-res"><i class="bi bi-stars"></i><span><b>Sugestão para ${TEMPOS[s.tempo].nome}:</b>
+          ${s.ids.length} parada${s.ids.length === 1 ? '' : 's'} · ~${U.n1(Math.round(s.horas * 10) / 10)} h contando ~40 min em cada parada${s.ajustada ? ' · <span class="ro-var-ajust">você ajustou</span>' : ''}
+          ${fora ? `<small>${fora}${s.fora ? '. <b>Outra sugestão</b> monta a próxima rota com eles.' : ''}</small>` : ''}
+          ${(s.paradaFora || []).length ? `<small class="ro-var-alerta"><i class="bi bi-fire"></i> Ficou de fora com operação parada: <b>${s.paradaFora.map(esc).join(', ')}</b>. Veja se vale outra rota ou trocar um local.</small>` : ''}</span></div>`;
+      }
+      return `<div class="ro-varinha">
+        <div class="ro-var-topo">
+          <button type="button" class="btn ro-var-bt" data-sugerir title="Montar a rota sozinho pela urgência e pela distância"><i class="bi bi-magic"></i> Sugerir rota</button>
+          <span class="seg ro-var-tempo" role="group" aria-label="Tempo disponível para a rota">${Object.entries(TEMPOS).map(([k, t]) => `<button type="button" data-tempo="${k}" class="${prefs.tempo === k ? 'active' : ''}" title="Sugerir uma rota para ${t.nome} (~${t.h} h)">${t.bt}</button>`).join('')}</span>
+          ${s && !s.vazia && s.fora ? '<button type="button" class="btn btn-sm btn-outline-secondary ro-var-outra" data-outra><i class="bi bi-arrow-repeat"></i> Outra sugestão</button>' : ''}
+        </div>
+        ${corpo}
+      </div>`;
+    };
+
+    // ---- etapa 1: locais e ordem (uma tela só) ----
+    //   à esquerda os locais, do mais urgente para o menos (marcar = entra na rota); à direita a rota na ordem da visita.
+    function telaRota() {
       const cand = candidatos();
       const extras = escolhidos.filter((id) => !cand.includes(id));
+      const ordem = ordemAtual();
+      const inicio = pontoInicio();
+      const r = resumoKm(ordem, inicio);
+      const url = mapsUrl(ordem, inicio);
+      const noRota = new Map(ordem.map((p, i) => [String(p.location_id), i + 1]));
       const linha = (id, pos) => {
         const l = pegar(id); if (!l) return '';
         const marcado = escolhidos.includes(id);
@@ -535,83 +639,74 @@ const Rotas = (() => {
           <span class="ro-pos">${pos || ''}</span>
           <span class="ro-cand-tx"><b>${esc(l.location_name)}</b>
             <small>${l.chamados.length ? `${l.chamados.length} chamado(s)${l.atrasados ? ` · ${l.atrasados} atrasado(s)` : ''}` : 'sem chamado aberto'}${l.city ? ` · ${esc(l.city)}` : ''}${infoManut ? ` · <span class="text-warning-emphasis"><i class="bi bi-tools"></i> manutenção: ${infoManut}</span>` : ''}${jaTemRota[id] ? ` · <span class="text-primary"><i class="bi bi-truck"></i> já tem rota ${nomeDia(jaTemRota[id])}</span>` : ''}</small></span>
+          ${noRota.has(id) ? `<span class="ro-na-rota" title="Parada ${noRota.get(id)} da rota">${noRota.get(id)}ª</span>` : ''}
           ${U.caixaEntregas(entMap.get(String(id)))}${l.chamados.length ? scorePill(l.score, U.temParada(l.chamados)) : ''}
         </label>`;
       };
+      const motivo = (p) => (sugestao && sugestao.motivos && sugestao.motivos[String(p.location_id)]
+        ? `<small class="ro-motivo"><i class="bi bi-magic"></i> ${sugestao.motivos[String(p.location_id)]}</small>` : '');
       tela.innerHTML = `<div class="card panel-card ro-tela">
-        <div class="ro-q"><b>Quantos locais você quer atender?</b>
-          <span class="ro-contador"><button type="button" class="btn btn-sm" data-menos aria-label="Um local a menos"><i class="bi bi-dash-lg"></i></button><b>${escolhidos.length}</b><button type="button" class="btn btn-sm" data-mais aria-label="Um local a mais"><i class="bi bi-plus-lg"></i></button></span>
-          <small>Os mais urgentes já vêm marcados. Marque ou desmarque à vontade.</small></div>
-        ${escolhidos.length ? `${resumoBloco(ordemAtual(), pontoInicio(), null)}
-          ${Saida.bloco(saida, temBase, nomeBase)}` : ''}
-        <h6 class="ro-lista-tit">Locais mais urgentes <small>${cand.length} com chamado aberto, do mais urgente para o menos</small></h6>
-        <div class="ro-cands">${cand.length ? cand.map((id, i) => linha(id, `${i + 1}º`)).join('') : '<div class="dp-vazio">Nenhum local com chamado aberto e coordenadas. Inclua um local abaixo.</div>'}</div>
-        ${extras.length ? `<h6 class="ro-lista-tit">Outros locais <small>sem chamado aberto</small></h6><div class="ro-cands">${extras.map((id) => linha(id, '')).join('')}</div>` : ''}
-        <div class="ro-outro"><select class="form-select form-select-sm" id="ro-add">
-          <option value="">+ Incluir outro local (sem chamado aberto)</option>
-          ${locaisCoord.filter((l) => !escolhidos.includes(String(l.id)) && !cand.includes(String(l.id))).map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('')}</select></div>
-        ${semCoord.length ? `<div class="ur-sem">Fora da rota por não ter coordenadas: ${semCoord.map((l) => esc(l.location_name)).join(' · ')}. Cadastre a latitude e a longitude em <a href="#/admin/locations">Localizações</a>.</div>` : ''}
-        <div class="ro-nav"><span class="text-muted small">${escolhidos.length} local(is) escolhido(s)</span>
-          <button type="button" class="btn btn-primary" data-ir2="2" ${escolhidos.length ? '' : 'disabled'}>Próximo: ordem <i class="bi bi-arrow-right"></i></button></div>
+        ${varinhaHtml()}
+        ${resumoBloco(ordem, inicio, url)}
+        ${Saida.bloco(saida, temBase, nomeBase)}
+        <div class="ro-montar">
+          <section class="ro-col ro-col-locais" aria-label="Locais">
+            <h6 class="ro-lista-tit">Locais mais urgentes <small>${cand.length} com chamado aberto, do mais urgente para o menos · marque para pôr na rota</small></h6>
+            <div class="ro-cands">${cand.length ? cand.map((id, i) => linha(id, `${i + 1}º`)).join('') : '<div class="dp-vazio">Nenhum local com chamado aberto e coordenadas. Inclua um local abaixo.</div>'}</div>
+            ${extras.length ? `<h6 class="ro-lista-tit">Outros locais <small>sem chamado aberto</small></h6><div class="ro-cands">${extras.map((id) => linha(id, '')).join('')}</div>` : ''}
+            <div class="ro-outro"><select class="form-select form-select-sm" id="ro-add">
+              <option value="">+ Incluir outro local (sem chamado aberto)</option>
+              ${locaisCoord.filter((l) => !escolhidos.includes(String(l.id)) && !cand.includes(String(l.id))).map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('')}</select></div>
+            ${semCoord.length ? `<div class="ur-sem">Fora da rota por não ter coordenadas: ${semCoord.map((l) => esc(l.location_name)).join(' · ')}. Cadastre a latitude e a longitude em <a href="#/admin/locations">Localizações</a>.</div>` : ''}
+          </section>
+          <section class="ro-col ro-col-rota" aria-label="Sua rota">
+            <div class="ro-rota-cab"><h6 class="ro-lista-tit">Sua rota <small>${ordem.length} parada${ordem.length === 1 ? '' : 's'}, na ordem da visita</small></h6>
+              <div class="seg" role="group" aria-label="Como ordenar"><button type="button" data-modo="curto" title="O sistema calcula a ordem mais curta"><i class="bi bi-signpost-split"></i> Mais curto</button><button type="button" data-modo="manual" title="Você arruma a ordem"><i class="bi bi-arrows-move"></i> Eu arrumo</button></div></div>
+            ${ordem.length > 1 ? `<div class="ro-ordem-campos">${modoOrdem === 'curto' ? `<label>Terminar em<select class="form-select form-select-sm" id="ro-fim">
+              <option value="">— o sistema escolhe —</option>
+              ${ordem.map((p) => `<option value="${p.location_id}" ${String(p.location_id) === fimId ? 'selected' : ''}>${esc(p.location_name)}</option>`).join('')}</select></label>`
+    : '<span class="small text-muted"><i class="bi bi-grip-vertical"></i> Arraste pela alça (ou use as setas) para mudar a ordem.</span>'}</div>` : ''}
+            ${ordem.length ? `<ol class="ro-ordem" id="ro-ordem">
+              ${temPonto(inicio) ? `<li class="ro-inicio"><i class="bi bi-geo-fill"></i> Saída: ${esc(inicio.location_name || 'sua localização')}</li>` : ''}
+              ${ordem.map((p, i) => `<li class="ro-parada" data-id="${p.location_id}">
+                <div class="ro-parada-cab">
+                  <span class="ro-alca" data-alca title="Arraste para mudar a ordem"><i class="bi bi-grip-vertical"></i></span>
+                  <span class="ur-num">${i + 1}</span>
+                  <span class="ro-parada-tx"><b>${esc(p.location_name)}${modoOrdem === 'curto' && fimId && String(p.location_id) === fimId ? ' <i class="bi bi-flag-fill text-success" title="Destino final"></i>' : ''}</b>
+                    <small>${esc([p.address, p.city].filter(Boolean).join(' · '))}${r.trechos[i] ? ` · ~${U.n1(Math.round(r.trechos[i]))} km do anterior` : ''}</small>${motivo(p)}</span>
+                  ${U.caixaEntregas(entMap.get(String(p.location_id)))}${p.chamados.length ? scorePill(p.score, U.temParada(p.chamados)) : ''}
+                  <span class="ro-mover">
+                    <button type="button" class="btn btn-sm btn-light" data-sobe="${p.location_id}" title="Passar antes" aria-label="Passar antes" ${i === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
+                    <button type="button" class="btn btn-sm btn-light" data-desce="${p.location_id}" title="Passar depois" aria-label="Passar depois" ${i === ordem.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
+                    <button type="button" class="btn btn-sm btn-light" data-tira="${p.location_id}" title="Tirar da rota" aria-label="Tirar da rota"><i class="bi bi-x-lg"></i></button></span>
+                </div>
+                ${chamadosHtml(p)}
+              </li>`).join('')}
+            </ol>` : '<div class="ro-rota-vazia"><i class="bi bi-signpost-2"></i>Marque os locais ao lado ou use <b>Sugerir rota</b>.</div>'}
+          </section>
+        </div>
+        <div class="ro-nav"><span class="text-muted small">${escolhidos.length} local(is) na rota</span>
+          <button type="button" class="btn btn-primary" data-ir2="2" ${escolhidos.length ? '' : 'disabled'}>Próximo: dia e técnico <i class="bi bi-arrow-right"></i></button></div>
       </div>`;
+      // locais: marcar põe na rota, desmarcar tira
       tela.querySelectorAll('[data-loc]').forEach((c) => c.addEventListener('change', () => {
         const id = c.dataset.loc;
         if (c.checked) { if (!escolhidos.includes(id)) escolhidos.push(id); } else escolhidos = escolhidos.filter((x) => x !== id);
-        pintar();
+        ajustou(); pintar();
       }));
-      $('[data-mais]').addEventListener('click', () => {
-        const prox = cand.find((id) => !escolhidos.includes(id));
-        if (!prox) { toast('Todos os locais com chamado já estão marcados. Inclua outro local abaixo.', 'info'); return; }
-        escolhidos.push(prox); prefs.n = escolhidos.length; salvarPrefs(); pintar();
+      $('#ro-add').addEventListener('change', (e) => { const id = e.target.value; if (id && pegar(id) && !escolhidos.includes(id)) { escolhidos.push(id); ajustou(); } pintar(); });
+      // varinha
+      $('[data-sugerir]').addEventListener('click', () => {
+        sugerir(false); pintar();
+        if (sugestao && !sugestao.vazia) toast(`Rota sugerida com ${sugestao.ids.length} parada(s). Ajuste à vontade.`, 'success');
       });
-      $('[data-menos]').addEventListener('click', () => {
-        if (!escolhidos.length) return;
-        // tira o menos urgente dos marcados (os incluídos à mão saem por último)
-        const marcados = cand.filter((id) => escolhidos.includes(id));
-        const sai = marcados.length ? marcados[marcados.length - 1] : escolhidos[escolhidos.length - 1];
-        escolhidos = escolhidos.filter((x) => x !== sai); prefs.n = escolhidos.length; salvarPrefs(); pintar();
-      });
-      $('#ro-add').addEventListener('change', (e) => { const id = e.target.value; if (id && pegar(id) && !escolhidos.includes(id)) escolhidos.push(id); pintar(); });
-      $('[data-ir2]').addEventListener('click', () => ir(2));
-    }
-
-    // ---- tela 2: em que ordem ----
-    function tela2() {
-      const ordem = ordemAtual();
-      const inicio = pontoInicio();
-      const r = resumoKm(ordem, inicio);
-      const url = mapsUrl(ordem, inicio);
-      tela.innerHTML = `<div class="card panel-card ro-tela">
-        <div class="ro-q"><b>Em que ordem?</b>
-          <div class="seg" role="group" aria-label="Como ordenar"><button type="button" data-modo="curto"><i class="bi bi-magic"></i> Caminho mais curto</button><button type="button" data-modo="manual"><i class="bi bi-arrows-move"></i> Eu arrumo</button></div></div>
-        ${resumoBloco(ordem, inicio, url)}
-        <div class="ro-ordem-campos">
-          ${Saida.bloco(saida, temBase, nomeBase)}
-          ${modoOrdem === 'curto' ? `<label>Terminar em<select class="form-select form-select-sm" id="ro-fim">
-            <option value="">— o sistema escolhe —</option>
-            ${escolhidos.map((id) => pegar(id)).filter(Boolean).map((p) => `<option value="${p.location_id}" ${String(p.location_id) === fimId ? 'selected' : ''}>${esc(p.location_name)}</option>`).join('')}</select></label>`
-    : '<span class="small text-muted align-self-end"><i class="bi bi-grip-vertical"></i> Arraste pela alça para mudar a ordem.</span>'}
-        </div>
-        <ol class="ro-ordem" id="ro-ordem">
-          ${temPonto(inicio) ? `<li class="ro-inicio"><i class="bi bi-geo-fill"></i> Saída: ${esc(inicio.location_name || 'sua localização')}</li>` : ''}
-          ${ordem.map((p, i) => `<li class="ro-parada" data-id="${p.location_id}">
-            <div class="ro-parada-cab">
-              <span class="ro-alca" data-alca title="Arraste para mudar a ordem"><i class="bi bi-grip-vertical"></i></span>
-              <span class="ur-num">${i + 1}</span>
-              <span class="ro-parada-tx"><b>${esc(p.location_name)}${modoOrdem === 'curto' && fimId && String(p.location_id) === fimId ? ' <i class="bi bi-flag-fill text-success" title="Destino final"></i>' : ''}</b>
-                <small>${esc([p.address, p.city].filter(Boolean).join(' · '))}${r.trechos[i] ? ` · ~${U.n1(Math.round(r.trechos[i]))} km do anterior` : ''}</small></span>
-              ${U.caixaEntregas(entMap.get(String(p.location_id)))}${p.chamados.length ? scorePill(p.score, U.temParada(p.chamados)) : ''}
-              <span class="ro-mover">
-                <button type="button" class="btn btn-sm btn-light" data-sobe="${p.location_id}" title="Passar antes" ${i === 0 ? 'disabled' : ''}><i class="bi bi-arrow-up"></i></button>
-                <button type="button" class="btn btn-sm btn-light" data-desce="${p.location_id}" title="Passar depois" ${i === ordem.length - 1 ? 'disabled' : ''}><i class="bi bi-arrow-down"></i></button>
-                <button type="button" class="btn btn-sm btn-light" data-tira="${p.location_id}" title="Tirar da rota"><i class="bi bi-x-lg"></i></button></span>
-            </div>
-            ${chamadosHtml(p)}
-          </li>`).join('')}
-        </ol>
-        <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="1"><i class="bi bi-arrow-left"></i> Locais</button>
-          <button type="button" class="btn btn-primary" data-ir2="3">Próximo: dia e técnico <i class="bi bi-arrow-right"></i></button></div>
-      </div>`;
+      $('[data-outra]')?.addEventListener('click', () => { sugerir(true); pintar(); });
+      tela.querySelectorAll('[data-tempo]').forEach((b) => b.addEventListener('click', () => {
+        if (prefs.tempo === b.dataset.tempo) return;
+        prefs.tempo = b.dataset.tempo; salvarPrefs();
+        sugerir(false); pintar();
+      }));
+      // ordem
       tela.querySelectorAll('[data-modo]').forEach((b) => {
         b.classList.toggle('active', b.dataset.modo === modoOrdem);
         b.addEventListener('click', () => {
@@ -629,18 +724,20 @@ const Rotas = (() => {
       };
       tela.querySelectorAll('[data-sobe]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.sobe, -1)));
       tela.querySelectorAll('[data-desce]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.desce, 1)));
-      tela.querySelectorAll('[data-tira]').forEach((b) => b.addEventListener('click', () => { escolhidos = escolhidos.filter((x) => x !== String(b.dataset.tira)); pintar(); }));
-      arrastavel($('#ro-ordem'), (ids) => { ordemManual = ids; modoOrdem = 'manual'; pintar(); });
+      tela.querySelectorAll('[data-tira]').forEach((b) => b.addEventListener('click', () => { escolhidos = escolhidos.filter((x) => x !== String(b.dataset.tira)); ajustou(); pintar(); }));
+      if ($('#ro-ordem')) arrastavel($('#ro-ordem'), (ids) => { ordemManual = ids; modoOrdem = 'manual'; pintar(); });
       tela.querySelectorAll('[data-ir2]').forEach((b) => b.addEventListener('click', () => ir(Number(b.dataset.ir2))));
     }
+    // rota nova: já abre com a sugestão pronta (editando uma rota, ficam as paradas dela)
+    if (!plano) sugerir(false);
 
-    // ---- tela 3: dia, técnico e o que levar ----
+    // ---- etapa 2: dia, técnico e o que levar ----
     async function tela3() {
       const ordem = ordemAtual();
       const itens = ordem.flatMap(itensDaParada).filter((m) => m.status !== 'entregue');
       const faltaOrcim = itens.filter((m) => !(m.id in naOrcim));
       if (faltaOrcim.length) Object.assign(naOrcim, await procurarOrcim(faltaOrcim));
-      if (passo !== 3) return;
+      if (passo !== 2) return;
       const url = mapsUrl(ordem, pontoInicio());
       const op = { modo: 'planejar', fora, foraM, naOrcim, podeMexer: true };
       const manutsRota = ordem.flatMap((p) => p.manut || []);
@@ -665,7 +762,7 @@ const Rotas = (() => {
             ${contarLevar(itens, fora, naOrcim, manutsRota, foraM).total ? '<button type="button" class="btn btn-sm btn-link ms-auto" id="ro-lv-todos"></button>' : ''}</div>
           ${blocos || '<div class="ro-sem-ch">Nenhum material pedido nem item de manutenção nessas paradas.</div>'}
         </div>
-        <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="2"><i class="bi bi-arrow-left"></i> Ordem</button>
+        <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="1"><i class="bi bi-arrow-left"></i> Locais e ordem</button>
           <span class="d-flex gap-2 flex-wrap ms-auto">
             <button type="button" class="btn btn-outline-secondary" id="ro-imprimir"><i class="bi bi-printer"></i> Imprimir</button>
             <button type="button" class="btn btn-primary" id="ro-salvar"><i class="bi bi-calendar-check"></i> ${plano ? 'Salvar alterações' : 'Agendar rota'}</button></span></div>
@@ -692,7 +789,7 @@ const Rotas = (() => {
       $('#ro-dia').addEventListener('change', (e) => { campos.dia = e.target.value; });
       $('#ro-tec').addEventListener('change', (e) => { campos.tec = e.target.value; });
       $('#ro-nota').addEventListener('input', (e) => { campos.nota = e.target.value; });
-      $('[data-ir2]').addEventListener('click', () => ir(2));
+      $('[data-ir2]').addEventListener('click', () => ir(1));
       $('#ro-imprimir').addEventListener('click', () => imprimir(tela));
       $('#ro-salvar').addEventListener('click', async () => {
         if (!campos.dia) { toast('Escolha o dia da rota.', 'warning'); return; }
@@ -718,7 +815,7 @@ const Rotas = (() => {
         const n = Number(b.dataset.ir);
         b.classList.toggle('atual', n === passo); b.classList.toggle('feito', n < passo);
       });
-      if (passo === 1) tela1(); else if (passo === 2) tela2(); else tela3();
+      if (passo === 1) telaRota(); else tela3();
     }
     pintar();
   }

@@ -3538,3 +3538,47 @@ label.ro-lv-item { cursor: pointer; }
   .nt-me-item .nt-me-tx { flex-basis: calc(100% - 140px); }
   .nt-me-ja { order: 5; flex-basis: 100%; padding-left: 52px; }
 }
+
+/* ---------- Montar rota: Locais e ordem numa tela só + varinha "Sugerir rota" (2026-11-30) ---------- */
+.ro-varinha { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #7c3aed 30%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, #7c3aed 7%, var(--card)), color-mix(in srgb, var(--primary) 6%, var(--card))); }
+.ro-var-topo { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.ro-var-bt { background: #6d28d9; border-color: #6d28d9; color: #fff; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 10px; }
+.ro-var-bt:hover, .ro-var-bt:focus-visible { background: #5b21b6; border-color: #5b21b6; color: #fff; }
+.ro-var-bt i { font-size: 1.05rem; }
+.ro-var-tempo button { padding: 4px 11px; font-size: .8rem; }
+.ro-var-outra { margin-left: auto; }
+.ro-var-dica { color: var(--muted); font-size: .78rem; }
+.ro-var-res { display: flex; gap: 8px; align-items: flex-start; font-size: .84rem; color: var(--ink); }
+.ro-var-res > i { color: #7c3aed; font-size: 1.05rem; margin-top: 1px; }
+.ro-var-res small { display: block; color: var(--muted); font-size: .76rem; margin-top: 2px; }
+.ro-var-ajust { font-size: .72rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+[data-bs-theme="dark"] .ro-var-res > i { color: #a78bfa; }
+.ro-var-res small.ro-var-alerta { color: var(--u-stop); font-weight: 600; }
+.ro-var-alerta i { margin-right: 3px; }
+[data-bs-theme="dark"] .ro-var-res small.ro-var-alerta { color: #fb7185; }
+/* duas colunas no computador: locais | sua rota */
+.ro-montar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 16px; }
+@media (min-width: 992px) { .ro-montar { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+.ro-rota-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; flex-wrap: wrap; margin: 8px 0 5px; }
+.ro-rota-cab .ro-lista-tit { margin: 0; }
+.ro-rota-cab .seg button { padding: 3px 10px; font-size: .76rem; }
+.ro-col-rota .ro-ordem-campos { margin-bottom: 6px; }
+.ro-col-rota .ro-ordem-campos .form-select { width: 210px; }
+.ro-col-rota .ro-parada { padding: 6px 0 4px; }
+.ro-col-rota .ro-parada-cab { padding: 0 10px; gap: 8px; }
+.ro-col-rota .ro-ordem .ro-chs { padding-left: 64px; }
+.ro-parada-tx .ro-motivo { color: #6d28d9; font-size: .7rem; }
+[data-bs-theme="dark"] .ro-parada-tx .ro-motivo { color: #c4b5fd; }
+.ro-motivo i { margin-right: 2px; }
+.ro-na-rota { flex: none; font-size: .68rem; font-weight: 700; color: var(--primary); background: var(--primary-soft); border-radius: 999px; padding: 1px 7px; }
+.ro-rota-vazia { border: 1.5px dashed var(--border); border-radius: 10px; padding: 22px 12px; text-align: center; color: var(--muted); font-size: .86rem; }
+.ro-rota-vazia i { display: block; font-size: 1.6rem; margin-bottom: 4px; color: var(--primary); }
+.ro-saida-seg button { white-space: nowrap; }
+@media (max-width: 575px) {
+  .ro-var-outra { margin-left: 0; }
+  .ro-resumo-nota { flex-basis: 100%; order: 5; }
+  .ro-col-rota .ro-ordem .ro-chs { padding-left: 14px; }
+  .ro-col-rota .ro-mover .btn { padding: 1px 5px; }
+}
