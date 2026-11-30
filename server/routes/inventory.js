@@ -20,8 +20,9 @@ const requireInv = [requireAuth, async (req, res, next) => {
   const fixo = localFixo(req.user);
   const assetId = req.params.assetId || (/^\/assets\/\d+/.test(req.path) ? req.params.id : null);
   if (fixo !== null && assetId && /^\d+$/.test(String(assetId))) {
-    const { rows } = await query('SELECT location_id FROM assets WHERE id = $1', [assetId]);
-    if (rows.length && String(rows[0].location_id || '') !== String(fixo)) return res.status(403).json({ error: 'Você vê só os equipamentos do seu local.' });
+    const { rows } = await query('SELECT location_id, responsible_user_id FROM assets WHERE id = $1', [assetId]);
+    // o item do seu local ou o que está com você (ex.: o notebook de quem roda os postos)
+    if (rows.length && String(rows[0].location_id || '') !== String(fixo) && String(rows[0].responsible_user_id || '') !== String(req.user.id)) return res.status(403).json({ error: 'Você vê só os equipamentos do seu local e os que estão com você.' });
   }
   next();
 }];
@@ -127,7 +128,7 @@ router.get('/pessoas', requireInv, async (req, res) => {
   if (!/^\d+$/.test(ent)) return res.json([]);
   if (!canAccessEntity(req.user, ent)) return res.status(403).json({ error: 'Acesso negado a esta entidade' });
   const { rows } = await query(
-    `SELECT u.id, u.name, u.role, u.client_level, u.location_id, l.name AS location_name FROM users u LEFT JOIN locations l ON l.id = u.location_id
+    `SELECT u.id, u.name, u.role, u.client_level, u.location_id, u.phone, l.name AS location_name FROM users u LEFT JOIN locations l ON l.id = u.location_id
      WHERE u.active AND (u.entity_id = $1 OR EXISTS (SELECT 1 FROM user_entities ue WHERE ue.user_id = u.id AND ue.entity_id = $1))
      ORDER BY u.name`, [ent]);
   res.json(rows);
@@ -195,7 +196,8 @@ router.get('/assets', requireInv, async (req, res) => {
   }
   // perfil Usuário: só os equipamentos do local do seu cadastro
   if (localFixo(user) !== null) {
-    add('a.location_id = ?', localFixo(user));
+    params.push(localFixo(user), user.id);
+    conds.push(`(a.location_id = $${params.length - 1} OR a.responsible_user_id = $${params.length})`);
   }
   if (type) add('a.type = ?', type);
   if (status) add('a.status = ?', status);
@@ -211,7 +213,7 @@ router.get('/assets', requireInv, async (req, res) => {
   const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
   const lim = Math.min(parseInt(limit,10)||100, 500);
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, lo.name AS location_name,
+    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name,
             (SELECT count(*) FROM asset_photos ap WHERE ap.asset_id=a.id)::int AS photos_count,
             COALESCE(
               a.primary_photo_id,
@@ -232,7 +234,7 @@ router.get('/assets', requireInv, async (req, res) => {
 // Detalhe do ativo
 router.get('/assets/:id', requireInv, async (req, res) => {
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status
+    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status
      FROM assets a
      LEFT JOIN entities e ON e.id=a.entity_id
      LEFT JOIN users u ON u.id=a.responsible_user_id
@@ -324,6 +326,7 @@ router.post('/assets', requireInv, async (req, res) => {
   if (ctl.erro) return res.status(422).json({ error: ctl.erro });
   const dono = await lerDono(b, null);
   if (dono.erro) return res.status(422).json({ error: dono.erro });
+  const donoTel = String(b.dono_telefone || '').trim().slice(0, 40) || null;
   try {
     const { rows } = await query(
       `INSERT INTO assets (entity_id, asset_tag, name, type, status, manufacturer, model, serial_number, description, location, department, responsible_user_id, purchase_date, warranty_expiration, next_maintenance_date, next_maintenance_notes, notes, mac_address, memory_info, hd_info, cpu_info, os_info, license_info, ip_address, webcam, eth_port, toner, cilindro, created_by,
@@ -339,6 +342,7 @@ router.post('/assets', requireInv, async (req, res) => {
       const up = await query('UPDATE assets SET controle = $2, quantity = $3 WHERE id = $1 RETURNING *', [rows[0].id, ctl.controle, ctl.quantidade]);
       rows[0] = up.rows[0];
     }
+    if (donoTel) rows[0] = (await query('UPDATE assets SET dono_telefone = $2 WHERE id = $1 RETURNING *', [rows[0].id, donoTel])).rows[0];
     await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetCreated','name',$3)`, [rows[0].id, user.id, name]);
     if (st === 'STOCK') {
       await query(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity)
@@ -376,7 +380,17 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
   const entDestino = b.entity_id !== undefined ? b.entity_id : asset.entity_id;
   const locDestino = b.location_id !== undefined ? b.location_id : (String(entDestino) !== String(asset.entity_id) ? null : asset.location_id);
   if (locDestino && !(await localDaEmpresa(locDestino, entDestino))) return res.status(422).json({ error: 'Esse local não é da empresa do equipamento.' });
-  const fields = ['name','asset_tag','type','status','manufacturer','model','serial_number','description','location','department','purchase_date','warranty_expiration','next_maintenance_date','next_maintenance_notes','notes','mac_address','memory_info','hd_info','cpu_info','os_info','license_info','ip_address','webcam','eth_port','toner','cilindro','price','anydesk_id'];
+  // transferir (de posto para posto, de pessoa para pessoa, entre posto e pessoa ou de empresa) é só da equipe da ORCIM
+  if (!has(req.user, 'stock.transfer')) {
+    const donoDepois = (b.responsible_user_id !== undefined || b.dono_nome !== undefined) ? await lerDono(b, asset) : { uid: asset.responsible_user_id, nome: asset.dono_nome };
+    const onde = (loc, uid, nome) => (loc ? `l${loc}` : uid ? `u${uid}` : nome ? `n${nome}` : '');
+    const antes = onde(asset.location_id, asset.responsible_user_id, asset.dono_nome);
+    const depois = onde(locDestino, donoDepois.uid, donoDepois.nome);
+    if ((antes && depois && antes !== depois) || String(entDestino) !== String(asset.entity_id)) {
+      return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais ou entre pessoas.' });
+    }
+  }
+  const fields = ['name','asset_tag','type','status','manufacturer','model','serial_number','description','location','department','purchase_date','warranty_expiration','next_maintenance_date','next_maintenance_notes','notes','mac_address','memory_info','hd_info','cpu_info','os_info','license_info','ip_address','webcam','eth_port','toner','cilindro','price','anydesk_id','dono_telefone'];
   const params = [req.params.id];
   const sets = [];
   const add = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };

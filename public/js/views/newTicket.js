@@ -1,5 +1,7 @@
 // ---------------------------------------------------------------
 // Views.newTicket — Abertura de novo chamado (formulario guiado)
+//   Problemas (cada categoria com a explicação embaixo) e, separado, os pedidos à TI:
+//   Requisição de materiais (catálogo com busca, grade/lista e sugestão de item) e Solicitar manutenção.
 //   Todos veem a lista de categorias simples (com icones); o chamado fica
 //   gravado na propria categoria escolhida.
 // ---------------------------------------------------------------
@@ -58,11 +60,17 @@ Views.newTicket = async function newTicket(el) {
                 </div>
               </div>
 
-              ${step(1, 'Qual é o seu problema?', 'Escolha o mais parecido.',
+              ${step(1, 'Do que você precisa?', 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
                 `<div id="nt-cat-box"><div class="text-muted small">Carregando categorias...</div></div>`)}
 
               ${step(2, '<span id="nt-step2-tit">O que está acontecendo?</span>', '',
-                `<div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
+                `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
+                   <label class="form-label fw-semibold mb-1" for="nt-manut-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
+                   <select class="form-select" id="nt-manut-equip"></select>
+                   <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Requisição de materiais</b>.</div>
+                   <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
+                 </div>
+                 <div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
                  <textarea class="form-control" id="nt-desc" rows="3"
                            placeholder="Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou."></textarea>
                  <div class="d-flex flex-wrap gap-2 mt-2">
@@ -133,53 +141,192 @@ Views.newTicket = async function newTicket(el) {
   let pickedImpact = null;
   let catsData = [];
 
-  // ---------- pedido de material ----------
-  // Na categoria "Pedido de material" o passo 2 vira a lista de materiais (com quantidade)
+  // ---------- requisição de materiais ----------
+  // Ao escolher "Requisição de materiais", o passo 2 vira o catálogo: busca, filtro por tipo, grade (como o inventário)
+  //   ou lista, e "Sugerir um item" para o que não estiver na lista (a ORCIM cadastra e o item entra no pedido).
+  //   Dá para misturar tipos no mesmo pedido (ex.: toner + notebook).
   let ehMaterial = false;
+  let ehManut = false;
   let materiais = null;
   const qtds = {};
+  const sugestoes = []; // { name, quantity, tipo } — itens que não estavam na lista
+  let filtroTipo = '';
+  let vistaMat = 'grade';
+  try { vistaMat = localStorage.getItem('nt_mat_vista') || 'grade'; } catch { /* padrão */ }
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const GRUPO_TIPO = { consumivel: 'g-cons', periferico: 'g-sem', equipamento: 'g-etq' };
+  function textosPasso2() {
+    document.getElementById('nt-step2-tit').textContent = ehMaterial ? 'Quais materiais você precisa?'
+      : ehManut ? 'Qual equipamento e o que está acontecendo?' : 'O que está acontecendo?';
+    document.getElementById('nt-desc').placeholder = ehMaterial ? 'Observações (opcional): modelo, cor, para quem é...'
+      : ehManut ? 'Conte o que está acontecendo com o equipamento (ex.: tela quebrada, não liga, precisa de revisão).'
+        : 'Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou.';
+  }
   async function modoMaterial(on) {
     ehMaterial = on;
     const boxM = document.getElementById('nt-mat-box');
-    const desc = document.getElementById('nt-desc');
-    document.getElementById('nt-step2-tit').textContent = on ? 'Quais materiais você precisa?' : 'O que está acontecendo?';
-    desc.placeholder = on ? 'Observações (opcional): modelo, cor, para quem é...'
-      : 'Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou.';
+    textosPasso2();
     boxM.style.display = on ? '' : 'none';
     if (!on) return;
     if (!materiais) {
       boxM.innerHTML = '<div class="text-muted small">Carregando materiais...</div>';
       try { materiais = await API.get('/materials'); } catch (e) { boxM.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`; return; }
     }
-    pintarMateriais();
-    // pedido de material normalmente não para a operação: já marca "Requisição" (dá para trocar).
-    // Marca sem "clicar" no cartão: o clique levava o foco (e a rolagem) para o passo 3,
-    // e a pessoa ainda precisa escolher os materiais na lista que acabou de abrir.
+    if (!boxM.querySelector('#nt-mat-lista')) montarCatalogo(); else pintarMateriais();
+    // requisição normalmente não para a operação: já marca "Requisição" (dá para trocar).
+    // Marca sem "clicar" no cartão: o clique levava o foco (e a rolagem) para o passo 3.
     if (!pickedImpact) {
       const req = document.querySelector('#nt-impact-box .urg-card.u-req input[name="nt-impact"]');
       if (req) { req.checked = true; req.dispatchEvent(new Event('change', { bubbles: true })); }
     }
   }
-  function pintarMateriais() {
+  function montarCatalogo() {
     const boxM = document.getElementById('nt-mat-box');
-    if (!materiais.length) {
-      boxM.innerHTML = '<div class="text-muted small">Nenhum material cadastrado. Peça ao administrador para cadastrar em Administração › Materiais.</div>';
-      return;
-    }
-    boxM.innerHTML = materiais.map((m) => `
-      <div class="nt-mat-row ${qtds[m.id] ? 'on' : ''}" data-id="${m.id}">
-        <span class="nt-mat-nome">${esc(m.name)}${m.unit ? ` <small class="text-muted">(${esc(m.unit)})</small>` : ''}</span>
-        <span class="nt-mat-qtd">
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-d="-1" aria-label="Menos ${esc(m.name)}"><i class="bi bi-dash-lg"></i></button>
-          <b>${qtds[m.id] || 0}</b>
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-d="1" aria-label="Mais ${esc(m.name)}"><i class="bi bi-plus-lg"></i></button>
-        </span>
-      </div>`).join('');
-    boxM.querySelectorAll('.nt-mat-row button').forEach((bt) => bt.addEventListener('click', () => {
-      const id = bt.closest('.nt-mat-row').dataset.id;
-      qtds[id] = Math.min(999, Math.max(0, (qtds[id] || 0) + Number(bt.dataset.d)));
+    const conta = (t) => materiais.filter((m) => !t || m.tipo === t).length;
+    boxM.innerHTML = `<div class="nt-cat-topo">
+        <div class="nt-mat-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="nt-mat-q" placeholder="Buscar item (ex.: toner, mouse, notebook)" autocomplete="off"></div>
+        <div class="seg nt-mat-vista" role="group" aria-label="Ver como"><button type="button" data-vista="grade" title="Ver em grade" aria-label="Ver em grade"><i class="bi bi-grid-3x3-gap-fill"></i></button><button type="button" data-vista="lista" title="Ver em lista" aria-label="Ver em lista"><i class="bi bi-list-ul"></i></button></div>
+      </div>
+      <div class="nt-mat-tipos" role="group" aria-label="Tipo de material">${[['', 'Todos', 'bi-grid'], ...Object.entries(MAT_TIPOS).map(([k, v]) => [k, v.plural, v.icone])]
+        .map(([k, n, ic]) => `<button type="button" data-tipo="${k}"><i class="bi ${ic}"></i> ${n} <small>${conta(k)}</small></button>`).join('')}</div>
+      <div id="nt-mat-lista"></div>
+      <div class="nt-mat-sugerir"><span>Não encontrou o que precisa?</span>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="nt-sug-bt"><i class="bi bi-lightbulb"></i> Sugerir um item</button></div>
+      <div class="nt-sug-form d-none" id="nt-sug-form">
+        <input class="form-control form-control-sm" id="nt-sug-nome" maxlength="120" placeholder="Nome do item (ex.: suporte de monitor)">
+        <select class="form-select form-select-sm" id="nt-sug-tipo" aria-label="Tipo"><option value="">Tipo (se souber)</option>${Object.entries(MAT_TIPOS).map(([k, v]) => `<option value="${k}">${v.nome}</option>`).join('')}</select>
+        <input type="number" class="form-control form-control-sm" id="nt-sug-qtd" min="1" max="999" value="1" aria-label="Quantidade">
+        <button type="button" class="btn btn-sm btn-primary" id="nt-sug-add">Adicionar</button>
+        <small class="text-muted w-100">A ORCIM vê a sugestão, cadastra o item e ele entra no seu pedido. Você é avisado.</small>
+      </div>
+      <div class="nt-mat-resumo" id="nt-mat-resumo"></div>`;
+    boxM.querySelector('#nt-mat-q').addEventListener('input', pintarMateriais);
+    boxM.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
+      vistaMat = b.dataset.vista; try { localStorage.setItem('nt_mat_vista', vistaMat); } catch { /* ok */ }
       pintarMateriais();
     }));
+    boxM.querySelectorAll('[data-tipo]').forEach((b) => b.addEventListener('click', () => { filtroTipo = b.dataset.tipo; pintarMateriais(); }));
+    boxM.querySelector('#nt-sug-bt').addEventListener('click', () => {
+      const f = boxM.querySelector('#nt-sug-form');
+      f.classList.toggle('d-none');
+      if (!f.classList.contains('d-none')) { const n = boxM.querySelector('#nt-sug-nome'); if (!n.value) n.value = boxM.querySelector('#nt-mat-q').value.trim(); n.focus(); }
+    });
+    boxM.querySelector('#nt-sug-add').addEventListener('click', () => {
+      const nome = boxM.querySelector('#nt-sug-nome').value.trim();
+      if (!nome) { toast('Escreva o nome do item.', 'warning'); return; }
+      if (sugestoes.length >= 10) { toast('No máximo 10 sugestões por pedido.', 'warning'); return; }
+      sugestoes.push({ name: nome, tipo: boxM.querySelector('#nt-sug-tipo').value || null,
+        quantity: Math.min(999, Math.max(1, parseInt(boxM.querySelector('#nt-sug-qtd').value, 10) || 1)) });
+      boxM.querySelector('#nt-sug-nome').value = ''; boxM.querySelector('#nt-sug-qtd').value = '1';
+      boxM.querySelector('#nt-sug-form').classList.add('d-none');
+      pintarResumo();
+    });
+    // grade: clicar no item soma 1 (e os botões − e +); lista: só pelos botões
+    const caixa = boxM.querySelector('#nt-mat-lista');
+    caixa.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-mat]');
+      if (!card) return;
+      const bt = e.target.closest('[data-d]');
+      if (!bt && vistaMat === 'lista') return;
+      const id = card.dataset.mat;
+      qtds[id] = Math.min(999, Math.max(0, (qtds[id] || 0) + (bt ? Number(bt.dataset.d) : 1)));
+      pintarMateriais();
+      caixa.querySelector(`[data-mat="${id}"]`)?.focus({ preventScroll: true });
+    });
+    caixa.addEventListener('keydown', (e) => {
+      const card = e.target.closest('[data-mat]');
+      if (card && !e.target.closest('[data-d]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); card.click(); }
+    });
+    pintarMateriais();
+  }
+  const iconeMat = (m) => matIcone(m);
+  function pintarMateriais() {
+    const boxM = document.getElementById('nt-mat-box');
+    const lista = boxM.querySelector('#nt-mat-lista');
+    if (!lista) return;
+    boxM.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('active', b.dataset.vista === vistaMat));
+    boxM.querySelectorAll('[data-tipo]').forEach((b) => b.classList.toggle('on', b.dataset.tipo === filtroTipo));
+    const texto = boxM.querySelector('#nt-mat-q').value.trim();
+    const q = semAcento(texto);
+    const ver = materiais.filter((m) => (!filtroTipo || m.tipo === filtroTipo) && (!q || semAcento(`${m.name} ${m.description || ''}`).includes(q)));
+    if (!materiais.length) lista.innerHTML = '<div class="nt-mat-vazio">Nenhum material cadastrado ainda. Use "Sugerir um item".</div>';
+    else if (!ver.length) lista.innerHTML = `<div class="nt-mat-vazio"><i class="bi bi-search"></i> Nada encontrado${texto ? ` para "<b>${esc(texto)}</b>"` : ''}. Sugira o item aqui embaixo.</div>`;
+    else if (vistaMat === 'grade') {
+      lista.innerHTML = `<div class="nt-mat-grade">${ver.map((m) => {
+        const n = qtds[m.id] || 0;
+        return `<div class="nt-mat-card ${GRUPO_TIPO[m.tipo] || 'g-sem'} ${n ? 'on' : ''}" data-mat="${m.id}" role="button" tabindex="0" aria-label="${esc(m.name)}${n ? `, ${n} no pedido` : ''}" title="${esc(m.description || m.name)}">
+          <span class="nt-mat-ico">${matFotoUrl(m) ? `<img src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${iconeMat(m)}"></i>`}</span>
+          <span class="nt-mat-nome">${esc(m.name)}</span>
+          <small>${esc((MAT_TIPOS[m.tipo] || {}).nome || '')}${m.unit ? ` · ${esc(m.unit)}` : ''}</small>
+          ${n ? `<b class="nt-mat-n">x${n}</b><span class="nt-mat-mm"><button type="button" data-d="-1" aria-label="Um a menos"><i class="bi bi-dash"></i></button><button type="button" data-d="1" aria-label="Um a mais"><i class="bi bi-plus"></i></button></span>` : ''}
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      lista.innerHTML = ver.map((m) => `
+        <div class="nt-mat-row ${qtds[m.id] ? 'on' : ''}" data-mat="${m.id}">
+          <span class="nt-mat-nome">${matFotoUrl(m) ? `<img class="nt-mat-mini" src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${iconeMat(m)} me-1"></i>`}${esc(m.name)}${m.unit ? ` <small class="text-muted">(${esc(m.unit)})</small>` : ''} ${matTipoTag(m.tipo)}</span>
+          <span class="nt-mat-qtd">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-d="-1" aria-label="Menos ${esc(m.name)}"><i class="bi bi-dash-lg"></i></button>
+            <b>${qtds[m.id] || 0}</b>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-d="1" aria-label="Mais ${esc(m.name)}"><i class="bi bi-plus-lg"></i></button>
+          </span>
+        </div>`).join('');
+    }
+    pintarResumo();
+  }
+  function pintarResumo() {
+    const box = document.getElementById('nt-mat-resumo');
+    if (!box || !materiais) return;
+    const escolhidos = materiais.filter((m) => qtds[m.id] > 0);
+    if (!escolhidos.length && !sugestoes.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<b><i class="bi bi-bag-check"></i> Seu pedido:</b>
+      ${escolhidos.map((m) => `<span class="nt-res-it ${GRUPO_TIPO[m.tipo] || ''}">${qtds[m.id]}× ${esc(m.name)}<button type="button" data-tirar="${m.id}" aria-label="Tirar ${esc(m.name)}">×</button></span>`).join('')}
+      ${sugestoes.map((s, i) => `<span class="nt-res-it sug">${s.quantity}× ${esc(s.name)} <em>sugestão</em><button type="button" data-tirar-sug="${i}" aria-label="Tirar ${esc(s.name)}">×</button></span>`).join('')}`;
+    box.querySelectorAll('[data-tirar]').forEach((b) => b.addEventListener('click', () => { qtds[b.dataset.tirar] = 0; pintarMateriais(); }));
+    box.querySelectorAll('[data-tirar-sug]').forEach((b) => b.addEventListener('click', () => { sugestoes.splice(Number(b.dataset.tirarSug), 1); pintarResumo(); }));
+  }
+
+  // ---------- solicitar manutenção ----------
+  //   só equipamentos com etiqueta (periféricos e consumíveis não entram); vale o do local e o que está com a
+  //   pessoa (ex.: o notebook de quem roda os postos). O chamado já abre a manutenção do equipamento.
+  function modoManutencao(on) {
+    ehManut = on;
+    document.getElementById('nt-manut-box').classList.toggle('d-none', !on);
+    textosPasso2();
+    if (on) pintarManut();
+  }
+  function pintarManut() {
+    if (!ehManut) return;
+    const sel = document.getElementById('nt-manut-equip');
+    const atual = sel.value || (preAsset ? String(preAsset) : '');
+    const loc = document.getElementById('nt-location').value;
+    const equips = ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
+    const opt = (a) => `<option value="${a.id}" ${a.manut_status ? 'disabled' : ''}>${esc(a.asset_tag ? `${a.asset_tag} · ` : '')}${esc(a.name)}${
+      !a.location_id && a.responsible_name ? ` (com ${esc(a.responsible_name)})` : a.location_name && !(loc && String(a.location_id) === String(loc)) ? ` (${esc(a.location_name)})` : ''}${
+      !a.asset_tag ? ' — sem etiqueta cadastrada' : ''}${a.manut_status ? ' — já está em manutenção' : ''}</option>`;
+    const comigo = equips.filter((a) => String(a.responsible_user_id || '') === String(user.id));
+    const aqui = equips.filter((a) => !comigo.includes(a) && loc && String(a.location_id) === String(loc));
+    const comPessoas = equips.filter((a) => !comigo.includes(a) && !a.location_id && a.responsible_name);
+    const outros = equips.filter((a) => !comigo.includes(a) && !aqui.includes(a) && !comPessoas.includes(a));
+    sel.innerHTML = '<option value="">— escolha o equipamento —</option>'
+      + (comigo.length ? `<optgroup label="Com você">${comigo.map(opt).join('')}</optgroup>` : '')
+      + (aqui.length ? `<optgroup label="Neste local">${aqui.map(opt).join('')}</optgroup>` : '')
+      + (comPessoas.length ? `<optgroup label="Com outras pessoas">${comPessoas.map(opt).join('')}</optgroup>` : '')
+      + (outros.length ? `<optgroup label="${loc ? 'Outros locais' : 'Equipamentos'}">${outros.map(opt).join('')}</optgroup>` : '');
+    if (atual && [...sel.options].some((o) => o.value === atual && !o.disabled)) sel.value = atual;
+    document.getElementById('nt-manut-vazio').classList.toggle('d-none', equips.length > 0);
+  }
+  function escolherCategoria(id) {
+    const box = document.getElementById('nt-cat-box');
+    pickedSimple = String(id);
+    box.querySelectorAll('.nt-simple').forEach((x) => {
+      const on = x.dataset.id === pickedSimple;
+      x.classList.toggle('btn-primary', on); x.classList.toggle('btn-outline-secondary', !on); x.setAttribute('aria-pressed', String(on));
+    });
+    const c = catsData.find((x) => String(x.id) === pickedSimple) || {};
+    modoMaterial(!!c.is_material);
+    modoManutencao(!!c.is_manutencao);
+    atualizarEquip();
   }
 
   // ---------- data de necessidade (calendario aberto, obrigatorio) ----------
@@ -279,21 +426,21 @@ Views.newTicket = async function newTicket(el) {
       catMode = data.mode;
       if (data.mode === 'simple') {
         catsData = data.categories;
-        box.innerHTML = `<div class="nt-cat-grid">${data.categories.map((c) => `
-            <button type="button" class="btn btn-outline-secondary nt-simple ${c.is_material ? 'nt-cat-mat' : ''}" data-id="${c.id}"
-              title="${esc(c.examples ? 'Ex.: ' + c.examples.replace(/;\s*/g, ', ') : (c.description || ''))}">
+        // problemas para a TI resolver (cada um com a explicação embaixo) e, separado, os pedidos à TI:
+        //   Requisição de materiais e Solicitar manutenção
+        const exemplos = (c) => (c.examples ? `<small class="nt-cat-ex">Ex.: ${esc(c.examples.replace(/;\s*/g, ', '))}</small>` : '');
+        const cartao = (c, extra = '') => `<button type="button" class="btn btn-outline-secondary nt-simple ${extra}" data-id="${c.id}" aria-pressed="false">
               <span class="nt-cat-ico">${esc(c.icon || '📌')}</span>
-              <span class="fw-semibold nt-cat-nome">${esc(c.name)}</span>
-            </button>`).join('')}</div>`;
-        box.querySelectorAll('.nt-simple').forEach((b) => b.addEventListener('click', () => {
-          pickedSimple = b.dataset.id;
-          box.querySelectorAll('.nt-simple').forEach((x) => {
-            x.classList.toggle('btn-primary', x === b);
-            x.classList.toggle('btn-outline-secondary', x !== b);
-          });
-          modoMaterial(!!(catsData.find((c) => String(c.id) === String(b.dataset.id)) || {}).is_material);
-          atualizarEquip();
-        }));
+              <span class="nt-cat-tx"><span class="fw-semibold nt-cat-nome">${esc(c.name)}</span>
+                ${c.description ? `<small class="nt-cat-desc">${esc(c.description)}</small>` : ''}${exemplos(c)}</span>
+            </button>`;
+        const problemas = data.categories.filter((c) => !c.is_material && !c.is_manutencao);
+        const pedidos = data.categories.filter((c) => c.is_material || c.is_manutencao).sort((a, b) => Number(!!b.is_material) - Number(!!a.is_material));
+        box.innerHTML = `<div class="nt-grupo-tit"><i class="bi bi-wrench-adjustable"></i> Algum problema? <small>escolha o mais parecido</small></div>
+          <div class="nt-cat-grid">${problemas.map((c) => cartao(c)).join('')}</div>
+          ${pedidos.length ? `<div class="nt-pedir"><div class="nt-grupo-tit"><i class="bi bi-bag-plus"></i> Ou faça um pedido à TI</div>
+            <div class="nt-pedir-grid">${pedidos.map((c) => cartao(c, `nt-cat-pedido ${c.is_material ? 'nt-cat-mat' : 'nt-cat-manut'}`)).join('')}</div></div>` : ''}`;
+        box.querySelectorAll('.nt-simple').forEach((b) => b.addEventListener('click', () => escolherCategoria(b.dataset.id)));
       } else {
         catsData = data.categories;
         box.innerHTML = `<select class="form-select" id="nt-cat">
@@ -302,6 +449,7 @@ Views.newTicket = async function newTicket(el) {
         box.querySelector('#nt-cat').addEventListener('change', atualizarEquip);
       }
       atualizarEquip();
+      if (pedeManutencao && catMode === 'simple') { const mc = catsData.find((c) => c.is_manutencao); if (mc) escolherCategoria(mc.id); }
     } catch (e) {
       box.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`;
     }
@@ -348,7 +496,7 @@ Views.newTicket = async function newTicket(el) {
     const box = document.getElementById('nt-equip-box');
     const pede = categoriaPedeEquipamento();
     box.classList.toggle('d-none', !pede);
-    document.getElementById('nt-asset').closest('.col-12').classList.toggle('d-none', pede);
+    document.getElementById('nt-asset').closest('.col-12').classList.toggle('d-none', pede || ehManut);
     if (!pede) return;
     const sel = document.getElementById('nt-equip');
     const atual = sel.value;
@@ -366,6 +514,7 @@ Views.newTicket = async function newTicket(el) {
     else if (preAsset && [...sel.options].some((o) => o.value === String(preAsset))) sel.value = String(preAsset);
   }
   document.getElementById('nt-location').addEventListener('change', atualizarEquip);
+  document.getElementById('nt-location').addEventListener('change', () => pintarManut());
 
   async function loadAssets(entityId) {
     const sel = document.getElementById('nt-asset');
@@ -374,6 +523,7 @@ Views.newTicket = async function newTicket(el) {
       const assets = await API.get('/inventory/assets?entity_id=' + entityId);
       ativosCache = assets.filter((a) => !['DISPOSED', 'LOST'].includes(a.status));
       atualizarEquip();
+      pintarManut();
       sel.innerHTML = '<option value="">— nenhum / não sei —</option>' + assets.map((a) =>
         `<option value="${a.id}">${esc(a.name)} ${a.asset_tag ? `(${esc(a.asset_tag)})` : ''}</option>`).join('');
       if (preAsset) sel.value = String(preAsset);
@@ -469,8 +619,10 @@ Views.newTicket = async function newTicket(el) {
     if (!locSel.disabled && !locSel.value) { needWhere(); return; }
     if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-1'), 'Escolha o que você precisa.'); return; }
     const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([id, q]) => ({ material_id: Number(id), quantity: q }));
-    if (ehMaterial && !itens.length) { erroNo(document.getElementById('nt-step-2'), 'Escolha pelo menos um material.'); return; }
-    if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-2'), 'Conte o que está acontecendo.'); return; }
+    if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-2'), 'Escolha pelo menos um material (ou sugira um item).'); return; }
+    const manutSel = document.getElementById('nt-manut-equip');
+    if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
+    if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-2'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Conte o que está acontecendo.'); return; }
     if (!pickedImpact) { erroNo(document.getElementById('nt-step-3'), 'Diga se isso está afetando a operação.'); return; }
     const pedeEquip = categoriaPedeEquipamento();
     const equipSel = document.getElementById('nt-equip');
@@ -483,12 +635,14 @@ Views.newTicket = async function newTicket(el) {
     };
     if (neededCal.value) payload.needed_by = neededCal.value;
     if (ehMaterial) payload.materials = itens;
+    if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
     if (catMode === 'simple') payload.simple_category_id = parseInt(pickedSimple, 10);
     else payload.category_id = parseInt(catSel.value, 10);
     if (chooseEntity) payload.entity_id = parseInt(entityId, 10);
     if (locSel.value) payload.location_id = parseInt(locSel.value, 10);
     const assetSel = document.getElementById('nt-asset');
-    if (pedeEquip) {
+    if (ehManut) payload.asset_id = parseInt(manutSel.value, 10);
+    else if (pedeEquip) {
       if (['nao_aplica', 'nao_encontrei'].includes(equipSel.value)) payload.asset_escolha = equipSel.value;
       else payload.asset_id = parseInt(equipSel.value, 10);
     } else if (assetSel && assetSel.value) payload.asset_id = parseInt(assetSel.value, 10);
@@ -504,13 +658,7 @@ Views.newTicket = async function newTicket(el) {
         try { await API.post(`/tickets/${t.id}/attachments`, fd, true); }
         catch (e2) { toast('Chamado aberto, mas falhou o anexo: ' + (e2.message || ''), 'warning'); }
       }
-      let manutOk = false;
-      if (pedeManutencao && payload.asset_id) {
-        try {
-          await API.post('/manutencoes', { asset_id: payload.asset_id, ticket_id: t.id, problema: document.getElementById('nt-desc')?.value.trim() || payload.description || payload.title || 'Manutenção pedida pelo chamado' });
-          manutOk = true;
-        } catch (e3) { toast('Chamado aberto, mas não foi possível registrar a manutenção: ' + (e3.message || ''), 'warning'); }
-      }
+      const manutOk = !!t.manutencao_id;
       el.innerHTML = `
         <div class="row justify-content-center"><div class="col-lg-7">
           <div class="card panel-card text-center"><div class="card-body py-5">

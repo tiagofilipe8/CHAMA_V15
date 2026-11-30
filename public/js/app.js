@@ -70,7 +70,13 @@ function buildNav(u) {
 
   const cadastros = [];
   if (can('users.manage')) cadastros.push({ href: '#/admin/users', icon: 'bi-people', label: 'Usuários' });
-  if (can('materials.manage')) cadastros.push({ href: '#/admin/materials', icon: 'bi-box-seam', label: 'Materiais' });
+  // Materiais e, ligados por um "L", os 3 tipos: consumíveis, equipamentos (com etiqueta) e periféricos
+  if (can('materials.manage')) {
+    cadastros.push({ href: '#/admin/materials', icon: 'bi-box-seam', label: 'Materiais' });
+    cadastros.push({ href: '#/admin/materials?tipo=consumivel', icon: 'bi-droplet-half', label: 'Consumíveis', sub: true });
+    cadastros.push({ href: '#/admin/materials?tipo=equipamento', icon: 'bi-pc-display', label: 'Equipamentos', sub: true });
+    cadastros.push({ href: '#/admin/materials?tipo=periferico', icon: 'bi-mouse2', label: 'Periféricos', sub: true });
+  }
   if (master) cadastros.push({ href: '#/admin/categories', icon: 'bi-diagram-3', label: 'Categorias e opções' });
   grupo('Cadastros', 'g-cad', cadastros);
 
@@ -112,7 +118,7 @@ function pageTitleFromPath() {
     '/inventario-teste/manutencao': 'Manutenção (modo jogo)',
     '/inventario-teste/relatorio': 'Relatório (modo jogo)',
     '/admin/locations': 'Localizações',
-    '/admin/materials': 'Materiais',
+    '/admin/materials': ({ consumivel: 'Consumíveis', equipamento: 'Equipamentos', periferico: 'Periféricos' })[(location.hash.match(/tipo=(\w+)/) || [])[1]] || 'Materiais',
     '/inventory': Roles.presoAoLocal(currentUser()) ? 'Inventário do local' : 'Inventário da Empresa',
     '/orcim': 'Estoque da ORCIM',
     '/inventory/agents': 'Agentes',
@@ -169,7 +175,7 @@ function pageDescFromPath() {
     '/admin/locations': 'Lugares atendidos (lojas, postos, setores). Cada chamado e equipamento fica ligado a um local.',
     '/admin/users': 'Quem acessa o sistema, de qual empresa e local, e com qual perfil.',
     '/admin/entities': window.EMPRESA_UNICA ? 'Nome, logo e contatos da empresa.' : 'Empresas atendidas: nome, logo e contatos de cada uma.',
-    '/admin/materials': 'Itens que podem ser pedidos no chamado "Pedido de material" (toner, mouse, cabo...).',
+    '/admin/materials': 'O que pode ser pedido no chamado "Requisição de materiais": consumíveis (papel, toner), equipamentos (com etiqueta) e periféricos (mouse, teclado).',
     '/admin/categories': 'Tipos de problema, níveis de urgência e causas de encerramento usados nos chamados.',
     '/admin/roles': 'O que cada perfil (Técnico, Gestor, Usuário...) pode ver e fazer no sistema.',
     '/admin/settings': 'Opções gerais: nome do sistema, avisos por e-mail e WhatsApp, backup.',
@@ -432,7 +438,7 @@ const routes = [
   { re: /^#\/inventory\/agents$/, view: () => Views.agents },
   { re: /^#\/inventory\/(\d+)$/, view: (m) => (el) => Views.assetDetail(m[1], el) },
   { re: /^#\/admin\/users$/, view: () => Views.adminUsers },
-  { re: /^#\/admin\/materials$/, view: () => Views.adminMaterials },
+  { re: /^#\/admin\/materials(\?.*)?$/, view: () => Views.adminMaterials },
   { re: /^#\/admin\/entities$/, view: () => Views.adminEntities },
   { re: /^#\/admin\/categories$/, view: () => Views.adminCategories },
   { re: /^#\/admin\/settings$/, view: () => Views.adminSettings },

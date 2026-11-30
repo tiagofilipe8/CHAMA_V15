@@ -61,8 +61,8 @@ const Estoque = (() => {
       <label class="form-label small fw-semibold mt-3 mb-1">Por que você está pegando este item? *</label>
       <div class="es-razoes">${razoes.map((r) => `<label class="es-razao"><input type="radio" name="es-razao" value="${r.id}" data-nome="${esc(r.name)}" data-efeito="${esc(r.efeito || '')}">
         <span><b>${esc(r.name)}</b>${r.description ? `<small>${esc(r.description)}</small>` : ''}</span></label>`).join('')}</div>
-      <label class="form-label small fw-semibold mt-3 mb-1">Para onde ele vai?</label>
-      <select class="form-select form-select-sm" id="es-destino"><option value="">— fica em ${esc(it.location_name || 'mesmo local')} —</option>${postos}</select>
+      <div class="${can('stock.transfer') ? '' : 'd-none'}"><label class="form-label small fw-semibold mt-3 mb-1">Para onde ele vai?</label>
+      <select class="form-select form-select-sm" id="es-destino"><option value="">— fica em ${esc(it.location_name || 'mesmo local')} —</option>${can('stock.transfer') ? postos : ''}</select></div>
       <div class="es-subst d-none" id="es-subst">
         <label class="form-label small fw-semibold mt-3 mb-1">Qual item ele substitui? ${porQtd ? '<span class="text-muted fw-normal">(opcional)</span>' : '*'}</label>
         <select class="form-select form-select-sm" id="es-afetado"></select>
@@ -135,8 +135,8 @@ const Estoque = (() => {
   async function devolver(it, depois) {
     const postos = await opcoesPostos(it.entity_id, it.location_id);
     const { m, fechar } = modal('Devolver ao estoque', `${cabecalhoItem(it)}
-      <label class="form-label small fw-semibold mt-3 mb-1">Estoque de qual posto?</label>
-      <select class="form-select form-select-sm" id="es-destino"><option value="">— ${esc(it.location_name || 'sem local')} —</option>${postos}</select>
+      <div class="${can('stock.transfer') || !it.location_id ? '' : 'd-none'}"><label class="form-label small fw-semibold mt-3 mb-1">Estoque de qual posto?</label>
+      <select class="form-select form-select-sm" id="es-destino"><option value="">— ${esc(it.location_name || 'sem local')} —</option>${can('stock.transfer') || !it.location_id ? postos : ''}</select></div>
       <label class="form-label small fw-semibold mt-3 mb-1">Observação</label>
       <textarea class="form-control form-control-sm" id="es-obs" rows="2" maxlength="1000" placeholder="Ex.: voltou do conserto, testado"></textarea>`,
     '<i class="bi bi-box-arrow-in-down"></i> Devolver');
@@ -171,6 +171,7 @@ const Estoque = (() => {
     carregar();
     m.querySelector('[data-ok]').addEventListener('click', async () => {
       if (!sel.value) { toast('Escolha a unidade de destino.', 'warning'); return; }
+      if (!await Item.confirmarTransferencia({ nome: it.name, de: it.location_name, para: sel.selectedOptions[0].textContent })) return;
       try {
         await API.post(`/stock/${it.id}/transfer`, { location_id: sel.value, note: m.querySelector('#es-obs').value.trim() });
         fechar(); toast('Item transferido.', 'success'); if (depois) depois();
@@ -244,7 +245,7 @@ const Estoque = (() => {
                 <small class="text-muted">${[it.desde ? `no estoque desde ${dataCurta(it.desde)}` : '', it.price !== undefined && it.price !== null ? (it.controle === 'quantidade' ? `${invMoeda(it.price)}/un · <b>${invMoeda(Number(it.price) * Number(it.quantity || 0))}</b>` : `<b>${invMoeda(it.price)}</b>`) : ''].filter(Boolean).join(' · ')}</small>
                 <span class="d-flex gap-1">
                   ${['comprado', 'chegou', 'rota'].includes(it.pedido_status) ? `<small class="text-muted align-self-center" title="Fica livre depois de entregue"><i class="bi bi-lock"></i> reservado p/ #${esc(it.pedido_ticket_id)}</small>` : `
-                  ${can('inventory.manage') ? `<button class="btn btn-sm btn-outline-secondary" data-transf="${it.id}" title="Transferir para outra unidade"><i class="bi bi-arrow-left-right"></i></button>` : ''}
+                  ${can('stock.transfer') ? `<button class="btn btn-sm btn-outline-secondary" data-transf="${it.id}" title="Transferir para outra unidade"><i class="bi bi-arrow-left-right"></i></button>` : ''}
                   ${can('stock.withdraw') && PODE_PEGAR.includes(it.status) && !(it.controle === 'quantidade' && !(it.quantity > 0)) ? `<button class="btn btn-sm btn-primary" data-baixa="${it.id}"><i class="bi bi-box-arrow-up"></i> Dar baixa</button>` : ''}`}
                 </span>
               </div>

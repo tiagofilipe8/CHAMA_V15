@@ -9,7 +9,7 @@ const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canWork,
   canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
-  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf,
+  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
 const orcimEstoque = require('../services/orcimEstoque');
@@ -466,6 +466,10 @@ router.get('/calendar', async (req, res) => {
 // ---------------------------------------------------------------------
 // Abertura de chamado
 // ---------------------------------------------------------------------
+// Equipamento (com etiqueta): tem etiqueta, ou é contado por unidade e não é periférico nem consumível
+const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)/i;
+const ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
+
 router.post('/', async (req, res) => {
   const {
     title, category_id, simple_category_id, priority, entity_id, due_at, asset_id,
@@ -479,14 +483,26 @@ router.post('/', async (req, res) => {
   let description = req.body?.description;
   let materiaisOk = [];
   if (itensPedidos.length) {
-    const { rows } = await query('SELECT id, name, unit FROM materials WHERE active AND id = ANY($1::bigint[])',
+    const { rows } = await query('SELECT id, name, unit, tipo, asset_type FROM materials WHERE active AND id = ANY($1::bigint[])',
       [itensPedidos.map((m) => m.id)]);
     const mapa = new Map(rows.map((r) => [r.id, r]));
     materiaisOk = itensPedidos.filter((m) => mapa.has(String(m.id)) || mapa.has(m.id))
       .map((m) => ({ ...(mapa.get(String(m.id)) || mapa.get(m.id)), qtd: m.qtd }));
-    const lista = materiaisOk.map((m) => `- ${m.qtd} ${m.unit || 'un'} · ${m.name}`).join('\n');
+  }
+  // itens que a pessoa não achou na lista e sugeriu (a ORCIM cadastra o material e ele entra no pedido)
+  const TIPOS_MAT = ['consumivel', 'periferico', 'equipamento'];
+  const sugestoes = Array.isArray(req.body?.sugestoes) ? req.body.sugestoes.slice(0, 10).map((s) => ({
+    name: String(s?.name || '').trim().slice(0, 120), qtd: Math.min(999, Math.max(1, parseInt(s?.quantity, 10) || 1)),
+    tipo: TIPOS_MAT.includes(String(s?.tipo)) ? String(s.tipo) : null,
+  })).filter((s) => s.name) : [];
+  if (materiaisOk.length || sugestoes.length) {
+    const NOME_TIPO = { consumivel: 'consumível', periferico: 'periférico', equipamento: 'equipamento' };
+    const lista = [
+      ...materiaisOk.map((m) => `- ${m.qtd} ${m.unit || 'un'} · ${m.name} (${NOME_TIPO[m.tipo] || 'periférico'})`),
+      ...sugestoes.map((s) => `- ${s.qtd} un · ${s.name} (sugestão: ainda não está na lista${s.tipo ? `; ${NOME_TIPO[s.tipo]}` : ''})`),
+    ].join('\n');
     const obs = String(description || '').trim();
-    description = `Pedido de material:\n${lista}${obs ? `\n\nObservações: ${obs}` : ''}`;
+    description = `Requisição de materiais:\n${lista}${obs ? `\n\nObservações: ${obs}` : ''}`;
   }
   if (!description || !String(description).trim()) {
     const cid = parseInt(simple_category_id || category_id, 10);
@@ -509,15 +525,30 @@ router.post('/', async (req, res) => {
   const cat = await resolveCategory(category_id, simple_category_id, perfilEnt);
   if (cat.error) return res.status(422).json({ error: cat.error });
   if (!cat.category_id) return res.status(422).json({ error: 'Escolha a categoria do chamado.' });
-  const catMat = await query('SELECT is_material FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id]);
-  if (catMat.rows[0]?.is_material && !materiaisOk.length) {
+  const catFlags = (await query('SELECT is_material, requires_asset, is_manutencao FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0] || {};
+  if (catFlags.is_material && !materiaisOk.length && !sugestoes.length) {
     return res.status(422).json({ error: 'Escolha pelo menos um material da lista.' });
   }
   // Categoria de manutenção: precisa dizer qual equipamento (ou "não se aplica" / "não encontrei a etiqueta")
-  const catEquip = await query('SELECT requires_asset FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id]);
   const escolhaEquip = String(req.body?.asset_escolha || '');
   let assetPendente = false; let assetNaoAplica = false;
-  if (catEquip.rows[0]?.requires_asset && !asset_id) {
+  // Solicitar manutenção: só equipamento com etiqueta (periféricos e consumíveis não entram).
+  //   Vale o equipamento do local ou o que está com a própria pessoa (ex.: notebook de quem roda os postos).
+  let manutAsset = null;
+  if (catFlags.is_manutencao) {
+    const a = /^\d+$/.test(String(asset_id || '')) ? (await query('SELECT id, name, asset_tag, status, entity_id, location_id, controle, type, responsible_user_id FROM assets WHERE id = $1', [asset_id])).rows[0] : null;
+    if (!a) return res.status(422).json({ error: 'Escolha o equipamento que precisa de manutenção.', asset_obrigatorio: true });
+    if (!ehEquipamento(a)) return res.status(422).json({ error: 'Só equipamentos com etiqueta (computador, notebook, impressora...) entram em manutenção. Periféricos e consumíveis você pede em Requisição de materiais.' });
+    if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse equipamento não está em uso (descartado, extraviado ou ainda não chegou).' });
+    const fixo = localFixo(user);
+    if (fixo !== null && String(a.location_id || '') !== String(fixo) && String(a.responsible_user_id || '') !== String(user.id)) {
+      return res.status(403).json({ error: 'Você só pede manutenção dos equipamentos do seu local ou que estão com você.' });
+    }
+    const aberta = (await query(`SELECT id FROM manutencoes WHERE asset_id = $1 AND status NOT IN ('devolvida','sem_conserto','cancelada')`, [a.id])).rows[0];
+    if (aberta) return res.status(409).json({ error: 'Esse equipamento já está em manutenção. Acompanhe em Itens em manutenção.', manutencao_id: aberta.id });
+    manutAsset = a;
+  }
+  if (catFlags.requires_asset && !catFlags.is_manutencao && !asset_id) {
     if (escolhaEquip === 'nao_encontrei') assetPendente = true;
     else if (escolhaEquip === 'nao_aplica') assetNaoAplica = true;
     else return res.status(422).json({ error: 'Escolha qual é o equipamento (ou "Não se aplica" / "Não encontrei a etiqueta").', asset_obrigatorio: true });
@@ -619,16 +650,49 @@ router.post('/', async (req, res) => {
         await notify.createInApp(r.id, `#${ticketId}: falta marcar o equipamento`, `${user.name} não encontrou a etiqueta. Veja qual é o equipamento e marque no chamado.`, ticketId).catch(() => {});
       }
     }
+    // cada material guarda o tipo; consumível já vai como "só entregar" (sem controle no inventário)
+    //   e equipamento já vem com a categoria do inventário (Notebook, Monitor...)
     for (const m of materiaisOk) {
-      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity) VALUES ($1, $2, $3, $4, $5)`,
-        [ticketId, m.id, m.name, m.unit || null, m.qtd]);
+      const tipo = m.tipo || 'periferico';
+      const tipoInv = tipo === 'equipamento' ? (m.asset_type || 'OTHER') : tipo === 'consumivel' ? 'OTHER' : 'PERIPHERAL';
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null]);
+    }
+    // sugestões: entram no pedido como item ainda sem cadastro; a ORCIM é avisada para cadastrar
+    for (const s of sugestoes) {
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, sugestao) VALUES ($1, NULL, $2, 'un', $3, $4, $5, $6, TRUE)`,
+        [ticketId, s.name, s.qtd, s.tipo, s.tipo === 'periferico' || !s.tipo ? 'PERIPHERAL' : 'OTHER', s.tipo === 'consumivel' ? 'nenhum' : null]);
+    }
+    if (sugestoes.length) {
+      const orcim = await query(`SELECT id FROM users WHERE active AND role = 'admin' AND id <> $1`, [user.id]);
+      for (const r of orcim.rows) {
+        await notify.createInApp(r.id, `Sugestão de material no chamado #${ticketId}`,
+          `${user.name} não achou na lista: ${sugestoes.map((s) => s.name).join(', ')}. Cadastre em Materiais para entrar no pedido.`, ticketId, '#/admin/materials?sugestoes=1').catch(() => {});
+      }
+    }
+    // Solicitar manutenção: a manutenção do equipamento abre junto com o chamado
+    let manutencaoId = null;
+    if (manutAsset) {
+      const problema = String(req.body?.description || description || '').trim().slice(0, 2000) || 'Manutenção pedida pelo chamado';
+      const mt = await query(
+        `INSERT INTO manutencoes (asset_id, ticket_id, entity_id, location_id, problema, estado_antes, pedido_por, etapas, status_at, status_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, jsonb_build_object('pedida', now()), now(), $7) RETURNING id`,
+        [manutAsset.id, ticketId, manutAsset.entity_id, manutAsset.location_id, problema, manutAsset.status, user.id]);
+      manutencaoId = mt.rows[0].id;
+      await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'Maintenance','manutencao',$3)`,
+        [manutAsset.id, user.id, `Manutenção pedida (chamado #${ticketId}): ${problema.slice(0, 200)}`]);
+      const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','technician') AND id <> $1`, [user.id]);
+      for (const r of equipe.rows) {
+        await notify.createInApp(r.id, `Pedido de manutenção: ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''}`,
+          problema.slice(0, 200), ticketId, '#/manutencao').catch(() => {});
+      }
     }
     await addHistory(ticketId, user.id, 'created', null, impact.name);
 
     const ticket = await loadTicket(ticketId);
     await notify.ticketCreated(ticket, await notify.summary(ticket));
 
-    res.status(201).json(decorate(ticket, user));
+    res.status(201).json({ ...decorate(ticket, user), manutencao_id: manutencaoId });
   } catch (err) {
     res.status(400).json({ error: 'Não foi possível abrir o chamado.', details: err.message });
   }
@@ -664,7 +728,7 @@ router.get('/:id', async (req, res) => {
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.location_id, l.name AS location_name, u.name AS status_by_name,
-                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por
+                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao
            FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id
            WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);

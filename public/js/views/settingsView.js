@@ -1988,8 +1988,11 @@ Views.adminRoles = async function adminRoles(el) {
   paint();
 };
 
-// ---------------- Materiais (Pedido de material) ----------------
-// Lista do que pode ser pedido no chamado "Pedido de material".
+// ---------------- Materiais (Requisição de materiais) ----------------
+// O que pode ser pedido no chamado "Requisição de materiais", em 3 tipos:
+//   consumíveis (papel, toner), equipamentos (com etiqueta: notebook, monitor) e periféricos (mouse, teclado).
+//   #/admin/materials?tipo=consumivel|equipamento|periferico mostra só um tipo (submenus com o "L").
+//   Sugestões: itens que alguém não achou na lista; cadastrar a sugestão já coloca o item no pedido da pessoa.
 Views.adminMaterials = async function adminMaterials(el) {
   const u = currentUser();
   if (!Roles.can(u, 'materials.manage')) {
@@ -1997,55 +2000,103 @@ Views.adminMaterials = async function adminMaterials(el) {
     toast('Seu perfil não pode editar a lista de materiais.', 'warning');
     return;
   }
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const tipo = MAT_TIPOS[qs.get('tipo')] ? qs.get('tipo') : '';
+  const sugPedida = qs.get('sugestao');
   el.innerHTML = `
-    <div class="alert alert-info small"><i class="bi bi-box-seam me-1"></i>
-      É a lista que aparece quando alguém abre um chamado de <b>📦 Pedido de material</b>.
-      Desative o que não estiver mais disponível: ele some da lista, mas os pedidos antigos continuam.</div>
-    <div class="d-flex justify-content-end mb-2">
-      <button class="btn btn-primary btn-sm" id="btn-new-mat"><i class="bi bi-plus-lg"></i> Novo material</button>
+    <div class="alert alert-info small mb-3"><i class="bi bi-box-seam me-1"></i>
+      É a lista do chamado <b>📦 Requisição de materiais</b>, em 3 tipos:
+      ${Object.entries(MAT_TIPOS).map(([k, v]) => `<b>${v.plural.toLowerCase()}</b> (${v.ex})`).join(', ').replace(/, ([^,]*)$/, ' e $1')}.
+      A pessoa pode misturar os tipos no mesmo pedido. Desative o que não estiver mais disponível: some da lista, mas os pedidos antigos continuam.</div>
+    <section class="card panel-card mb-3 d-none mat-sug" id="mat-sug"></section>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <div class="seg" role="group" aria-label="Tipo de material">${[['', 'Todos'], ...Object.entries(MAT_TIPOS).map(([k, v]) => [k, v.plural])]
+        .map(([k, n]) => `<button type="button" data-ir="${k}" class="${tipo === k ? 'active' : ''}">${k ? `<i class="bi ${MAT_TIPOS[k].icone}"></i> ` : ''}${n}</button>`).join('')}</div>
+      <div class="iv-busca flex-grow-1" style="max-width:320px"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="mat-q" placeholder="Buscar material"></div>
+      <button class="btn btn-primary btn-sm ms-auto" id="btn-new-mat"><i class="bi bi-plus-lg"></i> Novo ${tipo ? MAT_TIPOS[tipo].nome.toLowerCase() : 'material'}</button>
     </div>
     <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-      <thead><tr><th>Ordem</th><th>Material</th><th>Unidade</th><th>Já pedido</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
-      <tbody id="mat-body"><tr><td colspan="6">${spinner()}</td></tr></tbody>
+      <thead><tr><th>Ordem</th><th>Material</th><th>Tipo</th><th>Unidade</th><th>Já pedido</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+      <tbody id="mat-body"><tr><td colspan="7">${spinner()}</td></tr></tbody>
     </table></div></div>`;
+  el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/admin/materials${b.dataset.ir ? `?tipo=${b.dataset.ir}` : ''}`; }));
 
-  let lista = [];
+  let lista = []; let sugestoes = [];
+  const pintar = () => {
+    const q = (el.querySelector('#mat-q').value || '').trim().toLowerCase();
+    const ver = lista.filter((m) => (!tipo || m.tipo === tipo) && (!q || `${m.name} ${m.description || ''}`.toLowerCase().includes(q)));
+    document.getElementById('mat-body').innerHTML = ver.map((m) => `
+      <tr>
+        <td class="text-muted">${m.sort_order}</td>
+        <td><div class="mat-nome-cel"><span class="mat-thumb">${matFotoUrl(m) ? `<img src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${matIcone(m)}"></i>`}</span>
+          <span><strong>${esc(m.name)}</strong>${m.description ? `<br><small class="text-muted">${esc(m.description)}</small>` : ''}</span></div></td>
+        <td>${matTipoTag(m.tipo)}${m.tipo === 'equipamento' && m.asset_type ? `<small class="d-block text-muted">${esc(INV_TYPES[m.asset_type] || m.asset_type)}</small>` : ''}</td>
+        <td>${esc(m.unit || 'un')}</td>
+        <td><span class="tg ${m.pedidos ? 'tg-teal' : 'tg-gray'}">${m.pedidos} vez(es)</span></td>
+        <td>${m.active ? '<span class="tg tg-green">Disponível</span>' : '<span class="tg tg-gray">Indisponível</span>'}</td>
+        <td class="text-end text-nowrap">
+          <button class="btn btn-sm btn-outline-primary mat-edit" data-id="${m.id}" title="Editar"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-outline-danger mat-del" data-id="${m.id}" title="Remover"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`).join('') || `<tr><td colspan="7" class="text-center py-4 text-muted">Nenhum ${tipo ? MAT_TIPOS[tipo].nome.toLowerCase() : 'material'} ${q ? 'encontrado' : 'cadastrado'}.</td></tr>`;
+    el.querySelectorAll('.mat-edit').forEach((b) => b.addEventListener('click', () => abrir(lista.find((x) => String(x.id) === b.dataset.id))));
+    el.querySelectorAll('.mat-del').forEach((b) => b.addEventListener('click', async () => {
+      const ok = await confirmDialog({ title: 'Remover material', body: 'Se já foi pedido em algum chamado, ele só fica indisponível.', confirmText: 'Remover', danger: true });
+      if (!ok) return;
+      try { const r = await API.del('/materials/' + b.dataset.id); toast(r.message || 'Removido.', 'warning'); load(); } catch (e) { showError(e); }
+    }));
+  };
+  // sugestões dos usuários (o que não estava na lista quando abriram a requisição)
+  const pintarSugestoes = () => {
+    const box = document.getElementById('mat-sug');
+    box.classList.toggle('d-none', !sugestoes.length);
+    if (!sugestoes.length) return;
+    box.innerHTML = `<div class="dp-bloco-cab"><span><i class="bi bi-lightbulb"></i> Sugestões dos usuários <span class="tg tg-amber">${sugestoes.length}</span></span>
+        <small class="text-muted">itens que não estavam na lista · cadastre e o item já entra no pedido de quem sugeriu</small></div>
+      <div class="mat-sug-lista">${sugestoes.map((s) => `<div class="mat-sug-it">
+        <span class="mat-sug-tx"><b>${esc(s.name)}</b> <span class="text-muted">· ${s.quantity} un</span> ${s.tipo ? matTipoTag(s.tipo) : ''}
+          <small class="d-block text-muted">${esc(s.pedido_por || '—')}${s.location_name ? ` · ${esc(s.location_name)}` : ''} · <a href="#/tickets/${s.ticket_id}">chamado #${s.ticket_id}</a> · ${esc(fmt.timeAgo(s.created_at))}</small></span>
+        <button type="button" class="btn btn-sm btn-primary" data-sug="${s.id}"><i class="bi bi-plus-lg"></i> Cadastrar</button></div>`).join('')}</div>`;
+    box.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => abrir(null, sugestoes.find((s) => String(s.id) === b.dataset.sug))));
+  };
   const load = async () => {
     try {
-      lista = await API.get('/materials?all=true');
-      document.getElementById('mat-body').innerHTML = lista.map((m) => `
-        <tr>
-          <td class="text-muted">${m.sort_order}</td>
-          <td><strong>${esc(m.name)}</strong>${m.description ? `<br><small class="text-muted">${esc(m.description)}</small>` : ''}</td>
-          <td>${esc(m.unit || 'un')}</td>
-          <td><span class="tg ${m.pedidos ? 'tg-teal' : 'tg-gray'}">${m.pedidos} vez(es)</span></td>
-          <td>${m.active ? '<span class="tg tg-green">Disponível</span>' : '<span class="tg tg-gray">Indisponível</span>'}</td>
-          <td class="text-end">
-            <button class="btn btn-sm btn-outline-primary mat-edit" data-id="${m.id}"><i class="bi bi-pencil"></i></button>
-            <button class="btn btn-sm btn-outline-danger mat-del" data-id="${m.id}"><i class="bi bi-trash"></i></button>
-          </td>
-        </tr>`).join('') || '<tr><td colspan="6" class="text-center py-4 text-muted">Nenhum material cadastrado.</td></tr>';
-      el.querySelectorAll('.mat-edit').forEach((b) => b.addEventListener('click', () => abrir(lista.find((x) => String(x.id) === b.dataset.id))));
-      el.querySelectorAll('.mat-del').forEach((b) => b.addEventListener('click', async () => {
-        const ok = await confirmDialog({ title: 'Remover material', body: 'Se já foi pedido em algum chamado, ele só fica indisponível.', confirmText: 'Remover', danger: true });
-        if (!ok) return;
-        try { const r = await API.del('/materials/' + b.dataset.id); toast(r.message || 'Removido.', 'warning'); load(); } catch (e) { showError(e); }
-      }));
+      [lista, sugestoes] = await Promise.all([API.get('/materials?all=true'), API.get('/materials/sugestoes').catch(() => [])]);
+      pintar(); pintarSugestoes();
     } catch (e) { showError(e); }
   };
+  el.querySelector('#mat-q').addEventListener('input', pintar);
 
-  function abrir(m) {
+  // sug: a sugestão de alguém (o formulário já vem preenchido com ela)
+  function abrir(m, sug = null) {
+    const tipoIni = (m && m.tipo) || (sug && sug.tipo) || tipo || 'periferico';
     const md = document.createElement('div');
     md.className = 'modal fade';
     md.innerHTML = `<div class="modal-dialog"><div class="modal-content">
-      <div class="modal-header"><h6>${m ? 'Editar' : 'Novo'} material</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-header"><h6>${m ? 'Editar' : 'Novo'} material${sug ? ' (sugestão)' : ''}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
+        ${sug ? `<div class="aviso-org mb-3"><i class="bi bi-lightbulb"></i> Sugestão de <b>${esc(sug.pedido_por || 'alguém')}</b> no chamado <b>#${sug.ticket_id}</b> (${sug.quantity} un).
+          Ao salvar, o material entra na lista e já fica no pedido dessa pessoa, que é avisada.</div>` : ''}
+        <div class="mat-foto-box mb-3">
+          <div class="mat-foto" id="m-foto-prev">${matFotoUrl(m) ? `<img src="${matFotoUrl(m)}" alt="Foto do material">` : `<i class="bi ${matIcone(m || { name: sug ? sug.name : '', tipo: tipoIni })}"></i>`}</div>
+          <div class="mat-foto-acoes">
+            <label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> <span id="m-foto-txt">${matFotoUrl(m) ? 'Trocar foto' : 'Colocar foto'}</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" id="m-foto" hidden></label>
+            <button type="button" class="btn btn-sm btn-outline-danger ${matFotoUrl(m) ? '' : 'd-none'}" id="m-foto-del"><i class="bi bi-x-lg"></i> Remover foto</button>
+            <small class="text-muted d-block mt-1">Ajuda a pessoa a reconhecer o item na requisição. JPG, PNG ou WEBP até 5 MB. Sem foto, aparece o ícone padrão.</small>
+          </div>
+        </div>
+        <label class="form-label small">Tipo *</label>
+        <div class="mat-tipos mb-2">${Object.entries(MAT_TIPOS).map(([k, v]) => `<label class="mat-tipo-op ${k === tipoIni ? 'on' : ''}"><input type="radio" name="m-tipo" value="${k}" ${k === tipoIni ? 'checked' : ''}>
+          <i class="bi ${v.icone}"></i><span><b>${v.nome}</b><small>${esc(v.ex)}</small></span></label>`).join('')}</div>
         <div class="row">
           <div class="col-8 mb-2"><label class="form-label small">Nome *</label>
-            <input class="form-control" id="m-name" value="${esc((m && m.name) || '')}" placeholder="Ex.: Toner HP 85A"></div>
+            <input class="form-control" id="m-name" value="${esc((m && m.name) || (sug && sug.name) || '')}" placeholder="Ex.: Toner HP 85A"></div>
           <div class="col-4 mb-2"><label class="form-label small">Unidade</label>
             <input class="form-control" id="m-unit" value="${esc((m && m.unit) || '')}" placeholder="un, caixa, resma"></div>
         </div>
+        <div class="mb-2 ${tipoIni === 'equipamento' ? '' : 'd-none'}" id="m-inv-box"><label class="form-label small">Categoria no inventário (quando chegar)</label>
+          <select class="form-select" id="m-inv">${Object.entries(INV_TYPES).filter(([k]) => k !== 'PERIPHERAL').map(([k, v]) => `<option value="${k}" ${k === ((m && m.asset_type) || 'NOTEBOOK') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
         <div class="mb-2"><label class="form-label small">Detalhe (opcional)</label>
           <input class="form-control" id="m-desc" value="${esc((m && m.description) || '')}" placeholder="Ex.: para as impressoras do caixa"></div>
         <div class="row">
@@ -2057,25 +2108,58 @@ Views.adminMaterials = async function adminMaterials(el) {
         </div>
       </div>
       <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <button class="btn btn-primary" id="m-save">Salvar</button></div>
+        <button class="btn btn-primary" id="m-save">${sug ? 'Cadastrar e colocar no pedido' : 'Salvar'}</button></div>
     </div></div>`;
     document.body.appendChild(md);
     const modal = new bootstrap.Modal(md);
     md.addEventListener('hidden.bs.modal', () => md.remove());
+    md.querySelectorAll('[name="m-tipo"]').forEach((r) => r.addEventListener('change', () => {
+      md.querySelectorAll('.mat-tipo-op').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+      md.querySelector('#m-inv-box').classList.toggle('d-none', r.value !== 'equipamento' || !r.checked);
+    }));
+    // foto: escolher mostra na hora; remover volta para o ícone padrão (grava ao salvar)
+    let novaFoto = null; let tirarFoto = false; let previa = null;
+    const prev = md.querySelector('#m-foto-prev');
+    const iconeAgora = () => `<i class="bi ${matIcone({ name: md.querySelector('#m-name').value, tipo: md.querySelector('[name="m-tipo"]:checked').value, asset_type: md.querySelector('#m-inv').value })}"></i>`;
+    md.querySelector('#m-foto').addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      if (f.size > 5 * 1024 * 1024) { toast('A foto passa de 5 MB.', 'warning'); e.target.value = ''; return; }
+      novaFoto = f; tirarFoto = false;
+      if (previa) URL.revokeObjectURL(previa);
+      previa = URL.createObjectURL(f);
+      prev.innerHTML = `<img src="${previa}" alt="Foto do material">`;
+      md.querySelector('#m-foto-del').classList.remove('d-none'); md.querySelector('#m-foto-txt').textContent = 'Trocar foto';
+    });
+    md.querySelector('#m-foto-del').addEventListener('click', () => {
+      novaFoto = null; tirarFoto = !!(m && m.foto_path); md.querySelector('#m-foto').value = '';
+      prev.innerHTML = iconeAgora();
+      md.querySelector('#m-foto-del').classList.add('d-none'); md.querySelector('#m-foto-txt').textContent = 'Colocar foto';
+    });
     md.querySelector('#m-save').onclick = async () => {
+      const t = md.querySelector('[name="m-tipo"]:checked').value;
       const body = {
         name: md.querySelector('#m-name').value.trim(), unit: md.querySelector('#m-unit').value.trim(),
         description: md.querySelector('#m-desc').value.trim(), sort_order: parseInt(md.querySelector('#m-ord').value, 10) || 0,
-        active: md.querySelector('#m-active').checked,
+        active: md.querySelector('#m-active').checked, tipo: t, asset_type: t === 'equipamento' ? md.querySelector('#m-inv').value : null,
       };
+      if (sug) body.de_sugestao = sug.id;
       if (!body.name) { toast('Informe o nome.', 'warning'); return; }
       try {
-        if (m) await API.patch('/materials/' + m.id, body); else await API.post('/materials', body);
-        modal.hide(); toast('Material salvo.', 'success'); load();
+        const salvo = m ? await API.patch('/materials/' + m.id, body) : await API.post('/materials', body);
+        const id = (salvo && salvo.id) || (m && m.id);
+        if (id && novaFoto) { const fd = new FormData(); fd.append('foto', novaFoto); await API.post(`/materials/${id}/foto`, fd, true); }
+        else if (id && tirarFoto) await API.del(`/materials/${id}/foto`);
+        modal.hide();
+        toast(sug ? `Cadastrado. Já entrou no pedido #${sug.ticket_id} e ${sug.pedido_por || 'a pessoa'} foi avisado(a).` : 'Material salvo.', 'success');
+        load();
       } catch (e) { showError(e); }
     };
     modal.show();
   }
   document.getElementById('btn-new-mat').onclick = () => abrir(null);
   await load();
+  // veio do aviso de sugestão: abre a sugestão pedida (ou mostra o quadro de sugestões)
+  if (sugPedida) { const s = sugestoes.find((x) => String(x.id) === String(sugPedida)); if (s) abrir(null, s); }
+  else if (qs.get('sugestoes') && sugestoes.length) document.getElementById('mat-sug').scrollIntoView({ behavior: 'smooth', block: 'center' });
 };

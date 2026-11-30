@@ -281,7 +281,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
       if (!(PODE[x.m.status] || []).includes(para)) { toast('Arraste para a etapa seguinte. Para outras mudanças, use "Atender".', 'warning'); return; }
       const nomePara = (ETAPAS.find(([k]) => k === para) || [])[1];
       if (para === 'entregue') {
-        const destino = await PedidoUI.perguntarDestino({ name: x.m.name, location_name: x.locNome });
+        const destino = await PedidoUI.perguntarDestino({ name: x.m.name, location_name: x.locNome, padrao: x.m.destino || (x.m.tipo === 'consumivel' ? 'nenhum' : '') });
         if (!destino) return;
         await API.post(`${url}/entregar`, { destino });
       } else {

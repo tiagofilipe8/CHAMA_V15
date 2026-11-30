@@ -1051,3 +1051,49 @@ DO $marco$ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('pedido_etapas');
   END IF;
 END $marco$;
+-- =====================================================================
+-- Materiais em 3 tipos e chamado "Solicitar manutenção" (2026-11-30)
+--   consumível (papel, toner, bobina...), periférico (mouse, teclado, cabo...) e equipamento
+--   (com etiqueta, mais caro e importante: notebook, computador, monitor...). A requisição pode misturar os tipos.
+--   "Solicitar manutenção": a pessoa escolhe um equipamento com etiqueta e o chamado já abre a manutenção dele.
+-- =====================================================================
+ALTER TABLE materials ADD COLUMN IF NOT EXISTS tipo TEXT NOT NULL DEFAULT 'periferico';
+ALTER TABLE materials DROP CONSTRAINT IF EXISTS materials_tipo_check;
+ALTER TABLE materials ADD CONSTRAINT materials_tipo_check CHECK (tipo IN ('consumivel','periferico','equipamento'));
+-- categoria do item no inventário quando o equipamento chega (Notebook, Monitor...)
+ALTER TABLE materials ADD COLUMN IF NOT EXISTS asset_type TEXT;
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS tipo TEXT;
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS is_manutencao BOOLEAN NOT NULL DEFAULT FALSE;
+-- telefone de contato de quem fica com o item (sugerido ao transferir entre pessoas)
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS dono_telefone TEXT;
+-- foto do material (ajuda a identificar o item no catálogo da requisição); sem foto, vale o ícone padrão
+ALTER TABLE materials ADD COLUMN IF NOT EXISTS foto_path TEXT;
+ALTER TABLE materials ADD COLUMN IF NOT EXISTS foto_mime TEXT;
+ALTER TABLE materials ADD COLUMN IF NOT EXISTS foto_em TIMESTAMPTZ;
+-- item que a pessoa não achou na lista e sugeriu: a ORCIM cadastra o material e ele fica ligado ao pedido
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS sugestao BOOLEAN NOT NULL DEFAULT FALSE;
+DO $marco$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'materiais_tres_tipos') THEN
+    UPDATE materials SET tipo = 'consumivel'
+     WHERE name ~* '(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)';
+    UPDATE materials SET tipo = 'equipamento'
+     WHERE tipo = 'periferico' AND name ~* '(notebook|computador|desktop|monitor|impressora|nobreak|celular|tablet)';
+    -- alguns equipamentos para começar (o administrador muda em Cadastros > Materiais > Equipamentos)
+    INSERT INTO materials (name, unit, sort_order, tipo, asset_type)
+    SELECT v.name, 'un', v.ord, 'equipamento', v.tp FROM (VALUES
+      ('Notebook', 20, 'NOTEBOOK'), ('Computador (desktop)', 21, 'COMPUTER'), ('Monitor', 22, 'MONITOR'),
+      ('Impressora', 23, 'PRINTER'), ('Nobreak', 24, 'UPS'), ('Celular', 25, 'MOBILE_DEVICE')) AS v(name, ord, tp)
+    WHERE NOT EXISTS (SELECT 1 FROM materials m WHERE lower(m.name) = lower(v.name));
+    UPDATE ticket_materials tm SET tipo = m.tipo FROM materials m WHERE m.id = tm.material_id AND tm.tipo IS NULL;
+    INSERT INTO categories (name, kind, icon, description, examples, sort_order, is_manutencao, active)
+    SELECT 'Solicitar manutenção', 'simple', '🛠️',
+           'Um equipamento com etiqueta precisa de conserto ou revisão: a TI busca, conserta e devolve.',
+           'Notebook com a tela quebrada; impressora para revisão; nobreak sem bateria', 1, TRUE, TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM categories WHERE is_manutencao);
+    UPDATE categories SET name = 'Requisição de materiais',
+           description = 'Peça consumíveis (papel, toner), periféricos (mouse, teclado) ou equipamentos (notebook, monitor). Dá para misturar no mesmo pedido.',
+           examples = 'Toner; papel A4; mouse; notebook'
+     WHERE is_material AND name = 'Pedido de material';
+    INSERT INTO schema_marcos (nome) VALUES ('materiais_tres_tipos');
+  END IF;
+END $marco$;

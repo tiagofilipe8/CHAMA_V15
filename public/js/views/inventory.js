@@ -47,7 +47,9 @@ async function openAssetModal(asset, cb) {
             <span class="seg seg-mini" role="group" aria-label="Onde fica o item"><button type="button" data-onde="local"><i class="bi bi-geo-alt"></i> Num local</button><button type="button" data-onde="pessoa"><i class="bi bi-person"></i> Com uma pessoa</button></span></div>
           <div data-onde-box="local"><select class="form-select" id="a-loc"><option value="">— sem local —</option></select></div>
           <div data-onde-box="pessoa" class="d-none"><select class="form-select" id="a-dono"><option value="">— escolha a pessoa —</option></select>
-            <input class="form-control mt-1 d-none" id="a-dono-nome" maxlength="120" placeholder="Nome de quem fica com o item" value="${esc(a?.dono_nome || '')}"></div></div>
+            <input class="form-control mt-1 d-none" id="a-dono-nome" maxlength="120" placeholder="Nome de quem fica com o item" value="${esc(a?.dono_nome || '')}">
+            <input class="form-control mt-1" id="a-dono-tel" maxlength="40" placeholder="Telefone de contato (opcional)" value="${esc(a?.dono_telefone || '')}"></div>
+          <div class="form-text text-warning-emphasis d-none" id="a-onde-trava"><i class="bi bi-lock"></i> Só a equipe da ORCIM transfere este item para outro local ou pessoa.</div></div>
       </div>
       <div class="row">
         <div class="col-md-8 mb-2"><label class="form-label small">Como é contado</label>
@@ -155,6 +157,10 @@ async function openAssetModal(asset, cb) {
   // Onde fica: num local (posto) OU com uma pessoa (usuário cadastrado ou só o nome) — um ou outro
   const comPessoa = !!(a && !a.location_id && (a.responsible_user_id || a.dono_nome));
   let onde = comPessoa ? 'pessoa' : 'local';
+  // transferir (de local, de pessoa, entre local e pessoa) é só da equipe da ORCIM (permissão "Transferir itens entre locais")
+  const podeTransferir = Roles.can(user, 'stock.transfer');
+  const travado = isEdit && !podeTransferir && !!(a.location_id || a.responsible_user_id || a.dono_nome);
+  let pessoasLista = [];
   const selDono = m.querySelector('#a-dono');
   const inDonoNome = m.querySelector('#a-dono-nome');
   const OUTRA = '__nome';
@@ -164,11 +170,24 @@ async function openAssetModal(asset, cb) {
     inDonoNome.classList.toggle('d-none', selDono.value !== OUTRA);
   };
   m.querySelectorAll('[data-onde]').forEach((b) => b.addEventListener('click', () => { onde = b.dataset.onde; pintarOnde(); }));
-  selDono.addEventListener('change', () => { pintarOnde(); if (selDono.value === OUTRA) inDonoNome.focus(); });
+  selDono.addEventListener('change', () => {
+    pintarOnde();
+    if (selDono.value === OUTRA) inDonoNome.focus();
+    // pessoa cadastrada: sugere o telefone do cadastro
+    const p = pessoasLista.find((x) => String(x.id) === selDono.value);
+    const tel = m.querySelector('#a-dono-tel');
+    if (p && p.phone && !tel.value.trim()) tel.value = p.phone;
+  });
+  if (travado) {
+    m.querySelectorAll('[data-onde]').forEach((b) => { b.disabled = true; });
+    m.querySelector('#a-loc').disabled = true; selDono.disabled = true; inDonoNome.disabled = true;
+    m.querySelector('#a-onde-trava').classList.remove('d-none');
+  }
   const carregarPessoas = async () => {
     const ent = m.querySelector('#a-entity').value;
     let pessoas = [];
     try { pessoas = ent ? await API.get(`/inventory/pessoas?entity_id=${ent}`) : []; } catch {}
+    pessoasLista = pessoas;
     const atual = selDono.value || (a?.dono_nome ? OUTRA : String(a?.responsible_user_id || ''));
     // quem já estava com o item continua na lista, mesmo que seja de outra empresa
     if (a?.responsible_user_id && !pessoas.some((p) => String(p.id) === String(a.responsible_user_id))) pessoas.unshift({ id: a.responsible_user_id, name: a.responsible_name || `Usuário ${a.responsible_user_id}` });
@@ -241,6 +260,27 @@ async function openAssetModal(asset, cb) {
     } else if (comPessoa) {
       // estava com uma pessoa e agora vai para um local: deixa de ter dono
       body.responsible_user_id = null; body.dono_nome = null;
+    }
+    if (onde === 'pessoa') body.dono_telefone = m.querySelector('#a-dono-tel').value.trim() || null;
+    else if (comPessoa) body.dono_telefone = null;
+    if (travado) {
+      // sem a permissão de transferir: onde o item fica não muda por aqui
+      delete body.location_id; delete body.responsible_user_id; delete body.dono_nome; delete body.entity_id;
+    } else if (isEdit) {
+      // mudou de lugar (local ou pessoa): confirma. Entre pessoas: sugere nome e telefone e pede confirmação dupla
+      const chave = (loc, uid, nome) => (loc ? `l${loc}` : uid ? `u${uid}` : nome ? `n${nome}` : '');
+      const antes = chave(a.location_id, a.responsible_user_id, a.dono_nome);
+      const depois = onde === 'local' ? chave(body.location_id) : chave(null, body.responsible_user_id, body.dono_nome);
+      if (antes && depois && antes !== depois) {
+        const deTxt = a.location_id ? (a.location_name || 'o local') : (a.responsible_name || a.dono_nome || 'a pessoa');
+        const paraTxt = onde === 'local' ? (selLoc.selectedOptions[0]?.textContent || 'o local') : (body.dono_nome || selDono.selectedOptions[0]?.textContent.replace(/\s*\(.*\)$/, '') || 'a pessoa');
+        if (!a.location_id && onde === 'pessoa') {
+          const r = await Item.transferirPessoa({ nome: a.name, de: deTxt, para: paraTxt, telefone: body.dono_telefone || (pessoasLista.find((x) => String(x.id) === String(body.responsible_user_id)) || {}).phone || '', nomeLivre: !!body.dono_nome });
+          if (!r) return;
+          if (body.dono_nome) body.dono_nome = r.nome;
+          body.dono_telefone = r.telefone || null;
+        } else if (!await Item.confirmarTransferencia({ nome: a.name, de: deTxt, para: paraTxt })) return;
+      }
     }
     if (invVeSegredos()) {
       const pr = m.querySelector('#a-price');
@@ -427,7 +467,7 @@ Views.inventory.openAssetModal = openAssetModal;
 const INV_CAMPOS = {
   name: 'Nome', asset_tag: 'Etiqueta Orcim', type: 'Categoria', status: 'Estado', manufacturer: 'Fabricante', model: 'Modelo',
   serial_number: 'Nº de série', description: 'Descrição', location: 'Local (anotação)', location_id: 'Local (posto)', department: 'Setor',
-  responsible_user_id: 'Responsável', dono: 'Fica com', purchase_date: 'Data de compra', warranty_expiration: 'Garantia', notes: 'Observações',
+  responsible_user_id: 'Responsável', dono: 'Fica com', dono_telefone: 'Telefone do dono', purchase_date: 'Data de compra', warranty_expiration: 'Garantia', notes: 'Observações',
   price: 'Preço', anydesk_id: 'AnyDesk', anydesk_password: 'Senha do AnyDesk', master_user: 'Usuário do acesso mestre',
   master_password: 'Senha do acesso mestre', entity_id: 'Empresa', next_maintenance_date: 'Próxima manutenção',
   next_maintenance_notes: 'Plano de manutenção', ip_address: 'IP', mac_address: 'MAC', memory_info: 'Memória', hd_info: 'HD',
@@ -505,7 +545,7 @@ Views.assetDetail = async function assetDetail(id, el) {
           <div class="row"><div class="col-6"><b>Fabricante:</b> ${esc(a.manufacturer||'—')}</div><div class="col-6"><b>Modelo:</b> ${esc(a.model||'—')}</div></div>
           <div class="row"><div class="col-6"><b>N° Série / TAG:</b> ${esc(a.serial_number||'—')}</div><div class="col-6"><b>Cliente:</b> ${esc(a.entity_name||'—')}</div></div>
           <div class="row">${a.location ? `<div class="col-6"><b>Local (anotação antiga):</b> ${esc(a.location)}</div>` : ''}<div class="col-6"><b>Setor:</b> ${esc(a.department||'—')}</div></div>
-          <div class="row"><div class="col-6"><b>${a.location_id ? 'Com quem está:' : 'Fica com:'}</b> ${a.responsible_name ? `<i class="bi bi-person-fill text-muted"></i> ${esc(a.responsible_name)}${a.dono_nome && !a.responsible_user_id ? ' <small class="text-muted">(sem cadastro)</small>' : ''}` : '—'}</div><div class="col-6"><b>Data de compra:</b> ${a.purchase_date ? String(a.purchase_date).slice(0,10) : '—'}</div></div>
+          <div class="row"><div class="col-6"><b>${a.location_id ? 'Com quem está:' : 'Fica com:'}</b> ${a.responsible_name ? `<i class="bi bi-person-fill text-muted"></i> ${esc(a.responsible_name)}${a.dono_nome && !a.responsible_user_id ? ' <small class="text-muted">(sem cadastro)</small>' : ''}${a.dono_contato ? ` · <i class="bi bi-telephone text-muted"></i> ${esc(a.dono_contato)}` : ''}` : '—'}</div><div class="col-6"><b>Data de compra:</b> ${a.purchase_date ? String(a.purchase_date).slice(0,10) : '—'}</div></div>
           <div class="row"><div class="col-6"><b>Garantia até:</b> ${a.warranty_expiration ? String(a.warranty_expiration).slice(0,10) : '—'}</div><div class="col-6"><b>IP:</b> ${esc(a.ip_address||'—')}</div></div>
           <div class="row"><div class="col-6"><b>MAC:</b> ${esc(a.mac_address||'—')}</div><div class="col-6"><b>Memória:</b> ${esc(a.memory_info||'—')}</div></div>
           <div class="row"><div class="col-6"><b>HD:</b> ${esc(a.hd_info||'—')}</div><div class="col-6"><b>CPU:</b> ${esc(a.cpu_info||'—')}</div></div>

@@ -144,8 +144,11 @@ router.post('/:id/withdraw', async (req, res) => {
   if (!razao) return res.status(422).json({ error: 'Escolha o motivo da retirada.' });
   const nota = String(req.body?.note || '').trim().slice(0, 1000) || null;
   if (/^outro$/i.test(razao.name) && !nota) return res.status(422).json({ error: 'Explique o motivo na observação.' });
-  // para onde vai: um posto da mesma empresa (sem escolher = fica no mesmo)
+  // para onde vai: um posto da mesma empresa (sem escolher = fica no mesmo). Outro posto = transferência (só a ORCIM)
   let destino = item.location_id;
+  if (req.body?.location_id && String(req.body.location_id) !== String(item.location_id || '') && !has(req.user, 'stock.transfer')) {
+    return res.status(403).json({ error: 'Só a equipe da ORCIM manda itens para outro local.' });
+  }
   if (req.body?.location_id) {
     const ok = await query('SELECT id FROM locations WHERE id = $1 AND entity_id = $2', [req.body.location_id, item.entity_id]);
     if (!ok.rows.length) return res.status(422).json({ error: 'Esse local não é da empresa do item.' });
@@ -208,6 +211,9 @@ router.post('/:id/return', async (req, res) => {
   if (!canAccessEntity(req.user, item.entity_id)) return res.status(403).json({ error: 'Acesso negado.' });
   if (item.status === 'STOCK') return res.status(422).json({ error: 'O item já está no estoque.' });
   let destino = item.location_id;
+  if (req.body?.location_id && item.location_id && String(req.body.location_id) !== String(item.location_id) && !has(req.user, 'stock.transfer')) {
+    return res.status(403).json({ error: 'Só a equipe da ORCIM devolve o item no estoque de outro local.' });
+  }
   if (req.body?.location_id) {
     const ok = await query('SELECT id FROM locations WHERE id = $1 AND entity_id = $2', [req.body.location_id, item.entity_id]);
     if (!ok.rows.length) return res.status(422).json({ error: 'Esse local não é da empresa do item.' });
@@ -225,7 +231,7 @@ router.post('/:id/return', async (req, res) => {
 
 // Transferir para outra unidade (posto e, se for o caso, outra empresa)
 router.post('/:id/transfer', async (req, res) => {
-  if (!has(req.user, 'inventory.manage')) return res.status(403).json({ error: 'Seu perfil não pode transferir itens.' });
+  if (!has(req.user, 'stock.transfer')) return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais.' });
   const item = await carregarItem(req.params.id);
   if (!item) return res.status(404).json({ error: 'Item não encontrado.' });
   if (!canAccessEntity(req.user, item.entity_id)) return res.status(403).json({ error: 'Acesso negado.' });

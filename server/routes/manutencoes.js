@@ -62,11 +62,11 @@ router.post('/', async (req, res) => {
   const b = req.body || {};
   const problema = String(b.problema || '').trim().slice(0, 2000);
   if (!problema) return res.status(422).json({ error: 'Conte o que está acontecendo com o item.' });
-  const a = (await query('SELECT id, name, asset_tag, status, entity_id, location_id FROM assets WHERE id = $1', [b.asset_id])).rows[0];
+  const a = (await query('SELECT id, name, asset_tag, status, entity_id, location_id, responsible_user_id FROM assets WHERE id = $1', [b.asset_id])).rows[0];
   if (!a || a.entity_id === null) return res.status(404).json({ error: 'Item não encontrado.' });
   if (!canAccessEntity(user, a.entity_id)) return res.status(403).json({ error: 'Esse item não é da sua empresa.' });
   const fixo = localFixo(user);
-  if (fixo !== null && String(a.location_id || '') !== String(fixo)) return res.status(403).json({ error: 'Você só pede manutenção de itens do seu local.' });
+  if (fixo !== null && String(a.location_id || '') !== String(fixo) && String(a.responsible_user_id || '') !== String(user.id)) return res.status(403).json({ error: 'Você só pede manutenção de itens do seu local ou que estão com você.' });
   if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse item não está no local (descartado, extraviado ou ainda não chegou).' });
   const aberta = (await query(`SELECT id FROM manutencoes WHERE asset_id = $1 AND status NOT IN ('devolvida','sem_conserto','cancelada')`, [a.id])).rows[0];
   if (aberta) return res.status(409).json({ error: 'Esse item já está em manutenção.', manutencao_id: aberta.id });

@@ -18,6 +18,9 @@ Views.inventarioTeste = async function inventarioTeste(el) {
   const user = API.user || {};
   const can = (p) => Roles.can(user, p);
   const podeMexer = can('inventory.manage');
+  // transferir entre locais ou entre pessoas: só a equipe da ORCIM (permissão "Transferir itens entre locais")
+  const podeTransferir = can('stock.transfer');
+  const AVISO_ORG = '<div class="aviso-org mt-2"><i class="bi bi-info-circle"></i> O inventário dos dois lados muda na hora. Para manter tudo organizado, só confirme se o item já foi (ou vai ser) levado e avise o responsável.</div>';
   const podeRetirar = can('stock.withdraw');
   const doLocal = Roles.presoAoLocal(user);
   const veOrcim = podeMexer && (Roles.isMaster(user) || can('ticket.view_all'));
@@ -173,7 +176,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
           const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !prefs.q;
           return `<button type="button" class="ig-loc ${sel ? 'sel' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}">
             <i class="bi bi-geo-alt-fill"></i><span class="ig-loc-nome">${esc(l.name)}</span>
-            <span class="ig-loc-n">${c.ativo ? `<span title="Em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque ? `<span title="No Estoque de T.I."><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
+            <span class="ig-loc-n">${c.ativo ? `<span data-legenda="Em uso" aria-label="${c.ativo} em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque ? `<span data-legenda="No estoque" aria-label="${c.estoque} no estoque"><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
         }).join('')}</div></div>`;
     }).join('');
     box.innerHTML = html || '<div class="ig-vazio-tx">Nada encontrado.</div>';
@@ -209,7 +212,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
           const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && (p.uid ? String(prefs.sel.uid) === p.uid : !prefs.sel.uid && prefs.sel.nome === p.nome);
           return `<button type="button" class="ig-pessoa ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" ${p.uid ? `data-uid="${p.uid}"` : `data-nome="${esc(p.nome)}"`} data-ent="${eid}">
             <i class="bi ${p.uid ? 'bi-person-fill' : 'bi-person'}"></i><span class="ig-loc-nome">${esc(p.nome)}<small>${esc(p.sub)}</small></span>
-            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" title="${p.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
+            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-legenda="Itens com ela" aria-label="${p.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
         }).join('') : '<div class="ig-vazio-tx">Ninguém cadastrado.</div>';
       }
       return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp-pes="${eid}">
@@ -410,7 +413,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
         ${selecionado.origem === 'orcim' ? '<a class="btn btn-sm ig-bt" href="#/orcim"><i class="bi bi-boxes"></i> Abrir o Estoque da ORCIM</a>' : `<a class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir a ficha</a>`}
         ${noEstoque && podeRetirar && ['STOCK', 'READY'].includes(a.status) ? '<button type="button" class="btn btn-sm ig-bt" data-acao="baixa"><i class="bi bi-box-arrow-up"></i> Tirar do estoque</button>' : ''}
         ${!noEstoque && selecionado.origem !== 'orcim' && podeMexer && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="devolver"><i class="bi bi-box-arrow-in-down"></i> Devolver ao estoque</button>' : ''}
-        ${selecionado.origem !== 'orcim' && podeMexer && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
+        ${selecionado.origem !== 'orcim' && podeTransferir && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
       </div>`;
     box.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('click', () => {
       const fim = () => depois(`${{ baixa: 'Baixa', devolver: 'Devolvido ao estoque', transferir: 'Transferido' }[b.dataset.acao]}: ${a.name}`);
@@ -577,7 +580,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
       <dl class="ig-tip-stats">
         <dt>Estado</dt><dd class="r-${RARO[a.status] || 'cz'}"><i class="bi bi-circle-fill"></i> ${esc(INV_STATUS[a.status] || a.status)}</dd>
         <dt>Onde está</dt><dd><i class="bi bi-geo-alt"></i> ${esc(onde)}${a.department ? ` · ${esc(a.department)}` : ''}</dd>
-        <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}</dd>
+        <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}</dd>
         ${a.ip_address ? `<dt>IP</dt><dd><i class="bi bi-diagram-3"></i> ${esc(a.ip_address)}</dd>` : ''}
         ${a.warranty_expiration ? `<dt>Garantia</dt><dd><i class="bi bi-shield-check"></i> até ${esc(fmtData(a.warranty_expiration))}</dd>` : ''}
         ${a.next_maintenance_date ? `<dt>Manutenção</dt><dd><i class="bi bi-calendar-event"></i> ${esc(fmtData(a.next_maintenance_date))}</dd>` : ''}
@@ -631,8 +634,9 @@ Views.inventarioTeste = async function inventarioTeste(el) {
       return podeMexer && !ESTOQUE.includes(a.status);
     }
     if (!podeMexer) return false;
-    if (alvo.classList.contains('ig-loc')) return String(alvo.dataset.loc) !== String(a.location_id || '');
-    return origem !== 'orcim' && !ESTOQUE.includes(a.status); // pessoa: só item em uso
+    // outro local: transferência (só a ORCIM); vindo do Estoque da ORCIM é a distribuição da própria ORCIM
+    if (alvo.classList.contains('ig-loc')) return String(alvo.dataset.loc) !== String(a.location_id || '') && (origem === 'orcim' || podeTransferir);
+    return podeTransferir && origem !== 'orcim' && !ESTOQUE.includes(a.status); // pessoa: só item em uso
   };
   raiz.addEventListener('dragover', (e) => {
     const alvo = alvoDe(e.target);
@@ -712,7 +716,7 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     if (alvo.classList.contains('ig-loc')) {
       const L = locPorId.get(String(alvo.dataset.loc));
       if (!L) return;
-      const r = await confirmar('Transferir', `${cabItem(a)}<div class="small mt-2">De <b>${esc(a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local'))}</b> para <b>${esc(L.name)}</b>${String(L.entity_id) !== String(a.entity_id) ? ` <span class="text-warning-emphasis">(outra empresa: ${esc(entNome(L.entity_id))})</span>` : ''}.</div>`, 'Transferir');
+      const r = await confirmar('Transferir', `${cabItem(a)}<div class="small mt-2">De <b>${esc(a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local'))}</b> para <b>${esc(L.name)}</b>${String(L.entity_id) !== String(a.entity_id) ? ` <span class="text-warning-emphasis">(outra empresa: ${esc(entNome(L.entity_id))})</span>` : ''}. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Transferir');
       if (!r) return;
       if (!a.location_id && String(L.entity_id) === String(a.entity_id)) {
         await API.patch(`/inventory/assets/${a.id}`, { location_id: L.id, responsible_user_id: null, dono_nome: null });
@@ -727,11 +731,20 @@ Views.inventarioTeste = async function inventarioTeste(el) {
     if (alvo.classList.contains('ig-pessoa')) {
       const nome = alvo.querySelector('.ig-loc-nome').childNodes[0].textContent.trim();
       if (String(alvo.dataset.ent) !== String(a.entity_id)) { toast('Essa pessoa é de outra empresa. Transfira o item para um local da empresa dela primeiro.', 'warning'); return; }
-      const r = await confirmar('Deixar com uma pessoa', `${cabItem(a)}<div class="small mt-2">O item fica com <b>${esc(nome)}</b> e sai de <b>${esc(a.location_name || 'onde está')}</b>.</div>`, 'Confirmar');
-      if (!r) return;
+      const cadastro = alvo.dataset.uid ? (pessoasPorEnt.get(String(alvo.dataset.ent)) || []).find((x) => String(x.id) === String(alvo.dataset.uid)) : null;
+      let telefone = (cadastro && cadastro.phone) || null; let nomeLivre = alvo.dataset.nome || null;
+      if (!a.location_id && a.responsible_name) {
+        // de uma pessoa para outra: sugere trocar o nome do dono e o telefone e pede confirmação dupla
+        const r2 = await Item.transferirPessoa({ nome: a.name, de: a.responsible_name, para: nome, telefone: telefone || '', nomeLivre: !alvo.dataset.uid });
+        if (!r2) return;
+        telefone = r2.telefone || null; if (nomeLivre) nomeLivre = r2.nome;
+      } else {
+        const r = await confirmar('Deixar com uma pessoa', `${cabItem(a)}<div class="small mt-2">O item fica com <b>${esc(nome)}</b> e sai de <b>${esc(a.location_name || 'onde está')}</b>. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Confirmar');
+        if (!r) return;
+      }
       await API.patch(`/inventory/assets/${a.id}`, alvo.dataset.uid
-        ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, location_id: null }
-        : { dono_nome: alvo.dataset.nome, responsible_user_id: null, location_id: null });
+        ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, location_id: null, dono_telefone: telefone }
+        : { dono_nome: nomeLivre, responsible_user_id: null, location_id: null, dono_telefone: telefone });
       toast(`Agora está com ${nome}.`, 'success');
       fim(`${a.name}: ${a.location_name || 'sem local'} → com ${nome}`);
     }

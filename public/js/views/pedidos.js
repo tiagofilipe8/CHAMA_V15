@@ -17,9 +17,11 @@ const PedidoUI = (() => {
         <div class="modal-body">
           <div class="small text-muted mb-2">Para onde vai no ${esc(item.location_name || 'posto')}?</div>
           <div class="es-razoes">
-            <label class="es-razao on"><input type="radio" name="pd-dest" value="inventario" checked><span><b><i class="bi bi-hdd-stack"></i> Inventário (em uso)</b><small>Fica "Operando" no posto.</small></span></label>
-            <label class="es-razao"><input type="radio" name="pd-dest" value="estoque"><span><b><i class="bi bi-box-seam"></i> Estoque de T.I.</b><small>Fica guardado no estoque do posto.</small></span></label>
-            <label class="es-razao"><input type="radio" name="pd-dest" value="nenhum"><span><b><i class="bi bi-recycle"></i> Consumível</b><small>Só marca entregue, sem controlar no inventário (ex.: papel, bobina).</small></span></label>
+            ${[['inventario', 'bi-hdd-stack', 'Inventário (em uso)', 'Fica "Operando" no posto.'], ['estoque', 'bi-box-seam', 'Estoque de T.I.', 'Fica guardado no estoque do posto.'],
+              ['nenhum', 'bi-recycle', 'Consumível', 'Só marca entregue, sem controlar no inventário (ex.: papel, bobina).']].map(([v, ic, n, d]) => {
+              const on = v === (item.padrao || 'inventario');
+              return `<label class="es-razao ${on ? 'on' : ''}"><input type="radio" name="pd-dest" value="${v}" ${on ? 'checked' : ''}><span><b><i class="bi ${ic}"></i> ${n}</b><small>${d}</small></span></label>`;
+            }).join('')}
           </div>
         </div>
         <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success btn-sm" data-ok>Entregar</button></div>
@@ -40,6 +42,8 @@ const PedidoUI = (() => {
   function linhaItem(t, m, { podeMudar, vePreco, locais }) {
     const st = m.status || 'solicitado';
     if (podeMudar) linhas.set(String(m.id), { t, m, op: { vePreco, locais } });
+    // tipo do material (consumível, equipamento, periférico) e, se foi sugestão, o atalho para cadastrar
+    const tipoESugestao = `${matTipoTag(m.tipo)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
     const total = m.price !== undefined && m.price !== null ? Number(m.price) * Number(m.quantity || 1) : null;
     const localSel = m.location_id || t.location_id || '';
     const ativos = (m.asset_ids || []).filter(Boolean);
@@ -48,12 +52,12 @@ const PedidoUI = (() => {
     const comoItem = { asset_id: ativos[0] || null, name: m.name, type: m.asset_type || 'PERIPHERAL', pedido_status: st,
       location_id: m.location_id || t.location_id, location_name: m.location_name || t.location_name, entity_id: t.entity_id };
     if (!podeMudar) {
-      return `<div class="pd-item"><span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="pd-nome">${Item.titulo(comoItem, { estado: false })}</span></div>`;
+      return `<div class="pd-item"><span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="pd-nome">${Item.titulo(comoItem, { estado: false, depois: tipoESugestao })}</span></div>`;
     }
     const bloqueado = ['entregue', 'cancelado'].includes(st);
     return `<div class="pd-item pd-editavel" data-t="${t.id}" data-mat="${m.id}">
       <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span>
-      <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: noInventario })}</span>
+      <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
       ${vePreco ? `<label class="pd-campo" title="Preço de cada unidade"><span>R$/un</span><input type="number" min="0" step="0.01" class="form-control form-control-sm pd-preco" value="${m.price ?? ''}" placeholder="0,00" ${bloqueado ? 'disabled' : ''}>
         ${total !== null ? `<small class="pd-total">= ${invMoeda(total)}</small>` : ''}</label>` : ''}
       <label class="pd-campo" title="Posto para onde o item vai"><span><i class="bi bi-geo-alt"></i></span><select class="form-select form-select-sm pd-local" ${bloqueado ? 'disabled' : ''}>
@@ -104,7 +108,8 @@ const PedidoUI = (() => {
     md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h6 class="mb-0"><i class="bi bi-hand-index-thumb me-1"></i> Atender o pedido</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${pedidoTag(st)}</div>
+        <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matTipoTag(m.tipo)}${pedidoTag(st)}</div>
+        ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
         <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${esc(t.number || `#${t.id}`)}</a> · pedido por ${esc(t.requester_name || '—')} · vai para
           <select class="form-select form-select-sm d-inline-block w-auto" data-posto title="Posto para onde o item vai">${postos.map((l) => `<option value="${l.id}" ${String(l.id) === locId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
         ${st === 'solicitado' ? `
@@ -191,7 +196,7 @@ const PedidoUI = (() => {
         enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou' }); feito('Na ORCIM: pronto para sair para o local.'); });
       } else if (acao === 'entregar') {
         enviar(b, async () => {
-          const destino = await perguntarDestino({ name: m.name, location_name: locNome });
+          const destino = await perguntarDestino({ name: m.name, location_name: locNome, padrao: m.destino || (m.tipo === 'consumivel' ? 'nenhum' : '') });
           if (!destino) { b.disabled = false; return; }
           await API.post(`${url}/entregar`, { destino }); feito('Entregue e registrado.');
         });
