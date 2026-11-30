@@ -41,7 +41,7 @@ function buildNav(u) {
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
   if (!can('dashboard.view')) atendimento.push({ href: '#/visitas', icon: 'bi-truck', label: 'Visitas da TI' });
   const ticketsLabel = can('ticket.view_all') ? 'Chamados' : 'Chamados da empresa';
-  if (!listaJaEMinha) atendimento.push({ href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
+  if (!listaJaEMinha) atendimento.push({ chamados: true, href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
   if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   // so um item: fica solto, sem titulo de grupo
   if (atendimento.length === 1) items.push({ ...atendimento[0], g: 'g-solto' });
@@ -51,12 +51,13 @@ function buildNav(u) {
   const equip = [];
   // perfil Usuário: vê o inventário, o estoque e as manutenções só do local do seu cadastro
   const doLocal = Roles.presoAoLocal(u);
-  if (can('inventory.view')) equip.push({ href: '#/inventory', icon: 'bi-hdd-stack', label: doLocal ? 'Inventário do local' : 'Inventário da Empresa' });
-  if (can('stock.withdraw') || can('inventory.view')) equip.push({ href: '#/estoque', icon: 'bi-box-seam', label: 'Estoque de T.I.', sub: can('inventory.view') });
+  // cada inventário com a sua cor (a mesma do Inventário teste): Ativo verde, Estoque de T.I. azul, Estoque da ORCIM roxo
+  if (can('inventory.view')) equip.push({ g: 'cor-ativo', href: '#/inventory', icon: 'bi-hdd-stack', label: doLocal ? 'Inventário do local' : 'Inventário da Empresa' });
+  if (can('stock.withdraw') || can('inventory.view')) equip.push({ g: 'cor-estoque', href: '#/estoque', icon: 'bi-box-seam', label: 'Estoque de T.I.', sub: can('inventory.view') });
   if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
   if (can('inventory.view') || can('stock.withdraw')) equip.push({ href: '#/manutencao', icon: 'bi-tools', label: 'Itens em manutenção', sub: can('inventory.view') });
   // Estoque da ORCIM: só a equipe da ORCIM (cuida do inventário e vê todas as empresas)
-  if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ href: '#/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM' });
+  if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM' });
   if (can('stock.report')) equip.push({ href: '#/inventario/relatorio', icon: 'bi-graph-up', label: 'Relatório de inventário' }); // item próprio, no mesmo nível do Inventário
   // Inventário teste: o mesmo inventário em estilo videogame (as telas antigas continuam)
   if (can('inventory.view') || can('stock.withdraw')) {
@@ -65,7 +66,7 @@ function buildNav(u) {
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-grid-3x3-gap', label: 'Inventário', sub: true });
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/inventario-teste/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
-    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
+    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
   }
   grupo('Equipamentos', 'g-equip', equip);
 
@@ -168,7 +169,7 @@ function pageDescFromPath() {
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu e os que estão com você. O sininho marca os que tiveram novidade.',
-    '/meus-pedidos': 'Acompanhe cada material que você pediu: pedido, comprado (a caminho da ORCIM), na ORCIM, a caminho do local e entregue. Confirme quando receber.',
+    '/meus-pedidos': 'Acompanhe o que você pediu: entregas de material (pedido, comprado, na ORCIM, a caminho, entregue) e manutenções de itens (a buscar, em conserto, voltando, devolvido).',
     '/team-tickets': 'Os chamados de todas as pessoas das empresas que você acompanha.',
     '/new': 'Conte o problema e onde ele está. A equipe de TI recebe o chamado na hora.',
     '/inventory': 'Computadores, impressoras e outros equipamentos de cada empresa: o que são, onde estão, quanto custaram e em que estado estão.',
@@ -204,7 +205,16 @@ function pageDescFromPath() {
 
 // Ícone do Score de urgência pega fogo quando há chamado de operação parada em aberto
 let alertaParada = 0;
+let alertaNovos = 0;
 function pintarAlertaUrgencia() {
+  // Atendimento > Chamados: quantos chamados novos (ainda sem técnico) estão esperando
+  const nv = document.querySelector('#nav-chamados .nav-novos');
+  if (nv) {
+    nv.classList.toggle('d-none', !alertaNovos);
+    nv.querySelector('b').textContent = alertaNovos > 99 ? '99+' : String(alertaNovos);
+    nv.querySelector('span').textContent = alertaNovos === 1 ? ' novo' : ' novos';
+    nv.title = alertaNovos === 1 ? '1 chamado novo esperando técnico' : `${alertaNovos} chamados novos esperando técnico`;
+  }
   const a = document.querySelector('#side-nav a[href="#/urgencia"]');
   if (!a) return;
   a.classList.toggle('nav-em-chamas', alertaParada > 0);
@@ -229,7 +239,7 @@ function carregarAlertaUrgencia() {
   if (!Roles.can(currentUser(), 'dashboard.view')) return;
   clearTimeout(esperaAlerta);
   esperaAlerta = setTimeout(async () => {
-    try { alertaParada = (await API.get('/dashboard/urgencia/alerta')).parada || 0; } catch { alertaParada = 0; }
+    try { const r = await API.get('/dashboard/urgencia/alerta'); alertaParada = r.parada || 0; alertaNovos = r.novos || 0; } catch { alertaParada = 0; alertaNovos = 0; }
     pintarAlertaUrgencia();
   }, 400);
 }
@@ -268,7 +278,9 @@ function renderNav() {
     } else {
       html += it.atend
         ? `<a class="nav-item nav-atend" id="nav-atend" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-atend-num"></span></a>`
-        : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
+        : it.chamados
+          ? `<a class="nav-item" id="nav-chamados" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-novos d-none" title="Chamados novos esperando técnico"><b></b><span></span></span></a>`
+          : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
     }
   });
   fecha();
@@ -414,6 +426,7 @@ function montarAbas(items) {
   const abas = cand.filter(([h]) => acha(h)).slice(0, 3).map(([href, label]) => ({ href, label, icon: acha(href).icon }));
   const ESPELHO = { '#/mine': '#nav-mine .nav-bell b', '#/meus-pedidos': '#nav-pedidos .nav-bell b', '#/rotas': '#nav-rotas.nav-item .nav-rotas-n' };
   if (!equipe) ESPELHO['#/tickets'] = '#nav-mine .nav-bell b';
+  else ESPELHO['#/tickets'] = '#nav-chamados .nav-novos b';
   const aba = (a) => `<a class="tab" href="${a.href}" data-tab="${a.href}"><span class="tab-ico"><i class="bi ${a.icon}"></i><b class="tab-n d-none" ${ESPELHO[a.href] ? `data-espelho="${ESPELHO[a.href]}"` : ''}></b></span><span class="tab-tx">${esc(a.label)}</span></a>`;
   const novo = Roles.can(u, 'ticket.create') ? '<a class="tab tab-novo" href="#/new" data-tab="#/new" aria-label="Abrir chamado"><span class="tab-mais"><i class="bi bi-plus-lg"></i></span><span class="tab-tx">Abrir</span></a>' : '';
   const menu = '<button type="button" class="tab" id="tab-menu" aria-label="Abrir o menu" aria-controls="sidebar"><span class="tab-ico"><i class="bi bi-list"></i></span><span class="tab-tx">Menu</span></button>';
@@ -485,7 +498,7 @@ const routes = [
   { re: /^#\/estoque(\?.*)?$/, view: () => Views.estoque },
   { re: /^#\/pedidos$/, view: () => Views.pedidos },
   { re: /^#\/manutencao$/, view: () => Views.manutencao },
-  { re: /^#\/meus-pedidos$/, view: () => Views.meusPedidos },
+  { re: /^#\/meus-pedidos(\?.*)?$/, view: () => Views.meusPedidos },
   { re: /^#\/orcim$/, view: () => Views.orcim },
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },

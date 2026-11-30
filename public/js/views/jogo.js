@@ -308,10 +308,9 @@ Views.jogoPedidos = async function jogoPedidos(el) {
 Views.jogoManutencao = async function jogoManutencao(el) {
   const user = API.user || {};
   const preso = Roles.presoAoLocal(user);
-  const COLS = [
-    ['pedida', 'A buscar', 'bi-box-arrow-in-down', 'qbr'], ['retirada', 'Retirado', 'bi-truck', 'cns'], ['em_conserto', 'Na bancada', 'bi-wrench-adjustable', 'cmp'],
-    ['pronta', 'Pronto', 'bi-check2-square', 'est'], ['rota', 'Voltando', 'bi-signpost-split', 'rot'], ['fim', 'Terminadas', 'bi-flag-fill', 'ok'],
-  ];
+  // as colunas usam o mesmo nome curto e ícone das etapas do item em todas as telas (MANUT_ETAPAS em item.js)
+  const COR_COL = { pedida: 'qbr', retirada: 'cns', em_conserto: 'cmp', pronta: 'est', rota: 'rot' };
+  const COLS = [...Object.keys(COR_COL).map((k) => [k, MANUT_ETAPAS[k][2], MANUT_ETAPAS[k][1], COR_COL[k]]), ['fim', 'Terminadas', 'bi-flag-fill', 'ok']];
   const FINAIS = ['devolvida', 'sem_conserto', 'cancelada'];
   const RARO = { pedida: 'qbr', retirada: 'cns', em_conserto: 'cmp', pronta: 'est', rota: 'rot', devolvida: 'ok', sem_conserto: 'cz', cancelada: 'cz' };
   let prefs = { situacao: 'abertas', loc: '', q: '' };

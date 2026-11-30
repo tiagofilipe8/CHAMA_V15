@@ -82,6 +82,7 @@ Views.ticketDetail = function ticketDetail(id) {
     const depoisDoAviso = (d) => !!(nov && d && new Date(d).getTime() >= nov);
     const tecnicoNovo = depoisDoAviso(t.assigned_at);
     const pedidoNovo = (t.materials || []).some((m) => depoisDoAviso(m.status_at));
+    const manutNovo = (t.manutencoes || []).some((m) => depoisDoAviso(m.status_at));
     // sem técnico e eu posso assumir ou escolher: a linha do técnico fica piscando até alguém pegar
     const tecPiscando = !t.assigned_name && [1, 2, 3, 4].includes(Number(t.status)) && (can.take || can.assign);
     const respItem = (icone, rotulo, valor, acoes = '', extra = '') => `
@@ -232,6 +233,12 @@ Views.ticketDetail = function ticketDetail(id) {
               <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
             </div>
           </div>
+          ${(t.manutencoes || []).length ? `
+          <div class="card panel-card mb-3 td-manut ${manutNovo ? 'atencao pisca-3' : ''}">
+            <div class="card-header d-flex align-items-center flex-wrap gap-2"><span><i class="bi bi-tools me-1"></i> Manutenção do item${manutNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
+              ${Roles.can(user, 'inventory.manage') && Roles.isStaff(user) ? '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/manutencao"><i class="bi bi-arrow-repeat"></i> Mudar a etapa</a>' : '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/meus-pedidos?aba=manutencao"><i class="bi bi-bag-check"></i> Meus pedidos</a>'}</div>
+            <div class="mp-itens">${t.manutencoes.map((m) => ManutUI.item(m, { problema: false })).join('')}</div>
+          </div>` : ''}
           ${(t.materials || []).length ? `
           <div class="card panel-card mb-3 ${pedidoNovo ? 'atencao pisca-3' : ''}">
             <div class="card-header"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</div>
@@ -299,7 +306,7 @@ Views.ticketDetail = function ticketDetail(id) {
                   <tr><th>Precisa até</th><td>${t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>'}</td></tr>
                   <tr><th>Previsão</th><td>${t.estimated_at ? `<b>${fmt.dateTime(t.estimated_at)}</b>` : '<span class="text-muted">ainda não definida</span>'}</td></tr>
                   ${t.due_at ? `<tr><th>Prazo (SLA)</th><td>${fmt.dateTime(t.due_at)}</td></tr>` : ''}
-                  <tr><th>Equipamento</th><td>${t.asset_id ? Item.titulo({ asset_id: t.asset_id, asset_name: t.asset_name || 'Equipamento', asset_tag: t.asset_tag, type: t.asset_type, status: t.asset_status, location_id: t.asset_location_id, location_name: t.asset_location_name, entity_id: t.entity_id }) : t.asset_pendente ? '<span class="tg tg-amber"><i class="bi bi-upc-scan"></i> etiqueta não encontrada</span>' : t.asset_nao_aplica ? '<span class="text-muted">Não se aplica (item sem etiqueta)</span>' : '<span class="text-muted">—</span>'}</td></tr>
+                  <tr><th>Equipamento</th><td>${t.asset_id ? Item.titulo({ asset_id: t.asset_id, asset_name: t.asset_name || 'Equipamento', asset_tag: t.asset_tag, type: t.asset_type, status: t.asset_status, location_id: t.asset_location_id, location_name: t.asset_location_name, entity_id: t.entity_id, manut_status: ((t.manutencoes || []).find((m) => String(m.asset_id) === String(t.asset_id) && !MANUT_FIM.includes(m.status)) || {}).status, manut_vezes: ((t.manutencoes || [])[0] || {}).manut_vezes }) : t.asset_pendente ? '<span class="tg tg-amber"><i class="bi bi-upc-scan"></i> etiqueta não encontrada</span>' : t.asset_nao_aplica ? '<span class="text-muted">Não se aplica (item sem etiqueta)</span>' : '<span class="text-muted">—</span>'}</td></tr>
                   <tr><th>Abertura</th><td>${fmt.dateTime(t.created_at)}</td></tr>
                   <tr><th>Tempo decorrido</th><td>${fmtDuration(t.created_at, t.closed_at || t.resolved_at)}</td></tr>
                   <tr><th>Atribuído em</th><td>${t.assigned_at ? fmt.dateTime(t.assigned_at) : '—'}</td></tr>

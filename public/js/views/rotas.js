@@ -24,7 +24,10 @@ const Rotas = (() => {
     return `${DIA_SEMANA[new Date(`${iso}T12:00:00`).getDay()]}, ${dataCurta(iso)}`;
   };
   const eu = () => API.user || {};
-  const podeMontar = () => { const x = eu(); return Roles.isMaster(x) || (Roles.can(x, 'dashboard.view') && (Roles.can(x, 'ticket.work') || Roles.can(x, 'ticket.assign'))); };
+  // a mesma regra do servidor (server/routes/rotas.js): rota é coisa da equipe da TI (admin, moderador, técnico);
+  //   o gestor vê a agenda, mas não monta nem abre a rota por dentro
+  const ehEquipe = () => { const x = eu(); return Roles.isMaster(x) || (Roles.can(x, 'dashboard.view') && ['admin', 'moderator', 'technician'].includes(x.role)); };
+  const podeMontar = () => { const x = eu(); return Roles.isMaster(x) || (ehEquipe() && (Roles.can(x, 'ticket.work') || Roles.can(x, 'ticket.assign'))); };
   const podeEntregar = () => Roles.can(eu(), 'inventory.manage') || Roles.isMaster(eu());
   const veOrcim = () => podeEntregar() && (Roles.isMaster(eu()) || Roles.can(eu(), 'ticket.view_all'));
 
@@ -289,10 +292,11 @@ const Rotas = (() => {
     const paradas = r.paradas || [];
     const passa = meuLocal && paradas.some((p) => String(p.location_id) === meuLocal);
     const d = new Date(`${r.data}T12:00:00`);
-    const tag = modoPosto ? 'div' : 'a';
+    const semLink = modoPosto || !ehEquipe();
+    const tag = semLink ? 'div' : 'a';
     const info = [`<i class="bi bi-person-badge"></i> ${esc(r.technician_name || 'técnico a definir')}`,
       r.n_chamados != null ? `${r.n_chamados} chamado(s) aberto(s)` : '', r.n_itens ? `${r.n_itens} item(ns) de pedido` : '', r.nota ? esc(r.nota) : ''].filter(Boolean);
-    return `<${tag} class="card panel-card ro-cartao ro-${situacao(r)} ${passa ? 'meu' : ''}" ${modoPosto ? '' : `href="#/rotas/${r.id}"`}>
+    return `<${tag} class="card panel-card ro-cartao ro-${situacao(r)} ${passa ? 'meu' : ''}" ${semLink ? '' : `href="#/rotas/${r.id}"`}>
       <span class="ro-data"><b>${d.getDate()}</b><small>${MES3[d.getMonth()]}</small><small>${DIA_SEMANA[d.getDay()]}</small></span>
       <span class="ro-tx">
         ${passa ? '<span class="tg tg-teal mb-1 align-self-start"><i class="bi bi-geo-alt-fill"></i> Rota da TI agendada para o seu local</span>' : ''}

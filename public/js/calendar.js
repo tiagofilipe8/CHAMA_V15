@@ -288,7 +288,7 @@ const CalendarUI = (() => {
     // sininho: chamado com novidade (mesma regra do sininho de "Meus chamados")
     const novo = (i) => !!(window.temNovidade && window.temNovidade(i.t.id));
     const sino = (n, titulo) => (n ? `<sup class="cg-sino" title="${titulo}"><i class="bi bi-bell-fill"></i>${n > 1 ? n : ''}</sup>` : '');
-    const sinoItem = (i) => (novo(i) ? '<i class="bi bi-bell-fill cg-sino-it" title="Teve novidade desde a última vez que você abriu"></i>' : '');
+    const sinoItem = (i) => (novo(i) ? '<span class="knovo cg-sino-it" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>' : '');
 
   const etiqueta = (i) => (i.atrasado ? '<span class="tg tg-red">Atrasado</span>' : badgeStatus(i.t.status)); // mesma etiqueta de status do resto do sistema
 

@@ -141,11 +141,14 @@ const Urgencia = (() => {
   // semConta: sem a conta do score embaixo do número (nas telas de rota, para quem vai para a rua)
   const linhaChamado = (c, { semConta = false } = {}) => `
     <a class="ur-ch ${TOM[c.priority] || 'u-req'}" href="#/tickets/${c.id}">
-      <span class="ur-ch-num">${esc(c.number)}</span>
+      <span class="ur-ch-num">${esc(c.number)}<span class="knovo ${window.temNovidade && window.temNovidade(c.id) ? '' : 'd-none'}" data-tk-novidade="${c.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span></span>
       <span class="ur-ch-tx"><b>${esc(c.title)}</b><small><span class="ur-tag-urg ${TOM[c.priority] || 'u-req'}"><i class="ur-dot ${TOM[c.priority] || 'u-req'}"></i>${esc(c.impact_name || URG[c.priority] || '')}</span>${c.manut_status && window.manutTag ? ` ${manutTag(c.manut_status)}` : ''}${c.category_name ? ` · ${esc(c.category_name)}` : ''} · ${c.assigned_name ? esc(c.assigned_name) : 'sem técnico'}</small></span>
       <span class="ur-ch-prazo">${situacaoPrazo(c)}</span>
       <span class="ur-ch-score" title="1 ponto × urgência × atraso × prazo">${numScore(c.score, ALVO_CHAMADO, '', 0.9, Number(c.priority) === 4)}${semConta ? '' : `<small>${conta(c)}</small>`}</span>
     </a>`;
+
+  // montar rota: só a equipe da TI (a mesma regra da tela de Rotas e do servidor)
+  const podeMontarRota = () => { const x = API.user || {}; return Roles.isMaster(x) || (Roles.can(x, 'dashboard.view') && ['admin', 'moderator', 'technician'].includes(x.role) && (Roles.can(x, 'ticket.work') || Roles.can(x, 'ticket.assign'))); };
 
   // ---------------- Score de urgência ----------------
   async function pagina(el) {
@@ -158,7 +161,7 @@ const Urgencia = (() => {
       ${d.pausados ? `<div class="small text-muted mt-2"><i class="bi bi-pause-circle"></i> ${d.pausados} chamado(s) em pausa não entram no score (aguardando peça, fornecedor, usuário ou visita agendada).</div>` : ''}
       <div class="card panel-card mt-3">
         <div class="dp-bloco-cab"><span><i class="bi bi-sort-down"></i> Locais por urgência</span>
-          <a class="btn btn-sm btn-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a></div>
+          ${podeMontarRota() ? '<a class="btn btn-sm btn-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}</div>
         ${d.locais.length ? d.locais.map((l, i) => `
           <details class="ur-loc" style="--cor:${cor(l.score, ALVO_LOCAL)}">
             <summary>

@@ -33,14 +33,70 @@ const INV_ICONES = {
 };
 const invEstado = (s) => `<span class="est est-${esc(s)}">${esc(INV_STATUS[s] || s)}</span>`;
 // Etapas da manutenção de um item (Itens em manutenção): [nome, ícone]
+//   [nome, ícone, nome curto]: os mesmos em todas as telas (selo do item, Itens em manutenção, oficina, chamado e Meus pedidos)
 const MANUT_ETAPAS = {
-  pedida: ['A buscar para manutenção', 'bi-tools'], retirada: ['Retirado pela TI', 'bi-box-arrow-in-down'],
-  em_conserto: ['Em conserto', 'bi-wrench-adjustable'], pronta: ['Pronto, na ORCIM', 'bi-check2-square'],
-  rota: ['A caminho do local', 'bi-signpost-split'], devolvida: ['Devolvido', 'bi-check2-circle'],
-  sem_conserto: ['Sem conserto', 'bi-x-octagon'], cancelada: ['Cancelada', 'bi-x-circle'],
+  pedida: ['A buscar para manutenção', 'bi-tools', 'A buscar'], retirada: ['Retirado pela TI', 'bi-truck', 'Retirado'],
+  em_conserto: ['Em conserto', 'bi-wrench-adjustable', 'Em conserto'], pronta: ['Pronto, na ORCIM', 'bi-check2-square', 'Pronto'],
+  rota: ['Voltando para o local', 'bi-signpost-split', 'Voltando'], devolvida: ['Devolvido', 'bi-check2-circle', 'Devolvido'],
+  sem_conserto: ['Sem conserto', 'bi-x-octagon', 'Sem conserto'], cancelada: ['Cancelada', 'bi-x-circle', 'Cancelada'],
 };
 const manutTag = (st) => { const [n, ic] = MANUT_ETAPAS[st] || [st, 'bi-tools']; return `<span class="mt-tag mt-${esc(st)}"><i class="bi ${ic}"></i>${esc(n)}</span>`; };
 window.MANUT_ETAPAS = MANUT_ETAPAS; window.manutTag = manutTag;
+
+// Manutenção de um item (o chamado e Meus pedidos > Manutenções): o item, o que está acontecendo e a linha do tempo
+//   com as mesmas etapas da tela Manutenção (a buscar -> retirado -> em conserto -> pronto -> voltando -> devolvido)
+const MANUT_FLUXO = ['pedida', 'retirada', 'em_conserto', 'pronta', 'rota', 'devolvida'];
+const MANUT_FIM = ['devolvida', 'sem_conserto', 'cancelada'];
+const MANUT_FRASE = {
+  pedida: 'A TI vai buscar o item no local para consertar.',
+  retirada: 'A TI buscou o item: ele vai para o conserto.',
+  em_conserto: 'O item está sendo consertado.',
+  pronta: 'Consertado: está na ORCIM esperando a volta.',
+  rota: 'Consertado e a caminho do local.',
+  devolvida: 'Consertado e devolvido ao local.',
+  sem_conserto: 'Não teve conserto: o item ficou como estragado.',
+  cancelada: 'A manutenção foi cancelada.',
+};
+const ManutUI = {
+  dia(v) { const d = new Date(v); return isNaN(d) ? '' : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; },
+  linhaTempo(m) {
+    if (m.status === 'cancelada') return `<div class="mp-cancel"><i class="bi bi-x-circle"></i> Manutenção cancelada${m.status_at ? ` em ${ManutUI.dia(m.status_at)}` : ''}</div>`;
+    const fluxo = m.status === 'sem_conserto' ? ['pedida', 'retirada', 'em_conserto', 'sem_conserto'] : MANUT_FLUXO;
+    const atual = Math.max(0, fluxo.indexOf(m.status || 'pedida'));
+    const et = m.etapas || {};
+    const quando = (k, i) => {
+      const v = et[k] || (k === 'pedida' ? m.created_at : null);
+      if (v) return `<em title="${esc(fmt.dateTime(v))}">${ManutUI.dia(v)} · ${new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</em>`;
+      if (i < atual) return '<em class="pulou">—</em>';
+      if (k === 'devolvida' && m.previsao) return `<em class="prev">prev. ${ManutUI.dia(`${String(m.previsao).slice(0, 10)}T12:00:00`)}</em>`;
+      return '<em></em>';
+    };
+    return `<ol class="mp-tempo mt-linha" style="--n:${fluxo.length};--p:${(atual / (fluxo.length - 1)) * 100}%">${fluxo.map((k, i) => {
+      const [, ic, curto] = MANUT_ETAPAS[k];
+      const cls = i < atual ? 'feito' : i === atual ? `agora${k === 'sem_conserto' ? ' ruim' : k === 'devolvida' ? ' fim' : ''}` : '';
+      return `<li class="${cls}"><span class="mp-bola"><i class="bi ${ic}"></i></span><small>${curto}</small>${quando(k, i)}</li>`;
+    }).join('')}</ol>`;
+  },
+  // op: { problema: mostra o que a pessoa contou (padrão sim), link: nome do item abre a ficha }
+  item(m, op = {}) {
+    const fim = MANUT_FIM.includes(m.status);
+    const item = { asset_id: m.asset_id, name: m.name, asset_tag: m.asset_tag, type: m.type, status: m.asset_status, controle: m.controle, quantity: m.quantity,
+      location_id: m.location_id, location_name: m.location_name, entity_id: m.entity_id, manut_vezes: m.manut_vezes };
+    const prev = !fim && m.previsao ? (() => {
+      const d = String(m.previsao).slice(0, 10); const hoje = new Date().toLocaleDateString('sv-SE');
+      return `<span class="mp-prev ${d < hoje ? 'atraso' : d === hoje ? 'hoje' : ''}"><i class="bi bi-calendar-event"></i> Volta prevista para <b>${d === hoje ? 'hoje' : ManutUI.dia(`${d}T12:00:00`)}</b>${d < hoje ? ' (atrasada)' : ''}</span>`;
+    })() : '';
+    return `<div class="mp-item mt-item">
+      <div class="mp-item-tx">${Item.titulo(item, { link: op.link !== false, estado: false, manut: false, local: op.local !== false })}
+        <small class="text-muted d-block">${esc(MANUT_FRASE[m.status] || '')}${m.status_at && m.status !== 'pedida' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}</small>
+        ${op.problema !== false && m.problema ? `<small class="mt-txt"><i class="bi bi-chat-left-text"></i> ${esc(m.problema)}</small>` : ''}
+        ${m.solucao ? `<small class="mt-txt mt-sol"><i class="bi bi-wrench-adjustable"></i> ${esc(m.solucao)}</small>` : ''}
+        ${prev}</div>
+      ${ManutUI.linhaTempo(m)}
+    </div>`;
+  },
+};
+window.ManutUI = ManutUI; window.MANUT_FIM = MANUT_FIM;
 window.INV_ICONES = INV_ICONES; window.invEstado = invEstado;
 
 const Item = {
@@ -78,7 +134,12 @@ const Item = {
     const partes = [];
     // item de pedido que ainda não chegou ao local: o selo da etapa do pedido já diz onde ele está (sem repetir o estado)
     const temEtapa = o.etapa && PEDIDO_STATUS[Item.campo(a, 'pedido_status')] && ['ORDERED', 'READY'].includes(st);
-    if (o.estado && st && !temEtapa) {
+    // em manutenção: a etapa da manutenção é o estado do item (o mesmo nome da tela Manutenção)
+    const manutSt = o.manut !== false ? Item.campo(a, 'manut_status') : null;
+    if (manutSt && !MANUT_FIM.includes(manutSt)) {
+      const [n, ic] = MANUT_ETAPAS[manutSt] || [manutSt, 'bi-tools'];
+      partes.push(Item.link('#/manutencao', `<i class="bi ${ic}"></i>${esc(n)}`, `Em manutenção: ${n}`, `mt-tag mt-${esc(manutSt)} it-etapa it-est`));
+    } else if (o.estado && st && !temEtapa) {
       partes.push(`<span class="est est-${esc(st)} it-est" title="Estado: ${esc(INV_STATUS[st] || st)}"><i class="bi ${INV_ESTADO_ICONE[st] || 'bi-dot'}"></i>${esc(INV_STATUS_CURTO[st] || st)}</span>`);
     }
     if (o.local) {
@@ -104,11 +165,7 @@ const Item = {
         partes.push('<span class="it-chip it-sem" title="Ainda sem a etiqueta da ORCIM"><i class="bi bi-upc"></i>sem etiqueta</span>');
       }
     }
-    if (o.manut !== false && Item.campo(a, 'manut_status')) {
-      const st = a.manut_status;
-      const [n, ic] = MANUT_ETAPAS[st] || [st, 'bi-tools'];
-      partes.push(Item.link('#/manutencao', `<i class="bi ${ic}"></i>${esc(n)}`, `Manutenção: ${n}`, `mt-tag mt-${esc(st)} it-etapa`));
-    }
+
     // quantas vezes o item já foi para a manutenção (conta a atual; as canceladas não contam)
     const vezes = Number(Item.campo(a, 'manut_vezes')) || 0;
     if (o.vezes !== false && vezes > 0) {

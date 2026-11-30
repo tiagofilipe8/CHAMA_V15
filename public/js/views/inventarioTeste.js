@@ -343,7 +343,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     // em manutenção: selo no canto de cima (laranja e piscando enquanto a TI ainda tem que ir buscar)
     const [manNome, manIco] = a.manut_status ? (MANUT_ETAPAS[a.manut_status] || ['Manutenção', 'bi-tools']) : [];
     const manut = a.manut_status ? `<span class="ig-manut mt-${esc(a.manut_status)}" title="Manutenção: ${esc(manNome)}"><i class="bi ${a.manut_status === 'pedida' ? 'bi-tools' : manIco}"></i></span>` : '';
-    return `<div class="ig-slot g-${grupo(a)} r-${RARO[a.status] || 'cz'} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
+    return `<div class="ig-slot g-${grupo(a)} r-${a.manut_status ? 'cns' : RARO[a.status] || 'cz'} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
       ${arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(a.name)}">
       <i class="bi ${INV_ICONES[a.type] || 'bi-box'} ig-cat-mini" aria-hidden="true"></i>
       <i class="bi ${grupo(a) === 'cons' ? GRUPOS.cons[1] : icone(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
@@ -374,7 +374,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     let sub = prefs.sub[lado]; if (sub && !subs.includes(sub)) sub = '';
     const mostrar = daAba.filter((a) => !sub || palavra(a.name) === sub).sort((x, y) => pos(x.type) - pos(y.type) || String(x.name).localeCompare(String(y.name)));
     const total = mostrar.reduce((s, a) => s + un(a), 0);
-    const tit = lado === 'ativo' ? '<i class="bi bi-pc-display"></i> Ativo' : daOrcim ? '<i class="bi bi-boxes"></i> Estoque da ORCIM' : '<i class="bi bi-box-seam"></i> Estoque';
+    const tit = lado === 'ativo' ? '<i class="bi bi-pc-display"></i> Ativo' : daOrcim ? '<i class="bi bi-boxes"></i> Estoque da ORCIM' : '<i class="bi bi-box-seam"></i> Estoque de T.I.';
+    // cada inventário com a sua cor: Ativo (verde), Estoque de T.I. (azul) e Estoque da ORCIM (roxo)
+    box.dataset.tipo = lado === 'ativo' ? 'ativo' : daOrcim ? 'orcim' : 'estoque';
     const podeSoltar = lado === 'ativo' ? (podeMexer || podeRetirar) : podeMexer;
     const totalLado = base.reduce((s2, a) => s2 + un(a), 0);
     const nomeAba = aba === 'todos' ? 'Todos' : (CAT[aba] || aba);
@@ -611,7 +613,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         </div>
       </div>
       <dl class="ig-tip-stats">
-        <dt>Estado</dt><dd class="r-${RARO[a.status] || 'cz'}"><i class="bi bi-circle-fill"></i> ${esc(INV_STATUS[a.status] || a.status)}</dd>
+        <dt>Estado</dt>${a.manut_status && MANUT_ETAPAS[a.manut_status] ? `<dd class="r-cns"><i class="bi ${MANUT_ETAPAS[a.manut_status][1]}"></i> ${esc(MANUT_ETAPAS[a.manut_status][0])}</dd>`
+    : `<dd class="r-${RARO[a.status] || 'cz'}"><i class="bi bi-circle-fill"></i> ${esc(INV_STATUS[a.status] || a.status)}</dd>`}
         <dt>Onde está</dt><dd><i class="bi bi-geo-alt"></i> ${esc(onde)}${a.department ? ` · ${esc(a.department)}` : ''}</dd>
         <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}</dd>
         ${a.ip_address ? `<dt>IP</dt><dd><i class="bi bi-diagram-3"></i> ${esc(a.ip_address)}</dd>` : ''}

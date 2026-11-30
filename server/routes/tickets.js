@@ -768,6 +768,13 @@ router.get('/:id', async (req, res) => {
            FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id
            WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);
+  // manutenção do item pedida por este chamado: a linha do tempo aparece na página do chamado
+  const manuts = (await query(
+    `SELECT m.id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at, m.asset_id, m.location_id,
+            a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity, l.name AS location_name,
+            (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes
+     FROM manutencoes m JOIN assets a ON a.id = m.asset_id LEFT JOIN locations l ON l.id = m.location_id
+     WHERE m.ticket_id = $1 ORDER BY m.id`, [id])).rows;
   let requesterRating = null;
   if (seesRating) {
     const { rows } = await query(
@@ -784,6 +791,7 @@ router.get('/:id', async (req, res) => {
     history: events.rows,
     watchers: [], // observadores foram tirados do sistema
     materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, ...m }) => m), // preço só para quem pode ver
+    manutencoes: manuts,
     attachments: atts.rows,
     can: ticketAbilities(req.user, ticket),
   });

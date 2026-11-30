@@ -136,7 +136,8 @@ Views.newTicket = async function newTicket(el) {
   const preEntity = hashParams.get('entity_id');
   const preAsset = hashParams.get('asset_id');
   // veio de "Pedir manutenção" (ficha do item ou Itens em manutenção): o chamado também abre a manutenção do item
-  const pedeManutencao = hashParams.get('manutencao') === '1' && !!preAsset;
+  //   (sem asset_id, como no "Pedir manutenção" de Meus pedidos: já escolhe a categoria e a pessoa escolhe o item)
+  const pedeManutencao = hashParams.get('manutencao') === '1';
   if (pedeManutencao) {
     el.insertAdjacentHTML('afterbegin', `<div class="es-meu-local mb-3"><i class="bi bi-tools"></i><span><b>Pedido de manutenção.</b> Escolha o problema e conte o que está acontecendo com o item. A TI busca o item no local, conserta e devolve; você acompanha em <b>Itens em manutenção</b>.</span></div>`);
   }

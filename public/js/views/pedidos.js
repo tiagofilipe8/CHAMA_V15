@@ -350,14 +350,22 @@ Views.meusPedidos = async function meusPedidos(el) {
   };
   let filtro = 'andamento';
   try { filtro = localStorage.getItem('meus_pedidos_filtro') || 'andamento'; } catch { /* padrão */ }
+  // duas abas: pedidos de entrega (material) e pedidos de manutenção (item que a TI busca, conserta e devolve)
+  let aba = 'entregas';
+  try { aba = localStorage.getItem('meus_pedidos_aba') || 'entregas'; } catch { /* padrão */ }
+  if (/aba=manut/.test(location.hash)) aba = 'manutencoes'; else if (/aba=entrega/.test(location.hash)) aba = 'entregas';
   el.innerHTML = `
+    <div class="mp-abas" role="tablist" aria-label="Tipo de pedido">
+      <button type="button" role="tab" data-aba="entregas"><i class="bi bi-box-seam"></i><span>Pedidos de entrega</span><span class="mp-aba-n" data-n="entregas"></span></button>
+      <button type="button" role="tab" data-aba="manutencoes"><i class="bi bi-tools"></i><span>Pedidos de manutenção</span><span class="mp-aba-n" data-n="manutencoes"></span></button>
+    </div>
     <div class="mp-topo">
       <div class="seg" role="group" aria-label="Mostrar">
         <button type="button" data-f="andamento">Em andamento</button>
         <button type="button" data-f="todos">Todos</button>
       </div>
       <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="mp-vistos"><i class="bi bi-check2-all"></i> Marcar tudo como visto</button>
-      <a class="btn btn-sm btn-primary ms-auto" href="#/new"><i class="bi bi-plus-lg"></i> Pedir material</a>
+      <a class="btn btn-sm btn-primary ms-auto" id="mp-pedir" href="#/new"><i class="bi bi-plus-lg"></i> Pedir material</a>
     </div>
     <div id="mp-corpo">${spinner()}</div>`;
 
@@ -378,12 +386,48 @@ Views.meusPedidos = async function meusPedidos(el) {
   };
 
   let lista = [];
+  let manuts = [];
+  const novoManut = (m) => !!(m.ticket_id && window.pedidoTemNovidade?.(m.ticket_id));
+  function pintarAbas() {
+    el.querySelectorAll('[data-aba]').forEach((b) => { const on = b.dataset.aba === aba; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    const andE = lista.filter((p) => (p.materiais || []).some((m) => !['entregue', 'cancelado'].includes(m.status || 'solicitado'))).length;
+    const andM = manuts.filter((m) => !MANUT_FIM.includes(m.status)).length;
+    const conta = (k, qtd, sino) => {
+      el.querySelector(`[data-n="${k}"]`).innerHTML = `${qtd ? `<b title="${qtd} em andamento">${qtd}</b>` : ''}${sino ? '<span class="knovo" title="Teve novidade"><i class="bi bi-bell-fill"></i></span>' : ''}`;
+    };
+    conta('entregas', andE, lista.some((p) => window.pedidoTemNovidade?.(p.id)));
+    conta('manutencoes', andM, manuts.some(novoManut));
+    const pedir = el.querySelector('#mp-pedir');
+    pedir.href = aba === 'manutencoes' ? '#/new?manutencao=1' : '#/new';
+    pedir.innerHTML = aba === 'manutencoes' ? '<i class="bi bi-tools"></i> Pedir manutenção' : '<i class="bi bi-plus-lg"></i> Pedir material';
+  }
+  function desenharManut() {
+    const corpo = el.querySelector('#mp-corpo');
+    const ver = manuts.filter((m) => filtro === 'todos' || !MANUT_FIM.includes(m.status) || novoManut(m));
+    if (!ver.length) {
+      corpo.innerHTML = emptyState(manuts.length ? 'Nenhuma manutenção em andamento' : 'Você ainda não pediu manutenção',
+        manuts.length ? 'Todas já terminaram. Veja em "Todos".' : 'No inventário, clique no item e em "Solicitar manutenção": a TI busca, conserta e devolve.', 'bi-tools');
+      return;
+    }
+    corpo.innerHTML = ver.map((m) => `<div class="card panel-card mp-card ${novoManut(m) ? 'novo' : ''}" data-id="${m.ticket_id || ''}">
+        <div class="mp-cab">
+          <span class="knovo ${novoManut(m) ? '' : 'd-none'}" data-pd-novidade="${m.ticket_id || ''}" title="Mudou desde a última vez que você viu"><i class="bi bi-bell-fill"></i></span>
+          ${m.ticket_id ? `<a class="mp-tit" href="#/tickets/${m.ticket_id}"><b>#${m.ticket_id}</b> ${esc(m.ticket_title || m.name)}</a>` : `<b class="mp-tit">${esc(m.name)}</b>`}
+          <span class="mp-meta">${m.location_name ? `<i class="bi bi-geo-alt"></i> ${esc(m.location_name)} · ` : ''}pedido em ${fmt.date(m.created_at)}${m.assigned_name ? ` · com ${esc(m.assigned_name)}` : ''}</span>
+          <span class="ms-auto">${manutTag(m.status)}</span>
+        </div>
+        <div class="mp-itens">${ManutUI.item(m)}</div>
+      </div>`).join('');
+  }
   function desenhar() {
     el.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('active', b.dataset.f === filtro));
+    pintarAbas();
+    el.querySelector('#mp-vistos').classList.toggle('d-none', !lista.some((p) => window.pedidoTemNovidade?.(p.id)) && !manuts.some(novoManut));
+    if (aba === 'manutencoes') { desenharManut(); return; }
     const corpo = el.querySelector('#mp-corpo');
     const andamento = (p) => (p.materiais || []).some((m) => !['entregue', 'cancelado'].includes(m.status || 'solicitado'));
     const ver = lista.filter((p) => filtro === 'todos' || andamento(p) || window.pedidoTemNovidade?.(p.id));
-    el.querySelector('#mp-vistos').classList.toggle('d-none', !lista.some((p) => window.pedidoTemNovidade?.(p.id)));
+
     if (!ver.length) {
       corpo.innerHTML = emptyState(lista.length ? 'Nenhum pedido em andamento' : 'Você ainda não pediu material',
         lista.length ? 'Todos os seus pedidos já foram entregues. Veja em "Todos".' : 'Abra um chamado de pedido de material para pedir mouse, teclado, cabo, toner...', 'bi-bag');
@@ -415,9 +459,18 @@ Views.meusPedidos = async function meusPedidos(el) {
   }
 
   async function carregar() {
-    try { lista = await API.get('/pedidos/meus'); } catch (e) { el.querySelector('#mp-corpo').innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
+    try {
+      [lista, manuts] = await Promise.all([API.get('/pedidos/meus'), API.get('/manutencoes/minhas').then((r) => r.itens || []).catch(() => [])]);
+    } catch (e) { el.querySelector('#mp-corpo').innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
+    // na primeira vez: se só a manutenção teve novidade, já abre nela
+    if (!primeiraCarga) { primeiraCarga = true; if (manuts.some(novoManut) && !lista.some((p) => window.pedidoTemNovidade?.(p.id))) aba = 'manutencoes'; }
     desenhar();
   }
+  let primeiraCarga = false;
+  el.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => {
+    aba = b.dataset.aba; try { localStorage.setItem('meus_pedidos_aba', aba); } catch { /* sem armazenamento */ }
+    desenhar();
+  }));
   el.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
     filtro = b.dataset.f; try { localStorage.setItem('meus_pedidos_filtro', filtro); } catch { /* sem armazenamento */ }
     desenhar();

@@ -17,7 +17,7 @@ router.use(requireAuth);
 
 const ETAPAS = {
   pedida: 'A buscar para manutenção', retirada: 'Retirado pela TI', em_conserto: 'Em conserto', pronta: 'Pronto, na ORCIM',
-  rota: 'A caminho do local', devolvida: 'Devolvido', sem_conserto: 'Sem conserto', cancelada: 'Cancelada',
+  rota: 'Voltando para o local', devolvida: 'Devolvido', sem_conserto: 'Sem conserto', cancelada: 'Cancelada',
 };
 const FINAIS = ['devolvida', 'sem_conserto', 'cancelada'];
 const EM_CONSERTO = ['retirada', 'em_conserto', 'pronta', 'rota'];
@@ -54,6 +54,22 @@ router.get('/', async (req, res) => {
   if (/^\d+$/.test(String(req.query.location_id || ''))) { params.push(req.query.location_id); where += ` AND m.location_id = $${params.length}`; }
   const { rows } = await query(`SELECT ${CAMPOS} ${JUNTA} WHERE ${where} ORDER BY (m.status IN ('devolvida','sem_conserto','cancelada')), m.created_at DESC LIMIT 500`, params);
   res.json({ pode_atender: podeAtender(req.user), etapas: ETAPAS, itens: rows });
+});
+
+// Minhas manutenções (Meus pedidos > Manutenções): as que eu pedi ou as dos chamados que eu abri.
+//   novidade = aviso não lido de mudança de etapa (o mesmo sininho de "Meus pedidos")
+router.get('/minhas', async (req, res) => {
+  const { rows } = await query(
+    `SELECT m.id, m.ticket_id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at,
+            m.asset_id, a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity, m.entity_id, m.location_id, l.name AS location_name,
+            t.title AS ticket_title, t.status AS ticket_status, t.priority AS ticket_priority, ua.name AS assigned_name,
+            (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes,
+            EXISTS (SELECT 1 FROM inapp_notifications n WHERE n.user_id = $1 AND n.ticket_id = m.ticket_id AND n.link = '#/meus-pedidos' AND n.is_read = FALSE) AS novidade
+     FROM manutencoes m JOIN assets a ON a.id = m.asset_id
+     LEFT JOIN locations l ON l.id = m.location_id LEFT JOIN tickets t ON t.id = m.ticket_id LEFT JOIN users ua ON ua.id = t.assigned_user_id
+     WHERE m.pedido_por = $1 OR t.requester_id = $1
+     ORDER BY novidade DESC, (m.status IN ('devolvida','sem_conserto','cancelada')), m.created_at DESC LIMIT 200`, [req.user.id]);
+  res.json({ etapas: ETAPAS, itens: rows });
 });
 
 // Pedir manutenção: { asset_id, problema, ticket_id? }
@@ -138,10 +154,19 @@ router.patch('/:id(\\d+)', async (req, res) => {
     if (e.status) return res.status(e.status).json({ error: e.message });
     throw e;
   }
-  // quem pediu acompanha cada etapa
-  if (mudou && m.pedido_por && String(m.pedido_por) !== String(user.id)) {
-    await notify.createInApp(m.pedido_por, `Manutenção de ${m.name}: ${ETAPAS[novo].toLowerCase()}`,
-      `${m.name}${m.asset_tag ? ` (${m.asset_tag})` : ''} · ${ETAPAS[novo]}`, m.ticket_id, '#/manutencao').catch(() => {});
+  // quem pediu (e quem abriu o chamado) acompanha cada etapa em Meus pedidos > Manutenções (sininho de Meus pedidos)
+  if (mudou) {
+    const quem = new Set();
+    if (m.pedido_por) quem.add(String(m.pedido_por));
+    if (m.ticket_id) {
+      const tk = (await query('SELECT requester_id FROM tickets WHERE id = $1', [m.ticket_id])).rows[0];
+      if (tk && tk.requester_id) quem.add(String(tk.requester_id));
+    }
+    quem.delete(String(user.id));
+    for (const uid of quem) {
+      await notify.createInApp(uid, `Manutenção de ${m.name}: ${ETAPAS[novo].toLowerCase()}`,
+        `${m.name}${m.asset_tag ? ` (${m.asset_tag})` : ''} · ${ETAPAS[novo]}`, m.ticket_id, m.ticket_id ? '#/meus-pedidos' : '#/manutencao').catch(() => {});
+    }
   }
   res.json({ ok: true });
 });
