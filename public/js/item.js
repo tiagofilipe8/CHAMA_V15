@@ -173,12 +173,12 @@ const Item = {
       if (qtd && a.quantity !== undefined && a.quantity !== null) {
         partes.push(`<span class="it-chip it-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}" title="Sem etiqueta: contado por quantidade"><i class="bi bi-stack"></i>×${Number(a.quantity) || 0}</span>`);
       } else {
-        // as duas etiquetas: a da ORCIM e a da empresa (ex.: a do Grupo Beija-flor), sempre em maiúsculas
+        // as duas etiquetas: a da ORCIM sempre antes (ou o aviso de que falta) e depois a da empresa (ex.: a do Grupo Beija-flor), em maiúsculas
         const tagEmp = Item.campo(a, 'etiqueta_empresa');
         const empresa = Item.campo(a, 'entity_name', 'empresa');
         if (tag) partes.push(`<span class="it-chip it-etq" title="Etiqueta da ORCIM"><i class="bi bi-upc"></i>${esc(String(tag).toUpperCase())}</span>`);
-        if (tagEmp && o.etqEmpresa !== false) partes.push(`<span class="it-chip it-etq it-etq-emp" title="Etiqueta da ${esc(empresa || 'empresa')}"><i class="bi bi-tag-fill"></i>${esc(String(tagEmp).toUpperCase())}</span>`);
         if (!tag && o.semEtiqueta && !qtd) partes.push(`<span class="it-chip it-sem" title="Ainda sem a etiqueta da ORCIM"><i class="bi bi-upc"></i>${tagEmp ? 'sem a da ORCIM' : 'sem etiqueta'}</span>`);
+        if (tagEmp && o.etqEmpresa !== false) partes.push(`<span class="it-chip it-etq it-etq-emp" title="Etiqueta da ${esc(empresa || 'empresa')}"><i class="bi bi-tag-fill"></i>${esc(String(tagEmp).toUpperCase())}</span>`);
       }
     }
 

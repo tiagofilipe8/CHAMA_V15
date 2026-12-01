@@ -6,7 +6,7 @@
 //  - no topo: Abrir chamado (destaque) e Meus chamados (com sininho de novidade)
 //  - Atendimento: chamados, painel, score de urgência e rotas
 //  - Relatórios: causas e notas, relatórios em PDF
-//  - Equipamentos: inventario
+//  - Equipamentos: o estilo jogo (Inventário teste) e as suas subcategorias
 //  - Locais: localizacoes (empresa > posto)
 //  - Cadastros: usuarios, empresas, materiais, categorias
 //  - Sistema: perfis e permissoes, configuracoes (so o Administrador Mestre)
@@ -48,19 +48,12 @@ function buildNav(u) {
   if (atendimento.length === 1) items.push({ ...atendimento[0], g: 'g-solto' });
   else grupo('Atendimento', 'g-atend', atendimento);
 
-  // Equipamentos: Inventário e, logo abaixo (ligado por um "L"), o Estoque de T.I. de cada posto
+  // Equipamentos: só o estilo jogo e as suas subcategorias (as mesmas abas do topo da tela: Inventário, Pedidos,
+  //   Manutenção, Estoque da ORCIM e Relatório). As telas antigas (Inventário da Empresa, Estoque de T.I., Pedidos,
+  //   Itens em manutenção, Estoque da ORCIM e Relatório de inventário) saíram do menu, mas continuam abrindo pelos links.
   const equip = [];
-  // perfil Usuário: vê o inventário, o estoque e as manutenções só do local do seu cadastro
+  // perfil Usuário: vê o inventário e as manutenções só do local do seu cadastro
   const doLocal = Roles.presoAoLocal(u);
-  // cada inventário com a sua cor (a mesma do Inventário teste): Ativo verde, Estoque de T.I. azul, Estoque da ORCIM roxo
-  if (can('inventory.view')) equip.push({ g: 'cor-ativo', href: '#/inventory', icon: 'bi-hdd-stack', label: doLocal ? 'Inventário do local' : 'Inventário da Empresa' });
-  if (can('stock.withdraw') || can('inventory.view')) equip.push({ g: 'cor-estoque', href: '#/estoque', icon: 'bi-box-seam', label: 'Estoque de T.I.', sub: can('inventory.view') });
-  if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
-  if (can('inventory.view') || can('stock.withdraw')) equip.push({ href: '#/manutencao', icon: 'bi-tools', label: 'Itens em manutenção', sub: can('inventory.view') });
-  // Estoque da ORCIM: só a equipe da ORCIM (cuida do inventário e vê todas as empresas)
-  if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM' });
-  if (can('stock.report')) equip.push({ href: '#/inventario/relatorio', icon: 'bi-graph-up', label: 'Relatório de inventário' }); // item próprio, no mesmo nível do Inventário
-  // Inventário teste: o mesmo inventário em estilo videogame (as telas antigas continuam)
   if (can('inventory.view') || can('stock.withdraw')) {
     equip.push({ href: '#/inventario-teste', icon: 'bi-controller', label: 'Inventário teste' });
     // as abas do modo jogo também no menu, ligadas pelo "L" (cada uma abre a sua aba)
@@ -68,6 +61,7 @@ function buildNav(u) {
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/inventario-teste/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
+    if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });
   }
   grupo('Equipamentos', 'g-equip', equip);
 
@@ -354,7 +348,7 @@ function migalhasDoCaminho() {
   const [grupo, cor, icone] = moduloAtual();
   const hrefGrupo = {
     Atendimento: inicio,
-    Equipamentos: can('inventory.view') ? '#/inventory' : '#/estoque',
+    Equipamentos: '#/inventario-teste/inventario',
     Locais: Roles.isMaster(u) ? '#/admin/entities' : '#/admin/locations',
     Cadastros: can('users.manage') ? '#/admin/users' : null,
     Sistema: Roles.isMaster(u) ? '#/admin/settings' : null,
@@ -369,12 +363,12 @@ function migalhasDoCaminho() {
     lista.push({ txt: can('ticket.view_all') ? 'Chamados' : 'Meus chamados', href: '#/tickets' });
     lista.push({ txt: migalhaExtra || `Chamado #${m[1]}` });
   } else if ((m = path.match(/^\/inventory\/(\d+)/))) {
-    lista.push({ txt: Roles.presoAoLocal(u) ? 'Inventário do local' : 'Inventário da Empresa', href: '#/inventory' });
+    lista.push({ txt: 'Inventário', href: '#/inventario-teste/inventario' });
     lista.push({ txt: migalhaExtra || `Equipamento #${m[1]}` });
   } else if (path === '/inventory/agents') {
-    lista.push({ txt: Roles.presoAoLocal(u) ? 'Inventário do local' : 'Inventário da Empresa', href: '#/inventory' }, { txt: 'Agentes' });
+    lista.push({ txt: 'Inventário', href: '#/inventario-teste/inventario' }, { txt: 'Agentes' });
   } else if (path === '/estoque' && can('inventory.view')) {
-    lista.push({ txt: Roles.presoAoLocal(u) ? 'Inventário do local' : 'Inventário da Empresa', href: '#/inventory' }, { txt: 'Estoque de T.I.' });
+    lista.push({ txt: 'Inventário', href: '#/inventario-teste/inventario' }, { txt: 'Estoque de T.I.' });
   } else if (/^\/chat\/\d+/.test(path)) {
     lista.push({ txt: migalhaExtra || 'Conversa' });
   } else if (/^\/rotas\//.test(path)) {
@@ -430,8 +424,8 @@ function montarAbas(items) {
   const acha = (href) => items.find((i) => i.href === href && !i.cta);
   const equipe = Roles.can(u, 'dashboard.view');
   const cand = equipe
-    ? [['#/dashboard', 'Painel'], [acha('#/tickets') ? '#/tickets' : '#/mine', 'Chamados'], ['#/rotas', 'Rotas'], ['#/inventory', 'Inventário'], ['#/estoque', 'Estoque']]
-    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos', 'Pedidos'], ['#/inventory', 'Inventário'], ['#/estoque', 'Estoque'], ['#/manutencao', 'Manutenção']];
+    ? [['#/dashboard', 'Painel'], [acha('#/tickets') ? '#/tickets' : '#/mine', 'Chamados'], ['#/rotas', 'Rotas'], ['#/inventario-teste/inventario', 'Inventário']]
+    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos', 'Pedidos'], ['#/inventario-teste/inventario', 'Inventário'], ['#/inventario-teste/manutencao', 'Manutenção']];
   const abas = cand.filter(([h]) => acha(h)).slice(0, 3).map(([href, label]) => ({ href, label, icon: acha(href).icon }));
   const ESPELHO = { '#/mine': '#nav-mine .nav-bell b', '#/meus-pedidos': '#nav-pedidos .nav-bell b', '#/rotas': '#nav-rotas.nav-item .nav-rotas-n' };
   if (!equipe) ESPELHO['#/tickets'] = '#nav-mine .nav-bell b';
