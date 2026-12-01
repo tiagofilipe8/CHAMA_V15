@@ -4416,3 +4416,45 @@ body.ij-aberta { overflow: hidden; }
 [data-bs-theme="dark"] .ig-loc.ig-loc-orcim .ig-loc-nome small { color: var(--muted); }
 [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
 [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"], [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit, [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-abas { background-image: none; }
+
+/* ---------- Inventário (01/12): o local numa grade só, com seções (Em uso · Guardado · A caminho e fora) ---------- */
+.ig-dois > [hidden] { display: none !important; }
+.ig-inv[data-tipo="local"] { --inv: #0e7c66; }
+[data-bs-theme="dark"] .ig-inv[data-tipo="local"] { --inv: #3fd1ae; }
+.ig-local > .ig-tit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ig-tit-conta { font-size: .76rem; font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.ig-mandar-bt { margin-left: auto; }
+.ig-chips { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.ig-chips button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--card); color: var(--muted);
+  border-radius: 999px; padding: 3px 10px; font-size: .76rem; font-weight: 600; }
+.ig-chips button small { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ig-chips button:hover { color: var(--ink); background: var(--surface-2); }
+.ig-chips button.on { background: #e6f4f1; border-color: #9fd6c8; color: #0b5d4c; }
+.ig-chips button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.ig-chips .ig-chip-prob { color: #b45309; }
+.ig-chips .ig-chip-prob.on { background: #fef3c7; border-color: #f5c26b; color: #92400e; }
+.ig-secoes { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 0 10px; }
+.ig-sec + .ig-sec { border-top: 1px dashed var(--border); }
+.ig-sec-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px 0; font-size: .8rem; color: var(--ink); }
+.ig-sec-cab b { font-weight: 700; }
+.ig-sec-cab small { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ig-sec-dica { margin-left: auto; font-size: .72rem; color: var(--muted); }
+.ig-sec-uso .ig-sec-cab > i { color: #16a34a; }
+.ig-sec-guardado .ig-sec-cab > i { color: #2563eb; }
+.ig-sec-vem .ig-sec-cab > i { color: #64748b; }
+.ig .ig-secoes .ig-grade.so-linha { min-height: 0; background: transparent; justify-content: start; padding: 8px 14px 10px; }
+@media (max-width: 991px) { .ig-secoes { overflow: visible; } }
+/* mandando da ORCIM: o local de destino marcado na lista */
+.ig-loc.ig-destino { outline: 2px dashed #a77b4a; outline-offset: -2px; background: #fbf6ed; }
+@media (prefers-reduced-motion: no-preference) { .ig-loc.ig-destino { animation: igDestino 1.6s ease-in-out infinite; } }
+@keyframes igDestino { 50% { outline-color: rgba(167,123,74,.35); } }
+/* da ORCIM para um local: guardado ou já em uso */
+.ig-dest { display: grid; gap: 6px; margin-top: 10px; }
+.ig-dest label { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: .82rem; }
+.ig-dest label:has(input:checked) { border-color: var(--primary); background: #e6f4f1; }
+.ig-dest input { margin-top: 3px; }
+.ig-dest small { display: block; color: var(--muted); font-size: .72rem; }
+[data-bs-theme="dark"] .ig-chips button.on { background: rgba(63,209,174,.15); border-color: rgba(63,209,174,.45); color: #8ee6cf; }
+[data-bs-theme="dark"] .ig-chips .ig-chip-prob.on { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.45); color: #fbbf24; }
+[data-bs-theme="dark"] .ig-loc.ig-destino { background: rgba(201,160,106,.1); }
+[data-bs-theme="dark"] .ig-dest label:has(input:checked) { background: rgba(63,209,174,.12); }
