@@ -93,6 +93,24 @@ const Rotas = (() => {
   // ---------------- Ponto de partida das contas (km, tempo e Google Maps) ----------------
   //   padrão: a localização atual (o navegador informa); dá para trocar para a Base da ORCIM (Dados da empresa).
   //   A escolha fica guardada neste navegador (rotas_prefs.saida). Sem acesso à localização: usa a base, se tiver.
+  // Leaflet (o mapa) só carrega quando precisa: fica em /vendor/leaflet (BSD-2). O fundo vem do OpenStreetMap
+  //   (grátis, com o crédito no canto; precisa de internet). Sem o Leaflet, a tela segue sem o mapa.
+  let leafletP = null;
+  const carregarLeaflet = () => {
+    if (window.L && window.L.map) return Promise.resolve(window.L);
+    if (leafletP) return leafletP;
+    leafletP = new Promise((resolve) => {
+      if (!document.querySelector('link[href="/vendor/leaflet/leaflet.css"]')) {
+        const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
+      }
+      const s = document.createElement('script'); s.src = '/vendor/leaflet/leaflet.js';
+      s.onload = () => resolve(window.L || null);
+      s.onerror = () => { leafletP = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+    return leafletP;
+  };
+
   const Saida = {
     cache: null,
     negado: false,
@@ -524,6 +542,8 @@ const Rotas = (() => {
     // ponto de partida das contas: a localização atual (padrão) ou a Base da ORCIM
     let saida = Saida.ler(temBase);
     let passo = plano ? 2 : 1; // editando: já abre nos locais (o dia e o técnico vêm da rota)
+    // o mapa do passo 2: a tela redesenha a cada clique, então o mapa guarda onde a pessoa deixou (centro e zoom)
+    let mapaAtual = null; let vistaMapa = null;
     let escolhidos = []; // ids dos locais da rota
     let modoOrdem = 'curto'; // 'curto' (o sistema calcula) | 'manual' (a pessoa arrastou)
     let ordemManual = null; let fimId = '';
@@ -655,6 +675,7 @@ const Rotas = (() => {
       const estradaH = res.trechos.reduce((s, d) => s + d, 0) / U.VELOCIDADE;
       escolhidos = ordem.map((p) => String(p.location_id));
       escolhidos.forEach((id) => jaSugeridos.add(id));
+      vistaMapa = null; // sugestão nova: o mapa enquadra a rota nova
       modoOrdem = 'curto'; ordemManual = null; fimId = '';
       // operação parada que ficou de fora (longe demais para caber): avisa pelo nome
       const paradaFora = livres.filter((p) => !rota.includes(p) && U.temParada(p.chamados || [])).map((p) => p.location_name);
@@ -745,7 +766,72 @@ const Rotas = (() => {
         <button type="button" class="btn btn-sm btn-link" data-ir2="1"><i class="bi bi-pencil"></i> trocar</button></div>`;
     };
 
-    // ---- etapa 2: locais e ordem (uma tela só) ----    // ---- etapa 2: locais e ordem (uma tela só) ----
+    // ---- mapa (Leaflet + OpenStreetMap) ----
+    //   cada local da empresa com coordenadas: a cor é a urgência (vermelho = operação parada ou score alto,
+    //   laranja = médio, verde = baixo, cinza = sem chamado); as paradas da rota com o número e a linha da viagem
+    //   saindo do ponto de partida. Clicar num local põe ou tira da rota.
+    function desenharMapa(ordem, inicio, cand) {
+      const box = $('#ro-mapa'); if (!box) return;
+      carregarLeaflet().then((L) => {
+        if (!document.body.contains(box)) return;
+        if (!L) { box.innerHTML = '<div class="ro-mapa-off"><i class="bi bi-map"></i> Não deu para abrir o mapa agora. O resto da tela funciona normal.</div>'; return; }
+        if (mapaAtual) { mapaAtual.remove(); mapaAtual = null; }
+        const mapa = L.map(box, { scrollWheelZoom: false, zoomControl: true });
+        mapaAtual = mapa;
+        const fundo = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 18, referrerPolicy: 'strict-origin-when-cross-origin',
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+        }).addTo(mapa);
+        fundo.on('tileerror', () => box.classList.add('sem-net'));
+        fundo.on('tileload', () => box.classList.remove('sem-net'));
+        const naRota = new Map(ordem.map((p, i) => [String(p.location_id), i + 1]));
+        const ids = new Set([...cand.map(String), ...escolhidos.map(String), ...locaisCoord.map((l) => String(l.id))]);
+        const pontos = [];
+        ids.forEach((id) => {
+          const p = pegar(id); if (!p || !temPonto(p)) return;
+          const n = naRota.get(id);
+          const qtdCh = (p.chamados || []).length;
+          const parada = U.temParada(p.chamados || []);
+          const tom = parada || Number(p.score) >= U.ALVO_LOCAL ? 'quente' : Number(p.score) >= 6 ? 'morno' : qtdCh ? 'calmo' : 'nada';
+          const tam = n ? 28 : tom === 'nada' ? 12 : 20;
+          const html = n ? `<span class="rm-pin rm-${tom} rm-na-rota">${n}</span>` : `<span class="rm-pin rm-${tom}">${parada ? '<i class="bi bi-fire"></i>' : ''}</span>`;
+          const m = L.marker([p.lat, p.lng], {
+            icon: L.divIcon({ className: 'rm-ico', html, iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2] }),
+            zIndexOffset: n ? 1000 : parada ? 600 : qtdCh ? 300 : 0, title: p.location_name, keyboard: true, riseOnHover: true,
+          });
+          const info = [qtdCh ? `${qtdCh} chamado(s) · score ${U.n1(p.score)}` : 'sem chamado aberto', parada ? 'operação parada' : '',
+            jaTemRota[id] ? `já tem rota ${nomeDia(jaTemRota[id])}` : ''].filter(Boolean).join(' · ');
+          m.bindTooltip(`<b>${esc(p.location_name)}</b><br><small>${esc(info)}</small><br><small class="rm-acao">${n ? `parada ${n} da rota · clique para tirar` : 'clique para pôr na rota'}</small>`,
+            { direction: 'top', offset: [0, -tam / 2] });
+          m.on('click', () => {
+            if (n) escolhidos = escolhidos.filter((x) => x !== id); else if (!escolhidos.includes(id)) escolhidos.push(id);
+            ajustou(); pintar();
+          });
+          m.addTo(mapa);
+          if (n || qtdCh) pontos.push([p.lat, p.lng]);
+        });
+        // a linha da viagem: saída -> paradas, na ordem
+        const linha = [...(temPonto(inicio) ? [[inicio.lat, inicio.lng]] : []), ...ordem.filter(temPonto).map((p) => [p.lat, p.lng])];
+        if (linha.length > 1) L.polyline(linha, { color: '#2563eb', weight: 3, opacity: 0.8, dashArray: '7 6' }).addTo(mapa);
+        if (temPonto(inicio)) {
+          L.marker([inicio.lat, inicio.lng], { icon: L.divIcon({ className: 'rm-ico', html: '<span class="rm-saida"><i class="bi bi-house-door-fill"></i></span>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 1200 })
+            .bindTooltip(`<b>Saída</b><br><small>${esc(inicio.location_name || 'sua localização')}</small>`, { direction: 'top' }).addTo(mapa);
+        }
+        if (vistaMapa) mapa.setView(vistaMapa.c, vistaMapa.z, { animate: false });
+        else {
+          const foco = linha.length ? linha : pontos;
+          if (foco.length > 1) mapa.fitBounds(L.latLngBounds(foco).pad(0.15), { maxZoom: 14, animate: false });
+          else if (foco.length === 1) mapa.setView(foco[0], 13, { animate: false });
+          else mapa.setView([-19.92, -43.94], 10, { animate: false });
+        }
+        mapa.on('moveend', () => { vistaMapa = { c: mapa.getCenter(), z: mapa.getZoom() }; });
+        // a roda do mouse só dá zoom depois de clicar no mapa (para não prender a rolagem da página)
+        mapa.on('click focus', () => mapa.scrollWheelZoom.enable());
+        mapa.on('mouseout', () => mapa.scrollWheelZoom.disable());
+      });
+    }
+
+    // ---- etapa 2: locais e ordem (uma tela só) ----
     //   à esquerda os locais, do mais urgente para o menos (marcar = entra na rota); à direita a rota na ordem da visita.
     function telaRota() {
       const cand = candidatos();
@@ -777,6 +863,12 @@ const Rotas = (() => {
         ${varinhaHtml()}
         ${resumoBloco(ordem, inicio, url)}
         ${Saida.bloco(saida, temBase, nomeBase)}
+        <div class="ro-mapa-box">
+          <div class="ro-mapa" id="ro-mapa" aria-label="Mapa dos locais e da rota"></div>
+          <div class="ro-mapa-leg"><span><i class="rm-pin rm-quente"></i>urgente / operação parada</span><span><i class="rm-pin rm-morno"></i>médio</span>
+            <span><i class="rm-pin rm-calmo"></i>baixo</span><span><i class="rm-pin rm-nada"></i>sem chamado</span><span><i class="rm-pin rm-na-rota rm-calmo">1</i>parada da rota</span>
+            <span class="ms-auto">clique num local para pôr ou tirar da rota</span></div>
+        </div>
         <div class="ro-montar">
           <section class="ro-col ro-col-locais" aria-label="Locais">
             <h6 class="ro-lista-tit">Locais mais urgentes <small>${cand.length} com chamado aberto, do mais urgente para o menos · marque para pôr na rota</small></h6>
@@ -855,6 +947,7 @@ const Rotas = (() => {
       tela.querySelectorAll('[data-desce]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.desce, 1)));
       tela.querySelectorAll('[data-tira]').forEach((b) => b.addEventListener('click', () => { escolhidos = escolhidos.filter((x) => x !== String(b.dataset.tira)); ajustou(); pintar(); }));
       if ($('#ro-ordem')) arrastavel($('#ro-ordem'), (ids) => { ordemManual = ids; modoOrdem = 'manual'; pintar(); });
+      desenharMapa(ordem, inicio, cand);
       tela.querySelectorAll('[data-ir2]').forEach((b) => b.addEventListener('click', () => ir(Number(b.dataset.ir2))));
     }
 
@@ -938,6 +1031,7 @@ const Rotas = (() => {
         const n = Number(b.dataset.ir);
         b.classList.toggle('atual', n === passo); b.classList.toggle('feito', n < passo);
       });
+      if (mapaAtual) { mapaAtual.remove(); mapaAtual = null; }
       if (passo === 1) telaDia(); else if (passo === 2) telaRota(); else tela3();
     }
     pintar();

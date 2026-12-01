@@ -4076,3 +4076,23 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: brightness(1.08
 [data-bs-theme="dark"] .ingresso { background: rgba(239,68,68,.16); color: #fca5a5 !important; box-shadow: inset 0 0 0 1px rgba(248,113,113,.38); }
 a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; background: #fbdada; }
 [data-bs-theme="dark"] a:hover > .ingresso, [data-bs-theme="dark"] .ingresso:hover { background: rgba(239,68,68,.24); }
+
+/* ---------- Montar rota: mapa (Leaflet + OpenStreetMap) ---------- */
+.ro-mapa-box { margin: 4px 0 12px; }
+.ro-mapa { position: relative; z-index: 0; isolation: isolate; height: 340px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; background: #e5e7eb; }
+.ro-mapa .leaflet-control-attribution { font-size: 10px; }
+.ro-mapa.sem-net::after { content: 'Sem internet: o fundo do mapa não carregou'; position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 1000;
+  background: rgba(15,23,42,.8); color: #fff; font-size: .74rem; padding: 3px 10px; border-radius: 999px; pointer-events: none; }
+.ro-mapa-off { height: 100%; display: grid; place-items: center; color: var(--muted); font-size: .84rem; }
+.rm-ico { background: none; border: 0; }
+.rm-pin { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); color: #fff; font-size: 11px; font-style: normal; }
+.rm-quente { background: #dc2626; } .rm-morno { background: #f97316; } .rm-calmo { background: #16a34a; } .rm-nada { background: #94a3b8; }
+.rm-pin.rm-na-rota { font-weight: 800; font-size: 13px; box-shadow: 0 0 0 2px #1e3a8a, 0 2px 6px rgba(0,0,0,.4); }
+.rm-saida { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: #2563eb; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); font-size: 13px; }
+.ro-mapa .leaflet-tooltip { font-size: .76rem; line-height: 1.3; }
+.ro-mapa .rm-acao { color: #2563eb; }
+.ro-mapa-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: .72rem; color: var(--muted); margin-top: 6px; }
+.ro-mapa-leg > span { display: inline-flex; align-items: center; gap: 5px; }
+.ro-mapa-leg .rm-pin { display: inline-grid; width: 12px; height: 12px; border-width: 1.5px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); font-size: 8px; }
+.ro-mapa-leg .rm-pin.rm-na-rota { width: 15px; height: 15px; font-size: 9px; box-shadow: 0 0 0 1.5px #1e3a8a; }
+@media (max-width: 767px) { .ro-mapa { height: 260px; } .ro-mapa-leg .ms-auto { margin-left: 0 !important; } }
