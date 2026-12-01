@@ -16,7 +16,7 @@ const Jogo = (() => {
     const preso = Roles.presoAoLocal(u());
     const lista = [
       ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário', can('inventory.view') || can('stock.withdraw')],
-      ['pedidos', '#/inventario-teste/pedidos', 'bi-cart3', 'Pedidos', can('inventory.view') && !preso],
+      ['pedidos', '#/pedidos', 'bi-cart3', 'Pedidos', can('inventory.view') && !preso],
       ['manutencao', '#/inventario-teste/manutencao', 'bi-tools', 'Manutenção', can('inventory.view') || can('stock.withdraw')],
       ['relatorio', '#/inventario-teste/relatorio', 'bi-bar-chart-line', 'Relatório', can('stock.report')],
     ].filter((x) => x[4]);

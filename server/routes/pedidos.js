@@ -47,7 +47,7 @@ router.get('/', async (req, res) => {
             e.name AS entity_name, l.name AS location_name, u.name AS requester_name, a.name AS assigned_name,
             (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe,
                      'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'asset_id', m.asset_id,
-                     'asset_ids', m.asset_ids, 'asset_type', m.asset_type, 'price', m.price,
+                     'asset_ids', m.asset_ids, 'asset_type', m.asset_type, 'price', m.price, 'fornecedor', m.fornecedor, 'nota_fiscal', m.nota_fiscal,
                      'location_id', m.location_id, 'location_name', lm.name, 'etapas', m.etapas, 'previsao', m.previsao, 'origem_orcim', m.origem_orcim, 'origem_local', m.origem_local, 'tipo', m.tipo, 'sugestao', m.sugestao AND m.material_id IS NULL) ORDER BY m.id)
                FROM ticket_materials m LEFT JOIN locations lm ON lm.id = m.location_id WHERE m.ticket_id = t.id) AS materiais
      FROM tickets t

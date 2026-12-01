@@ -189,6 +189,7 @@ const ItemJanela = (() => {
         ${campo('Setor', esc(a.department || ''))}
         ${campo('Preço', preco)}
         ${campo('Comprado em', esc(dataBr(a.purchase_date)))}
+        ${campo('Compra', esc([a.fornecedor, a.nota_fiscal ? `NF ${a.nota_fiscal}` : ''].filter(Boolean).join(' · ')))}
         ${campo('Garantia até', esc(dataBr(a.warranty_expiration)))}
       </div>
       ${a.description ? `<div class="ij-texto"><span>Descrição</span><p>${esc(a.description)}</p></div>` : ''}

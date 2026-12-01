@@ -45,7 +45,7 @@ const PedidoUI = (() => {
   // próxima etapa de cada item: o que o botão diz e faz
   const PROXIMA = {
     solicitado: { nome: 'Atender', ic: 'bi-hand-index-thumb', cls: 'btn-primary', acao: 'atender', dica: 'Dizer de onde sai: estoque do local, ORCIM ou compra' },
-    comprado: { nome: 'Na ORCIM', cls: 'btn-outline-primary', acao: 'chegou', dica: 'Próxima etapa: chegou na ORCIM (já muda)' },
+    comprado: { nome: 'Receber', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', dica: 'Chegou na ORCIM: confira o preço e, se for equipamento, a série e a etiqueta de cada unidade' },
     chegou: { nome: 'Levar ao local', cls: 'btn-outline-primary', acao: 'atender', dica: 'Próxima etapa: montar rota ou entregar direto' },
     rota: { nome: 'Entregue', cls: 'btn-outline-success', acao: 'entregar', dica: 'Próxima etapa: entregue no local' },
   };
@@ -75,6 +75,7 @@ const PedidoUI = (() => {
       vePreco ? (m.price !== undefined && m.price !== null
         ? `<span title="Preço de cada unidade">${invMoeda(m.price)}/un${Number(m.quantity) > 1 && total !== null ? ` · <b>${invMoeda(total)}</b>` : ''}</span>`
         : `<span class="pd-falta" title="Preço ainda não informado">sem preço</span>`) : '',
+      m.fornecedor || m.nota_fiscal ? `<span title="Compra"><i class="bi bi-receipt"></i>${esc([m.fornecedor, m.nota_fiscal ? `NF ${m.nota_fiscal}` : ''].filter(Boolean).join(' · '))}</span>` : '',
       grupo !== 'cons' ? `<span title="Tipo do equipamento no inventário"><i class="bi bi-tag"></i>${esc(INV_TYPES[m.asset_type || 'PERIPHERAL'] || '')}</span>` : '',
       bloqueado ? '' : prev
         ? `<span class="${prev < hoje ? 'pd-atraso' : ''}" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><i class="bi bi-calendar-event"></i>prev. ${prev.slice(8, 10)}/${prev.slice(5, 7)}${prev < hoje ? ' · atrasada' : ''}</span>`
@@ -91,7 +92,7 @@ const PedidoUI = (() => {
     // o botão diz qual é a próxima etapa (Atender abre a janela; Na ORCIM e Entregue já fazem a mudança)
     const px = PROXIMA[st];
     const botao = bloqueado || !px ? '' : `<button type="button" class="btn btn-sm ${px.cls} pd-prox" data-prox="${px.acao}" title="${esc(px.dica)}">
-        <i class="bi ${st === 'solicitado' ? px.ic : 'bi-arrow-right'}"></i> ${esc(px.nome)}</button>`;
+        <i class="bi ${px.ic || 'bi-arrow-right'}"></i> ${esc(px.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
       <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span>
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
@@ -239,6 +240,102 @@ const PedidoUI = (() => {
     bm.show();
   }
 
+  // ---------------- Receber: chegou na ORCIM ----------------
+  //   Confere a quantidade e o preço, guarda o fornecedor e a nota fiscal e, se for equipamento, os dados de cada
+  //   unidade (etiqueta da ORCIM, etiqueta da empresa, nº de série, fabricante, modelo e garantia). Depois passa
+  //   o item para "Na ORCIM". Periférico e consumível: só quantidade, preço, fornecedor e nota.
+  async function receber(t, m, { vePreco }, depois) {
+    const url = `/tickets/${t.id}/materials/${m.id}`;
+    const ids = (m.asset_ids || []).filter(Boolean);
+    const itens = (await Promise.all(ids.map((id) => API.get(`/inventory/assets/${id}`).catch(() => null)))).filter(Boolean);
+    const unidades = itens.filter((a) => a.controle !== 'quantidade');
+    const porQtd = itens.filter((a) => a.controle === 'quantidade');
+    const grupo = grupoDe(m);
+    const nomeTipo = { etq: 'Equipamento', sem: 'Periférico', cons: 'Consumível' }[grupo] || 'Item';
+    const hoje = new Date().toLocaleDateString('sv-SE');
+    const comprado = m.etapas && m.etapas.comprado ? String(m.etapas.comprado).slice(0, 10) : hoje;
+    const empresa = t.entity_name || 'empresa';
+    const unidade = (a, i) => `<fieldset class="pd-unidade" data-id="${a.id}">
+        <legend>Unidade ${i + 1} de ${unidades.length}${i === 0 && unidades.length > 1 ? ' <button type="button" class="btn btn-sm btn-link p-0 ms-2" data-copiar>copiar fabricante, modelo e garantia para as outras</button>' : ''}</legend>
+        <div class="row g-2">
+          <label class="col-md-4"><span>Etiqueta da ORCIM</span><input class="form-control form-control-sm inv-etq" data-f="asset_tag" maxlength="60" value="${esc(a.asset_tag || '')}" placeholder="a que foi colada"></label>
+          <label class="col-md-4"><span>Etiqueta da ${esc(empresa)}</span><input class="form-control form-control-sm inv-etq" data-f="etiqueta_empresa" maxlength="60" value="${esc(a.etiqueta_empresa || '')}" placeholder="se tiver"></label>
+          <label class="col-md-4"><span>Nº de série *</span><input class="form-control form-control-sm inv-upper" data-f="serial_number" maxlength="120" value="${esc(a.serial_number || '')}"></label>
+          <label class="col-md-4"><span>Fabricante</span><input class="form-control form-control-sm inv-upper" data-f="manufacturer" maxlength="120" value="${esc(a.manufacturer || '')}"></label>
+          <label class="col-md-4"><span>Modelo</span><input class="form-control form-control-sm inv-upper" data-f="model" maxlength="120" value="${esc(a.model || '')}"></label>
+          <label class="col-md-4"><span>Garantia até</span><input type="date" class="form-control form-control-sm" data-f="warranty_expiration" value="${a.warranty_expiration ? String(a.warranty_expiration).slice(0, 10) : ''}"></label>
+        </div></fieldset>`;
+    const md = document.createElement('div');
+    md.className = 'modal fade pd-receber';
+    md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-arrow-in-down me-1"></i> Receber na ORCIM</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <div class="pd-rec-cab">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etiqueta: false })}
+          <small>${esc(nomeTipo)} · <b>${esc(String(m.quantity))} ${esc(m.unit || 'un')}</b> · chamado ${ingresso(t.id)} · vai para ${esc(m.location_name || t.location_name || 'o posto')}</small></div>
+        <section class="pd-rec-sec"><h6><i class="bi bi-receipt"></i> Compra</h6>
+          <div class="row g-2">
+            ${vePreco ? `<label class="col-md-3"><span>Preço de cada unidade *</span><input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco value="${m.price ?? ''}" placeholder="0,00"></label>` : ''}
+            <label class="col-md-${vePreco ? 3 : 4}"><span>Comprado em</span><input type="date" class="form-control form-control-sm" data-comprado value="${comprado}"></label>
+            <label class="col-md-${vePreco ? 3 : 4}"><span>Fornecedor</span><input class="form-control form-control-sm" data-fornecedor maxlength="120" value="${esc(m.fornecedor || '')}" placeholder="loja ou distribuidor"></label>
+            <label class="col-md-${vePreco ? 3 : 4}"><span>Nota fiscal</span><input class="form-control form-control-sm" data-nota maxlength="60" value="${esc(m.nota_fiscal || '')}" placeholder="número da NF"></label>
+          </div>
+          ${vePreco ? '<small class="pd-rec-total" data-total></small>' : ''}
+        </section>
+        ${unidades.length ? `<section class="pd-rec-sec"><h6><i class="bi bi-upc"></i> Cada unidade <small>a etiqueta pode ficar para depois: a ficha avisa que falta</small></h6>${unidades.map(unidade).join('')}</section>`
+    : `<section class="pd-rec-sec"><h6><i class="bi bi-stack"></i> Quantidade</h6><p class="mb-0">Chegaram <b>${esc(String(m.quantity))} ${esc(m.unit || 'un')}</b> de ${esc(m.name)}. ${grupo === 'cons' ? 'Consumível: entra contado junto, sem etiqueta.' : 'Periférico: entra contado junto, sem etiqueta.'}</p></section>`}
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary btn-sm" data-ok><i class="bi bi-check2"></i> Receber na ORCIM</button></div>
+    </div></div>`;
+    document.body.appendChild(md);
+    const bm = new bootstrap.Modal(md);
+    md.addEventListener('hidden.bs.modal', () => md.remove());
+    // maiúsculas enquanto digita (etiqueta, série, fabricante, modelo)
+    md.querySelectorAll('.inv-upper, .inv-etq').forEach((i) => i.addEventListener('input', () => { const p = i.selectionStart; i.value = i.value.toUpperCase(); try { i.setSelectionRange(p, p); } catch { /* ok */ } }));
+    // a unidade marcada com erro volta ao normal quando a pessoa digita nela
+    md.querySelectorAll('.pd-unidade').forEach((u) => u.addEventListener('input', () => u.classList.remove('erro')));
+    // total ao lado do preço
+    const precoIn = md.querySelector('[data-preco]');
+    const pintarTotal = () => { const box = md.querySelector('[data-total]'); if (!box) return; const p = Number(precoIn.value); box.textContent = precoIn.value !== '' && p >= 0 ? `Total: ${invMoeda(p * (Number(m.quantity) || 1))}` : ''; };
+    if (precoIn) { precoIn.addEventListener('input', pintarTotal); pintarTotal(); }
+    // a primeira unidade preenchida vale para as outras (fabricante, modelo, garantia)
+    md.querySelector('[data-copiar]')?.addEventListener('click', () => {
+      const [primeira, ...resto] = md.querySelectorAll('.pd-unidade');
+      resto.forEach((fs) => ['manufacturer', 'model', 'warranty_expiration'].forEach((k) => { fs.querySelector(`[data-f="${k}"]`).value = primeira.querySelector(`[data-f="${k}"]`).value; }));
+      toast('Copiado para as outras unidades.', 'success');
+    });
+    md.querySelector('[data-ok]').addEventListener('click', async () => {
+      const b = md.querySelector('[data-ok]');
+      const preco = precoIn ? precoIn.value.trim() : '';
+      if (precoIn && (preco === '' || Number(preco) < 0)) { toast('Informe o preço de cada unidade.', 'warning'); precoIn.focus(); return; }
+      const fornecedor = md.querySelector('[data-fornecedor]').value.trim();
+      const nota = md.querySelector('[data-nota]').value.trim();
+      const dataCompra = md.querySelector('[data-comprado]').value || null;
+      const fsets = [...md.querySelectorAll('.pd-unidade')];
+      md.querySelectorAll('.pd-unidade.erro').forEach((x) => x.classList.remove('erro'));
+      const semSerie = fsets.find((fs) => !fs.querySelector('[data-f="serial_number"]').value.trim());
+      if (semSerie) { semSerie.classList.add('erro'); semSerie.querySelector('[data-f="serial_number"]').focus(); toast('Preencha o nº de série de cada unidade.', 'warning'); return; }
+      const semEtq = fsets.filter((fs) => !fs.querySelector('[data-f="asset_tag"]').value.trim()).length;
+      if (semEtq && !await confirmDialog({ title: 'Receber sem a etiqueta da ORCIM?', body: `${semEtq} unidade(s) ainda sem a etiqueta da ORCIM. Dá para preencher depois: a ficha do item fica com o aviso.`, confirmText: 'Receber assim' })) return;
+      b.disabled = true;
+      try {
+        // 1) cada unidade (uma etiqueta repetida para aqui, antes de mudar a etapa)
+        for (const fs of fsets) {
+          const corpo = { purchase_date: dataCompra, fornecedor: fornecedor || null, nota_fiscal: nota || null };
+          fs.querySelectorAll('[data-f]').forEach((i) => { const v = i.value.trim(); corpo[i.dataset.f] = v ? (i.type === 'date' ? v : v.toUpperCase()) : null; });
+          try { await API.patch(`/inventory/assets/${fs.dataset.id}`, corpo); } catch (err) { fs.classList.add('erro'); throw err; }
+        }
+        // periférico e consumível: o registro contado junto também guarda a compra
+        for (const a of porQtd) await API.patch(`/inventory/assets/${a.id}`, { purchase_date: dataCompra, fornecedor: fornecedor || null, nota_fiscal: nota || null });
+        // 2) a linha do pedido: preço, fornecedor, nota e a etapa "Na ORCIM"
+        await API.post(`${url}/status`, { status: 'chegou', ...(precoIn ? { price: preco } : {}), fornecedor: fornecedor || null, nota_fiscal: nota || null });
+        bm.hide();
+        toast(`${m.name}: recebido na ORCIM.`, 'success');
+        if (depois) depois();
+      } catch (err) { b.disabled = false; showError(err); }
+    });
+    bm.show();
+  }
+
   // liga os campos de uma lista de itens (salva sozinho ao mudar) e o botão da próxima etapa
   function ligar(raiz, depois) {
     raiz.querySelectorAll('.pd-editavel').forEach((row) => {
@@ -267,6 +364,7 @@ const PedidoUI = (() => {
       botao.addEventListener('click', async () => {
         const acao = botao.dataset.prox;
         if (acao === 'atender') { abrir(); return; }
+        if (acao === 'receber') { receber(dados.t, dados.m, dados.op, depois); return; }
         botao.disabled = true;
         try {
           if (acao === 'chegou') {
@@ -284,7 +382,7 @@ const PedidoUI = (() => {
       });
     });
   }
-  return { linhaItem, ligar, atender, perguntarDestino, grupoDe };
+  return { linhaItem, ligar, atender, receber, perguntarDestino, grupoDe };
 })();
 window.PedidoUI = PedidoUI;
 
@@ -292,10 +390,11 @@ Views.pedidos = async function pedidos(el) {
   const user = API.user || {};
   const podeMudar = Roles.can(user, 'inventory.manage') || Roles.can(user, 'ticket.work') || Roles.isMaster(user);
   const vePreco = Roles.can(user, 'inventory.secrets');
-  let prefs = { situacao: 'pendentes', posto: '', etapa: '', grupo: '' };
+  let prefs = { situacao: 'pendentes', posto: '', etapa: '', grupo: '', semPreco: false };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('pedidos_prefs') || '{}') }; } catch { /* padrão */ }
   const salvar = () => { try { localStorage.setItem('pedidos_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ } };
   el.innerHTML = `
+    ${typeof Jogo !== 'undefined' ? `<div class="pd-modos mb-3">${Jogo.abas('pedidos')}</div>` : ''}
     <div class="card panel-card mb-3"><div class="card-body py-2 iv-filtros">
       <div class="seg" role="group">
         <button type="button" data-sit="pendentes">Falta entregar</button>
@@ -306,7 +405,7 @@ Views.pedidos = async function pedidos(el) {
     </div></div>
     ${podeMudar ? `<div class="pd-dica small text-muted mb-2"><i class="bi bi-info-circle"></i> Clique no item (ou em <b>Atender</b>) e diga de onde ele sai:
       <b>tem no estoque do local</b> (quem pediu pega lá), <b>tem na ORCIM</b> (separa) ou <b>comprar</b> (já entra no inventário com o preço).
-      Etapas: <b>Pedido → Comprado → Na ORCIM → A caminho do local → Entregue</b>. Quem pediu acompanha em Meus pedidos e é avisado a cada etapa.</div>` : ''}
+      Etapas: <b>Pedido → Comprado → Receber (Na ORCIM) → A caminho do local → Entregue</b>. Em <b>Receber</b>, confira o preço e, se for equipamento, a série e a etiqueta de cada unidade. Quem pediu acompanha em Meus pedidos.</div>` : ''}
     <div class="pd-resumo mb-2" id="pd-resumo"></div>
     <div id="pd-lista">${spinner()}</div>`;
   const selPosto = el.querySelector('#pd-posto');
@@ -332,25 +431,29 @@ Views.pedidos = async function pedidos(el) {
   function desenhar() {
     const lista = ultima || [];
     const box = el.querySelector('#pd-lista');
-    const conta = {}; const contaG = {}; let valor = 0;
+    const conta = {}; const contaG = {}; let valor = 0; let semPreco = 0;
     lista.forEach((t) => (t.materiais || []).forEach((m) => {
       conta[m.status] = (conta[m.status] || 0) + 1;
       if (!['entregue', 'cancelado'].includes(m.status)) contaG[PedidoUI.grupoDe(m)] = (contaG[PedidoUI.grupoDe(m)] || 0) + 1;
       if (m.price !== undefined && m.price !== null && m.status !== 'cancelado') valor += Number(m.price) * Number(m.quantity || 1);
+      else if (vePreco && !['cancelado', 'entregue'].includes(m.status) && !m.origem_local && !m.origem_orcim) semPreco += 1;
     }));
     if (prefs.etapa && !conta[prefs.etapa]) prefs.etapa = '';
+    if (prefs.semPreco && !semPreco) prefs.semPreco = false;
     el.querySelector('#pd-resumo').classList.toggle('filtrando', !!prefs.etapa);
     // as etapas e as cores viram filtro: clicar mostra só aquilo (clicar de novo tira)
     const GRUPOS = [['etq', 'Equipamentos'], ['sem', 'Periféricos'], ['cons', 'Consumíveis']];
     el.querySelector('#pd-resumo').innerHTML = Object.keys(PEDIDO_STATUS).filter((k) => conta[k]).map((k) => `<button type="button" class="pd-fil ${prefs.etapa === k ? 'on' : ''}" data-etapa="${k}" aria-pressed="${prefs.etapa === k}" title="Mostrar só os itens em &quot;${esc(PEDIDO_STATUS[k][0])}&quot;">${pedidoTag(k)} <b>${conta[k]}</b></button>`).join('')
       + `<span class="it-legenda pd-leg" role="group" aria-label="Filtrar pelo tipo">${GRUPOS.map(([k, n]) => `<button type="button" class="lg-${k} ${prefs.grupo === k ? 'on' : ''}" data-grupo="${k}" aria-pressed="${prefs.grupo === k}" title="Mostrar só ${n.toLowerCase()}"><i></i>${n}${contaG[k] ? ` <b>${contaG[k]}</b>` : ''}</button>`).join('')}</span>`
-      + (prefs.etapa || prefs.grupo ? '<button type="button" class="btn btn-sm btn-link pd-limpar" data-limpar><i class="bi bi-x-lg"></i> Tirar filtro</button>' : '')
+      + (semPreco ? `<button type="button" class="pd-fil pd-fil-preco ${prefs.semPreco ? 'on' : ''}" data-sem-preco aria-pressed="${prefs.semPreco}" title="Itens que ainda não têm preço"><i class="bi bi-currency-dollar"></i> Sem preço <b>${semPreco}</b></button>` : '')
+      + (prefs.etapa || prefs.grupo || prefs.semPreco ? '<button type="button" class="btn btn-sm btn-link pd-limpar" data-limpar><i class="bi bi-x-lg"></i> Tirar filtro</button>' : '')
       + (vePreco && valor ? `<span class="ms-auto small">Total dos pedidos: <b>${invMoeda(valor)}</b></span>` : '');
     if (!lista.length) {
       box.innerHTML = emptyState(prefs.situacao === 'pendentes' ? 'Nada para entregar' : 'Nenhum pedido', 'Os pedidos de material abertos nos chamados aparecem aqui.', 'bi-cart-check');
       return;
     }
-    const passa = (m) => (!prefs.etapa || (m.status || 'solicitado') === prefs.etapa) && (!prefs.grupo || PedidoUI.grupoDe(m) === prefs.grupo);
+    const passa = (m) => (!prefs.etapa || (m.status || 'solicitado') === prefs.etapa) && (!prefs.grupo || PedidoUI.grupoDe(m) === prefs.grupo)
+      && (!prefs.semPreco || ((m.price === undefined || m.price === null) && !['cancelado', 'entregue'].includes(m.status) && !m.origem_local && !m.origem_orcim));
     const FEITO = ['entregue', 'cancelado'];
     // mais urgentes primeiro: operação parada, depois atrasados ("precisa até" passou), depois o prazo mais perto;
     //   pedidos já todos entregues vão para o fim
@@ -399,7 +502,8 @@ Views.pedidos = async function pedidos(el) {
     const et = e.target.closest('[data-etapa]'); const gr = e.target.closest('[data-grupo]');
     if (et) prefs.etapa = prefs.etapa === et.dataset.etapa ? '' : et.dataset.etapa;
     else if (gr) prefs.grupo = prefs.grupo === gr.dataset.grupo ? '' : gr.dataset.grupo;
-    else if (e.target.closest('[data-limpar]')) { prefs.etapa = ''; prefs.grupo = ''; } else return;
+    else if (e.target.closest('[data-sem-preco]')) prefs.semPreco = !prefs.semPreco;
+    else if (e.target.closest('[data-limpar]')) { prefs.etapa = ''; prefs.grupo = ''; prefs.semPreco = false; } else return;
     salvar(); desenhar();
   });
   selPosto.addEventListener('change', () => { prefs.posto = selPosto.value; salvar(); carregar(); });

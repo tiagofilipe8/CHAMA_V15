@@ -1651,6 +1651,10 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     if (e.status) return res.status(e.status).json({ error: e.message });
     throw e;
   }
+  // compra: fornecedor e nota fiscal da linha (preenchidos ao receber na ORCIM)
+  const txtCompra = (v) => String(v ?? '').trim().slice(0, 120) || null;
+  if (b.fornecedor !== undefined) await query('UPDATE ticket_materials SET fornecedor = $2 WHERE id = $1', [atual.id, txtCompra(b.fornecedor)]);
+  if (b.nota_fiscal !== undefined) await query('UPDATE ticket_materials SET nota_fiscal = $2 WHERE id = $1', [atual.id, txtCompra(b.nota_fiscal)]);
   if (mudouSituacao) {
     const posto = novo.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [novo.location_id])).rows[0]?.name : ticket.location_name;
     const onde = novo.status === 'entregue' && novo.destino === 'estoque' ? ' (Estoque de T.I.)' : '';

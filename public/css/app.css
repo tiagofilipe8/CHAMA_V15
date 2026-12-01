@@ -4500,3 +4500,17 @@ body.ij-aberta { overflow: hidden; }
 @media (max-width: 1199.98px) { .ij.ij-lado { width: min(480px, 92vw); box-shadow: -14px 0 36px rgba(15,23,42,.22); } }
 @media (max-width: 767.98px) { .ij.ij-lado { width: 100vw; } }
 @media (prefers-reduced-motion: reduce) { body.ij-lado-on .app-main { transition: none; } }
+
+/* ---------- Pedidos (01/12): só lista, com a janela Receber ---------- */
+.pd-modos .ig-modos { margin: 0; }
+.pd-fil-preco { color: #b45309; }
+.pd-receber .pd-rec-cab { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.pd-receber .pd-rec-cab small { color: var(--muted); }
+.pd-rec-sec { margin-bottom: 14px; }
+.pd-rec-sec h6 { display: flex; align-items: baseline; gap: 8px; font-size: .86rem; font-weight: 700; margin: 0 0 8px; }
+.pd-rec-sec h6 small { font-weight: 400; color: var(--muted); }
+.pd-receber label > span { display: block; font-size: .74rem; color: var(--muted); margin-bottom: 2px; }
+.pd-rec-total { display: block; margin-top: 4px; color: var(--ink); font-weight: 600; }
+.pd-unidade { border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px 10px; margin: 0 0 8px; }
+.pd-unidade legend { float: none; width: auto; padding: 0 6px; margin: 0; font-size: .78rem; font-weight: 700; color: var(--ink); }
+.pd-unidade.erro { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }

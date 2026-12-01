@@ -1221,6 +1221,12 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliado_em TIMESTAMPTZ;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelamento_motivo TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tickets_origem_externo ON tickets (origem, id_externo) WHERE origem IS NOT NULL;
 
+-- Compra (01/12/2026): fornecedor e nota fiscal, na linha do pedido e no item (preenchidos ao "Receber" na ORCIM)
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS fornecedor TEXT;
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS nota_fiscal TEXT;
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS fornecedor TEXT;
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS nota_fiscal TEXT;
+
 -- Etiqueta da empresa (01/12/2026): além da etiqueta da ORCIM (asset_tag), a etiqueta que a própria empresa cola
 --   no item (ex.: a do Grupo Beija-flor). Qualquer uma das duas acha o item (SGO, busca, abrir chamado).
 --   Única dentro da empresa. As duas sempre em maiúsculas (a busca não liga para maiúscula/minúscula).

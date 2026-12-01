@@ -57,7 +57,7 @@ function buildNav(u) {
   if (can('inventory.view') || can('stock.withdraw')) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário' });
-    if (can('inventory.view') && !doLocal) equip.push({ href: '#/inventario-teste/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
+    if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });
   }
@@ -506,7 +506,7 @@ const routes = [
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },
   { re: /^#\/inventario-teste\/inventario$/, view: () => Views.inventarioTeste },
-  { re: /^#\/inventario-teste\/pedidos$/, view: () => Views.jogoPedidos },
+  { re: /^#\/inventario-teste\/pedidos$/, view: () => () => { location.replace('#/pedidos'); } }, // o quadro saiu: Pedidos é a lista
   { re: /^#\/inventario-teste\/orcim$/, view: () => (el) => Views.inventarioTeste(el, { modo: 'orcim' }) },
   { re: /^#\/inventario-teste\/manutencao$/, view: () => Views.jogoManutencao },
   { re: /^#\/inventario-teste\/relatorio$/, view: () => Views.jogoRelatorio },

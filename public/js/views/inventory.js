@@ -46,7 +46,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
       <div class="row">
         <div class="col-md-4 mb-2"><label class="form-label small">Fabricante</label><input class="form-control inv-upper" id="a-man" value="${esc(up(a?.manufacturer).toUpperCase())}"></div>
         <div class="col-md-4 mb-2"><label class="form-label small">Modelo</label><input class="form-control inv-upper" id="a-model" value="${esc(up(a?.model).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">N° Série / TAG</label><input class="form-control inv-upper" id="a-serial" value="${esc(up(a?.serial_number).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Nº de série</label><input class="form-control inv-upper" id="a-serial" value="${esc(up(a?.serial_number).toUpperCase())}"></div>
       </div>
       <div class="row">
         <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="a-status">${Object.entries(INV_STATUS).map(([k,v])=>`<option value="${k}" ${(a?.status||padrao.status||'OPERATING')===k?'selected':''}>${v}</option>`).join('')}</select></div>
@@ -94,25 +94,29 @@ async function openAssetModal(asset, cb, padrao = {}) {
         <div class="col-md-4 mb-2"><label class="form-label small">Garantia até</label><input class="form-control" id="a-warranty" type="date" value="${a?.warranty_expiration ? a.warranty_expiration.slice(0,10):''}"></div>
       </div>
       <div class="row">
+        <div class="col-md-8 mb-2"><label class="form-label small">Fornecedor</label><input class="form-control" id="a-fornecedor" maxlength="120" value="${esc(up(a?.fornecedor))}" placeholder="loja ou distribuidor"></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Nota fiscal</label><input class="form-control" id="a-nota" maxlength="60" value="${esc(up(a?.nota_fiscal))}" placeholder="número da NF"></div>
+      </div>
+      <div class="row">
         <div class="col-12 mb-2"><label class="form-label small">Descrição</label><input class="form-control inv-upper" id="a-desc" value="${esc(up(a?.description).toUpperCase())}"></div>
       </div>
       <div class="row">
-        <div class="col-md-4 mb-2"><label class="form-label small">IP</label><input class="form-control inv-upper" id="a-ip" value="${esc(up(a?.ip_address).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">MAC</label><input class="form-control inv-upper" id="a-mac" value="${esc(up(a?.mac_address).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Memória</label><input class="form-control inv-upper" id="a-mem" value="${esc(up(a?.memory_info).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER,PRINTER,NETWORK_DEVICE,UPS,MOBILE_DEVICE"><label class="form-label small">IP</label><input class="form-control inv-upper" id="a-ip" value="${esc(up(a?.ip_address).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER,PRINTER,NETWORK_DEVICE,MOBILE_DEVICE"><label class="form-label small">MAC</label><input class="form-control inv-upper" id="a-mac" value="${esc(up(a?.mac_address).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER"><label class="form-label small">Memória</label><input class="form-control inv-upper" id="a-mem" value="${esc(up(a?.memory_info).toUpperCase())}"></div>
       </div>
       <div class="row">
-        <div class="col-md-4 mb-2"><label class="form-label small">HD</label><input class="form-control inv-upper" id="a-hd" value="${esc(up(a?.hd_info).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">CPU</label><input class="form-control inv-upper" id="a-cpu" value="${esc(up(a?.cpu_info).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">S.O</label><input class="form-control inv-upper" id="a-os" value="${esc(up(a?.os_info).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER"><label class="form-label small">HD</label><input class="form-control inv-upper" id="a-hd" value="${esc(up(a?.hd_info).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER"><label class="form-label small">CPU</label><input class="form-control inv-upper" id="a-cpu" value="${esc(up(a?.cpu_info).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER,MOBILE_DEVICE"><label class="form-label small">S.O</label><input class="form-control inv-upper" id="a-os" value="${esc(up(a?.os_info).toUpperCase())}"></div>
       </div>
       <div class="row">
-        <div class="col-md-4 mb-2"><label class="form-label small">Licenciamento</label><input class="form-control inv-upper" id="a-lic" value="${esc(up(a?.license_info).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Toner</label><input class="form-control inv-upper" id="a-toner" value="${esc(up(a?.toner).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Cilindro</label><input class="form-control inv-upper" id="a-cilindro" value="${esc(up(a?.cilindro).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER"><label class="form-label small">Licenciamento</label><input class="form-control inv-upper" id="a-lic" value="${esc(up(a?.license_info).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="PRINTER"><label class="form-label small">Toner</label><input class="form-control inv-upper" id="a-toner" value="${esc(up(a?.toner).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-tipos="PRINTER"><label class="form-label small">Cilindro</label><input class="form-control inv-upper" id="a-cilindro" value="${esc(up(a?.cilindro).toUpperCase())}"></div>
       </div>
       <div class="row">
-        <div class="col-md-4 mb-2"><label class="form-label small">Webcam</label>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK"><label class="form-label small">Webcam</label>
           <div class="d-flex gap-4 pt-1">
             <div class="form-check">
               <input class="form-check-input" type="radio" name="a-webcam" id="a-webcam-yes" value="1" ${a?.webcam===true?'checked':''}>
@@ -124,7 +128,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
             </div>
           </div>
         </div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Porta Ethernet</label>
+        <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK"><label class="form-label small">Porta Ethernet</label>
           <div class="d-flex gap-4 pt-1">
             <div class="form-check">
               <input class="form-check-input" type="radio" name="a-eth" id="a-eth-yes" value="1" ${a?.eth_port===true?'checked':''}>
@@ -221,6 +225,16 @@ async function openAssetModal(asset, cb, padrao = {}) {
     // periférico novo, sem etiqueta: sugere contar por quantidade
     if (!isEdit && e.target.value === 'PERIPHERAL' && !m.querySelector('#a-tag').value.trim() && !m.querySelector('#a-tag-emp').value.trim()) { m.querySelector('#a-controle').value = 'quantidade'; m.querySelector('#a-controle').dispatchEvent(new Event('change')); }
   });
+  // campos técnicos conforme a categoria (os que já têm valor continuam à vista)
+  const pintarTec = () => {
+    const tp = m.querySelector('#a-type').value;
+    m.querySelectorAll('[data-tipos]').forEach((d) => {
+      const temValor = [...d.querySelectorAll('input')].some((i) => (i.type === 'radio' ? i.checked : i.value.trim()));
+      d.classList.toggle('d-none', !d.dataset.tipos.split(',').includes(tp) && !temValor);
+    });
+  };
+  pintarTec();
+  m.querySelector('#a-type').addEventListener('change', pintarTec);
   m.querySelector('#a-controle').addEventListener('change', (e) => {
     const q = e.target.value === 'quantidade';
     m.querySelector('#a-qtd-box').classList.toggle('d-none', !q);
@@ -232,6 +246,8 @@ async function openAssetModal(asset, cb, padrao = {}) {
       name: val('#a-name'),
       asset_tag: val('#a-tag'),
       etiqueta_empresa: val('#a-tag-emp'),
+      fornecedor: m.querySelector('#a-fornecedor').value.trim() || null,
+      nota_fiscal: m.querySelector('#a-nota').value.trim() || null,
       type: m.querySelector('#a-type').value,
       status: m.querySelector('#a-status').value,
       manufacturer: val('#a-man'),
@@ -483,7 +499,7 @@ Views.inventory.openAssetModal = openAssetModal;
 
 // Histórico do equipamento em português: alterações, senhas vistas, baixas, devoluções e transferências
 const INV_CAMPOS = {
-  name: 'Nome', asset_tag: 'Etiqueta da ORCIM', etiqueta_empresa: 'Etiqueta da empresa', type: 'Categoria', status: 'Estado', manufacturer: 'Fabricante', model: 'Modelo',
+  name: 'Nome', asset_tag: 'Etiqueta da ORCIM', etiqueta_empresa: 'Etiqueta da empresa', fornecedor: 'Fornecedor', nota_fiscal: 'Nota fiscal', type: 'Categoria', status: 'Estado', manufacturer: 'Fabricante', model: 'Modelo',
   serial_number: 'Nº de série', description: 'Descrição', location: 'Local (anotação)', location_id: 'Local (posto)', department: 'Setor',
   responsible_user_id: 'Responsável', dono: 'Fica com', dono_telefone: 'Telefone do dono', purchase_date: 'Data de compra', warranty_expiration: 'Garantia', notes: 'Observações',
   price: 'Preço', anydesk_id: 'AnyDesk', anydesk_password: 'Senha do AnyDesk', master_user: 'Usuário do acesso mestre',

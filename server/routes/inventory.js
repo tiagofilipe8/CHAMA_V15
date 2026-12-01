@@ -374,6 +374,9 @@ router.post('/assets', requireInv, async (req, res) => {
     }
     if (donoTel) rows[0] = (await query('UPDATE assets SET dono_telefone = $2 WHERE id = $1 RETURNING *', [rows[0].id, donoTel])).rows[0];
     if (tagEmp) rows[0] = (await query('UPDATE assets SET etiqueta_empresa = $2 WHERE id = $1 RETURNING *', [rows[0].id, tagEmp])).rows[0];
+    // compra: fornecedor e nota fiscal
+    const compra = (v) => String(v ?? '').trim().slice(0, 120) || null;
+    if (compra(b.fornecedor) || compra(b.nota_fiscal)) rows[0] = (await query('UPDATE assets SET fornecedor = $2, nota_fiscal = $3 WHERE id = $1 RETURNING *', [rows[0].id, compra(b.fornecedor), compra(b.nota_fiscal)])).rows[0];
     await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetCreated','name',$3)`, [rows[0].id, user.id, name]);
     if (st === 'STOCK') {
       await query(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity)
@@ -433,7 +436,7 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
     const repetida = await etiquetaRepetida({ tag: b.asset_tag || null, tagEmp: b.etiqueta_empresa !== undefined ? b.etiqueta_empresa : etiquetaLimpa(asset.etiqueta_empresa), entId: entDestino, id: asset.id });
     if (repetida) return res.status(409).json({ error: repetida });
   }
-  const fields = ['name','asset_tag','etiqueta_empresa','type','status','manufacturer','model','serial_number','description','location','department','purchase_date','warranty_expiration','next_maintenance_date','next_maintenance_notes','notes','mac_address','memory_info','hd_info','cpu_info','os_info','license_info','ip_address','webcam','eth_port','toner','cilindro','price','anydesk_id','dono_telefone'];
+  const fields = ['name','asset_tag','etiqueta_empresa','fornecedor','nota_fiscal','type','status','manufacturer','model','serial_number','description','location','department','purchase_date','warranty_expiration','next_maintenance_date','next_maintenance_notes','notes','mac_address','memory_info','hd_info','cpu_info','os_info','license_info','ip_address','webcam','eth_port','toner','cilindro','price','anydesk_id','dono_telefone'];
   const params = [req.params.id];
   const sets = [];
   const add = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
