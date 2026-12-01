@@ -165,7 +165,7 @@ function pageDescFromPath() {
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
     '/rotas': 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.',
-    '/rotas/nova': 'Escolha os locais, confira a ordem e o que levar, e agende o dia.',
+    '/rotas/nova': 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu e os que estão com você. O sininho marca os que tiveram novidade.',

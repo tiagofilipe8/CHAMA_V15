@@ -4051,3 +4051,28 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: brightness(1.08
 .pd-feitos .pd-item { opacity: .8; }
 [data-bs-theme="dark"] .pd-feitos > summary { color: #86efac; }
 @media (max-width: 767px) { .pd-campos { margin-left: 0; } .pd-info { margin-left: 0; flex-basis: 100%; } }
+
+/* ---------- Montar rota em 3 passos (01/12): dia e técnico primeiro, quantos locais na varinha ---------- */
+.ro-campos-dia { align-items: flex-end; }
+.ro-atalhos { display: inline-flex; gap: 6px; padding-bottom: 1px; }
+.ro-dia-info { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); font-size: .84rem; }
+.ro-dia-linha { display: flex; align-items: flex-start; gap: 8px; }
+.ro-dia-linha > i { color: var(--muted); margin-top: 2px; }
+.ro-dia-linha a { text-decoration: none; }
+.ro-dia-alerta { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+[data-bs-theme="dark"] .ro-dia-alerta { background: rgba(234,88,12,.14); color: #fdba74; border-color: rgba(234,88,12,.35); }
+.ro-quando { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .84rem; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.ro-quando > i { color: var(--muted); }
+.ro-quando-sep { color: var(--muted); margin: 0 2px; }
+.ro-quando .btn-link { padding: 0 4px; font-size: .8rem; }
+.ro-qtd { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: .86rem; }
+.ro-qtd .ro-contador { background: var(--card); }
+.ro-qtd .ro-contador b { min-width: 34px; font-size: .95rem; }
+.ro-qtd .ro-contador .btn { padding: 2px 10px; }
+
+/* número do chamado: ingresso vermelho suave (rosado, borda fina), para não competir com as etiquetas de urgência */
+.ingresso { background: #fdecec; color: #a32d2d !important; box-shadow: inset 0 0 0 1px #f4b4b4; text-shadow: none; font-weight: 700; }
+.ingresso::before { border-left-color: currentColor; opacity: .4; }
+[data-bs-theme="dark"] .ingresso { background: rgba(239,68,68,.16); color: #fca5a5 !important; box-shadow: inset 0 0 0 1px rgba(248,113,113,.38); }
+a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; background: #fbdada; }
+[data-bs-theme="dark"] a:hover > .ingresso, [data-bs-theme="dark"] .ingresso:hover { background: rgba(239,68,68,.24); }
