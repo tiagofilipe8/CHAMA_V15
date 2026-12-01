@@ -4376,3 +4376,43 @@ body.ij-aberta { overflow: hidden; }
 /* com o Estoque da ORCIM escolhido, o centro é só ele (não tem "Ativo" na ORCIM) */
 .ig-dois.so-orcim { grid-template-columns: minmax(0, 1fr); }
 .ig-dois.so-orcim > #ig-ativo { display: none; }
+
+/* ---------- Estoque da ORCIM mais discreto (01/12): só um tom de papel e um fio marrom, sem fita nem fibras ---------- */
+.ig-inv[data-tipo="orcim"] { --kraft-tx: #6b4a26; --inv: #a77b4a; border-top: 3px solid #d8c09a;
+  background: #fbf8f2; background-image: repeating-linear-gradient(90deg, rgba(120,85,40,.035) 0 1px, transparent 1px 9px); background-size: auto; }
+.ig-inv[data-tipo="orcim"] > .ig-tit { background: transparent; color: var(--ink); border-bottom: 1px solid var(--border); }
+.ig-inv[data-tipo="orcim"] > .ig-tit > i:first-child { color: #a77b4a; }
+.ig-inv[data-tipo="orcim"] > .ig-tit::after { display: none; }
+.ig-inv[data-tipo="orcim"] .ig-abas { background: transparent; }
+.ig-inv[data-tipo="orcim"] .ig-abas-l1 button.on { box-shadow: inset 0 -3px 0 #a77b4a; color: var(--ink); }
+.ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: var(--card); border-color: #e2d3b9; box-shadow: none; }
+.ig-inv[data-tipo="orcim"] .ig-slot.vazio { border-color: #ece3d3; background: transparent; }
+.ig-inv[data-tipo="orcim"] .ig-rodape, .ig-inv[data-tipo="orcim"] .ig-conta { color: var(--muted); }
+.ig-situ button { border-color: var(--border); background: var(--card); color: var(--muted); }
+.ig-situ button small { background: var(--surface-2); color: var(--ink); }
+.ig-situ button:hover { background: var(--surface-2); color: var(--ink); }
+.ig-situ button.on { background: #f3eadb; border-color: #d8c09a; color: #5b3d1c; }
+.ig-situ button.on small { background: #fff; }
+.ig-posto-cab { border-bottom-color: var(--border); color: var(--ink); }
+.ig-posto-vazio { color: var(--muted); }
+.ig-loc.ig-loc-orcim { background: #fbf6ed; border-color: #e2d3b9; color: var(--ink); }
+.ig-loc.ig-loc-orcim > i { color: #a77b4a; }
+.ig-loc.ig-loc-orcim .ig-loc-nome small { color: var(--muted); }
+.ig-loc.ig-loc-orcim:hover { background: #f5ecdc; }
+.ig-loc.ig-loc-orcim.sel { background: #f3eadb; border-color: #d8c09a; color: var(--ink); box-shadow: inset 3px 0 0 #a77b4a; }
+.ig-loc.ig-loc-orcim.sel > i { color: #8a5a2b; }
+.ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] { --kraft-tx: #e6cfa8; --inv: #c9a06a; border-top-color: #6f5638;
+  background: #1f1b16; background-image: repeating-linear-gradient(90deg, rgba(255,235,200,.025) 0 1px, transparent 1px 9px); }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit > i:first-child { color: #c9a06a; }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: var(--card); border-color: #4d3f2e; }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-slot.vazio { border-color: #3a3127; }
+[data-bs-theme="dark"] .ig-situ button { background: transparent; border-color: var(--border); color: var(--muted); }
+[data-bs-theme="dark"] .ig-situ button.on { background: rgba(201,160,106,.18); border-color: #6f5638; color: #f0dcbb; }
+[data-bs-theme="dark"] .ig-situ button.on small { background: rgba(0,0,0,.25); color: #f0dcbb; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim { background: rgba(201,160,106,.08); border-color: #4d3f2e; color: var(--ink); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel { background: rgba(201,160,106,.18); border-color: #6f5638; color: var(--ink); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel > i { color: #c9a06a; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim .ig-loc-nome small { color: var(--muted); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"], [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit, [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-abas { background-image: none; }
