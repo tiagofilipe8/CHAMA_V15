@@ -31,9 +31,16 @@ async function openAssetModal(asset, cb) {
     <div class="modal-header"><h6>${isEdit?'Editar ativo':'Novo ativo'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
       <div class="row">
-        <div class="col-md-6 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="a-name" value="${esc(up(a?.name).toUpperCase())}"></div>
-        <div class="col-md-3 mb-2"><label class="form-label small">Etiqueta Orcim</label><input class="form-control inv-upper" id="a-tag" value="${esc(up(a?.asset_tag).toUpperCase())}"></div>
-        <div class="col-md-3 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="a-type">${Object.entries(INV_TYPES).map(([k,v])=>`<option value="${k}" ${a?.type===k?'selected':''}>${v}</option>`).join('')}</select></div>
+        <div class="col-md-8 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="a-name" value="${esc(up(a?.name).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="a-type">${Object.entries(INV_TYPES).map(([k,v])=>`<option value="${k}" ${a?.type===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      </div>
+      <!-- as duas etiquetas: qualquer uma acha o item (no SGO o gerente digita a que estiver no equipamento) -->
+      <div class="row">
+        <div class="col-md-4 mb-2"><label class="form-label small" for="a-tag"><i class="bi bi-upc"></i> Etiqueta da ORCIM</label>
+          <input class="form-control inv-upper inv-etq" id="a-tag" maxlength="60" autocomplete="off" value="${esc(up(a?.asset_tag).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2"><label class="form-label small" for="a-tag-emp"><i class="bi bi-tag-fill"></i> Etiqueta da <span id="a-tag-emp-nome">empresa</span></label>
+          <input class="form-control inv-upper inv-etq" id="a-tag-emp" maxlength="60" autocomplete="off" value="${esc(up(a?.etiqueta_empresa).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2 inv-etq-dica"><small class="text-muted">Preencha as que estiverem coladas no equipamento. Sempre em maiúsculas; qualquer uma das duas acha o item.</small></div>
       </div>
       <div class="row">
         <div class="col-md-4 mb-2"><label class="form-label small">Fabricante</label><input class="form-control inv-upper" id="a-man" value="${esc(up(a?.manufacturer).toUpperCase())}"></div>
@@ -197,6 +204,9 @@ async function openAssetModal(asset, cb) {
     selDono.value = [...selDono.options].some((o) => o.value === atual) ? atual : '';
     pintarOnde();
   };
+  const nomeEtqEmp = () => { const s = m.querySelector('#a-entity'); const o = s.options[s.selectedIndex]; m.querySelector('#a-tag-emp-nome').textContent = o ? o.textContent : 'empresa'; };
+  nomeEtqEmp();
+  m.querySelector('#a-entity').addEventListener('change', nomeEtqEmp);
   m.querySelector('#a-entity').addEventListener('change', () => { selLoc.value = ''; if (selDono.value !== OUTRA) selDono.value = ''; carregarLocais(); carregarPessoas(); });
   carregarLocais();
   carregarPessoas();
@@ -205,7 +215,7 @@ async function openAssetModal(asset, cb) {
   m.querySelector('#a-type').addEventListener('change', (e) => {
     m.querySelector('#a-acesso').classList.toggle('d-none', !INV_COM_ACESSO.includes(e.target.value));
     // periférico novo, sem etiqueta: sugere contar por quantidade
-    if (!isEdit && e.target.value === 'PERIPHERAL' && !m.querySelector('#a-tag').value.trim()) { m.querySelector('#a-controle').value = 'quantidade'; m.querySelector('#a-controle').dispatchEvent(new Event('change')); }
+    if (!isEdit && e.target.value === 'PERIPHERAL' && !m.querySelector('#a-tag').value.trim() && !m.querySelector('#a-tag-emp').value.trim()) { m.querySelector('#a-controle').value = 'quantidade'; m.querySelector('#a-controle').dispatchEvent(new Event('change')); }
   });
   m.querySelector('#a-controle').addEventListener('change', (e) => {
     const q = e.target.value === 'quantidade';
@@ -217,6 +227,7 @@ async function openAssetModal(asset, cb) {
     const body = {
       name: val('#a-name'),
       asset_tag: val('#a-tag'),
+      etiqueta_empresa: val('#a-tag-emp'),
       type: m.querySelector('#a-type').value,
       status: m.querySelector('#a-status').value,
       manufacturer: val('#a-man'),
@@ -465,7 +476,7 @@ Views.inventory.openAssetModal = openAssetModal;
 
 // Histórico do equipamento em português: alterações, senhas vistas, baixas, devoluções e transferências
 const INV_CAMPOS = {
-  name: 'Nome', asset_tag: 'Etiqueta Orcim', type: 'Categoria', status: 'Estado', manufacturer: 'Fabricante', model: 'Modelo',
+  name: 'Nome', asset_tag: 'Etiqueta da ORCIM', etiqueta_empresa: 'Etiqueta da empresa', type: 'Categoria', status: 'Estado', manufacturer: 'Fabricante', model: 'Modelo',
   serial_number: 'Nº de série', description: 'Descrição', location: 'Local (anotação)', location_id: 'Local (posto)', department: 'Setor',
   responsible_user_id: 'Responsável', dono: 'Fica com', dono_telefone: 'Telefone do dono', purchase_date: 'Data de compra', warranty_expiration: 'Garantia', notes: 'Observações',
   price: 'Preço', anydesk_id: 'AnyDesk', anydesk_password: 'Senha do AnyDesk', master_user: 'Usuário do acesso mestre',
@@ -516,11 +527,38 @@ function invLogHtml(a) {
     <div class="text-muted">${fmt.dateTime(e.quando)} · ${esc(e.quem)}</div></div>`).join('');
 }
 
+// grava a etiqueta da ORCIM que faltava (item de empresa pelo inventário; item da ORCIM pelo Estoque da ORCIM)
+function invLigarAvisoEtq(a, el) {
+  const f = el.querySelector('#iv-etq-form');
+  if (!f) return;
+  const inp = f.querySelector('#iv-etq-in');
+  inp.addEventListener('input', () => { const p = inp.selectionStart; inp.value = inp.value.toUpperCase(); inp.setSelectionRange(p, p); });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const tag = inp.value.trim().toUpperCase();
+    if (!tag) { inp.focus(); return; }
+    const bt = f.querySelector('button'); bt.disabled = true;
+    try {
+      await API.patch(a.entity_id === null ? `/orcim/${a.id}` : `/inventory/assets/${a.id}`, { asset_tag: tag });
+      toast(`Etiqueta da ORCIM ${tag} salva.`, 'success');
+      Views.assetDetail(a.id, el);
+    } catch (err) { bt.disabled = false; showError(err); }
+  });
+}
+
 Views.assetDetail = async function assetDetail(id, el) {
   const user = API.user || {};
   const a = await API.get('/inventory/assets/' + id).catch(e=>{ el.innerHTML=emptyState('Erro', e.message,'bi-exclamation'); return null; });
   if (!a) return;
   if (window.migalhaDetalhe) window.migalhaDetalhe(`${a.name}${a.asset_tag ? ` (${a.asset_tag})` : ''}`.slice(0, 70));
+  // equipamento (por unidade) sem a etiqueta da ORCIM: aviso na ficha para preencher
+  const faltaEtq = a.controle !== 'quantidade' && !a.asset_tag && !['DISPOSED', 'LOST'].includes(a.status);
+  const podeEtq = faltaEtq && Roles.can(user, 'inventory.manage');
+  const avisoEtq = faltaEtq ? `<div class="iv-aviso-etq" id="iv-aviso-etq"><i class="bi bi-upc-scan iv-aviso-ico"></i>
+      <span class="iv-aviso-tx"><b>Falta a etiqueta da ORCIM.</b> ${podeEtq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'A TI cola a etiqueta e preenche na próxima visita.'}
+        ${a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
+      ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">
+        <button class="btn btn-sm btn-warning" type="submit"><i class="bi bi-check2"></i> Salvar</button></form>` : ''}</div>` : '';
   el.innerHTML = `
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h4 class="mb-0">${Item.titulo(a, { link: false, semEtiqueta: true }).replace('class="it-tit"', 'class="it-tit it-grande"')}</h4>
@@ -535,15 +573,17 @@ Views.assetDetail = async function assetDetail(id, el) {
         <button class="btn btn-sm btn-outline-danger" id="btn-del-asset"><i class="bi bi-trash"></i></button>`}
       </div>
     </div>
+    ${avisoEtq}
     <div class="row g-3">
       <div class="col-lg-8">
         <div class="card panel-card mb-3"><div class="card-header">Identificação</div><div class="card-body small">
-          <div class="row"><div class="col-6"><b>Nome:</b> ${esc(a.name||'—')}</div><div class="col-6"><b>Etiqueta da ORCIM:</b> ${a.asset_tag ? Item.tags(a, { estado: false, local: false, etapa: false }) : '—'}</div></div>
+          <div class="row"><div class="col-6"><b>Nome:</b> ${esc(a.name||'—')}</div><div class="col-6"><b>Etiqueta da ORCIM:</b> ${a.asset_tag ? `<span class="it-chip it-etq"><i class="bi bi-upc"></i>${esc(String(a.asset_tag).toUpperCase())}</span>` : faltaEtq ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> falta</span>' : '—'}</div></div>
+          ${a.entity_id !== null ? `<div class="row"><div class="col-6"><b>Cliente:</b> ${esc(a.entity_name||'—')}</div><div class="col-6"><b>Etiqueta da ${esc(a.entity_name || 'empresa')}:</b> ${a.etiqueta_empresa ? `<span class="it-chip it-etq it-etq-emp"><i class="bi bi-tag-fill"></i>${esc(String(a.etiqueta_empresa).toUpperCase())}</span>` : '—'}</div></div>` : ''}
           <div class="row"><div class="col-6"><b>Categoria:</b> ${INV_TYPES[a.type]||a.type}</div><div class="col-6"><b>Estado:</b> ${invEstado(a.status)}</div></div>
           <div class="row"><div class="col-6"><b>Onde fica:</b> ${Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false }) || '—'}</div>${invVeSegredos() ? `<div class="col-6"><b>Preço:</b> ${a.controle === 'quantidade' ? `${invMoeda(a.price)} por unidade · ${a.quantity} un = <b>${invMoeda(Number(a.price || 0) * Number(a.quantity || 0))}</b>` : invMoeda(a.price)}</div>` : ''}</div>
           ${a.controle === 'quantidade' ? `<div class="row"><div class="col-6"><b>Quantidade:</b> ${a.quantity} un <small class="text-muted">(sem etiqueta, contado por quantidade)</small></div></div>` : ''}
           <div class="row"><div class="col-6"><b>Fabricante:</b> ${esc(a.manufacturer||'—')}</div><div class="col-6"><b>Modelo:</b> ${esc(a.model||'—')}</div></div>
-          <div class="row"><div class="col-6"><b>N° Série / TAG:</b> ${esc(a.serial_number||'—')}</div><div class="col-6"><b>Cliente:</b> ${esc(a.entity_name||'—')}</div></div>
+          <div class="row"><div class="col-6"><b>N° Série / TAG:</b> ${esc(a.serial_number||'—')}</div></div>
           <div class="row">${a.location ? `<div class="col-6"><b>Local (anotação antiga):</b> ${esc(a.location)}</div>` : ''}<div class="col-6"><b>Setor:</b> ${esc(a.department||'—')}</div></div>
           <div class="row"><div class="col-6"><b>${a.location_id ? 'Com quem está:' : 'Fica com:'}</b> ${a.responsible_name ? `<i class="bi bi-person-fill text-muted"></i> ${esc(a.responsible_name)}${a.dono_nome && !a.responsible_user_id ? ' <small class="text-muted">(sem cadastro)</small>' : ''}${a.dono_contato ? ` · <i class="bi bi-telephone text-muted"></i> ${esc(a.dono_contato)}` : ''}` : '—'}</div><div class="col-6"><b>Data de compra:</b> ${a.purchase_date ? String(a.purchase_date).slice(0,10) : '—'}</div></div>
           <div class="row"><div class="col-6"><b>Garantia até:</b> ${a.warranty_expiration ? String(a.warranty_expiration).slice(0,10) : '—'}</div><div class="col-6"><b>IP:</b> ${esc(a.ip_address||'—')}</div></div>
@@ -690,6 +730,7 @@ Views.assetDetail = async function assetDetail(id, el) {
   // item do Estoque da ORCIM: editar, transferir e excluir ficam na tela da ORCIM
   const noBotao = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
   noBotao('btn-edit-asset', ()=> Views.inventory.openAssetModal(a.id, ()=> Views.assetDetail(a.id, el)));
+  invLigarAvisoEtq(a, el);
   // senhas: busca na hora (fica no histórico) e some depois de 30 s
   el.querySelectorAll('.inv-mostrar').forEach((b) => b.addEventListener('click', async () => {
     try {

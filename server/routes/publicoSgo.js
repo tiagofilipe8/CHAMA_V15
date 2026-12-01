@@ -91,8 +91,11 @@ function validar(b) {
   const categoria = ti.categoria === undefined ? 'outro' : String(ti.categoria);
   if (!CATEGORIAS.includes(categoria)) return { erro: `ti.categoria inválida: use ${CATEGORIAS.join(', ')}.` };
   const eq = ti.equipamento && typeof ti.equipamento === 'object' ? ti.equipamento : null;
-  const etiqueta = eq && eq.etiqueta ? String(eq.etiqueta).trim() : '';
-  if (categoria === 'manutencao' && !etiqueta) return { erro: 'Em manutencao, informe ti.equipamento.etiqueta (a etiqueta da ORCIM colada no equipamento).' };
+  const etiqueta = eq && eq.etiqueta ? String(eq.etiqueta).trim().toUpperCase().slice(0, 60) : '';
+  // de quem é a etiqueta que o gerente leu no equipamento: 'orcim' ou 'empresa' (opcional; procura nas duas do mesmo jeito)
+  const etiquetaDe = eq && eq.etiquetaDe !== undefined && eq.etiquetaDe !== null && eq.etiquetaDe !== '' ? String(eq.etiquetaDe).toLowerCase() : '';
+  if (etiquetaDe && !['orcim', 'empresa'].includes(etiquetaDe)) return { erro: 'ti.equipamento.etiquetaDe precisa ser orcim ou empresa.' };
+  if (categoria === 'manutencao' && !etiqueta) return { erro: 'Em manutencao, informe ti.equipamento.etiqueta (a etiqueta da ORCIM ou a da empresa colada no equipamento).' };
   let itens = [];
   if (categoria === 'materiais') {
     if (!Array.isArray(ti.itens) || !ti.itens.length) return { erro: 'Em materiais, informe ti.itens com pelo menos um item.' };
@@ -121,7 +124,7 @@ function validar(b) {
     dados: {
       idExterno, unidade, nome: nome.slice(0, 120), contato: contato.slice(0, 40), descricao: descricao.slice(0, 8000), prioridade,
       local: String(b.local || '').trim().slice(0, 200), fotos: b.fotos || [], semTi: !b.ti,
-      ti: { categoria, etiqueta, semEtiqueta: !!(eq && eq.semEtiqueta), naoEncontrei: !!(eq && eq.naoEncontrei), itens, precisaAte,
+      ti: { categoria, etiqueta, etiquetaDe, semEtiqueta: !!(eq && eq.semEtiqueta), naoEncontrei: !!(eq && eq.naoEncontrei), itens, precisaAte,
         melhorHorario: String(ti.melhorHorario || '').trim().slice(0, 120) },
     },
   };
@@ -133,13 +136,19 @@ async function acharUnidade(nome) {
   const { rows } = await query('SELECT id, name, entity_id FROM locations WHERE active ORDER BY id');
   return rows.find((l) => normal(l.name) === alvo) || null;
 }
-async function acharEquipamento(entityId, etiqueta, locId) {
+// o equipamento pela etiqueta: a da ORCIM ou a da empresa (de: 'orcim' | 'empresa' só diz qual procurar primeiro)
+async function acharEquipamento(entityId, etiqueta, locId, de = '') {
   if (!etiqueta) return null;
   const { rows } = await query(
-    `SELECT id, name, asset_tag, type, location_id FROM assets
-     WHERE entity_id = $1 AND asset_tag IS NOT NULL AND upper(regexp_replace(asset_tag, '[[:space:]._-]', '', 'g')) = $2
-       AND status NOT IN ('DISPOSED','LOST')
-     ORDER BY (location_id IS NOT DISTINCT FROM $3) DESC, id LIMIT 1`, [entityId, normalEtq(etiqueta), locId]);
+    `SELECT id, name, asset_tag, etiqueta_empresa, type, location_id,
+            (asset_tag IS NOT NULL AND upper(regexp_replace(asset_tag, '[[:space:]._-]', '', 'g')) = $2) AS pela_orcim
+       FROM assets
+      WHERE entity_id = $1 AND status NOT IN ('DISPOSED','LOST')
+        AND ((asset_tag IS NOT NULL AND upper(regexp_replace(asset_tag, '[[:space:]._-]', '', 'g')) = $2)
+          OR (etiqueta_empresa IS NOT NULL AND upper(regexp_replace(etiqueta_empresa, '[[:space:]._-]', '', 'g')) = $2))
+      ORDER BY (CASE WHEN $4 = 'empresa' THEN NOT (asset_tag IS NOT NULL AND upper(regexp_replace(asset_tag, '[[:space:]._-]', '', 'g')) = $2)
+                     ELSE (asset_tag IS NOT NULL AND upper(regexp_replace(asset_tag, '[[:space:]._-]', '', 'g')) = $2) END) DESC,
+               (location_id IS NOT DISTINCT FROM $3) DESC, id LIMIT 1`, [entityId, normalEtq(etiqueta), locId, de || 'orcim']);
   return rows[0] || null;
 }
 
@@ -165,8 +174,8 @@ async function montarPayload(d, loc, cfg) {
   if (!nivel) return { status: 422, erro: 'Nenhuma urgência cadastrada no sistema de TI. Avise a TI.' };
   corpo.impact_id = nivel.id;
   if (d.ti.precisaAte) corpo.needed_by = d.ti.precisaAte;
-  // equipamento pela etiqueta da ORCIM
-  const eq = d.ti.etiqueta ? await acharEquipamento(loc.entity_id, d.ti.etiqueta, loc.id) : null;
+  // equipamento pela etiqueta (da ORCIM ou da empresa)
+  const eq = d.ti.etiqueta ? await acharEquipamento(loc.entity_id, d.ti.etiqueta, loc.id, d.ti.etiquetaDe) : null;
   if (cod === 'manutencao') {
     if (!eq) return { status: 422, erro: `Equipamento ${d.ti.etiqueta} não encontrado no ${loc.name}. Confira a etiqueta ou peça como Computador com problema.` };
     corpo.asset_id = eq.id;
@@ -206,7 +215,9 @@ async function montarPayload(d, loc, cfg) {
     if (!corpo.sugestoes.length) delete corpo.sugestoes;
   }
   if (d.semTi) avisos.push('Pedido sem o bloco "ti": entrou como assunto geral de TI.');
-  return { corpo, avisos };
+  // o equipamento que a etiqueta achou (para o SGO mostrar ao gerente qual ficha ficou no pedido)
+  const equipamento = eq ? { nome: eq.name, etiquetaOrcim: eq.asset_tag || null, etiquetaEmpresa: eq.etiqueta_empresa || null, achouPela: eq.pela_orcim ? 'orcim' : 'empresa' } : null;
+  return { corpo, avisos, equipamento };
 }
 
 // o usuário da integração (abre os chamados daquela origem; não faz login)
@@ -364,7 +375,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       try { fs.rmSync(path.join(config.uploadsDir, 'tickets', String(id)), { recursive: true, force: true }); } catch { /* ok */ }
       throw e;
     }
-    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, ...(m.avisos.length ? { avisos: m.avisos } : {}) });
+    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
   } finally {
     await trava.query('SELECT pg_advisory_unlock(hashtext($1))', [`sgo:${o.origem}:${d.idExterno}`]).catch(() => {});
     trava.release();

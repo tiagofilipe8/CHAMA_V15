@@ -1220,3 +1220,13 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliacao_comentario TEXT;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliado_em TIMESTAMPTZ;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelamento_motivo TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tickets_origem_externo ON tickets (origem, id_externo) WHERE origem IS NOT NULL;
+
+-- Etiqueta da empresa (01/12/2026): além da etiqueta da ORCIM (asset_tag), a etiqueta que a própria empresa cola
+--   no item (ex.: a do Grupo Beija-flor). Qualquer uma das duas acha o item (SGO, busca, abrir chamado).
+--   Única dentro da empresa. As duas sempre em maiúsculas (a busca não liga para maiúscula/minúscula).
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS etiqueta_empresa TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_assets_etiqueta_empresa ON assets (entity_id, upper(etiqueta_empresa)) WHERE etiqueta_empresa IS NOT NULL;
+-- etiqueta da ORCIM em maiúsculas (só onde não fica repetida com outra)
+UPDATE assets a SET asset_tag = upper(a.asset_tag)
+ WHERE a.asset_tag <> upper(a.asset_tag)
+   AND NOT EXISTS (SELECT 1 FROM assets b WHERE b.id <> a.id AND upper(b.asset_tag) = upper(a.asset_tag));

@@ -4190,3 +4190,27 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; backgroun
 .ig-grade-postos { row-gap: 12px; padding-top: 14px; }
 .ig-grade-postos .ig-cham { top: -9px; }
 .ig-grade-postos .ig-cham .ingresso { font-size: max(9px, calc(var(--slot) * .19)); padding: 2px 5px 2px 9px; }
+
+/* ---------- Etiqueta da empresa (01/12): ao lado da etiqueta da ORCIM; aviso na ficha quando falta a da ORCIM ---------- */
+.it-etq-emp { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+[data-bs-theme="dark"] .it-etq-emp { background: rgba(56,189,248,.16); color: #7dd3fc; border-color: rgba(125,211,252,.45); }
+.inv-etq { font-family: var(--bs-font-monospace); font-weight: 700; letter-spacing: .03em; }
+.inv-upper, .inv-etq { text-transform: uppercase; }
+.inv-etq-dica { display: flex; align-items: flex-end; padding-bottom: 6px; }
+.iv-aviso-etq { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 14px; padding: 10px 14px; border-radius: 10px;
+  background: #fff7e6; border: 1px solid #f5c26b; border-left: 4px solid #e8a317; color: #5c3b00; }
+.iv-aviso-ico { font-size: 1.4rem; color: #c27c0e; }
+.iv-aviso-tx { flex: 1 1 260px; font-size: .88rem; }
+.iv-aviso-tx small { display: block; color: #7a5410; }
+.iv-aviso-form { display: flex; gap: 6px; flex: 0 1 300px; }
+.iv-aviso-form input { font-family: var(--bs-font-monospace); font-weight: 700; letter-spacing: .03em; }
+[data-bs-theme="dark"] .iv-aviso-etq { background: rgba(232,163,23,.12); border-color: rgba(232,163,23,.45); color: #f5d9a0; }
+[data-bs-theme="dark"] .iv-aviso-tx small { color: #e6c27a; }
+.iv-falta-etq { color: #b45309; font-weight: 700; font-size: .82rem; }
+.nt-me-etq.emp { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+.ig-etq-tag.emp { background: #e0f2fe; color: #075985; border-color: #0284c7; }
+.ig-tip-etq.emp { background: #e0f2fe; color: #075985; border-color: #0284c7; }
+.ig .ig-tip-falta { color: #b45309; }
+.iv-aviso-form input { flex: 1 1 auto; min-width: 0; }
+.iv-aviso-form button { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.inv-upper::placeholder, .inv-etq::placeholder { text-transform: none; font-family: var(--bs-body-font-family); font-weight: 400; letter-spacing: 0; }

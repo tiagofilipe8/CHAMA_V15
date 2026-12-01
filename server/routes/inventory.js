@@ -52,6 +52,20 @@ async function localDaEmpresa(locationId, entityId) {
   return rows.length > 0;
 }
 
+// etiquetas (da ORCIM e da empresa): sempre em maiúsculas, sem espaço nas pontas
+const etiquetaLimpa = (v) => { const s = String(v ?? '').trim().toUpperCase().slice(0, 60); return s || null; };
+// a mesma etiqueta não pode estar em dois itens (a da ORCIM em lugar nenhum; a da empresa dentro da mesma empresa)
+async function etiquetaRepetida({ tag, tagEmp, entId, id }) {
+  if (tag) {
+    const r = (await query('SELECT id, name FROM assets WHERE upper(asset_tag) = $1 AND id <> $2 LIMIT 1', [tag, id || 0])).rows[0];
+    if (r) return `A etiqueta da ORCIM ${tag} já está no item ${r.name} (#${r.id}).`;
+  }
+  if (tagEmp && entId) {
+    const r = (await query('SELECT id, name FROM assets WHERE entity_id = $1 AND upper(etiqueta_empresa) = $2 AND id <> $3 LIMIT 1', [entId, tagEmp, id || 0])).rows[0];
+    if (r) return `A etiqueta da empresa ${tagEmp} já está no item ${r.name} (#${r.id}).`;
+  }
+  return null;
+}
 const precoValido = (v) => v === null || v === undefined || v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1e10);
 
 // Storage para fotos de ativos — reutiliza config.uploadsDir
@@ -212,7 +226,7 @@ router.get('/assets', requireInv, async (req, res) => {
   if (q) {
     const like = `%${q}%`;
     params.push(like, like, like, like);
-    conds.push(`(a.name ILIKE $${params.length-3} OR a.asset_tag ILIKE $${params.length-2} OR a.serial_number ILIKE $${params.length-1} OR a.model ILIKE $${params.length} OR a.anydesk_id ILIKE $${params.length})`);
+    conds.push(`(a.name ILIKE $${params.length-3} OR a.asset_tag ILIKE $${params.length-2} OR a.etiqueta_empresa ILIKE $${params.length-2} OR a.serial_number ILIKE $${params.length-1} OR a.model ILIKE $${params.length} OR a.anydesk_id ILIKE $${params.length})`);
   }
   const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
   const lim = Math.min(parseInt(limit,10)||100, 500);
@@ -331,12 +345,16 @@ router.post('/assets', requireInv, async (req, res) => {
   const dono = await lerDono(b, null);
   if (dono.erro) return res.status(422).json({ error: dono.erro });
   const donoTel = String(b.dono_telefone || '').trim().slice(0, 40) || null;
+  const tag = etiquetaLimpa(asset_tag);
+  const tagEmp = etiquetaLimpa(b.etiqueta_empresa);
+  const repetida = await etiquetaRepetida({ tag, tagEmp, entId });
+  if (repetida) return res.status(409).json({ error: repetida });
   try {
     const { rows } = await query(
       `INSERT INTO assets (entity_id, asset_tag, name, type, status, manufacturer, model, serial_number, description, location, department, responsible_user_id, purchase_date, warranty_expiration, next_maintenance_date, next_maintenance_notes, notes, mac_address, memory_info, hd_info, cpu_info, os_info, license_info, ip_address, webcam, eth_port, toner, cilindro, created_by,
                            location_id, price, anydesk_id, anydesk_password_enc, master_user_enc, master_password_enc, dono_nome)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36) RETURNING *`,
-      [entId, asset_tag||null, name, t, st, manufacturer||null, model||null, serial_number||null, description||null, location||null, department||null, dono.uid, purchase_date||null, warranty_expiration||null, next_maintenance_date||null, next_maintenance_notes||null, notes||null, mac_address||null, memory_info||null, hd_info||null, cpu_info||null, os_info||null, license_info||null, ip_address||null,
+      [entId, tag, name, t, st, manufacturer||null, model||null, serial_number||null, description||null, location||null, department||null, dono.uid, purchase_date||null, warranty_expiration||null, next_maintenance_date||null, next_maintenance_notes||null, notes||null, mac_address||null, memory_info||null, hd_info||null, cpu_info||null, os_info||null, license_info||null, ip_address||null,
        webcam === true || webcam === false ? webcam : null,
        eth_port === true || eth_port === false ? eth_port : null,
        toner||null, cilindro||null, user.id,
@@ -347,6 +365,7 @@ router.post('/assets', requireInv, async (req, res) => {
       rows[0] = up.rows[0];
     }
     if (donoTel) rows[0] = (await query('UPDATE assets SET dono_telefone = $2 WHERE id = $1 RETURNING *', [rows[0].id, donoTel])).rows[0];
+    if (tagEmp) rows[0] = (await query('UPDATE assets SET etiqueta_empresa = $2 WHERE id = $1 RETURNING *', [rows[0].id, tagEmp])).rows[0];
     await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetCreated','name',$3)`, [rows[0].id, user.id, name]);
     if (st === 'STOCK') {
       await query(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity)
@@ -394,7 +413,14 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
       return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais ou entre pessoas.' });
     }
   }
-  const fields = ['name','asset_tag','type','status','manufacturer','model','serial_number','description','location','department','purchase_date','warranty_expiration','next_maintenance_date','next_maintenance_notes','notes','mac_address','memory_info','hd_info','cpu_info','os_info','license_info','ip_address','webcam','eth_port','toner','cilindro','price','anydesk_id','dono_telefone'];
+  // etiquetas: maiúsculas e sem repetir
+  if (b.asset_tag !== undefined) b.asset_tag = etiquetaLimpa(b.asset_tag);
+  if (b.etiqueta_empresa !== undefined) b.etiqueta_empresa = etiquetaLimpa(b.etiqueta_empresa);
+  if (b.asset_tag !== undefined || b.etiqueta_empresa !== undefined || String(entDestino) !== String(asset.entity_id)) {
+    const repetida = await etiquetaRepetida({ tag: b.asset_tag || null, tagEmp: b.etiqueta_empresa !== undefined ? b.etiqueta_empresa : etiquetaLimpa(asset.etiqueta_empresa), entId: entDestino, id: asset.id });
+    if (repetida) return res.status(409).json({ error: repetida });
+  }
+  const fields = ['name','asset_tag','etiqueta_empresa','type','status','manufacturer','model','serial_number','description','location','department','purchase_date','warranty_expiration','next_maintenance_date','next_maintenance_notes','notes','mac_address','memory_info','hd_info','cpu_info','os_info','license_info','ip_address','webcam','eth_port','toner','cilindro','price','anydesk_id','dono_telefone'];
   const params = [req.params.id];
   const sets = [];
   const add = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };

@@ -367,7 +367,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const equip = grupo(a) === 'etq';
     const dono = equip && a.responsible_name ? `<span class="ig-dono" style="--dono:${corDono(a.responsible_name)}" title="Com ${esc(a.responsible_name)}">${esc(iniciais(a.responsible_name))}</span>` : '';
     // etiqueta da ORCIM: um adesivo branco embaixo do ícone, fácil de ler
-    const etq = equip && a.asset_tag ? `<span class="ig-etq-tag" style="--n:${String(a.asset_tag).length}" title="Etiqueta da ORCIM ${esc(a.asset_tag)}">${esc(a.asset_tag)}</span>` : '';
+    //   sem a da ORCIM, mostra a da empresa (adesivo azul)
+    const etqTx = equip ? String(a.asset_tag || a.etiqueta_empresa || '').toUpperCase() : '';
+    const etq = etqTx ? `<span class="ig-etq-tag${a.asset_tag ? '' : ' emp'}" style="--n:${etqTx.length}" title="${a.asset_tag ? 'Etiqueta da ORCIM' : 'Etiqueta da empresa (falta a da ORCIM)'} ${esc(etqTx)}">${esc(etqTx)}</span>` : '';
     // em manutenção: selo no canto de cima (laranja e piscando enquanto a TI ainda tem que ir buscar)
     const [manNome, manIco] = a.manut_status ? (MANUT_ETAPAS[a.manut_status] || ['Manutenção', 'bi-tools']) : [];
     const manut = a.manut_status ? `<span class="ig-manut mt-${esc(a.manut_status)}" title="Manutenção: ${esc(manNome)}"><i class="bi ${a.manut_status === 'pedida' ? 'bi-tools' : manIco}"></i></span>` : '';
@@ -721,7 +723,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}</dd>
         ${a.ip_address ? `<dt>IP</dt><dd><i class="bi bi-diagram-3"></i> ${esc(a.ip_address)}</dd>` : ''}
         ${a.warranty_expiration ? `<dt>Garantia</dt><dd><i class="bi bi-shield-check"></i> até ${esc(fmtData(a.warranty_expiration))}</dd>` : ''}
-        ${a.asset_tag ? `<dt>Etiqueta</dt><dd><span class="ig-tip-etq">${esc(a.asset_tag)}</span></dd>` : ''}
+        ${a.asset_tag ? `<dt>Etiqueta</dt><dd><span class="ig-tip-etq">${esc(String(a.asset_tag).toUpperCase())}</span></dd>` : g === 'etq' && a.controle !== 'quantidade' && a.entity_id ? '<dt>Etiqueta</dt><dd class="ig-tip-falta"><i class="bi bi-exclamation-triangle-fill"></i> falta a da ORCIM</dd>' : ''}
+        ${a.etiqueta_empresa ? `<dt>Da empresa</dt><dd><span class="ig-tip-etq emp">${esc(String(a.etiqueta_empresa).toUpperCase())}</span></dd>` : ''}
         ${Number(a.manut_vezes) > 0 ? `<dt>Manutenções</dt><dd><i class="bi bi-tools"></i> foi ${Number(a.manut_vezes)} ${Number(a.manut_vezes) === 1 ? 'vez' : 'vezes'}${a.manut_status ? ' (contando a atual)' : ''}</dd>` : ''}
         ${a.next_maintenance_date ? `<dt>Manutenção</dt><dd><i class="bi bi-calendar-event"></i> ${esc(fmtData(a.next_maintenance_date))}</dd>` : ''}
         ${valor ? `<dt>Valor</dt><dd><i class="bi bi-cash-coin"></i> ${valor}</dd>` : ''}

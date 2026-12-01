@@ -71,10 +71,10 @@ router.get('/', async (req, res) => {
   if (fixo !== null) { params.push(fixo); where += ` AND a.location_id = $${params.length}`; }
   if (req.query.q) {
     params.push(`%${req.query.q}%`);
-    where += ` AND (a.name ILIKE $${params.length} OR a.asset_tag ILIKE $${params.length} OR a.model ILIKE $${params.length} OR a.serial_number ILIKE $${params.length})`;
+    where += ` AND (a.name ILIKE $${params.length} OR a.asset_tag ILIKE $${params.length} OR a.etiqueta_empresa ILIKE $${params.length} OR a.model ILIKE $${params.length} OR a.serial_number ILIKE $${params.length})`;
   }
   const { rows } = await query(
-    `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.price, a.manufacturer, a.model, a.notes, a.updated_at, a.controle, a.quantity,
+    `SELECT a.id, a.name, a.asset_tag, a.etiqueta_empresa, a.type, a.status, a.price, a.manufacturer, a.model, a.notes, a.updated_at, a.controle, a.quantity,
             a.entity_id, e.name AS entity_name, a.location_id, l.name AS location_name,
             (SELECT max(m.created_at) FROM stock_movements m WHERE m.asset_id = a.id AND m.kind IN ('entry','return','transfer')) AS desde,
             pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status,

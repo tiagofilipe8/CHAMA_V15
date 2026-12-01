@@ -172,10 +172,13 @@ const Item = {
       const tag = Item.campo(a, 'asset_tag');
       if (qtd && a.quantity !== undefined && a.quantity !== null) {
         partes.push(`<span class="it-chip it-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}" title="Sem etiqueta: contado por quantidade"><i class="bi bi-stack"></i>×${Number(a.quantity) || 0}</span>`);
-      } else if (tag) {
-        partes.push(`<span class="it-chip it-etq" title="Etiqueta da ORCIM"><i class="bi bi-upc"></i>${esc(tag)}</span>`);
-      } else if (o.semEtiqueta && !qtd) {
-        partes.push('<span class="it-chip it-sem" title="Ainda sem a etiqueta da ORCIM"><i class="bi bi-upc"></i>sem etiqueta</span>');
+      } else {
+        // as duas etiquetas: a da ORCIM e a da empresa (ex.: a do Grupo Beija-flor), sempre em maiúsculas
+        const tagEmp = Item.campo(a, 'etiqueta_empresa');
+        const empresa = Item.campo(a, 'entity_name', 'empresa');
+        if (tag) partes.push(`<span class="it-chip it-etq" title="Etiqueta da ORCIM"><i class="bi bi-upc"></i>${esc(String(tag).toUpperCase())}</span>`);
+        if (tagEmp && o.etqEmpresa !== false) partes.push(`<span class="it-chip it-etq it-etq-emp" title="Etiqueta da ${esc(empresa || 'empresa')}"><i class="bi bi-tag-fill"></i>${esc(String(tagEmp).toUpperCase())}</span>`);
+        if (!tag && o.semEtiqueta && !qtd) partes.push(`<span class="it-chip it-sem" title="Ainda sem a etiqueta da ORCIM"><i class="bi bi-upc"></i>${tagEmp ? 'sem a da ORCIM' : 'sem etiqueta'}</span>`);
       }
     }
 
@@ -245,7 +248,7 @@ window.MAT_TIPOS = MAT_TIPOS; window.matTipoTag = matTipoTag;
 // Equipamento (com etiqueta): tem etiqueta, ou é contado por unidade e não é periférico nem consumível
 //   (o mesmo critério do servidor para "Solicitar manutenção")
 const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)/i;
-Item.ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
+Item.ehEquipamento = (a) => !!a.asset_tag || !!a.etiqueta_empresa || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
 
 // Transferir entre locais (ou entre local e pessoa): confirma com um aviso curto sobre organização
 Item.confirmarTransferencia = ({ nome, de, para }) => confirmDialog({

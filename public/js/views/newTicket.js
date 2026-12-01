@@ -464,8 +464,8 @@ Views.newTicket = async function newTicket(el) {
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-header nt-me-cab">
         <div class="nt-me-busca"><i class="bi bi-search"></i>
-          <input class="form-control" id="nt-me-q" placeholder="Buscar pelo nome ou digitar a etiqueta (ex.: ORC-0101)" autocomplete="off" inputmode="search" aria-label="Buscar equipamento ou digitar a etiqueta"></div>
-        <div class="nt-me-dica"><i class="bi bi-upc"></i>A etiqueta da ORCIM fica colada no equipamento. Só aparecem equipamentos com etiqueta (computador, notebook, impressora...).</div>
+          <input class="form-control" id="nt-me-q" placeholder="Buscar pelo nome ou digitar a etiqueta da ORCIM ou da empresa" autocomplete="off" inputmode="search" aria-label="Buscar equipamento ou digitar a etiqueta"></div>
+        <div class="nt-me-dica"><i class="bi bi-upc"></i>Vale a etiqueta da ORCIM ou a da empresa, a que estiver colada no equipamento. Só aparecem equipamentos com etiqueta (computador, notebook, impressora...).</div>
       </div>
       <div class="modal-body"><div id="nt-me-lista" class="nt-me-lista"></div></div>
     </div></div>`;
@@ -477,7 +477,7 @@ Views.newTicket = async function newTicket(el) {
         <span class="nt-me-foto">${fotoEquip(a)}</span>
         <span class="nt-me-tx"><b>${esc(a.name)}</b><small>${ondeEquip(a)}${a.model ? ` · ${esc(a.model)}` : ''}</small></span>
         ${a.manut_status ? '<span class="nt-me-ja"><i class="bi bi-tools"></i>Já está em manutenção</span>' : ''}
-        <span class="nt-me-etq${a.asset_tag ? '' : ' sem'}">${a.asset_tag ? esc(a.asset_tag) : 'sem etiqueta'}</span>
+        <span class="nt-me-etq${a.asset_tag ? '' : a.etiqueta_empresa ? ' emp' : ' sem'}" title="${a.asset_tag ? 'Etiqueta da ORCIM' : a.etiqueta_empresa ? 'Etiqueta da empresa' : ''}">${a.asset_tag ? esc(String(a.asset_tag).toUpperCase()) : a.etiqueta_empresa ? `<i class="bi bi-tag-fill"></i> ${esc(String(a.etiqueta_empresa).toUpperCase())}` : 'sem etiqueta'}</span>
       </button>`;
     const grupo = (tit, ico, itens, achouEtq) => (itens.length ? `<div class="nt-me-grupo"><div class="nt-me-gtit"><i class="bi ${ico}"></i>${tit}<span>${itens.length}</span></div>
       ${itens.map((a) => item(a, achouEtq)).join('')}</div>` : '');
@@ -511,11 +511,11 @@ Views.newTicket = async function newTicket(el) {
       const qt = tagNorm(q);
       const palavras = semAcento(q).split(/\s+/).filter(Boolean);
       const nota = (a) => {
-        const t = tagNorm(a.asset_tag);
-        if (t && qt && t === qt) return 0;
-        if (t && qt && t.startsWith(qt)) return 1;
-        if (t && qt && qt.length >= 2 && t.includes(qt)) return 2;
-        const tudo = semAcento([a.name, a.asset_tag, a.model, a.brand, a.serial_number, a.location_name, a.responsible_name].filter(Boolean).join(' '));
+        const ts = [tagNorm(a.asset_tag), tagNorm(a.etiqueta_empresa)].filter(Boolean);
+        if (qt && ts.some((t) => t === qt)) return 0;
+        if (qt && ts.some((t) => t.startsWith(qt))) return 1;
+        if (qt && qt.length >= 2 && ts.some((t) => t.includes(qt))) return 2;
+        const tudo = semAcento([a.name, a.asset_tag, a.etiqueta_empresa, a.model, a.brand, a.serial_number, a.location_name, a.responsible_name].filter(Boolean).join(' '));
         return palavras.every((p) => tudo.includes(p)) ? 3 : -1;
       };
       const achados = equipsManut.map((a) => ({ a, n: nota(a) })).filter((x) => x.n >= 0)
