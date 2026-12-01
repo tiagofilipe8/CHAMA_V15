@@ -4010,3 +4010,44 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: brightness(1.08
 [data-bs-theme="dark"] .it-legenda .lg-etq { --lg: #a5b4fc; --lgb: rgba(99,102,241,.18); } [data-bs-theme="dark"] .it-legenda .lg-sem { --lg: #5fd3b3; --lgb: rgba(43,184,148,.16); } [data-bs-theme="dark"] .it-legenda .lg-cons { --lg: #fbbf24; --lgb: rgba(245,158,11,.16); }
 .pd-leg { margin-left: 14px; padding-left: 12px; border-left: 1px solid var(--border); }
 .ig-cab .it-legenda { margin-left: 8px; }
+
+/* ---------- Pedidos (01/12): próxima etapa no botão, filtros clicáveis, urgentes primeiro, campos no lápis, entregues recolhidos ---------- */
+.pd-info { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .74rem; color: var(--muted); margin-left: auto; }
+.pd-info > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pd-info b { color: var(--ink); }
+.pd-falta { color: var(--muted); font-style: italic; opacity: .85; }
+.pd-atraso { color: #b91c1c; font-weight: 700; }
+[data-bs-theme="dark"] .pd-atraso { color: #fca5a5; }
+.pd-editar { padding: 0 4px; color: var(--muted); }
+.pd-editar:hover { color: var(--primary); }
+.pd-item.editando .pd-editar { color: var(--primary); }
+.pd-campos { display: none; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 2px 0 4px 62px; padding: 8px 10px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
+.pd-item.editando .pd-campos { display: flex; }
+.pd-campos .pd-campo .form-control, .pd-campos .pd-campo .form-select { max-width: 170px; }
+.pd-prox { white-space: nowrap; flex: none; }
+.pd-item .pd-etapa { flex: none; }
+/* etiquetas das etapas e a legenda viram filtro */
+.pd-resumo { gap: 6px; }
+.pd-fil { display: inline-flex; align-items: center; gap: 4px; border: 1px solid transparent; background: transparent; border-radius: 999px; padding: 1px 6px 1px 1px; cursor: pointer; font-size: inherit; color: var(--ink); }
+.pd-fil:hover { border-color: var(--border); background: var(--surface-2); }
+.pd-fil.on { border-color: var(--primary); background: var(--primary-soft); box-shadow: 0 0 0 2px var(--primary-soft); }
+.pd-resumo.filtrando .pd-fil:not(.on) { opacity: .55; }
+.it-legenda > button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid transparent; background: transparent; border-radius: 999px; padding: 1px 8px; color: var(--muted); font-size: inherit; cursor: pointer; }
+.it-legenda > button:hover { border-color: var(--lg); color: var(--ink); }
+.it-legenda > button.on { border-color: var(--lg); background: var(--lgb); color: var(--ink); font-weight: 700; }
+.it-legenda > button b { color: var(--ink); }
+.pd-limpar { font-size: .74rem; padding: 0 6px; }
+.pd-fil:focus-visible, .it-legenda > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* pedido de operação parada e atrasado */
+.pd-card.pd-parada { border-left: 4px solid #dc2626; }
+.pd-urg { display: inline-flex; align-items: center; gap: 4px; }
+/* entregues e cancelados recolhidos no fim do pedido */
+.pd-feitos { margin-top: 2px; }
+.pd-feitos > summary { cursor: pointer; font-size: .74rem; color: #15803d; font-weight: 600; padding: 4px 0; list-style: none; display: inline-flex; align-items: center; gap: 5px; }
+.pd-feitos > summary::-webkit-details-marker { display: none; }
+.pd-feitos > summary::after { content: '\F282'; font-family: bootstrap-icons; font-size: .7rem; transition: transform .15s; }
+.pd-feitos[open] > summary::after { transform: rotate(180deg); }
+.pd-feitos .pd-item { opacity: .8; }
+[data-bs-theme="dark"] .pd-feitos > summary { color: #86efac; }
+@media (max-width: 767px) { .pd-campos { margin-left: 0; } .pd-info { margin-left: 0; flex-basis: 100%; } }
