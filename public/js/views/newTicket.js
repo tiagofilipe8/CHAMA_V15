@@ -1047,7 +1047,7 @@ Views.newTicket = async function newTicket(el) {
         <div class="row justify-content-center"><div class="col-lg-7">
           <div class="card panel-card text-center"><div class="card-body py-5">
             <i class="bi bi-check-circle text-success" style="font-size:3rem"></i>
-            <h4 class="mt-2">Chamado ${esc(t.number)} aberto!</h4>
+            <h4 class="mt-2">Chamado ${ingresso(t.number, 'grande')} aberto!</h4>
             <p class="text-muted mb-1">Status: <b>${esc(LABELS.status[t.status] || '')}</b></p>
             <p class="text-muted">A equipe vai analisar e informar a previsão de atendimento.
               Você recebe um aviso a cada novidade.</p>

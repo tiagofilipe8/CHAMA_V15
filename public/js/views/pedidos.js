@@ -110,7 +110,7 @@ const PedidoUI = (() => {
       <div class="modal-body">
         <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${matTipoTag(m.tipo)}${pedidoTag(st)}</div>
         ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
-        <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${esc(t.number || `#${t.id}`)}</a> · pedido por ${esc(t.requester_name || '—')} · vai para
+        <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> · pedido por ${esc(t.requester_name || '—')} · vai para
           <select class="form-select form-select-sm d-inline-block w-auto" data-posto title="Posto para onde o item vai">${postos.map((l) => `<option value="${l.id}" ${String(l.id) === locId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
         ${st === 'solicitado' ? `
         <div class="pd-at-tit">De onde sai este item?</div>
@@ -297,7 +297,7 @@ Views.pedidos = async function pedidos(el) {
       return `
       <div class="card panel-card mb-2 pd-card">
         <div class="pd-cab">
-          <a class="pd-num" href="#/tickets/${t.id}">${esc(t.number)}</a>
+          <a class="pd-num" href="#/tickets/${t.id}">${ingresso(t.number)}</a>
           <div class="pd-cab-tx"><a href="#/tickets/${t.id}"><b>${esc(t.title)}</b></a>
             <small><span class="pd-posto" title="Posto que pediu (é o destino padrão)"><i class="bi bi-geo-alt-fill"></i> ${esc(t.location_name || 'sem local')}</span> · ${esc(t.requester_name || '—')} · ${esc(fmt.timeAgo(t.created_at))}
               ${t.needed_by ? ` · <span class="text-danger-emphasis">precisa até ${esc(String(t.needed_by).slice(0, 10).split('-').reverse().join('/'))}</span>` : ''}</small></div>
@@ -412,7 +412,7 @@ Views.meusPedidos = async function meusPedidos(el) {
     corpo.innerHTML = ver.map((m) => `<div class="card panel-card mp-card ${novoManut(m) ? 'novo' : ''}" data-id="${m.ticket_id || ''}">
         <div class="mp-cab">
           <span class="knovo ${novoManut(m) ? '' : 'd-none'}" data-pd-novidade="${m.ticket_id || ''}" title="Mudou desde a última vez que você viu"><i class="bi bi-bell-fill"></i></span>
-          ${m.ticket_id ? `<a class="mp-tit" href="#/tickets/${m.ticket_id}"><b>#${m.ticket_id}</b> ${esc(m.ticket_title || m.name)}</a>` : `<b class="mp-tit">${esc(m.name)}</b>`}
+          ${m.ticket_id ? `<a class="mp-tit" href="#/tickets/${m.ticket_id}">${ingresso(m.ticket_id)} ${esc(m.ticket_title || m.name)}</a>` : `<b class="mp-tit">${esc(m.name)}</b>`}
           <span class="mp-meta">${m.location_name ? `<i class="bi bi-geo-alt"></i> ${esc(m.location_name)} · ` : ''}pedido em ${fmt.date(m.created_at)}${m.assigned_name ? ` · com ${esc(m.assigned_name)}` : ''}</span>
           <span class="ms-auto">${manutTag(m.status)}</span>
         </div>
@@ -441,7 +441,7 @@ Views.meusPedidos = async function meusPedidos(el) {
       return `<div class="card panel-card mp-card ${window.pedidoTemNovidade?.(p.id) ? 'novo' : ''}" data-id="${p.id}">
         <div class="mp-cab">
           <span class="knovo ${window.pedidoTemNovidade?.(p.id) ? '' : 'd-none'}" data-pd-novidade="${p.id}" title="Mudou desde a última vez que você viu"><i class="bi bi-bell-fill"></i></span>
-          <a class="mp-tit" href="#/tickets/${p.id}"><b>${esc(p.number)}</b> ${esc(p.title)}</a>
+          <a class="mp-tit" href="#/tickets/${p.id}">${ingresso(p.number)} ${esc(p.title)}</a>
           <span class="mp-meta">${p.location_name ? `<i class="bi bi-geo-alt"></i> ${esc(p.location_name)} · ` : ''}pedido em ${fmt.date(p.created_at)}${p.assigned_name ? ` · com ${esc(p.assigned_name)}` : ''}</span>
           ${aCaminho ? `<span class="mp-conta rota"><i class="bi bi-signpost-split"></i> ${aCaminho} a caminho</span>` : ''}
           <span class="mp-conta ${ativos && entregues === ativos ? 'ok' : ''} ${aCaminho ? 'ms-0' : ''}">${entregues}/${ativos} entregue(s)</span>

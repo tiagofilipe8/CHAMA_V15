@@ -679,7 +679,7 @@ Views.assetDetail = async function assetDetail(id, el) {
         </div></div>
       </div>
       <div class="col-lg-4">
-        <div class="card panel-card mb-3"><div class="card-header">Chamados deste equipamento</div><div class="list-group list-group-flush" id="asset-tickets">${(a.tickets||[]).map(t=>`<a href="#/tickets/${t.id}" class="list-group-item list-group-item-action small"><b>${esc(t.number)}</b> ${esc(t.title)}<br><span class="badge text-bg-secondary">${t.status}</span></a>`).join('') || '<div class="p-3 text-muted small">Nenhuma OS vinculada</div>'}</div>
+        <div class="card panel-card mb-3"><div class="card-header">Chamados deste equipamento</div><div class="list-group list-group-flush" id="asset-tickets">${(a.tickets||[]).map(t=>`<a href="#/tickets/${t.id}" class="list-group-item list-group-item-action small">${ingresso(t.number)} ${esc(t.title)}<br><span class="badge text-bg-secondary">${t.status}</span></a>`).join('') || '<div class="p-3 text-muted small">Nenhuma OS vinculada</div>'}</div>
           <div class="card-body"><button class="btn btn-sm btn-outline-primary w-100" id="btn-new-os-asset"><i class="bi bi-plus"></i> Nova OS para este ativo</button></div>
         </div>
         <div class="card panel-card"><div class="card-header"><i class="bi bi-clock-history me-1"></i> Histórico (log)</div><div class="list-group list-group-flush" style="max-height:520px;overflow:auto">${invLogHtml(a) || '<div class="p-3 text-muted small">Sem histórico</div>'}</div></div>

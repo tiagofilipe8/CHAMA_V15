@@ -225,19 +225,26 @@ const CalendarUI = (() => {
 
   function grade(el, {
     load, dateOf, dateLabel = 'Data', atraso = true, state = {}, ferramentas = '', onFerramentas = null, nota = '',
+    // infoPostos: async () => { [id do local]: { nome, html (ícones ao lado do nome), peso (ordem: maior primeiro) } }
+    infoPostos = null,
   } = {}) {
     const hoje = todayIso();
     const agora = new Date();
     let year = state.year ?? agora.getFullYear();
     let mon = state.mon ?? agora.getMonth();
     let diaSel = state.selected || hoje;
-    const filtro = { abertos: !!state.soAbertos };
+    // local: filtro por posto (a caixa no topo da lista do dia, à direita); vale para a grade, a lista e o resumo
+    const filtro = { abertos: !!state.soAbertos, local: state.local || '' };
     let itens = [];          // chamados com o dia calculado
     let antigos = [];        // atrasados com data antes da grade (aparecem na lista de hoje)
     let comentarios = {};    // id -> ultimos comentarios
     const nomes = { ...URG_NOME };
     const eu = { celFixa: null };
-    const salvar = () => { state.year = year; state.mon = mon; state.selected = diaSel; state.soAbertos = filtro.abertos; };
+    const salvar = () => { state.year = year; state.mon = mon; state.selected = diaSel; state.soAbertos = filtro.abertos; state.local = filtro.local; };
+    const chaveLocal = (i) => String(i.t.location_id || 'sem');
+    let info = {};             // ícones de cada posto (caixinha, chave, chamados, score), vindos de infoPostos
+    const lp = { aberta: false, busca: '' }; // a lista de postos: aberta? e o que foi digitado na busca
+    const doLocal = (i) => !filtro.local || chaveLocal(i) === filtro.local;
 
     // grade de segunda a domingo
     const faixa = () => {
@@ -275,7 +282,25 @@ const CalendarUI = (() => {
     const $ = (s) => el.querySelector(s);
     const dias = $('.cg-dias');
 
-    const visiveis = () => itens.filter((i) => !filtro.abertos || i.aberto);
+    const visiveis = () => itens.filter((i) => (!filtro.abertos || i.aberto) && doLocal(i));
+    // postos que têm chamado na grade (com quantos no mês, a mesma conta do resumo), para a caixa do filtro;
+    //   os atrasados de antes do mês entram na lista, mas não na conta
+    const postos = () => {
+      const m = new Map();
+      const mesIso = `${year}-${pad(mon + 1)}`;
+      itens.concat(antigos).filter((i) => !filtro.abertos || i.aberto).forEach((i) => {
+        const k = chaveLocal(i);
+        const x = m.get(k) || { k, nome: i.t.location_name || 'Sem local', n: 0 };
+        if (i.dia.slice(0, 7) === mesIso) x.n += 1;
+        m.set(k, x);
+      });
+      // postos com chamado em aberto (score) entram também, mesmo sem chamado na grade
+      Object.entries(info).forEach(([k, x]) => { if (!m.has(k)) m.set(k, { k, nome: x.nome || 'Sem local', n: 0 }); });
+      if (filtro.local && !m.has(filtro.local)) m.set(filtro.local, { k: filtro.local, nome: state.localNome || 'Posto escolhido', n: 0 });
+      // mais urgente primeiro (score), depois pelo nome
+      const peso = (p) => (info[p.k] ? Number(info[p.k].peso) || 0 : -1);
+      return [...m.values()].sort((a, b) => (a.k === 'sem') - (b.k === 'sem') || peso(b) - peso(a) || a.nome.localeCompare(b.nome, 'pt-BR'));
+    };
     const porDia = () => {
       const m = new Map();
       visiveis().forEach((i) => { if (!m.has(i.dia)) m.set(i.dia, []); m.get(i.dia).push(i); });
@@ -328,23 +353,45 @@ const CalendarUI = (() => {
 
       // lista do dia escolhido (ao lado)
       const lst = doDia(diaSel);
-      const extras = diaSel === hoje ? antigos.filter((i) => !filtro.abertos || i.aberto) : [];
+      const extras = diaSel === hoje ? antigos.filter((i) => (!filtro.abertos || i.aberto) && doLocal(i)) : [];
       const abertos = lst.filter((i) => i.aberto).length;
       const itemLado = (i) => `<a class="cg-item" href="#/tickets/${i.t.id}">
           <i class="cg-num ${URG_CLS[i.prioridade]}" title="${esc(nomes[i.prioridade])}"></i>
           <span class="cg-item-tx">
             <span class="t">${sinoItem(i)}${esc(i.t.title)}</span>
-            <span class="cg-sub">${esc(i.t.number || String(i.t.id))}${i.t.location_name ? ` · ${esc(i.t.location_name)}` : ''} · ${i.t.assigned_name ? esc(i.t.assigned_name) : '<em>sem técnico</em>'}${i.dia !== diaSel ? ` · ${dateLabel.toLowerCase()} ${curta(i.dia)}` : ''}</span>
+            <span class="cg-sub">${ingresso(i.t.number || i.t.id)}${i.t.location_name ? ` · ${esc(i.t.location_name)}` : ''} · ${i.t.assigned_name ? esc(i.t.assigned_name) : '<em>sem técnico</em>'}${i.dia !== diaSel ? ` · ${dateLabel.toLowerCase()} ${curta(i.dia)}` : ''}</span>
           </span>
           <span class="cg-item-tg">${etiqueta(i)}</span>
         </a>`;
-      $('.cg-lado').innerHTML = `<h3>${esc(tituloDia(diaSel))}${diaSel === hoje ? ' <span class="tg tg-teal">hoje</span>' : ''}</h3>
+      const ps = postos();
+      // filtro por posto: lista própria (o select não mostra ícones) com chave, caixinha, chamados e score de cada posto
+      const sel = filtro.local ? ps.find((p) => p.k === filtro.local) : null;
+      const icones = (k) => (info[k] && info[k].html ? `<span class="cgp-ico">${info[k].html}</span>` : '');
+      const linhaPosto = (p) => `<button type="button" role="option" class="cgp-linha ${p.k === filtro.local ? 'on' : ''}" data-posto-v="${esc(p.k)}" aria-selected="${p.k === filtro.local}" data-busca="${esc(String(p.nome).toLowerCase())}">
+          <span class="cgp-nome">${esc(p.nome)}</span>${icones(p.k)}</button>`;
+      const filtroPosto = `<div class="cg-posto ${filtro.local ? 'on' : ''}">
+          <div class="cg-posto-linha">
+            <button type="button" class="cg-posto-bt" data-posto-abre aria-haspopup="listbox" aria-expanded="${lp.aberta}" title="Mostrar só os chamados de um posto (vale para o calendário todo)">
+              <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span class="cgp-nome">${esc(sel ? sel.nome : 'Todos os postos')}</span>${sel ? icones(sel.k) : ''}<i class="bi bi-chevron-down cgp-seta" aria-hidden="true"></i>
+            </button>
+            ${filtro.local ? '<button type="button" class="btn btn-sm btn-link cg-posto-x" data-posto-limpar title="Voltar a mostrar todos os postos" aria-label="Voltar a mostrar todos os postos"><i class="bi bi-x-lg"></i></button>' : ''}
+          </div>
+          <div class="cg-posto-lista ${lp.aberta ? '' : 'd-none'}" role="listbox" aria-label="Postos">
+            ${ps.length > 6 ? `<input class="form-control form-control-sm cg-posto-busca" data-posto-busca placeholder="Buscar posto..." value="${esc(lp.busca)}" aria-label="Buscar posto">` : ''}
+            <button type="button" role="option" class="cgp-linha cgp-todos ${!filtro.local ? 'on' : ''}" data-posto-v="" aria-selected="${!filtro.local}" data-busca="todos os postos"><span class="cgp-nome">Todos os postos</span></button>
+            ${ps.map(linhaPosto).join('')}
+            ${Object.keys(info).length ? '<div class="cgp-leg"><span>chave: a buscar para manutenção</span><span>caixa: entregas</span><span><i class="bi bi-ticket-detailed"></i> chamados em aberto</span><span>score de urgência</span></div>' : ''}
+          </div>
+        </div>`;
+      $('.cg-lado').innerHTML = `${filtroPosto}<h3>${esc(tituloDia(diaSel))}${diaSel === hoje ? ' <span class="tg tg-teal">hoje</span>' : ''}</h3>
         <div class="cg-sub mb-2">${lst.length ? `${plural(lst.length, 'chamado', 'chamados')} · ${abertos} em aberto` : 'Nenhum chamado neste dia.'}</div>
         ${lst.map(itemLado).join('')}
         ${extras.length ? `<div class="cg-sep">Atrasados de antes (${extras.length})</div>${extras.map(itemLado).join('')}` : ''}`;
 
       const doMes = visiveis().filter((i) => i.dia.slice(0, 7) === mesIso);
-      $('.cg-resumo').textContent = `No mês: ${plural(doMes.length, 'chamado', 'chamados')} · ${[1, 2, 3, 4]
+      const nomePosto = filtro.local ? (ps.find((p) => p.k === filtro.local) || {}).nome : '';
+      el.classList.toggle('cg-filtrando', !!filtro.local);
+      $('.cg-resumo').textContent = `No mês${nomePosto ? ` (${nomePosto})` : ''}: ${plural(doMes.length, 'chamado', 'chamados')} · ${[1, 2, 3, 4]
         .map((p) => `${doMes.filter((i) => i.prioridade === p).length} ${nomes[p].toLowerCase()}`).join(' · ')} · ${doMes.filter((i) => i.aberto).length} ainda em aberto`;
       el.querySelectorAll('.cg-filtros [data-f]').forEach((b) => {
         b.classList.toggle('on', !!filtro[b.dataset.f]);
@@ -357,6 +404,7 @@ const CalendarUI = (() => {
       const { ini, fim } = faixa();
       let rows = [];
       try { rows = (await load(ini, fim)) || []; } catch { rows = []; }
+      if (infoPostos && !carregar.info) { carregar.info = true; try { info = (await infoPostos()) || {}; } catch { info = {}; } }
       itens = []; antigos = [];
       rows.forEach((t) => {
         const dia = dateOf(t);
@@ -391,6 +439,7 @@ const CalendarUI = (() => {
       if (ev.target.closest('[data-hoje]')) { year = agora.getFullYear(); mon = agora.getMonth(); diaSel = hoje; carregar(); return; }
       const f = ev.target.closest('.cg-filtros [data-f]');
       if (f) { filtro[f.dataset.f] = !filtro[f.dataset.f]; pintar(); return; }
+      if (ev.target.closest('[data-posto-limpar]')) { filtro.local = ''; state.localNome = ''; pintar(); return; }
       const cel = ev.target.closest('.cg-cel');
       if (cel) {
         diaSel = cel.dataset.dia;
@@ -400,6 +449,43 @@ const CalendarUI = (() => {
         else if (window.matchMedia('(max-width: 900px)').matches) $('.cg-lado').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     });
+
+    // filtro por posto (a lista no topo da direita): abrir, escolher, buscar, fechar
+    const filtrarLista = () => {
+      const q = lp.busca.trim().toLowerCase();
+      el.querySelectorAll('.cg-posto-lista .cgp-linha').forEach((b) => b.classList.toggle('d-none', !!q && !b.dataset.busca.includes(q)));
+    };
+    const abrirLista = (sim) => {
+      lp.aberta = sim;
+      el.querySelector('.cg-posto-lista')?.classList.toggle('d-none', !sim);
+      el.querySelector('[data-posto-abre]')?.setAttribute('aria-expanded', String(sim));
+      if (sim) { filtrarLista(); (el.querySelector('[data-posto-busca]') || el.querySelector('.cgp-linha.on') || el.querySelector('.cgp-linha'))?.focus(); }
+    };
+    el.addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-posto-abre]')) { abrirLista(!lp.aberta); return; }
+      const op = ev.target.closest('[data-posto-v]');
+      if (op) {
+        filtro.local = op.dataset.postoV;
+        state.localNome = filtro.local ? op.querySelector('.cgp-nome').textContent : '';
+        lp.aberta = false; lp.busca = '';
+        pintar();
+        el.querySelector('[data-posto-abre]')?.focus();
+      }
+    });
+    el.addEventListener('input', (ev) => {
+      if (!ev.target.matches('[data-posto-busca]')) return;
+      lp.busca = ev.target.value; filtrarLista();
+    });
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && lp.aberta) { abrirLista(false); el.querySelector('[data-posto-abre]')?.focus(); }
+      if (ev.key === 'Enter' && ev.target.matches('[data-posto-busca]')) { ev.preventDefault(); ev.stopPropagation(); el.querySelector('.cg-posto-lista .cgp-linha:not(.d-none)')?.click(); }
+    });
+    // clicar fora fecha a lista
+    const fora = (ev) => {
+      if (!document.body.contains(el)) { document.removeEventListener('click', fora, true); return; }
+      if (lp.aberta && !ev.target.closest('.cg-posto')) abrirLista(false);
+    };
+    document.addEventListener('click', fora, true);
 
     // ---- passar o mouse: cartao pequeno que segue o mouse ----
     const comsDoDia = (lst) => lst.flatMap((i) => (comentarios[i.t.id] || []).map((k) => ({ ...k, titulo: i.t.title })))

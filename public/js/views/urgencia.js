@@ -141,7 +141,7 @@ const Urgencia = (() => {
   // semConta: sem a conta do score embaixo do número (nas telas de rota, para quem vai para a rua)
   const linhaChamado = (c, { semConta = false } = {}) => `
     <a class="ur-ch ${TOM[c.priority] || 'u-req'}" href="#/tickets/${c.id}">
-      <span class="ur-ch-num">${esc(c.number)}<span class="knovo ${window.temNovidade && window.temNovidade(c.id) ? '' : 'd-none'}" data-tk-novidade="${c.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span></span>
+      <span class="ur-ch-num">${ingresso(c.number)}<span class="knovo ${window.temNovidade && window.temNovidade(c.id) ? '' : 'd-none'}" data-tk-novidade="${c.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span></span>
       <span class="ur-ch-tx"><b>${esc(c.title)}</b><small><span class="ur-tag-urg ${TOM[c.priority] || 'u-req'}"><i class="ur-dot ${TOM[c.priority] || 'u-req'}"></i>${esc(c.impact_name || URG[c.priority] || '')}</span>${c.manut_status && window.manutTag ? ` ${manutTag(c.manut_status)}` : ''}${c.category_name ? ` · ${esc(c.category_name)}` : ''} · ${c.assigned_name ? esc(c.assigned_name) : 'sem técnico'}</small></span>
       <span class="ur-ch-prazo">${situacaoPrazo(c)}</span>
       <span class="ur-ch-score" title="1 ponto × urgência × atraso × prazo">${numScore(c.score, ALVO_CHAMADO, '', 0.9, Number(c.priority) === 4)}${semConta ? '' : `<small>${conta(c)}</small>`}</span>
@@ -212,9 +212,10 @@ const Urgencia = (() => {
 
   // Entregas pendentes do local: caixinha com o número de pedidos que ainda não chegaram lá.
   //   Se algum é de chamado de operação parada, a caixa pega fogo. Não muda o score.
-  const caixaEntregas = (e, tam = 20) => {
+  //   (titulo: troca a dica, como na lista de chamados, em que a caixinha é de um chamado só)
+  const caixaEntregas = (e, tam = 20, tituloOutro = null) => {
     if (!e || !e.n) return '';
-    const titulo = `${e.n} pedido(s) para entregar neste local${e.parada ? ` · ${e.parada} de operação parada` : ''}`;
+    const titulo = tituloOutro || `${e.n} pedido(s) para entregar neste local${e.parada ? ` · ${e.parada} de operação parada` : ''}`;
     return `<span class="ur-caixa ${e.parada ? 'em-chamas' : ''}" title="${titulo}" style="--cx:${tam}px">${e.parada ? '<span class="ur-fogo" aria-hidden="true"></span>' : ''}${caixaPixel(tam)}<b>${e.n}</b></span>`;
   };
   // entregas pendentes por id do local (vem junto do /dashboard/urgencia)
@@ -244,16 +245,21 @@ const Urgencia = (() => {
   };
   // Itens a buscar para manutenção no local: a chave com o número. Se algum é de chamado de operação parada,
   //   a chave pega fogo (igual à caixinha de entregas). Não muda o score.
-  const manutIcone = (m, tam = 20) => {
+  const manutIcone = (m, tam = 20, tituloOutro = null) => {
     if (!m || !m.n) return '';
     const lista = (m.itens || []).map((i) => `• ${i.asset_tag ? `${i.asset_tag} · ` : ''}${i.name}`).join('\n');
-    const titulo = `${m.n} ${m.n === 1 ? 'item' : 'itens'} a buscar para manutenção neste local${m.parada ? ` · ${m.parada} de operação parada` : ''}${lista ? `\n${lista}` : ''}`;
+    const titulo = tituloOutro || `${m.n} ${m.n === 1 ? 'item' : 'itens'} a buscar para manutenção neste local${m.parada ? ` · ${m.parada} de operação parada` : ''}${lista ? `\n${lista}` : ''}`;
     return `<span class="ur-caixa ur-manut ${m.parada ? 'em-chamas' : ''}" title="${esc(titulo)}" style="--cx:${tam}px">${m.parada ? '<span class="ur-fogo" aria-hidden="true"></span>' : ''}${chavePixel(tam)}<b>${m.n}</b></span>`;
   };
   const manutPorLocal = (d) => new Map((d && d.manutencoes ? d.manutencoes : []).filter((e) => e.location_id).map((e) => [String(e.location_id), e]));
+  // score compacto (lista de postos do calendário): o número com a cor do score; o fogo brilha se tem chamado de operação parada
+  const scoreCompacto = (score, parada = false) => `<span class="ur-scorep ${parada ? 'parada' : ''}" style="--c:${cor(score, ALVO_LOCAL)}" title="Score de urgência ${n1(score)}${parada ? ' · tem chamado de operação parada' : ''}">${parada ? '<i class="bi bi-fire ur-fogo-brilha" aria-hidden="true"></i>' : ''}<b>${n1(score)}</b></span>`;
+  // ícones de um posto (lista de postos do calendário): chave (a buscar para manutenção), caixinha (entregas),
+  //   chamados em aberto e o score; l = um local do /dashboard/urgencia
+  const iconesPosto = (l) => `${manutIcone(l.manutencoes, 18)}${caixaEntregas(l.entregas, 18)}<span class="ur-nchams" title="${l.chamados.length} chamado(s) em aberto"><i class="bi bi-ticket-detailed"></i>${l.chamados.length}</span>${scoreCompacto(l.score, temParada(l.chamados))}`;
 
   // peças usadas pela tela de Rotas (public/js/views/rotas.js)
-  return { pagina, km, FATOR_ESTRADA, VELOCIDADE, caixaPixel, caixaEntregas, entregasPorLocal, chavePixel, manutIcone, manutPorLocal, temParada, ALVO_LOCAL, n1 };
+  return { pagina, km, FATOR_ESTRADA, VELOCIDADE, caixaPixel, caixaEntregas, entregasPorLocal, chavePixel, manutIcone, manutPorLocal, scoreCompacto, iconesPosto, temParada, ALVO_LOCAL, n1 };
 })();
 
 Views.urgencia = (el) => Urgencia.pagina(el);

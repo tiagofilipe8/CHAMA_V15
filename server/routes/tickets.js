@@ -105,7 +105,11 @@ const TICKET_SELECT = `
          tA.name AS approval_requested_by_name,
          tB.name AS approval_responded_by_name,
          COALESCE((SELECT array_agg(w.user_id ORDER BY w.created_at)
-                   FROM ticket_watchers w WHERE w.ticket_id = t.id), '{}') AS watcher_ids
+                   FROM ticket_watchers w WHERE w.ticket_id = t.id), '{}') AS watcher_ids,
+         -- ícones da lista de chamados: itens do pedido que ainda não chegaram ao local (a caixinha) e a manutenção aberta (a chave)
+         (SELECT count(*)::int FROM ticket_materials tm WHERE tm.ticket_id = t.id AND tm.status IN ('solicitado','comprado','chegou','rota')) AS entregas_pendentes,
+         (SELECT mt.status FROM manutencoes mt WHERE mt.ticket_id = t.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')
+            ORDER BY mt.id DESC LIMIT 1) AS manut_chamado
   FROM tickets t
   JOIN entities e ON e.id = t.entity_id
   LEFT JOIN users u_req ON u_req.id = t.requester_id

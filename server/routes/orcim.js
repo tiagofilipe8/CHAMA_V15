@@ -46,9 +46,33 @@ router.get('/', async (req, res) => {
   const tot = await query(
     `SELECT COALESCE(sum(${UN}),0)::int AS itens, COALESCE(sum(a.price * ${UN}),0)::float AS valor
      FROM assets a WHERE a.entity_id IS NULL AND a.status NOT IN ('DISPOSED','LOST','BROKEN')`);
+  // o que chegou na ORCIM por chamado e está lá agora (aparece no inventário da ORCIM até sair):
+  //   item de pedido "Na ORCIM" (chegou, ainda não saiu para o local) e equipamento em manutenção (retirado, em conserto, pronto).
+  //   Continua sendo da empresa (não entra no Estoque da ORCIM); só mostra onde está.
+  const cham = await query(
+    `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.controle, a.quantity, a.price, a.manufacturer, a.model, a.serial_number,
+            a.entity_id, e.name AS entity_name, COALESCE(x.location_id, a.location_id) AS location_id, l.name AS location_name,
+            x.origem, x.ticket_id, x.etapa, x.desde, t.title AS ticket_title, t.priority AS ticket_priority
+     FROM (
+       (SELECT DISTINCT ON (u.aid) u.aid, 'pedido'::text AS origem, tm.ticket_id, tm.status AS etapa,
+               COALESCE((tm.etapas->>'chegou')::timestamptz, tm.status_at) AS desde, tm.location_id
+        FROM ticket_materials tm
+        CROSS JOIN LATERAL unnest(COALESCE(tm.asset_ids, '{}'::bigint[]) || CASE WHEN tm.asset_id IS NULL THEN '{}'::bigint[] ELSE ARRAY[tm.asset_id] END) AS u(aid)
+        WHERE tm.status = 'chegou'
+        ORDER BY u.aid, tm.id DESC)
+       UNION ALL
+       (SELECT m.asset_id, 'manutencao'::text, m.ticket_id, m.status, m.status_at, m.location_id
+        FROM manutencoes m WHERE m.status IN ('retirada','em_conserto','pronta'))
+     ) x
+     JOIN assets a ON a.id = x.aid AND a.entity_id IS NOT NULL
+     LEFT JOIN entities e ON e.id = a.entity_id
+     LEFT JOIN locations l ON l.id = COALESCE(x.location_id, a.location_id)
+     LEFT JOIN tickets t ON t.id = x.ticket_id
+     ORDER BY x.desde DESC NULLS LAST, a.id`);
   const ver = veSegredos(req.user);
   res.json({
     itens: rows.map((a) => limpar(a, req.user)),
+    de_chamados: cham.rows.map((a) => limpar(a, req.user)),
     enviados: ver ? enviados.rows : enviados.rows.map(({ price, ...r }) => r),
     totais: ver ? tot.rows[0] : { itens: tot.rows[0].itens },
   });

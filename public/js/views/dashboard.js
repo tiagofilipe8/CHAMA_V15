@@ -80,9 +80,9 @@ Views.dashboard = async function dashboard(el, opts = {}) {
             <span class="dp-pills">${pill(4, u.p4)}${pill(3, u.p3)}${pill(2, u.p2)}${pill(1, u.p1)}${u.total ? '' : '<span class="text-muted small">sem chamados</span>'}</span>
           </div>
           ${u.atendendo ? `<a class="dp-tec-l2 dp-ativo" href="#/tickets/${u.atendendo.id}" title="Atendendo agora${u.working_since ? ` desde ${fmt.timeAgo(u.working_since)}` : ''}">
-              <i class="dp-pulso"></i>Atendendo: <b>#${u.atendendo.id}</b> ${esc(u.atendendo.title)}</a>`
+              <i class="dp-pulso"></i>Atendendo: ${ingresso(u.atendendo.id)} ${esc(u.atendendo.title)}</a>`
     : u.prioritario ? `<a class="dp-tec-l2" href="#/tickets/${u.prioritario.id}" title="O mais urgente da fila dele">
-              <i class="bi bi-flag-fill ${TOM[u.prioritario.priority]}-tx"></i>Prioritário: <b>#${u.prioritario.id}</b> ${esc(u.prioritario.title)}</a>`
+              <i class="bi bi-flag-fill ${TOM[u.prioritario.priority]}-tx"></i>Prioritário: ${ingresso(u.prioritario.id)} ${esc(u.prioritario.title)}</a>`
       : '<div class="dp-tec-l2 text-muted">Nenhum chamado com ele.</div>'}
         </div>`).join('')}</div>` : '<div class="dp-vazio">Nenhum técnico cadastrado.</div>'}
     </div>`;
@@ -94,7 +94,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
       ${novos.length ? `<div class="dp-novos">${novos.map((t) => `
         <a class="dp-novo ${TOM[t.priority] || 'u-req'}" href="#/tickets/${t.id}">
           <div class="dp-novo-l1"><span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span><b>${esc(t.title)}</b><span class="tg tg-amber ${window.semTecnicoParaMim && window.semTecnicoParaMim(t) ? 'pisca-anel' : ''}">Não atribuído</span></div>
-          <div class="dp-novo-l2">#${t.id} · ${esc(t.impact_name || URG[t.priority] || '')}${t.category_name ? ` · ${esc(t.category_name)}` : ''}</div>
+          <div class="dp-novo-l2">${ingresso(t.id)} · ${esc(t.impact_name || URG[t.priority] || '')}${t.category_name ? ` · ${esc(t.category_name)}` : ''}</div>
           <div class="dp-novo-l2">${t.location_name ? `<i class="bi bi-geo-alt"></i>${esc(t.location_name)} · ` : ''}${esc(t.requester_name || '')} · aberto ${fmt.timeAgo(t.created_at)}</div>
         </a>`).join('')}</div>` : '<div class="dp-vazio"><i class="bi bi-check2-circle text-success"></i> Todos os chamados têm técnico.</div>'}
     </div>`;
@@ -144,7 +144,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
 
   const rows = (data.tickets || []).slice(0, 12).map((t) => `
     <tr class="ticket-row ${TOM[t.priority] || ''}" data-id="${t.id}">
-      <td class="fw-bold text-primary">#${t.id}</td>
+      <td>${ingresso(t.id)}</td>
       <td class="ticket-title">${esc(t.title)}</td>
       <td>${badgeStatus(t.status)} ${t.approval_status === 'pending' ? '<span class="badge bd-pending-approval ms-1"><i class="bi bi-check2-circle"></i> aprovação</span>' : ''}</td>
       <td>${t.assigned_name ? esc(t.assigned_name) : '<span class="tg tg-amber">Não atribuído</span>'}</td>
@@ -198,7 +198,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
       const html = lista.filter(([, l]) => l.length).map(([tit, l]) => `
         <div class="dd-grupo">${esc(tit)} (${l.length})</div>
         ${l.slice(0, 6).map((t) => `<div class="dd-item"><i class="dd-dot ${TOM[t.priority] || 'u-req'}"></i>
-          <span><b>#${t.id}</b> ${esc(t.title)}<small>${tempo(t.min)} · ${esc(t.assigned_name || 'sem técnico')}${t.location_name ? ` · ${esc(t.location_name)}` : ''}</small></span></div>`).join('')}
+          <span>${ingresso(t.id)} ${esc(t.title)}<small>${tempo(t.min)} · ${esc(t.assigned_name || 'sem técnico')}${t.location_name ? ` · ${esc(t.location_name)}` : ''}</small></span></div>`).join('')}
         ${l.length > 6 ? `<div class="dd-mais">+${l.length - 6}</div>` : ''}`).join('');
       dica.innerHTML = html || '<div class="dd-vazio"><i class="bi bi-check2-circle"></i> Nenhum chamado com prazo perto de vencer.</div>';
     };

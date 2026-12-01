@@ -246,6 +246,12 @@ function seloSgo(t) {
   return `<span class="tg tg-teal tg-sgo" title="${esc(dica)}"><i class="bi bi-box-arrow-in-down-right"></i>${esc(ORIGEM_SGO[t.origem] || 'SGO')}${t.avaliacao_nota ? ` <i class="bi bi-star-fill"></i>${t.avaliacao_nota}` : ''}</span>`;
 }
 
+// Número do chamado num ingresso de cinema vermelho (picote e meia-lua dos lados). extra: classes a mais (ex.: 'grande')
+function ingresso(n, extra = '') {
+  const s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
+  return s ? `<span class="ingresso ${extra}" title="Chamado #${esc(s)}">#${esc(s)}</span>` : '';
+}
+
 // Estrelas (0 a 5) somente leitura
 function starsHtml(n) {
   const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));

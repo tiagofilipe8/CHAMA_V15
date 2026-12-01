@@ -3897,3 +3897,100 @@ label.ro-lv-item { cursor: pointer; }
 .td-manut .mp-item { padding: 12px 14px; }
 @media (max-width: 991px) { .td-manut .mp-item { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .knovo { animation: none; } }
+
+/* ---------- Calendário de chamados (01/12): filtro por posto no topo da lista do dia ---------- */
+.cg-posto { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
+.cg-posto > i { color: var(--muted); flex: none; }
+.cg-posto select { flex: 1; min-width: 0; }
+.cg-posto.on > i { color: var(--primary); }
+.cg-posto.on select { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); font-weight: 600; }
+.cg-posto-x { padding: 2px 6px; color: var(--muted); flex: none; }
+.cg-posto-x:hover { color: var(--u-stop); }
+.cg.cg-filtrando .cg-grade { box-shadow: inset 0 3px 0 var(--primary); border-radius: 8px; }
+
+/* filtro por posto: lista própria com os ícones de cada posto (chave, caixinha, chamados, score) */
+.cg-posto { display: block; }
+.cg-posto-linha { display: flex; align-items: center; gap: 4px; }
+.cg-posto-bt { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 5px 8px; font-size: .84rem; text-align: left; cursor: pointer; min-height: 34px; }
+.cg-posto-bt:hover { border-color: var(--primary); }
+.cg-posto-bt:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cg-posto.on .cg-posto-bt { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); font-weight: 600; }
+.cg-posto-bt > .bi-geo-alt-fill { color: var(--muted); flex: none; }
+.cg-posto.on .cg-posto-bt > .bi-geo-alt-fill { color: var(--primary); }
+.cgp-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cgp-seta { color: var(--muted); font-size: .72rem; flex: none; transition: transform .15s; }
+.cg-posto-bt[aria-expanded="true"] .cgp-seta { transform: rotate(180deg); }
+.cg-posto-lista { margin-top: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); max-height: 360px; overflow: auto; padding: 4px;
+  box-shadow: 0 6px 18px rgba(15,23,42,.08); }
+.cg-posto-busca { margin: 2px 2px 6px; width: calc(100% - 4px); }
+.cgp-linha { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; border-radius: 7px; padding: 6px 8px;
+  font-size: .82rem; color: var(--ink); text-align: left; cursor: pointer; min-height: 36px; }
+.cgp-linha:hover, .cgp-linha:focus-visible { background: var(--surface-2); outline: none; }
+.cgp-linha.on { background: var(--primary-soft); font-weight: 600; }
+.cgp-linha.cgp-todos { color: var(--muted); }
+.cgp-ico { display: inline-flex; align-items: flex-end; gap: 7px; flex: none; }
+.cgp-leg { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: .66rem; color: var(--muted); padding: 6px 8px 2px; border-top: 1px dashed var(--border); margin-top: 4px; }
+/* chamados em aberto e score compacto (o fogo brilha se tem chamado de operação parada) */
+.ur-nchams { display: inline-flex; align-items: center; gap: 3px; font-size: .74rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ur-scorep { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 38px; font-size: .74rem; font-weight: 800; border-radius: 999px;
+  padding: 1px 7px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-variant-numeric: tabular-nums; }
+.ur-scorep b { font-weight: 800; }
+.ur-scorep.parada { background: #fee2e2; color: #b91c1c; }
+[data-bs-theme="dark"] .ur-scorep.parada { background: rgba(220,38,38,.24); color: #fca5a5; }
+.ur-fogo-brilha { color: #f97316; display: inline-block; animation: fogo-brilha 1.1s ease-in-out infinite; }
+@keyframes fogo-brilha {
+  0%, 100% { text-shadow: 0 0 2px #fdba74, 0 0 4px #f97316; transform: scale(1); }
+  50% { text-shadow: 0 0 6px #fde047, 0 0 11px #f97316; transform: scale(1.14); color: #fb923c; }
+}
+/* Lista de chamados: a chave e a caixinha ao lado do título */
+.tk-icos { display: inline-flex; align-items: flex-end; gap: 6px; margin-left: 6px; flex: none; }
+.tk-icos .ur-caixa > b { font-size: .72rem; }
+@media (prefers-reduced-motion: reduce) { .ur-fogo-brilha { animation: none; } }
+/* Estoque da ORCIM (Inventário teste): cara de caixa de papelão, para não confundir com o inventário dos postos.
+   Fundo kraft com as ondinhas do papelão ondulado e pontinhos de fibra; fita adesiva no título; quadrados cor de caixa */
+.ig-inv[data-tipo="orcim"] { --inv: #8a5a2b; --kraft: #d8b78a; --kraft-esc: #b98c58; --kraft-tx: #5b3818;
+  border-top: 4px solid var(--kraft-esc); background: var(--kraft);
+  background-image: repeating-linear-gradient(90deg, rgba(110,70,30,.10) 0 2px, transparent 2px 8px), radial-gradient(rgba(90,55,20,.13) .8px, transparent 1.1px);
+  background-size: auto, 6px 6px; }
+.ig-inv[data-tipo="orcim"] > .ig-tit { position: relative; background: rgba(255,244,225,.35); color: var(--kraft-tx); border-bottom: 2px dashed rgba(91,56,24,.35); }
+.ig-inv[data-tipo="orcim"] > .ig-tit > i:first-child { color: var(--kraft-tx); }
+.ig-inv[data-tipo="orcim"] > .ig-tit::after { content: ''; position: absolute; left: 50%; top: -4px; bottom: -2px; width: 74px; transform: translateX(-50%) rotate(-1.5deg);
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(250,236,200,.75) 12%, rgba(250,236,200,.75) 88%, rgba(255,255,255,0)); box-shadow: 0 1px 2px rgba(91,56,24,.18); pointer-events: none; }
+.ig-inv[data-tipo="orcim"] > .ig-grade { background: transparent; }
+.ig-inv[data-tipo="orcim"] .ig-abas { background: rgba(255,244,225,.45); }
+.ig-inv[data-tipo="orcim"] .ig-abas-l1 button.on { box-shadow: inset 0 -3px 0 var(--kraft-tx); color: var(--kraft-tx); }
+.ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: #f1dfbf; border-color: #b08454; box-shadow: 0 1px 0 rgba(91,56,24,.25); }
+.ig-inv[data-tipo="orcim"] .ig-slot.vazio { border-color: rgba(91,56,24,.35); background: rgba(255,244,225,.18); }
+.ig-inv[data-tipo="orcim"] .ig-rodape, .ig-inv[data-tipo="orcim"] .ig-conta { color: var(--kraft-tx); }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] { --kraft: #5c4429; --kraft-esc: #8a6538; --kraft-tx: #f3d9b1; --inv: #d6a76a;
+  background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.14) 0 2px, transparent 2px 8px), radial-gradient(rgba(255,230,190,.08) .8px, transparent 1.1px); }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: #6e5233; border-color: #a07a4a; }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit::after { background: linear-gradient(90deg, rgba(0,0,0,0), rgba(214,184,140,.35) 12%, rgba(214,184,140,.35) 88%, rgba(0,0,0,0)); }
+#side-nav .nav-item.cor-orcim > i { color: #e0b07a; }
+
+/* ---------- Número do chamado num ingresso de cinema vermelho (01/12) ----------
+   meia-lua recortada dos dois lados (máscara) e o picote tracejado perto da ponta esquerda */
+.ingresso { position: relative; display: inline-flex; align-items: center; padding: 0 7px 0 12px; min-height: 1.5em; line-height: 1;
+  background: linear-gradient(180deg, #ef4444, #c81e1e); color: #fff !important; font-weight: 800; font-size: .8em; font-variant-numeric: tabular-nums;
+  letter-spacing: .02em; white-space: nowrap; border-radius: 3px; text-decoration: none !important; vertical-align: middle; flex: none;
+  -webkit-mask: radial-gradient(circle at 0 50%, transparent 3.5px, #000 4px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 3.5px, #000 4px) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle at 0 50%, transparent 3.5px, #000 4px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 3.5px, #000 4px) right / 51% 100% no-repeat;
+  text-shadow: 0 1px 0 rgba(0,0,0,.18); }
+.ingresso::before { content: ''; position: absolute; left: 6.5px; top: 3px; bottom: 3px; border-left: 1.5px dashed rgba(255,255,255,.7); }
+.ingresso.grande { font-size: 1.05rem; padding: 4px 14px 4px 20px; border-radius: 4px;
+  -webkit-mask: radial-gradient(circle at 0 50%, transparent 6px, #000 6.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 6px, #000 6.5px) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle at 0 50%, transparent 6px, #000 6.5px) left / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 6px, #000 6.5px) right / 51% 100% no-repeat; }
+.ingresso.grande::before { left: 11px; top: 4px; bottom: 4px; border-left-width: 2px; }
+a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: brightness(1.08); }
+.knum .ingresso, .ticket-table .ingresso { font-size: .76em; }
+.kcard .knum .ingresso { font-size: .62rem; }
+.mencao-tk:has(.ingresso) { background: none; padding: 0; }
+.nav-atend-num .ingresso { font-size: .64rem; }
+/* Estoque da ORCIM: o que chegou por chamado (ingresso no canto do quadrado e o bloco no topo da página) */
+.ig-cham { position: absolute; left: -6px; top: -7px; z-index: 3; line-height: 0; }
+.ig-cham .ingresso { font-size: max(8px, calc(var(--slot) * .15)); min-height: 0; padding: 2px 4px 2px 8px; }
+.ig-cham .ingresso::before { left: 4px; top: 2px; bottom: 2px; }
+.ig-slot:has(.ig-cham) .ig-cat-mini { display: none; }
+.oc-cham { border-left: 4px solid #dc2626; }
+.oc-cham .iv-tipo-cab small { margin-left: 6px; font-size: .72rem; }

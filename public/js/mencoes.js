@@ -16,7 +16,7 @@ const Mencoes = (() => {
   function formatar(html) {
     return String(html || '')
       .replace(/@\[([^\]\n]{1,80})\]\(u(\d+)\)/g, (_, nome) => `<span class="mencao" title="Citação">@${nome}</span>`)
-      .replace(/(^|[^&\w#])#(\d{1,7})\b/g, (_, antes, n) => `${antes}<a class="mencao-tk" href="#/tickets/${n}">#${n}</a>`);
+      .replace(/(^|[^&\w#])#(\d{1,7})\b/g, (_, antes, n) => `${antes}<a class="mencao-tk" href="#/tickets/${n}">${ingresso(n)}</a>`);
   }
 
   // chamados para o painel do #

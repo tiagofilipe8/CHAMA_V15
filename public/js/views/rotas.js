@@ -51,7 +51,7 @@ const Rotas = (() => {
     : c.dias_para_prazo === 0 ? '<span class="tg tg-amber">vence hoje</span>'
       : c.dias_para_prazo != null ? `<span class="tg tg-gray">vence em ${c.dias_para_prazo} dia(s)</span>` : '');
   const chamadoLinha = (c) => `<a class="ro-ch ro-ch-p${Number(c.priority) || 1}" href="#/tickets/${c.id}">
-      <span class="ro-ch-num">${esc(c.number)}</span>
+      <span class="ro-ch-num">${ingresso(c.number)}</span>
       <span class="ro-ch-tx"><b>${esc(c.title)}</b><small>${esc(c.impact_name || '')}${c.category_name ? ` · ${esc(c.category_name)}` : ''} · ${c.assigned_name ? esc(c.assigned_name) : 'sem técnico'}</small></span>
       ${prazoTag(c)}${scorePill(c.score, Number(c.priority) === 4)}</a>`;
   const chamadosHtml = (p) => {

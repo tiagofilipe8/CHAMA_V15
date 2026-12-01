@@ -681,7 +681,7 @@ const Atendimento = {
     if (!a) return;
     const atual = this.dados && this.dados.atual;
     a.classList.toggle('ativo', !!atual);
-    a.querySelector('.nav-atend-num').innerHTML = atual ? `<i class="dp-pulso"></i>#${atual.id}` : '';
+    a.querySelector('.nav-atend-num').innerHTML = atual ? `<i class="dp-pulso"></i>${ingresso(atual.id)}` : '';
     a.title = atual ? `Atendendo agora: #${atual.id} ${atual.title}` : 'Nenhum chamado em atendimento — clique para escolher';
   },
   async atender(id) { await API.post(`/tickets/${id}/atender`, {}); await this.carregar(true); },
@@ -707,7 +707,7 @@ Views.atendimento = async function atendimento(el) {
       <div class="card panel-card at-atual ${a ? TOM[a.priority] || 'u-req' : 'vazio'}">
         ${a ? `
           <div class="at-atual-cab"><i class="dp-pulso"></i> Atendendo agora <span class="text-muted">· desde ${esc(fmt.timeAgo(d.desde))}</span></div>
-          <div class="at-atual-tit"><span class="at-num">#${a.id}</span> ${esc(a.title)}</div>
+          <div class="at-atual-tit">${ingresso(a.id)} ${esc(a.title)}</div>
           <div class="at-atual-meta">
             <span class="tg tg-gray">${esc(a.impact_name || URG[a.priority] || '')}</span> ${badgeStatus(a.status)}
             ${a.location_name ? `<span><i class="bi bi-geo-alt"></i>${esc(a.location_name)}</span>` : ''}
@@ -731,7 +731,7 @@ Views.atendimento = async function atendimento(el) {
           ${lista.map((t) => `
             <div class="at-item ${TOM[t.priority] || 'u-req'}">
               <div class="at-item-tx">
-                <a href="#/tickets/${t.id}" class="at-item-tit"><span class="at-num">#${t.id}</span> ${esc(t.title)}</a>
+                <a href="#/tickets/${t.id}" class="at-item-tit">${ingresso(t.id)} ${esc(t.title)}</a>
                 <div class="at-item-meta">${badgeStatus(t.status)}
                   ${t.location_name ? `<span><i class="bi bi-geo-alt"></i>${esc(t.location_name)}</span>` : ''}
                   ${precisa(t) ? `<span class="${atrasado(t) ? 'text-danger fw-semibold' : ''}">${precisa(t)}</span>` : ''}</div>

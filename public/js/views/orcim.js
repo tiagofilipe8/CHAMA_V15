@@ -32,13 +32,25 @@ Views.orcim = async function orcim(el) {
     el.querySelector('#oc-kpis').innerHTML = `
       <span class="oc-kpi"><b>${t.itens || 0}</b><small>item(ns) no estoque</small></span>
       ${vePreco ? `<span class="oc-kpi"><b>${invMoeda(t.valor || 0)}</b><small>valor</small></span>` : ''}
-      <span class="oc-kpi"><b>${dados.enviados.length}</b><small>transferência(s) recentes</small></span>`;
+      <span class="oc-kpi"><b>${dados.enviados.length}</b><small>transferência(s) recentes</small></span>
+      ${(dados.de_chamados || []).length ? `<span class="oc-kpi"><b>${dados.de_chamados.length}</b><small>chegaram por chamado</small></span>` : ''}`;
     const q = busca.toLowerCase();
     const itens = dados.itens.filter((a) => !q || [a.name, a.asset_tag, a.model, a.manufacturer, a.serial_number].some((v) => String(v || '').toLowerCase().includes(q)));
     const porTipo = new Map();
     itens.forEach((a) => { if (!porTipo.has(a.type)) porTipo.set(a.type, []); porTipo.get(a.type).push(a); });
     const corpo = el.querySelector('#oc-corpo');
-    corpo.innerHTML = `
+    // o que chegou por chamado e está na ORCIM agora (pedido "Na ORCIM" e equipamento em manutenção)
+    const cham = (dados.de_chamados || []).filter((a) => !q || [a.name, a.asset_tag, a.entity_name, a.location_name, String(a.ticket_id)].some((v) => String(v || '').toLowerCase().includes(q)));
+    const blocoCham = cham.length ? `
+      <div class="card panel-card mb-3 oc-grupo oc-cham">
+        <div class="iv-tipo-cab"><i class="bi bi-ticket-detailed"></i>Chegou por chamados <small class="text-muted fw-normal">está na ORCIM agora; sai quando for entregue ou devolvido</small> <span>${cham.length}</span></div>
+        ${cham.map((a) => `<div class="oc-item">
+          <span class="iv-tx">${Item.titulo({ ...a, manut_status: a.origem === 'manutencao' ? a.etapa : null, pedido_status: a.origem === 'pedido' ? 'chegou' : null, pedido_ticket_id: a.origem === 'pedido' ? a.ticket_id : null },
+            { semEtiqueta: true, depois: `<small>${a.origem === 'manutencao' ? 'Em manutenção' : 'Pedido: vai para o local'} · ${esc(a.entity_name || '')}${a.desde ? ` · desde ${fmt.timeAgo(a.desde)}` : ''}</small>` })}</span>
+          <span class="oc-btns"><a class="btn btn-sm btn-outline-secondary" href="#/tickets/${a.ticket_id}" title="${esc(a.ticket_title || 'Abrir o chamado')}">${ingresso(a.ticket_id)}</a></span>
+        </div>`).join('')}
+      </div>` : '';
+    corpo.innerHTML = `${blocoCham}
       ${itens.length ? [...porTipo.entries()].sort((x, y) => (INV_TYPES[x[0]] || '').localeCompare(INV_TYPES[y[0]] || '')).map(([tp, lista]) => `
         <div class="card panel-card mb-2 oc-grupo">
           <div class="iv-tipo-cab"><i class="bi ${INV_ICONES[tp] || 'bi-box'}"></i>${esc(INV_TYPES[tp] || tp)} <span>${lista.reduce((s, a) => s + qtdDe(a), 0)}</span></div>

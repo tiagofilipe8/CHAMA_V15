@@ -207,7 +207,7 @@ Views.ticketDetail = function ticketDetail(id) {
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
         <div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
-            <h4 class="mb-0 text-primary">${esc(t.number)}</h4>
+            <h4 class="mb-0">${ingresso(t.number, 'grande')}</h4>
             ${badgeStatus(t.status)}
             ${badgeImpact(t)}
             ${t.approval_status !== 'none' ? `<span class="badge bd-approval-${t.approval_status}">${LABELS.approval[t.approval_status]}</span>` : ''}

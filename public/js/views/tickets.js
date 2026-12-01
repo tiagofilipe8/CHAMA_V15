@@ -293,7 +293,7 @@ Views.tickets = async function tickets(el, opts = {}) {
       <article class="kcard ${tone} ${(window.temNovidade && window.temNovidade(t.id)) || semTec ? 'atencao' : ''}" data-sem-tecnico="${semTec ? 1 : 0}" data-id="${t.id}" tabindex="0" aria-label="Chamado ${esc(t.number)}: ${esc(t.title)}">
         <header>
           <span class="kurg"><i></i>${esc(t.impact_name || LABELS.priority[t.priority] || '')}</span>
-          <span class="knum" title="Chamado ${esc(t.number)} · aberto em ${fmt.dateTime(t.created_at)}">${esc(shortNum)} · ${fmt.timeAgo(t.created_at)}</span>
+          <span class="knum" title="Chamado ${esc(t.number)} · aberto em ${fmt.dateTime(t.created_at)}">${ingresso(shortNum)} · ${fmt.timeAgo(t.created_at)}</span>
           <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
         </header>
         <h4>${esc(t.title)}</h4>
@@ -475,6 +475,15 @@ Views.tickets = async function tickets(el, opts = {}) {
     CalendarUI.grade(body.querySelector('#tcal-cg'), {
       state: Views.tickets._calState,
       load: () => list,
+      // ícones de cada posto no filtro da direita (para quem vê o score de urgência)
+      infoPostos: Roles.can(API.user || {}, 'dashboard.view') && typeof Urgencia !== 'undefined' ? async () => {
+        const c = Views.tickets._urgCache;
+        const d = c && Date.now() - c.em < 60000 ? c.d : await API.get('/dashboard/urgencia');
+        Views.tickets._urgCache = { em: Date.now(), d };
+        const out = {};
+        (d.locais || []).forEach((l) => { out[String(l.location_id || 'sem')] = { nome: l.location_name, html: Urgencia.iconesPosto(l), peso: l.score }; });
+        return out;
+      } : null,
       dateOf: (t) => diaLocal(dataEscolhida.get(t)),
       dateLabel: dataEscolhida.label,
       atraso: prefs.calDate !== 'created',
@@ -487,6 +496,15 @@ Views.tickets = async function tickets(el, opts = {}) {
         cal.querySelector('#tcal-data').onchange = (e) => { prefs.calDate = e.target.value; save(); render(); };
       },
     });
+  }
+
+  // lista: a chave (manutenção aberta do item) e a caixinha (itens do pedido que ainda não chegaram), como no score;
+  //   pegam fogo se o chamado é de operação parada
+  function icosChamado(t) {
+    if (typeof Urgencia === 'undefined' || (!t.manut_chamado && !t.entregas_pendentes)) return '';
+    const parada = Number(t.priority) === 4 ? 1 : 0;
+    const etapa = t.manut_chamado && window.MANUT_ETAPAS && MANUT_ETAPAS[t.manut_chamado] ? MANUT_ETAPAS[t.manut_chamado][0] : '';
+    return `<span class="tk-icos">${t.manut_chamado ? Urgencia.manutIcone({ n: 1, parada }, 18, `Manutenção do item: ${etapa}${parada ? ' · operação parada' : ''}`).replace(/<b>1<\/b>/, '') : ''}${t.entregas_pendentes ? Urgencia.caixaEntregas({ n: t.entregas_pendentes, parada }, 18, `${t.entregas_pendentes} item(ns) do pedido ainda para entregar${parada ? ' · operação parada' : ''}`) : ''}</span>`;
   }
 
   function renderList(list, body) {
@@ -503,9 +521,9 @@ Views.tickets = async function tickets(el, opts = {}) {
           <tbody>
             ${list.map((t) => `
               <tr class="ticket-row ${URGENCY_TONE[t.priority] || ''} ${(window.temNovidade && window.temNovidade(t.id)) || (window.semTecnicoParaMim && window.semTecnicoParaMim(t)) ? 'atencao' : ''}" data-sem-tecnico="${window.semTecnicoParaMim && window.semTecnicoParaMim(t) ? 1 : 0}" data-id="${t.id}">
-                <td class="tk-col"><div class="tk-linha"><span class="tk-num">${esc(t.number)}</span>
+                <td class="tk-col"><div class="tk-linha">${ingresso(t.number, 'tk-num')}
                   <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
-                  <span class="tk-tit" title="${esc(t.title)}">${esc(t.title)}</span>${t.origem ? seloSgo(t) : ''}</div>
+                  <span class="tk-tit" title="${esc(t.title)}">${esc(t.title)}</span>${t.origem ? seloSgo(t) : ''}${icosChamado(t)}</div>
                   <small class="text-muted">${esc(t.display_category || '')}</small></td>
                 <td>${badgeStatus(t.status)}</td>
                 <td>${badgeImpact(t)}</td>

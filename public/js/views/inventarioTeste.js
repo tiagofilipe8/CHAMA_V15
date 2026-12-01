@@ -99,6 +99,16 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   let ents = []; let locs = []; let cont = { locais: [], pessoas: [] };
   const pessoasPorEnt = new Map(); // id da empresa -> pessoas (carrega quando o grupo dela abre ou na busca)
   let itens = []; let orcim = []; let movs = []; let selecionado = null;
+  // o que chegou na ORCIM por chamado (pedido "Na ORCIM" e equipamento em manutenção): aparece no Estoque da ORCIM,
+  //   com o número do chamado, mas não arrasta (segue o caminho do chamado)
+  let orcimCham = [];
+  const listaOrcim = () => orcim.map((a) => ({ ...a, entity_id: null, location_id: null })).concat(orcimCham.map((a) => ({
+    ...a, _cham: true, manut_status: a.origem === 'manutencao' ? a.etapa : null,
+    pedido_status: a.origem === 'pedido' ? 'chegou' : null, pedido_ticket_id: a.origem === 'pedido' ? a.ticket_id : null,
+  })));
+  async function carregarOrcim() {
+    try { const r = await API.get('/orcim'); orcim = r.itens || []; orcimCham = r.de_chamados || []; } catch { orcim = []; orcimCham = []; }
+  }
   const logSessao = [];
   try {
     [ents, locs] = await Promise.all([API.get('/entities').catch(() => []), API.get('/locations?active=true').catch(() => [])]);
@@ -144,11 +154,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   }
   async function carregarItens() {
     const p = new URLSearchParams({ limit: '500' });
-    if (prefs.q) { p.set('q', prefs.q); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel) { itens = []; if (veOrcim && fonteDe() === 'orcim') { try { orcim = (await API.get('/orcim')).itens || []; } catch { orcim = []; } } return; } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
+    if (prefs.q) { p.set('q', prefs.q); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel) { itens = []; if (veOrcim && fonteDe() === 'orcim') await carregarOrcim(); return; } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
     else if (prefs.sel.uid) p.set('responsible_user_id', prefs.sel.uid);
     else p.set('dono_nome', prefs.sel.nome);
     try { itens = await API.get(`/inventory/assets?${p}`); } catch (e) { itens = []; showError(e); }
-    if (veOrcim && fonteDe() === 'orcim') { try { orcim = (await API.get('/orcim')).itens || []; } catch { orcim = []; } }
+    if (veOrcim && fonteDe() === 'orcim') await carregarOrcim();
   }
   async function carregarLog() {
     try { movs = await API.get('/stock/movements'); } catch { movs = []; }
@@ -329,7 +339,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     return 'sem';
   };
   function slot(a, origem) {
-    const arrasta = origem === 'orcim' ? podeMexer : (podeMexer || (podeRetirar && origem === 'estoque'));
+    const arrasta = origem === 'orcim' ? podeMexer && !a._cham : (podeMexer || (podeRetirar && origem === 'estoque'));
+    // chegou por chamado: o ingresso com o número do chamado no canto
+    const cham = a._cham ? `<span class="ig-cham" title="${esc(a.origem === 'manutencao' ? `Em manutenção pelo chamado #${a.ticket_id}` : `Chegou na ORCIM pelo chamado #${a.ticket_id}: vai para ${a.location_name || 'o local'}`)}">${ingresso(a.ticket_id)}</span>` : '';
     const marcas = [
       a.pedido_status && !['entregue', 'cancelado'].includes(a.pedido_status) ? '<i class="bi bi-cart3 ig-m ig-m-ped" title="Pedido"></i>' : '',
 
@@ -347,7 +359,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       ${arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(a.name)}">
       <i class="bi ${INV_ICONES[a.type] || 'bi-box'} ig-cat-mini" aria-hidden="true"></i>
       <i class="bi ${grupo(a) === 'cons' ? GRUPOS.cons[1] : icone(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
-      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}${manut}
+      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}${manut}${cham}
     </div>`;
   }
   // iniciais e uma cor fixa por pessoa (a bolinha do dono)
@@ -357,7 +369,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const box = el.querySelector(`#ig-${lado}`);
     const daOrcim = lado === 'estoque' && fonteDe() === 'orcim';
     let base;
-    if (daOrcim) base = orcim.map((a) => ({ ...a, entity_id: null, location_id: null }));
+    if (daOrcim) base = listaOrcim();
     else if (lado === 'ativo') base = itens.filter((a) => ATIVO.includes(a.status) || (prefs.estado && FORA.includes(a.status)));
     else base = itens.filter((a) => ESTOQUE.includes(a.status));
     if (prefs.estado) base = base.filter((a) => a.status === prefs.estado);
@@ -422,7 +434,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
 
   // ---------- item escolhido e log ----------
   const achar = (id, origem) => {
-    const lista = origem === 'orcim' ? orcim.map((a) => ({ ...a, entity_id: null, location_id: null })) : itens;
+    const lista = origem === 'orcim' ? listaOrcim() : itens;
     return lista.find((a) => String(a.id) === String(id));
   };
   function desenharDetalhe() {
@@ -431,10 +443,12 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const pop = el.querySelector('#ig-pop');
     if (!a) { pop.classList.add('d-none'); return; }
     const noEstoque = ESTOQUE.includes(a.status) && selecionado.origem !== 'orcim';
-    box.innerHTML = `<div class="ig-det-it">${Item.titulo(a, { link: selecionado.origem !== 'orcim' })}</div>
+    box.innerHTML = `<div class="ig-det-it">${Item.titulo(a, { link: selecionado.origem !== 'orcim' || a._cham })}</div>
+      ${a._cham ? `<div class="ig-det-info"><i class="bi bi-ticket-detailed"></i> ${a.origem === 'manutencao' ? 'Está na ORCIM para manutenção' : 'Chegou na ORCIM e vai para o local'} · chamado ${ingresso(a.ticket_id)} ${esc(a.ticket_title || '')}${a.entity_name ? ` · ${esc(a.entity_name)}` : ''}</div>` : ''}
       <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVeSegredos() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
       <div class="ig-det-bt">
-        ${selecionado.origem === 'orcim' ? '<a class="btn btn-sm ig-bt" href="#/orcim"><i class="bi bi-boxes"></i> Abrir o Estoque da ORCIM</a>' : `<a class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir a ficha</a>`}
+        ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a><a class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir a ficha</a>`
+    : selecionado.origem === 'orcim' ? '<a class="btn btn-sm ig-bt" href="#/orcim"><i class="bi bi-boxes"></i> Abrir o Estoque da ORCIM</a>' : `<a class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir a ficha</a>`}
         ${noEstoque && podeRetirar && ['STOCK', 'READY'].includes(a.status) ? '<button type="button" class="btn btn-sm ig-bt" data-acao="baixa"><i class="bi bi-box-arrow-up"></i> Tirar do estoque</button>' : ''}
         ${!noEstoque && selecionado.origem !== 'orcim' && podeMexer && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="devolver"><i class="bi bi-box-arrow-in-down"></i> Devolver ao estoque</button>' : ''}
         ${selecionado.origem !== 'orcim' && podeTransferir && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}

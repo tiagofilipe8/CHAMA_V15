@@ -963,6 +963,7 @@ ALTER TABLE manutencoes DROP CONSTRAINT IF EXISTS manutencoes_status_check;
 ALTER TABLE manutencoes ADD CONSTRAINT manutencoes_status_check
   CHECK (status IN ('pedida','retirada','em_conserto','pronta','rota','devolvida','sem_conserto','cancelada'));
 CREATE INDEX IF NOT EXISTS idx_manutencoes_asset ON manutencoes(asset_id);
+CREATE INDEX IF NOT EXISTS idx_manutencoes_ticket ON manutencoes(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_manutencoes_abertas ON manutencoes(location_id) WHERE status NOT IN ('devolvida','sem_conserto','cancelada');
 -- rota: manutenções que a pessoa desmarcou (buscar ou devolver)
 ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS manut_fora BIGINT[] NOT NULL DEFAULT '{}';
