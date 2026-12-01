@@ -74,14 +74,15 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     </section>
     <div class="ig-corpo">
       <aside class="ig-lado" id="ig-lado">
-        <section class="ig-painel"><div class="ig-tit"><i class="bi bi-buildings"></i> Empresas
-            <button type="button" class="ig-lupa" data-lupa="emp" title="Buscar empresa, local ou cidade" aria-label="Buscar empresa, local ou cidade" aria-expanded="false"><i class="bi bi-search"></i></button></div>
-          <div class="ig-lista-busca d-none" data-busca="emp"><input class="form-control form-control-sm" id="ig-lq" placeholder="Buscar empresa, local ou cidade"></div>
-          <div class="ig-lista" id="ig-locais">${spinner()}</div></section>
-        ${doLocal ? '' : `<section class="ig-painel"><div class="ig-tit"><i class="bi bi-people"></i> Pessoas
-            <button type="button" class="ig-lupa" data-lupa="pes" title="Procurar pessoa" aria-label="Procurar pessoa" aria-expanded="false"><i class="bi bi-search"></i></button></div>
-          <div class="ig-lista-busca d-none" data-busca="pes"><input class="form-control form-control-sm" id="ig-pq" placeholder="Procurar pessoa"></div>
-          <div class="ig-lista" id="ig-pessoas"></div></section>`}
+        <section class="ig-painel ig-lista-unica">
+          ${doLocal ? '<div class="ig-tit"><i class="bi bi-geo-alt"></i> Seu local</div>' : `<div class="ig-lado-abas" role="tablist" aria-label="Escolher por local ou por pessoa">
+            <button type="button" role="tab" id="ig-aba-locais" data-lado-aba="locais" aria-controls="ig-locais"><i class="bi bi-geo-alt"></i> Locais</button>
+            <button type="button" role="tab" id="ig-aba-pessoas" data-lado-aba="pessoas" aria-controls="ig-pessoas"><i class="bi bi-people"></i> Pessoas</button></div>
+          <div class="ig-lista-busca" data-busca="emp"><input class="form-control form-control-sm" id="ig-lq" placeholder="Buscar local, empresa ou cidade" aria-label="Buscar local, empresa ou cidade"></div>
+          <div class="ig-lista-busca" data-busca="pes" hidden><input class="form-control form-control-sm" id="ig-pq" placeholder="Buscar pessoa" aria-label="Buscar pessoa"></div>`}
+          <div class="ig-lista" id="ig-locais" role="tabpanel" aria-labelledby="ig-aba-locais">${spinner()}</div>
+          ${doLocal ? '' : '<div class="ig-lista" id="ig-pessoas" role="tabpanel" aria-labelledby="ig-aba-pessoas" hidden></div>'}
+        </section>
       </aside>
       <div class="ig-main">
         <div class="ig-cab"><span class="ig-cab-tit">Inventário</span><span class="ig-cab-onde" id="ig-onde"></span><button type="button" class="ig-trocar ig-so-cel" id="ig-trocar" aria-controls="ig-lado"><i class="bi bi-geo-alt-fill"></i> Trocar local ou pessoa</button><span class="ig-cab-dica d-none" id="ig-cab-dica"><i class="bi bi-hand-index"></i> Arraste um item para um local à esquerda para mandar para lá</span>
@@ -111,6 +112,18 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   el.querySelector('#ig-lado').addEventListener('click', (e) => { if (e.target.closest('.ig-loc, .ig-pessoa')) setTimeout(() => raiz.classList.remove('lado-aberto'), 120); });
   el.querySelector('.ig-filtros > .ig-tit').addEventListener('click', () => el.querySelector('.ig-filtros').classList.toggle('aberto'));
   const tip = el.querySelector('#ig-tip');
+  // Locais ou Pessoas: a aba que a pessoa abriu; se nunca escolheu, a do que está selecionado
+  const abaLado = () => (doLocal ? 'locais' : prefs.ladoAba || (prefs.sel?.tipo === 'pessoa' ? 'pessoas' : 'locais'));
+  function pintarAbaLado() {
+    if (doLocal) return;
+    const a = abaLado();
+    el.querySelectorAll('[data-lado-aba]').forEach((b) => { const on = b.dataset.ladoAba === a; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    el.querySelector('#ig-locais').hidden = a !== 'locais';
+    el.querySelector('#ig-pessoas').hidden = a !== 'pessoas';
+    el.querySelector('[data-busca="emp"]').hidden = a !== 'locais';
+    el.querySelector('[data-busca="pes"]').hidden = a !== 'pessoas';
+  }
+  pintarAbaLado();
   const selEnt = el.querySelector('#ig-ent');
 
   // ---------- dados ----------
@@ -698,14 +711,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (t.closest('[data-fecha-log]')) { abrirLog(false); return; }
     if (t.closest('#ig-pop, #ig-gaveta, #ig-log-bt')) return;
     if (t.closest('.ig-lado')) tip.classList.add('d-none');
-    // lupa ao lado do título: mostra (ou esconde e limpa) a busca daquela lista
-    const lupa = t.closest('[data-lupa]');
-    if (lupa) {
-      const caixa = el.querySelector(`[data-busca="${lupa.dataset.lupa}"]`);
-      const abrir = caixa.classList.contains('d-none');
-      caixa.classList.toggle('d-none', !abrir); lupa.classList.toggle('on', abrir); lupa.setAttribute('aria-expanded', String(abrir));
-      const campo = caixa.querySelector('input');
-      if (abrir) campo.focus(); else if (campo.value) { campo.value = ''; campo.dispatchEvent(new Event('input')); }
+    // abas Locais / Pessoas
+    const abaL = t.closest('[data-lado-aba]');
+    if (abaL) {
+      prefs.ladoAba = abaL.dataset.ladoAba; salvar(); pintarAbaLado();
+      if (prefs.ladoAba === 'pessoas') carregarPessoas().then(desenharPessoas);
       return;
     }
     // acordeão das empresas (locais) e das pessoas
@@ -715,7 +725,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (grupoPes) { prefs.pesAbertas[grupoPes.dataset.abrePes] = grupoPes.getAttribute('aria-expanded') !== 'true'; salvar(); desenharPessoas(); carregarPessoas().then(desenharPessoas); return; }
     const fc = t.closest('[data-cat]');
     if (fc) { prefs.cat = fc.dataset.cat; salvar(); painelLocal(); completar(); return; }
-    if (t.closest('[data-mandar-orcim]')) { prefs.destino = String(prefs.sel.id); prefs.sel = { tipo: 'orcim' }; prefs.orcAba = 'livre'; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (t.closest('[data-mandar-orcim]')) { prefs.ladoAba = 'locais'; pintarAbaLado(); prefs.destino = String(prefs.sel.id); prefs.sel = { tipo: 'orcim' }; prefs.orcAba = 'livre'; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     if (t.closest('[data-voltar-destino]')) { prefs.sel = { tipo: 'local', id: String(prefs.destino) }; prefs.destino = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     if (t.closest('[data-orcim-loc]')) { prefs.sel = { tipo: 'orcim' }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const loc = t.closest('.ig-loc');

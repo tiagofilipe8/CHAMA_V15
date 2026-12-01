@@ -4458,3 +4458,15 @@ body.ij-aberta { overflow: hidden; }
 [data-bs-theme="dark"] .ig-chips .ig-chip-prob.on { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.45); color: #fbbf24; }
 [data-bs-theme="dark"] .ig-loc.ig-destino { background: rgba(201,160,106,.1); }
 [data-bs-theme="dark"] .ig-dest label:has(input:checked) { background: rgba(63,209,174,.12); }
+
+/* ---------- Inventário (01/12): Locais e Pessoas como duas abas de uma lista só ---------- */
+.ig-lado > .ig-lista-unica { flex: 1 1 auto; max-height: none; }
+.ig-lado-abas { flex: none; display: flex; gap: 4px; padding: 6px 8px 0; border-bottom: 1px solid var(--border); }
+.ig-lado-abas button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: -1px; padding: 8px 6px;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: .82rem; font-weight: 700; }
+.ig-lado-abas button:hover { color: var(--ink); }
+.ig-lado-abas button.on { color: var(--ink); border-bottom-color: var(--primary); }
+.ig-lado-abas button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 6px; }
+.ig-lista-unica .ig-lista { flex: 1 1 auto; max-height: none; }
+.ig-lista-unica [hidden] { display: none !important; }
+@media (max-width: 991px) { .ig-lista-unica .ig-lista { max-height: 60dvh; } }
