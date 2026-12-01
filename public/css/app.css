@@ -3994,3 +3994,19 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: brightness(1.08
 .ig-slot:has(.ig-cham) .ig-cat-mini { display: none; }
 .oc-cham { border-left: 4px solid #dc2626; }
 .oc-cham .iv-tipo-cab small { margin-left: 6px; font-size: .72rem; }
+
+/* ---------- Pedidos (01/12): ícone do item na cor do grupo, a mesma do inventário (sem a etiqueta de tipo) ---------- */
+.it-ico.g-etq { background: #eef2ff; color: #4f46e5; }
+.it-ico.g-sem { background: #e3f4ef; color: #0e7c66; }
+.it-ico.g-cons { background: #fef3c7; color: #b45309; }
+[data-bs-theme="dark"] .it-ico.g-etq { background: rgba(99,102,241,.18); color: #a5b4fc; }
+[data-bs-theme="dark"] .it-ico.g-sem { background: rgba(43,184,148,.16); color: #5fd3b3; }
+[data-bs-theme="dark"] .it-ico.g-cons { background: rgba(245,158,11,.16); color: #fbbf24; }
+/* legenda das cores (Pedidos e Missões de entrega) */
+.it-legenda { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: .74rem; color: var(--muted); }
+.it-legenda > span { display: inline-flex; align-items: center; gap: 5px; }
+.it-legenda i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 2px solid var(--lg); background: var(--lgb); }
+.it-legenda .lg-etq { --lg: #4f46e5; --lgb: #eef2ff; } .it-legenda .lg-sem { --lg: #0e7c66; --lgb: #e3f4ef; } .it-legenda .lg-cons { --lg: #b45309; --lgb: #fef3c7; }
+[data-bs-theme="dark"] .it-legenda .lg-etq { --lg: #a5b4fc; --lgb: rgba(99,102,241,.18); } [data-bs-theme="dark"] .it-legenda .lg-sem { --lg: #5fd3b3; --lgb: rgba(43,184,148,.16); } [data-bs-theme="dark"] .it-legenda .lg-cons { --lg: #fbbf24; --lgb: rgba(245,158,11,.16); }
+.pd-leg { margin-left: 14px; padding-left: 12px; border-left: 1px solid var(--border); }
+.ig-cab .it-legenda { margin-left: 8px; }

@@ -40,7 +40,8 @@ const Jogo = (() => {
 
   // um quadradinho: { id, icone, raro, qtd, marcas (html), arrasta, sel, nome, extra (atributos) }
   //   etq: a etiqueta da ORCIM (aparece como um adesivo embaixo do ícone)
-  const slot = (o) => `<div class="ig-slot r-${o.raro || 'cz'} ${o.sel ? 'sel' : ''}" data-id="${esc(String(o.id))}" ${o.arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(o.nome || '')}" ${o.extra || ''}>
+  //   grupo: etq | sem | cons (a cor do ícone, a mesma do inventário)
+  const slot = (o) => `<div class="ig-slot r-${o.raro || 'cz'}${o.grupo ? ` g-${o.grupo}` : ''} ${o.sel ? 'sel' : ''}" data-id="${esc(String(o.id))}" ${o.arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(o.nome || '')}" ${o.extra || ''}>
     <i class="bi ${o.icone} ig-ico"></i>${o.marcas || ''}${o.qtd !== undefined && o.qtd !== null ? `<b class="ig-qtd ${Number(o.qtd) > 0 ? '' : 'zero'}">${o.qtd}</b>` : ''}${o.etq ? `<span class="ig-etq-tag" style="--n:${String(o.etq).length}" title="Etiqueta da ORCIM ${esc(o.etq)}">${esc(o.etq)}</span>` : ''}</div>`;
 
   // completa as grades com quadrados vazios (cara de inventário de jogo)
@@ -166,7 +167,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
     <div class="ig-corpo">
       <aside class="ig-lado"><section class="ig-painel"><div class="ig-tit"><i class="bi bi-geo-alt"></i> Para onde vai</div><div class="ig-lista" id="jp-locais">${spinner()}</div></section></aside>
       <div class="ig-main">
-        <div class="ig-cab"><span class="ig-cab-tit">Missões de entrega</span><span class="ig-cab-onde" id="jp-resumo"></span>
+        <div class="ig-cab"><span class="ig-cab-tit">Missões de entrega</span><span class="ig-cab-onde" id="jp-resumo"></span>${Item.legendaGrupos()}
           <span class="ig-cab-dica">${podeMudar ? 'Arraste o item para a próxima etapa · clique duplo abre "Atender"' : ''}</span></div>
         <div class="jg-quadro" id="jp-quadro"></div>
         <div class="ig-baixo"><section class="ig-painel ig-det"><div class="ig-tit"><i class="bi bi-hand-index"></i> Item do pedido</div><div id="jp-det" class="ig-det-corpo"><span class="ig-vazio-tx">Clique num item para ver os detalhes.</span></div></section>
@@ -206,6 +207,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
       return `<section class="ig-painel jg-col jg-col-${raro}"><div class="ig-tit"><i class="bi ${ic}"></i> ${nome}<span class="ig-tit-n">${col.length}</span></div>
         <div class="ig-grade" data-etapa="${k}" data-min="3">${col.map((x) => Jogo.slot({
           id: x.m.id, nome: x.m.name, icone: x.m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : Jogo.icone({ name: x.m.name, type: x.m.asset_type }), raro, qtd: Number(x.m.quantity) > 1 ? x.m.quantity : null,
+          grupo: Item.grupoMat(x.m) || (x.m.asset_type === 'PERIPHERAL' ? 'sem' : 'etq'),
           sel: sel && String(sel) === String(x.m.id), arrasta: podeMudar && !['entregue', 'cancelado'].includes(k),
           marcas: [Number(x.t.priority) === 4 ? '<i class="bi bi-fire ig-m ig-m-fogo" title="Operação parada"></i>' : '',
             atrasado(x.m) ? '<i class="bi bi-alarm ig-m ig-m-man" title="Entrega atrasada"></i>' : '',

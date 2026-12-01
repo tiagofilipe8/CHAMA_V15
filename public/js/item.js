@@ -102,6 +102,16 @@ window.INV_ICONES = INV_ICONES; window.invEstado = invEstado;
 const Item = {
   campo(a, ...nomes) { for (const n of nomes) if (a[n] !== undefined && a[n] !== null && a[n] !== '') return a[n]; return null; },
   icone: (tipo) => INV_ICONES[tipo] || 'bi-box',
+  // grupo do material do pedido, com as mesmas cores do inventário: equipamento (etq), periférico (sem), consumível (cons)
+  grupoMat(a) {
+    if (!a) return null;
+    if (a.tipo === 'consumivel') return 'cons';
+    if (a.tipo === 'periferico') return 'sem';
+    if (a.tipo === 'equipamento') return 'etq';
+    return null;
+  },
+  // legenda das cores (a mesma do inventário)
+  legendaGrupos: () => `<span class="it-legenda" aria-label="Cores dos itens">${[['etq', 'Equipamentos'], ['sem', 'Periféricos'], ['cons', 'Consumíveis']].map(([k, n]) => `<span class="lg-${k}"><i></i>${n}</span>`).join('')}</span>`,
   tipoNome: (tipo) => INV_TYPES[tipo] || 'Item',
 
   // Para onde vai o link do local: o inventário filtrado no posto (ou o Estoque de T.I. do posto);
@@ -193,9 +203,13 @@ const Item = {
     const nomeHtml = podeAbrir
       ? Item.link(`#/inventory/${id}`, esc(nome), 'Abrir a ficha do item', 'it-nome')
       : `<b class="it-nome">${esc(nome)}</b>`;
-    // consumível (material do pedido) usa o ícone de Consumíveis do menu
+    // item de pedido (tem tipo de material): o ícone ganha a cor do grupo, como no inventário (sem precisar da etiqueta
+    //   Consumível/Periférico) e o ícone pelo nome (cabo, fone, papel...); consumível usa o ícone de Consumíveis do menu
     const consumivel = a.tipo === 'consumivel' && window.MAT_TIPOS;
-    return `<span class="it-tit"><span class="it-ico" title="${esc(consumivel ? MAT_TIPOS.consumivel.nome : Item.tipoNome(tipo))}"><i class="bi ${op.icone || (consumivel ? MAT_TIPOS.consumivel.icone : Item.icone(tipo))}"></i></span>
+    const grupo = Item.grupoMat(a);
+    const icone = op.icone || (consumivel ? MAT_TIPOS.consumivel.icone : grupo && typeof Jogo !== 'undefined' ? Jogo.icone({ name: nome, type: tipo }) : Item.icone(tipo));
+    const dica = grupo && window.MAT_TIPOS && MAT_TIPOS[a.tipo] ? MAT_TIPOS[a.tipo].nome : Item.tipoNome(tipo);
+    return `<span class="it-tit"><span class="it-ico${grupo ? ` g-${grupo}` : ''}" title="${esc(dica)}"><i class="bi ${icone}"></i></span>
       <span class="it-corpo">${nomeHtml}${o.depois || ''}${Item.tags(a, o)}</span></span>`;
   },
 };
@@ -289,7 +303,7 @@ Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise
 const matFotoUrl = (m) => (m && m.foto_path && m.id
   ? `/api/materials/${m.id}/foto?token=${encodeURIComponent(API.token || '')}&v=${encodeURIComponent(m.foto_em || '')}` : null);
 // ícone padrão do material (sem foto): consumível usa o ícone de Consumíveis do menu; os outros, pelo nome (mouse, notebook...) ou pelo tipo
-const matIcone = (m) => (m && m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : window.Jogo ? Jogo.icone({ name: (m && m.name) || '', type: (m && m.asset_type) || ((m && m.tipo) === 'periferico' ? 'PERIPHERAL' : 'OTHER') })
+const matIcone = (m) => (m && m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : typeof Jogo !== 'undefined' ? Jogo.icone({ name: (m && m.name) || '', type: (m && m.asset_type) || ((m && m.tipo) === 'periferico' ? 'PERIPHERAL' : 'OTHER') })
   : (MAT_TIPOS[m && m.tipo] || {}).icone || 'bi-box-seam');
 window.matFotoUrl = matFotoUrl; window.matIcone = matIcone;
 

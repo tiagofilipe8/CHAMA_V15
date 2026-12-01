@@ -43,9 +43,10 @@ const PedidoUI = (() => {
     const st = m.status || 'solicitado';
     if (podeMudar) linhas.set(String(m.id), { t, m, op: { vePreco, locais } });
     // tipo do material (consumível, equipamento, periférico) e, se foi sugestão, o atalho para cadastrar
-    const tipoESugestao = `${matDetalhe(m)}${matTipoTag(m.tipo)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
+    //   (o tipo aparece na cor do ícone, como no inventário: sem a etiqueta)
+    const tipoESugestao = `${matDetalhe(m)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
     const total = m.price !== undefined && m.price !== null ? Number(m.price) * Number(m.quantity || 1) : null;
-    const localSel = m.location_id || t.location_id || '';
+
     const ativos = (m.asset_ids || []).filter(Boolean);
     const noInventario = ativos.length ? `<a class="pd-inv" href="#/inventory/${ativos[0]}" title="Ver no inventário"><i class="bi ${st === 'entregue' && m.destino === 'estoque' ? 'bi-box-seam' : 'bi-hdd-stack'}"></i> ${ativos.length} no ${st === 'entregue' && m.destino === 'estoque' ? 'estoque' : 'inventário'}</a>` : '';
     // o item do pedido com o mesmo título do inventário: ícone do tipo, posto (link) e etapa
@@ -60,8 +61,7 @@ const PedidoUI = (() => {
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
       ${vePreco ? `<label class="pd-campo" title="Preço de cada unidade"><span>R$/un</span><input type="number" min="0" step="0.01" class="form-control form-control-sm pd-preco" value="${m.price ?? ''}" placeholder="0,00" ${bloqueado ? 'disabled' : ''}>
         ${total !== null ? `<small class="pd-total">= ${invMoeda(total)}</small>` : ''}</label>` : ''}
-      <label class="pd-campo" title="Posto para onde o item vai"><span><i class="bi bi-geo-alt"></i></span><select class="form-select form-select-sm pd-local" ${bloqueado ? 'disabled' : ''}>
-        ${(locais || []).map((l) => `<option value="${l.id}" ${String(l.id) === String(localSel) ? 'selected' : ''}>${esc(l.name)}</option>`).join('') || `<option value="">${esc(t.location_name || '—')}</option>`}</select></label>
+
       <label class="pd-campo" title="Tipo do equipamento no inventário"><span><i class="bi bi-tag"></i></span><select class="form-select form-select-sm pd-tipo" ${bloqueado ? 'disabled' : ''}>
         ${Object.entries(INV_TYPES).map(([k, v]) => `<option value="${k}" ${k === (m.asset_type || 'PERIPHERAL') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       <label class="pd-campo" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><span><i class="bi bi-calendar-event"></i></span><input type="date" class="form-control form-control-sm pd-prev" value="${m.previsao ? String(m.previsao).slice(0, 10) : ''}" ${bloqueado ? 'disabled' : ''}></label>
@@ -102,16 +102,15 @@ const PedidoUI = (() => {
     const comoItem = { name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' };
     const opcaoLocal = (a, marcar) => `<label class="pd-opc-it"><input type="checkbox" class="form-check-input" data-local="${a.id}" ${marcar ? 'checked' : ''}>
       ${Item.titulo(a, { link: false, local: false, estado: false })}</label>`;
-    const postos = locais.length ? locais : [{ id: locId, name: locNome }];
+
     const md = document.createElement('div');
     md.className = 'modal fade';
     md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h6 class="mb-0"><i class="bi bi-hand-index-thumb me-1"></i> Atender o pedido</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${matTipoTag(m.tipo)}${pedidoTag(st)}</div>
+        <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${pedidoTag(st)}</div>
         ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
-        <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> · pedido por ${esc(t.requester_name || '—')} · vai para
-          <select class="form-select form-select-sm d-inline-block w-auto" data-posto title="Posto para onde o item vai">${postos.map((l) => `<option value="${l.id}" ${String(l.id) === locId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
+        <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> · pedido por ${esc(t.requester_name || '—')}</div>
         ${st === 'solicitado' ? `
         <div class="pd-at-tit">De onde sai este item?</div>
         <div class="pd-opcoes">
@@ -164,16 +163,7 @@ const PedidoUI = (() => {
     const enviar = async (b, fn) => { b.disabled = true; try { await fn(); } catch (e) { b.disabled = false; showError(e); } };
     // links para outras telas (chamado, montar rota): fecha a janela e segue
     md.querySelectorAll('a[href^="#/"]').forEach((a) => a.addEventListener('click', () => bm.hide()));
-    md.querySelector('[data-posto]').addEventListener('change', async (e) => {
-      const sel = e.target;
-      try {
-        await API.request('PATCH', url, { location_id: sel.value });
-        mudou = true;
-        // abre de novo com o estoque do novo posto
-        reabrir = () => { if (depois) depois(); atender(t, { ...m, location_id: sel.value, location_name: sel.selectedOptions[0].textContent }, { vePreco, locais }, depois); };
-        bm.hide();
-      } catch (err) { showError(err); }
-    });
+
     md.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('click', () => {
       const acao = b.dataset.acao;
       if (acao === 'local') {
@@ -225,7 +215,7 @@ const PedidoUI = (() => {
         try { await API.request('PATCH', url, campos); toast('Salvo.', 'success'); if (depois) depois(); } catch (e) { showError(e); if (depois) depois(); }
       };
       row.querySelector('.pd-preco')?.addEventListener('change', (e) => salvarCampos({ price: e.target.value === '' ? null : e.target.value }));
-      row.querySelector('.pd-local')?.addEventListener('change', (e) => salvarCampos({ location_id: e.target.value || null }));
+
       row.querySelector('.pd-tipo')?.addEventListener('change', (e) => salvarCampos({ asset_type: e.target.value }));
       row.querySelector('.pd-prev')?.addEventListener('change', (e) => salvarCampos({ previsao: e.target.value || null }));
       // clicar no item (ou em Atender) abre a janela "Atender o pedido"
@@ -287,6 +277,7 @@ Views.pedidos = async function pedidos(el) {
       if (m.price !== undefined && m.price !== null && m.status !== 'cancelado') valor += Number(m.price) * Number(m.quantity || 1);
     }));
     el.querySelector('#pd-resumo').innerHTML = Object.keys(PEDIDO_STATUS).filter((k) => conta[k]).map((k) => `${pedidoTag(k)} <b>${conta[k]}</b>`).join('<span class="mx-1"></span>')
+      + `<span class="pd-leg">${Item.legendaGrupos()}</span>`
       + (vePreco && valor ? `<span class="ms-auto small">Total dos pedidos: <b>${invMoeda(valor)}</b></span>` : '');
     if (!lista.length) {
       box.innerHTML = emptyState(prefs.situacao === 'pendentes' ? 'Nada para entregar' : 'Nenhum pedido', 'Os pedidos de material abertos nos chamados aparecem aqui.', 'bi-cart-check');
@@ -449,7 +440,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         <div class="mp-itens">${ms.map((m) => `
           <div class="mp-item">
             <div class="mp-item-tx">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
-              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.location_name && m.status !== 'cancelado' && !m.origem_local ? ` · vai para ${esc(m.location_name)}` : ''}</small>
+              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
               ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>
             ${linhaTempo(p, m)}
