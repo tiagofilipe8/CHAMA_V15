@@ -64,6 +64,10 @@ const Ajuda = (() => {
       ['inv-baixa', 'Tirar um item do estoque', 'Dar baixa dizendo o motivo.'],
       ['inv-etiqueta', 'Preencher a etiqueta da ORCIM', 'Quando o item ainda não tem a etiqueta colada.'],
       ['inv-manutencao', 'Pedir manutenção de um item', 'Abrir o chamado de conserto a partir do item.'],
+      ['inv-novo', 'Cadastrar um item novo', 'O botão Novo item já vem com o local escolhido.'],
+      ['orcim-registrar', 'Registrar um item no Estoque da ORCIM', 'Escolha Estoque da ORCIM no topo da lista e use Registrar item.'],
+      ['orcim-enviar', 'Mandar um item da ORCIM para um posto', 'Arrastar do Estoque da ORCIM para o local na lista.'],
+      ['orcim-separado', 'Ver o que está separado para chamados', 'As abas Separado, Em conserto e Chegando, com a rota de cada um.'],
     ],
     '#/inventario-teste/pedidos': [
       ['jpedidos-etapa', 'Levar um pedido para a próxima etapa', 'Comprado, na ORCIM, a caminho e entregue.'],
@@ -71,11 +75,6 @@ const Ajuda = (() => {
     ],
     '#/inventario-teste/manutencao': [
       ['jmanut-etapa', 'Mudar a etapa de uma manutenção', 'A buscar, retirado, em conserto, pronto, voltando e devolvido.'],
-    ],
-    '#/inventario-teste/orcim': [
-      ['orcim-registrar', 'Registrar um item no Estoque da ORCIM', 'Cadastrar o que a ORCIM comprou ou tem guardado.'],
-      ['orcim-enviar', 'Mandar um item para um posto', 'Arrastar do Estoque da ORCIM para o local.'],
-      ['orcim-separado', 'Ver o que está separado para chamados', 'As abas Separado, Em conserto e Chegando, com a rota de cada um.'],
     ],
     '#/inventario-teste/relatorio': [
       ['jrel-ler', 'Ler o relatório do inventário', 'Placar dos postos, retiradas por motivo e por mês.'],

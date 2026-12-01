@@ -18,7 +18,6 @@ const Jogo = (() => {
       ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário', can('inventory.view') || can('stock.withdraw')],
       ['pedidos', '#/inventario-teste/pedidos', 'bi-cart3', 'Pedidos', can('inventory.view') && !preso],
       ['manutencao', '#/inventario-teste/manutencao', 'bi-tools', 'Manutenção', can('inventory.view') || can('stock.withdraw')],
-      ['orcim', '#/inventario-teste/orcim', 'bi-boxes', 'Estoque da ORCIM', can('inventory.manage') && (Roles.isMaster(u()) || can('ticket.view_all'))],
       ['relatorio', '#/inventario-teste/relatorio', 'bi-bar-chart-line', 'Relatório', can('stock.report')],
     ].filter((x) => x[4]);
     return `<nav class="ig-modos" aria-label="Telas do modo jogo">${lista.map(([k, href, ic, nome]) => `<a href="${href}" class="${k === atual ? 'on' : ''}"><i class="bi ${ic}"></i> ${nome}</a>`).join('')}</nav>`;

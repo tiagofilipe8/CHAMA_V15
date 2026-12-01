@@ -4360,3 +4360,19 @@ body.ij-aberta { overflow: hidden; }
 /* Painel no celular/tablet: a coluna única não cresce com o texto dos "Novos sem técnico" (passava da tela) */
 .dp-meio-cal { min-width: 0; }
 @media (max-width: 991px) { .dp-meio { grid-template-columns: minmax(0, 1fr); } }
+
+/* Inventário: o Estoque da ORCIM é o primeiro "local" da lista (papelão, como o painel dele) */
+.ig-loc.ig-loc-orcim { margin: 2px 0 8px; background: #f1dfbf; border-color: #b08454; color: #5b3818; }
+.ig-loc.ig-loc-orcim > i { color: #8a5a2b; }
+.ig-loc.ig-loc-orcim .ig-loc-nome { font-weight: 700; }
+.ig-loc.ig-loc-orcim .ig-loc-nome small { display: block; font-weight: 500; font-size: .72rem; color: #7a5228; }
+.ig-loc.ig-loc-orcim:hover { background: #ecd3a8; }
+.ig-loc.ig-loc-orcim.sel { background: #5b3818; border-color: #5b3818; color: #fff8ec; box-shadow: inset 3px 0 0 #d6a76a; }
+.ig-loc.ig-loc-orcim.sel > i, .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: #f3d9b1; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim { background: #5c4429; border-color: #8a6538; color: #f3d9b1; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim .ig-loc-nome small { color: #e6c592; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel { background: #d6a76a; border-color: #d6a76a; color: #2b1a08; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: #3a2610; }
+/* com o Estoque da ORCIM escolhido, o centro é só ele (não tem "Ativo" na ORCIM) */
+.ig-dois.so-orcim { grid-template-columns: minmax(0, 1fr); }
+.ig-dois.so-orcim > #ig-ativo { display: none; }

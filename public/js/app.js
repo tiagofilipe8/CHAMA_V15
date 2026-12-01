@@ -59,7 +59,6 @@ function buildNav(u) {
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário' });
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/inventario-teste/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
-    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
     if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });
   }
   grupo('Equipamentos', 'g-equip', equip);
