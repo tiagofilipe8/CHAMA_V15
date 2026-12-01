@@ -119,6 +119,9 @@ const ItemJanela = (() => {
       <div class="ij-abas" role="tablist" aria-label="Partes da ficha">${abas.map(([k, nome, ic]) => `<button type="button" role="tab" id="ij-aba-${k}" data-ij-aba="${k}" aria-selected="${aba === k}" aria-controls="ij-painel" class="${aba === k ? 'on' : ''}"><i class="bi ${ic}"></i><span>${nome}</span>${conta[k] ? `<small>${conta[k]}</small>` : ''}${ponto[k] ? '<i class="bi bi-circle-fill ij-ponto" title="Tem coisa em andamento ou vencida"></i>' : ''}</button>`).join('')}</div>
       <div class="ij-corpo" id="ij-painel" role="tabpanel" aria-labelledby="ij-aba-${aba}">${corpo(a)}</div>`;
     if (typeof invLigarAvisoEtq === 'function') invLigarAvisoEtq(a, janela, recarregar);
+    // a aba escolhida sempre à vista (no celular as abas rolam para o lado)
+    const on = janela.querySelector('[data-ij-aba].on');
+    if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   // os botões do item (os mesmos da ficha e do cartão do inventário)

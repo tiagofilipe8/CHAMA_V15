@@ -4357,3 +4357,6 @@ body.ij-aberta { overflow: hidden; }
   .ij-abas button { padding: 9px 7px; gap: 4px; font-size: .8rem; }
   .ij-abas button:last-child { margin-right: 28px; }
 }
+/* Painel no celular/tablet: a coluna única não cresce com o texto dos "Novos sem técnico" (passava da tela) */
+.dp-meio-cal { min-width: 0; }
+@media (max-width: 991px) { .dp-meio { grid-template-columns: minmax(0, 1fr); } }
