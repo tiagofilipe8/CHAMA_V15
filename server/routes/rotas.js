@@ -22,8 +22,7 @@ const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America
 const dataBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 
 // campos de uma rota (com as paradas); $1.. vêm de quem chama
-// codigo: A-011226 = a primeira rota marcada para 01/12/2026 (letra = ordem em que as rotas do dia foram criadas; depois dia, mês e ano com 2 dígitos)
-const CAMPOS = `p.id, (SELECT chr(64 + LEAST(count(*), 26)::int) FROM route_plans r2 WHERE r2.data = p.data AND r2.id <= p.id) || '-' || to_char(p.data, 'DDMMYY') AS codigo, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.manut_fora,
+const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.manut_fora,
             p.started_at, p.concluded_at, p.fechada_em, t.name AS technician_name, c.name AS created_by_name,
             si.name AS started_by_name, co.name AS concluded_by_name,
             (SELECT json_agg(json_build_object('location_id', s.location_id, 'location_name', l.name, 'city', l.city, 'address', l.address,

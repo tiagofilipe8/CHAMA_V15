@@ -4471,14 +4471,6 @@ body.ij-aberta { overflow: hidden; }
 .ig-lista-unica [hidden] { display: none !important; }
 @media (max-width: 991px) { .ig-lista-unica .ig-lista { max-height: 60dvh; } }
 
-/* Rotas: como funciona o código da rota (A-011226) */
-.ro-codigo-ajuda { margin: 0 0 12px; font-size: .84rem; color: var(--muted); }
-.ro-codigo-ajuda summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; list-style: none; }
-.ro-codigo-ajuda summary::-webkit-details-marker { display: none; }
-.ro-codigo-ajuda summary::after { content: '·  ver'; color: var(--primary); font-weight: 600; }
-.ro-codigo-ajuda[open] summary::after { content: '·  fechar'; }
-.ro-codigo-ajuda summary b { color: var(--ink); }
-.ro-codigo-ajuda p { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--ink); max-width: 760px; }
 
 /* ---------- Sem local nem pessoa (01/12): destacado nas listas laterais, para arrumar ---------- */
 .ig-loc.ig-loc-semlocal { background: #fff7e6; border: 1px dashed #e8a317; color: #7a4a05; }

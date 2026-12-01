@@ -113,7 +113,7 @@ const Rotas = (() => {
 
   // Desenha o mapa (Montar rota e página da rota): cada local na cor da urgência (vermelho = operação parada ou
   //   score alto, laranja = médio, verde = baixo, cinza = sem chamado), as paradas com o número, a linha da viagem
-  //   e a saída. op: { ordem (paradas, na ordem), locais (outros locais para mostrar), inicio, jaTemRota (e jaTemRotaId: a rota, para o código),
+  //   e a saída. op: { ordem (paradas, na ordem), locais (outros locais para mostrar), inicio, jaTemRota (e jaTemRotaId: a rota, para o número),
   //   aoClicar(id, naRota) (sem ele o mapa é só para olhar), vista { c, z }, aoMover(vista) }. Devolve o mapa (ou null).
   function mapaLeaflet(box, op) {
     return carregarLeaflet().then((L) => {
@@ -455,7 +455,6 @@ const Rotas = (() => {
         <div class="seg" role="group" aria-label="Ver"><button type="button" data-vista="lista"><i class="bi bi-list-ul"></i> Próximas</button><button type="button" data-vista="mes"><i class="bi bi-calendar3"></i> Mês</button></div>
         ${pode ? '<a class="btn btn-primary btn-sm ms-auto" href="#/rotas/nova"><i class="bi bi-plus-lg"></i> Montar rota</a>' : ''}
       </div>`}
-      <details class="ro-codigo-ajuda"><summary><i class="bi bi-truck"></i> Como funciona o código da rota (ex.: <b>${esc(codigoRota(1, h))}</b>)</summary><p>${COMO_CODIGO_ROTA}</p></details>
       <div id="ro-corpo">${spinner()}</div>`;
     const corpo = el.querySelector('#ro-corpo');
     const marcarVista = () => el.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('active', b.dataset.vista === vista));
@@ -577,7 +576,7 @@ const Rotas = (() => {
       toast(plano.status === 'concluida' ? 'Essa rota já foi concluída.' : 'Só quem agendou, o técnico da rota ou o admin mestre editam.', 'warning');
       location.hash = `#/rotas/${plano.id}`; return;
     }
-    if (plano && window.migalhaDetalhe) window.migalhaDetalhe(`Editar a rota ${codRota(plano.codigo ? plano : { id: plano.id || editarId })} de ${nomeDia(plano.data)}`);
+    if (plano && window.migalhaDetalhe) window.migalhaDetalhe(`Editar a rota ${codRota({ id: plano.id || editarId })} de ${nomeDia(plano.data)}`);
     const temCoord = (l) => l.latitude != null && l.longitude != null && l.latitude !== '' && l.longitude !== '';
     // locais: os que têm chamado aberto (por score) e, se precisar, qualquer local com coordenadas
     let porId = new Map();
@@ -611,7 +610,7 @@ const Rotas = (() => {
     const locaisCoord = todos.filter(temCoord);
     // locais que já têm rota agendada (fora a que está sendo editada)
     const jaTemRota = {};
-    const jaTemRotaId = {}; // a rota que já passa no local (para mostrar o código, ex.: A-0112)
+    const jaTemRotaId = {}; // a rota que já passa no local (para mostrar o número dela)
     (futuras.rotas || []).filter((r) => String(r.id) !== String(editarId || '') && r.status !== 'concluida')
       .forEach((r) => (r.paradas || []).forEach((p) => { const k = String(p.location_id); if (!jaTemRota[k] || r.data < jaTemRota[k]) { jaTemRota[k] = r.data; jaTemRotaId[k] = r; } }));
 
@@ -793,12 +792,6 @@ const Rotas = (() => {
     // ---- etapa 1: dia e técnico ----
     //   vem primeiro porque muda a sugestão: quem já tem visita marcada até esse dia fica de fora, e as contas
     //   saem da sua localização (hoje) ou da Base da ORCIM (outro dia). Também avisa se o técnico já tem rota no dia.
-    // o código que a rota vai ter no dia escolhido (A-011226 = a primeira do dia 01/12/2026)
-    const codigoDaRota = () => {
-      if (plano && plano.data === campos.dia && plano.codigo) return plano.codigo;
-      const doDiaTodas = (futuras.rotas || []).filter((r) => r.data === campos.dia && String(r.id) !== String(editarId || ''));
-      return codigoRota(doDiaTodas.length + 1, campos.dia);
-    };
     function telaDia() {
       const amanha = somaDias(h, 1);
       const doDia = (futuras.rotas || []).filter((r) => r.data === campos.dia && String(r.id) !== String(editarId || '') && r.status !== 'concluida');
@@ -818,7 +811,6 @@ const Rotas = (() => {
         </div>
         <div class="ro-dia-info">
           <div class="ro-dia-linha"><i class="bi bi-calendar-event"></i><span><b>${esc(nomeDia(campos.dia))}</b>${!['hoje', 'amanhã', 'ontem'].includes(nomeDia(campos.dia)) ? '' : ` · ${dataCurta(campos.dia)}`}</span></div>
-          <div class="ro-dia-linha"><i class="bi bi-truck"></i><span>Código desta rota: ${numRota({ codigo: codigoDaRota() })} <small class="text-muted">${plano && plano.data === campos.dia ? 'é o código que ela já tem' : 'a letra é a ordem dela entre as rotas do dia'}</small></span></div>
           ${doTec.length ? `<div class="ro-dia-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span><b>${esc(tec.name)}</b> já tem ${doTec.length === 1 ? 'uma rota' : `${doTec.length} rotas`} neste dia: ${doTec.map((r) => `${numRota(r)} ${esc((r.paradas || []).map((p) => p.location_name).join(' → ') || 'sem paradas')}`).join(' · ')}. Dá para agendar mesmo assim, ou escolha outro dia ou técnico.</span></div>` : ''}
           ${doDia.length ? `<div class="ro-dia-linha"><i class="bi bi-signpost-split"></i><span>${doDia.length === 1 ? 'Já tem 1 rota' : `Já tem ${doDia.length} rotas`} neste dia:
             ${doDia.map((r) => `<a href="#/rotas/${r.id}">${numRota(r)} ${esc(r.technician_name || 'técnico a definir')}: ${esc((r.paradas || []).map((p) => p.location_name).join(' → '))}</a>`).join(' · ')}</span></div>`
