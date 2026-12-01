@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------
-// Modo jogo (teste): as telas de Equipamentos em estilo videogame. As telas antigas continuam.
+// Modo jogo: as telas de Equipamentos em estilo videogame (as telas antigas saíram do menu, mas continuam abrindo pelos links).
 //   #/inventario-teste            Inventário (inventarioTeste.js)
 //   #/inventario-teste/pedidos    Pedidos: quadro de missões de entrega (uma coluna por etapa)
 //   #/inventario-teste/manutencao Manutenção: a oficina (uma coluna por etapa do conserto)

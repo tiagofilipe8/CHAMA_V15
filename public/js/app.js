@@ -6,7 +6,7 @@
 //  - no topo: Abrir chamado (destaque) e Meus chamados (com sininho de novidade)
 //  - Atendimento: chamados, painel, score de urgência e rotas
 //  - Relatórios: causas e notas, relatórios em PDF
-//  - Equipamentos: o estilo jogo (Inventário teste) e as suas subcategorias
+//  - Equipamentos: o Inventário (modo jogo) e as outras abas do modo jogo
 //  - Locais: localizacoes (empresa > posto)
 //  - Cadastros: usuarios, empresas, materiais, categorias
 //  - Sistema: perfis e permissoes, configuracoes (so o Administrador Mestre)
@@ -55,9 +55,8 @@ function buildNav(u) {
   // perfil Usuário: vê o inventário e as manutenções só do local do seu cadastro
   const doLocal = Roles.presoAoLocal(u);
   if (can('inventory.view') || can('stock.withdraw')) {
-    equip.push({ href: '#/inventario-teste', icon: 'bi-controller', label: 'Inventário teste' });
-    // as abas do modo jogo também no menu, ligadas pelo "L" (cada uma abre a sua aba)
-    equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-grid-3x3-gap', label: 'Inventário', sub: true });
+    // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
+    equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário' });
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/inventario-teste/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
@@ -123,7 +122,7 @@ function pageTitleFromPath() {
     '/pedidos': 'Pedidos',
     '/manutencao': 'Itens em manutenção',
     '/inventario/relatorio': 'Relatório de inventário',
-    '/inventario-teste': 'Inventário teste',
+    '/inventario-teste': 'Inventário',
     '/inventario-teste/inventario': 'Inventário (modo jogo)',
     '/inventario-teste/pedidos': 'Pedidos (modo jogo)',
     '/inventario-teste/orcim': 'Estoque da ORCIM (modo jogo)',
@@ -181,8 +180,8 @@ function pageDescFromPath() {
     '/manutencao': 'Itens que precisam de conserto: peça a manutenção de um item e acompanhe até ele voltar para o local.',
     '/inventario/relatorio': 'Quanto vale o inventário, por que os itens saem do estoque e quanto custam as retiradas. Filtre por estoque de T.I. ou por localidade.',
     '/inventory/agents': 'Programas instalados nos computadores que enviam o inventário sozinhos.',
-    '/inventario-teste': 'O inventário em estilo videogame (teste): escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico. As telas antigas continuam iguais.',
-    '/inventario-teste/inventario': 'O inventário em estilo videogame (teste): escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico.',
+    '/inventario-teste': 'O inventário em estilo videogame: escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico.',
+    '/inventario-teste/inventario': 'O inventário em estilo videogame: escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico.',
     '/inventario-teste/orcim': 'O Estoque da ORCIM no mesmo layout do inventário: arraste um item para um local (ou para o Ativo do local escolhido) para enviar.',
     '/inventario-teste/pedidos': 'Os pedidos de material como missões de entrega: arraste cada item para a próxima etapa. Os itens de operação parada pegam fogo.',
     '/inventario-teste/manutencao': 'A oficina: cada item em manutenção numa coluna da etapa do conserto. Arraste para mudar a etapa; quem pediu é avisado.',
