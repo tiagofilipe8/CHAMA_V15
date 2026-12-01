@@ -4096,3 +4096,16 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; backgroun
 .ro-mapa-leg .rm-pin { display: inline-grid; width: 12px; height: 12px; border-width: 1.5px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); font-size: 8px; }
 .ro-mapa-leg .rm-pin.rm-na-rota { width: 15px; height: 15px; font-size: 9px; box-shadow: 0 0 0 1.5px #1e3a8a; }
 @media (max-width: 767px) { .ro-mapa { height: 260px; } .ro-mapa-leg .ms-auto { margin-left: 0 !important; } }
+
+/* ---------- Menu (01/12): grupo Relatórios; Painel com o atalho do calendário ---------- */
+.nav-group.g-rel { color: #f0a3c6; }
+.nav-item.g-rel i { color: #f4b3d1; }
+.tg-pink { background: #fce7f3; color: #9d174d; }
+[data-bs-theme="dark"] .tg-pink { background: rgba(236,72,153,.18); color: #f9a8d4; }
+.dp-cal-link { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; text-decoration: none; color: var(--ink); }
+.dp-cal-link:hover { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); color: var(--ink); }
+.dp-cal-link-ico { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); font-size: 1.1rem; }
+.dp-cal-link-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dp-cal-link-tx small { color: var(--muted); font-size: .76rem; line-height: 1.3; }
+.dp-cal-link > .bi-arrow-right { margin-left: auto; color: var(--muted); }
+.dp-meio-cal .dp-bloco { margin-bottom: 0; }

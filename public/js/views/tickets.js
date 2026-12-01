@@ -55,8 +55,12 @@ Views.tickets = async function tickets(el, opts = {}) {
   }, loadBoardPrefs(prefKey));
   if (!Array.isArray(prefs.entities)) prefs.entities = [];
   // link com busca pronta (ex.: #/tickets?busca=SGO Postos, vindo da tela da integração)
-  const buscaLink = new URLSearchParams(location.hash.split('?')[1] || '').get('busca');
+  const paramsLink = new URLSearchParams(location.hash.split('?')[1] || '');
+  const buscaLink = paramsLink.get('busca');
   if (buscaLink !== null) prefs.q = buscaLink;
+  // link que já abre numa vista (ex.: o atalho do calendário no Painel: #/tickets?vista=calendario)
+  const vistaLink = { calendario: 'calendar', lista: 'list', quadro: 'board' }[paramsLink.get('vista')];
+  if (vistaLink) prefs.view = vistaLink;
   const save = () => saveBoardPrefs(prefKey, prefs);
 
   let all = [];

@@ -4,7 +4,8 @@
 
 // Menu lateral montado a partir das permissoes do perfil
 //  - no topo: Abrir chamado (destaque) e Meus chamados (com sininho de novidade)
-//  - Atendimento: painel e listas de chamados
+//  - Atendimento: chamados, painel, score de urgência e rotas
+//  - Relatórios: causas e notas, relatórios em PDF
 //  - Equipamentos: inventario
 //  - Locais: localizacoes (empresa > posto)
 //  - Cadastros: usuarios, empresas, materiais, categorias
@@ -31,18 +32,18 @@ function buildNav(u) {
   // Chat interno (todo mundo), com a bolinha de mensagens não lidas
   if (window.CHAT_LIGADO) items.push({ chat: true, href: '#/chat', icon: 'bi-chat-dots', label: 'Chat' });
 
+  // Atendimento: Chamados primeiro (a tela de trabalho, com os "N novos"), o Painel (a visão do momento),
+  //   o Score de urgência (onde tem "incêndio" de operação parada) e as Rotas
   const atendimento = [];
+  const ticketsLabel = can('ticket.view_all') ? 'Chamados' : 'Chamados da empresa';
+  if (!listaJaEMinha) atendimento.push({ chamados: true, href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
+  if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   if (can('dashboard.view')) atendimento.push({ href: '#/dashboard', icon: 'bi-speedometer2', label: 'Painel' });
-  if (can('dashboard.view') && can('ticket.rating')) atendimento.push({ href: '#/causas', icon: 'bi-clipboard-data', label: 'Causas e notas' });
-  if (can('dashboard.view')) atendimento.push({ href: '#/relatorios', icon: 'bi-file-earmark-pdf', label: 'Relatórios em PDF' });
   if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-fire', label: 'Score de urgência' });
   // Rotas: agenda (hoje e próximos dias), montar rota e a página de cada rota; o contador mostra as rotas de hoje
   if (can('dashboard.view')) atendimento.push({ rotas: true, href: '#/rotas', icon: 'bi-signpost-split', label: 'Rotas' });
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
   if (!can('dashboard.view')) atendimento.push({ href: '#/visitas', icon: 'bi-truck', label: 'Visitas da TI' });
-  const ticketsLabel = can('ticket.view_all') ? 'Chamados' : 'Chamados da empresa';
-  if (!listaJaEMinha) atendimento.push({ chamados: true, href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
-  if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   // so um item: fica solto, sem titulo de grupo
   if (atendimento.length === 1) items.push({ ...atendimento[0], g: 'g-solto' });
   else grupo('Atendimento', 'g-atend', atendimento);
@@ -69,6 +70,12 @@ function buildNav(u) {
     if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
   }
   grupo('Equipamentos', 'g-equip', equip);
+
+  // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
+  const relatorios = [];
+  if (can('dashboard.view') && can('ticket.rating')) relatorios.push({ href: '#/causas', icon: 'bi-clipboard-data', label: 'Causas e notas' });
+  if (can('dashboard.view')) relatorios.push({ href: '#/relatorios', icon: 'bi-file-earmark-pdf', label: 'Relatórios em PDF' });
+  grupo('Relatórios', 'g-rel', relatorios);
 
   // Locais: Empresas e, logo abaixo (ligada por um "L"), as Localizações de cada empresa
   const locais = [];
@@ -334,6 +341,7 @@ function moduloAtual() {
   if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao')) return ['Sistema', 'tg-gray', 'bi-gear'];
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
+  if (p.startsWith('/causas') || p.startsWith('/relatorios')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
   return ['Atendimento', 'tg-blue', 'bi-headset'];
 }
 // ---------------- Migalhas (você está em: Início › Grupo › Página › Detalhe) ----------------
@@ -350,6 +358,7 @@ function migalhasDoCaminho() {
     Locais: Roles.isMaster(u) ? '#/admin/entities' : '#/admin/locations',
     Cadastros: can('users.manage') ? '#/admin/users' : null,
     Sistema: Roles.isMaster(u) ? '#/admin/settings' : null,
+    Relatórios: can('ticket.rating') ? '#/causas' : '#/relatorios',
     Chat: '#/chat',
     'Minha conta': '#/perfil',
   }[grupo] || null;

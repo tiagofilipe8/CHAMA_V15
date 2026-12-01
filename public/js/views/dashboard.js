@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------
 // Views.dashboard — Painel
 //   1. Resumo (4 cartões): Abertos · Por urgência · Comigo e fechados · Radar de prazo
-//   2. Calendário (esquerda) + Equipe e Novos sem técnico (direita)
+//   2. Novos sem técnico (esquerda) + Equipe e o atalho do calendário (direita)
+//      (o calendário de necessidade fica em Chamados › Calendário, que tem o filtro por posto)
 //   3. Prazos (SLA) numa faixa só · manutenção vencida · distribuição · tabela de abertos
 // ---------------------------------------------------------------
 
@@ -100,11 +101,10 @@ Views.dashboard = async function dashboard(el, opts = {}) {
     </div>`;
 
   const calCard = `
-    <div class="card panel-card dp-bloco">
-      <div class="dp-bloco-cab"><span><i class="bi bi-calendar3"></i> Calendário de necessidade</span>
-        <span class="small text-muted">o dia em que cada solicitante precisa do chamado resolvido</span></div>
-      <div class="dp-cal-corpo"><div id="dash-cal"></div></div>
-    </div>`;
+    <a class="card panel-card dp-bloco dp-cal-link" href="#/tickets?vista=calendario">
+      <span class="dp-cal-link-ico"><i class="bi bi-calendar3"></i></span>
+      <span class="dp-cal-link-tx"><b>Calendário de necessidade</b><small>O dia em que cada um precisa do chamado resolvido. Fica em Chamados › Calendário, com filtro por posto.</small></span>
+      <i class="bi bi-arrow-right"></i></a>`;
 
   // ---------------- 3. Prazos, manutenção, distribuição e tabela ----------------
   const compliance = sla.compliance || { pct: 100, with_sla: 0, within_sla: 0 };
@@ -165,20 +165,13 @@ Views.dashboard = async function dashboard(el, opts = {}) {
   // Atualização sem piscar: na primeira vez monta tudo; depois troca só os blocos que mudaram
   // (o calendário fica no lugar, sem perder o mês nem o dia escolhido).
   const secoes = {
-    topo: header + resumo, lado: equipeCard + novosCard, prazos, manut: maintAlert, dist: distRow, tabela: table,
+    topo: header + resumo, novos: novosCard, lado: equipeCard + calCard, prazos, manut: maintAlert, dist: distRow, tabela: table,
   };
   const montado = !!el.querySelector('[data-dash="topo"]') && opts.silent;
   if (!montado) {
     el.innerHTML = `<div data-dash="topo"></div>
-      <div class="dp-meio"><div class="dp-meio-cal">${calCard}</div><div class="dp-meio-lado" data-dash="lado"></div></div>
+      <div class="dp-meio"><div class="dp-meio-cal" data-dash="novos"></div><div class="dp-meio-lado" data-dash="lado"></div></div>
       <div data-dash="prazos"></div><div data-dash="manut"></div><div data-dash="dist"></div><div data-dash="tabela"></div>`;
-    dashboard._calState = dashboard._calState || {};
-    dashboard._cal = CalendarUI.month(document.getElementById('dash-cal'), {
-      state: dashboard._calState,
-      loadTickets: (from, to) => API.get(`/tickets/calendar?from=${from}&to=${to}`),
-    });
-  } else if (dashboard._cal?.reload && !el.querySelector('#dash-cal:hover')) {
-    dashboard._cal.reload();
   }
   for (const [k, html] of Object.entries(secoes)) {
     const box = el.querySelector(`[data-dash="${k}"]`);
