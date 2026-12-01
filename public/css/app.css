@@ -4506,3 +4506,22 @@ body.ij-aberta { overflow: hidden; }
 .pd-unidade { border: 1px solid var(--border); border-radius: 10px; padding: 6px 12px 10px; margin: 0 0 8px; }
 .pd-unidade legend { float: none; width: auto; padding: 0 6px; margin: 0; font-size: .78rem; font-weight: 700; color: var(--ink); }
 .pd-unidade.erro { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
+
+/* ---------- Abrir chamado (02/12): para quem é o pedido ---------- */
+.nt-para { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.nt-para-tit { font-weight: 700; font-size: .9rem; color: var(--ink); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.nt-para-ops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 380px) { .nt-para-ops { grid-template-columns: minmax(0, 1fr); } }
+.nt-para-op { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: .84rem; }
+.nt-para-op input { position: absolute; opacity: 0; pointer-events: none; }
+.nt-para-op > i { font-size: 1.1rem; color: var(--muted); margin-top: 1px; }
+.nt-para-op b { display: block; color: var(--ink); }
+.nt-para-op small { display: block; color: var(--muted); font-size: .74rem; }
+.nt-para-op.on { border-color: var(--primary); background: #e6f4f1; box-shadow: inset 0 0 0 1px var(--primary); }
+.nt-para-op.on > i { color: var(--primary); }
+.nt-para-op:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 1px; }
+.nt-para-extra { margin-top: 8px; display: grid; gap: 6px; max-width: 420px; }
+.nt-para-extra:empty { display: none; }
+[data-bs-theme="dark"] .nt-para-op.on { background: rgba(63,209,174,.12); }
+.pd-para { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: .74rem; font-weight: 600; }
+[data-bs-theme="dark"] .pd-para { background: rgba(129,140,248,.16); color: #c7d2fe; }

@@ -72,6 +72,7 @@ Views.newTicket = async function newTicket(el) {
                    <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
                  </div>
                  <div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
+                 <div id="nt-para-box" class="nt-para mb-2" style="display:none"></div>
                  <textarea class="form-control" id="nt-desc" rows="3"
                            placeholder="Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou."></textarea>
                  <div class="d-flex flex-wrap gap-2 mt-2">
@@ -165,15 +166,64 @@ Views.newTicket = async function newTicket(el) {
   function textosPasso2() {
     document.getElementById('nt-step2-tit').textContent = ehMaterial ? 'Quais materiais você precisa?'
       : ehManut ? 'Qual equipamento e o que está acontecendo?' : 'O que está acontecendo?';
-    document.getElementById('nt-desc').placeholder = ehMaterial ? 'Observações (opcional): modelo, cor, para quem é...'
+    document.getElementById('nt-desc').placeholder = ehMaterial ? 'Observações (opcional): modelo, cor, tamanho...'
       : ehManut ? 'Conte o que está acontecendo com o equipamento (ex.: tela quebrada, não liga, precisa de revisão).'
         : 'Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou.';
   }
+  // Requisição: para quem é o pedido — o local do chamado, a própria pessoa (inventário pessoal), outra pessoa ou
+  //   outro local. Na entrega, o que é para uma pessoa fica com ela (sai do local).
+  let paraQuem = { tipo: 'local' };
+  let pessoasPara = null; // pessoas da empresa (carrega quando escolhe "Para outra pessoa")
+  async function montarPara() {
+    const box = document.getElementById('nt-para-box');
+    if (!box) return;
+    const locSel = document.getElementById('nt-location');
+    const locNome = locSel.value ? (locSel.selectedOptions[0]?.textContent || '').trim() : 'o local escolhido acima';
+    const ops = [
+      ['local', 'bi-geo-alt-fill', 'Para o local do chamado', locNome],
+      ['eu', 'bi-person-fill', 'Para mim', 'fica no meu inventário pessoal'],
+      ['pessoa', 'bi-people-fill', 'Para outra pessoa', 'fica com ela quando chegar'],
+      ['outro_local', 'bi-building', 'Para outro local', 'vai para outro posto'],
+    ];
+    box.innerHTML = `<div class="nt-para-tit"><i class="bi bi-signpost-split"></i> Para quem é?</div>
+      <div class="nt-para-ops" role="radiogroup" aria-label="Para quem é o pedido">${ops.map(([k, ic, n, d]) => `<label class="nt-para-op ${paraQuem.tipo === k ? 'on' : ''}">
+          <input type="radio" name="nt-para" value="${k}" ${paraQuem.tipo === k ? 'checked' : ''}><i class="bi ${ic}"></i><span><b>${n}</b><small>${esc(d)}</small></span></label>`).join('')}</div>
+      <div class="nt-para-extra" id="nt-para-extra"></div>`;
+    box.querySelectorAll('input[name="nt-para"]').forEach((r) => r.addEventListener('change', () => { paraQuem = { tipo: r.value }; montarPara(); }));
+    const extra = box.querySelector('#nt-para-extra');
+    if (paraQuem.tipo === 'outro_local') {
+      const outros = [...locSel.options].filter((o) => o.value && o.value !== locSel.value);
+      extra.innerHTML = outros.length ? `<select class="form-select form-select-sm" id="nt-para-loc" aria-label="Para qual local">
+          <option value="">— escolha o local —</option>${outros.map((o) => `<option value="${esc(o.value)}" ${String(o.value) === String(paraQuem.location_id || '') ? 'selected' : ''}>${esc(o.textContent)}</option>`).join('')}</select>`
+        : '<small class="text-muted">A empresa não tem outro local cadastrado.</small>';
+      extra.querySelector('select')?.addEventListener('change', (e) => { paraQuem.location_id = e.target.value; });
+    } else if (paraQuem.tipo === 'pessoa') {
+      if (pessoasPara === null) {
+        extra.innerHTML = '<small class="text-muted">Carregando as pessoas...</small>';
+        try { pessoasPara = (await API.get(`/inventory/pessoas?entity_id=${currentEntity()}`)).filter((p) => p.id); } catch { pessoasPara = []; }
+        if (paraQuem.tipo !== 'pessoa') return;
+      }
+      const escrevendo = !pessoasPara.length || paraQuem.nome !== undefined;
+      extra.innerHTML = `${pessoasPara.length ? `<select class="form-select form-select-sm" id="nt-para-uid" aria-label="Para qual pessoa">
+          <option value="">— escolha a pessoa —</option>${pessoasPara.map((p) => `<option value="${p.id}" ${String(p.id) === String(paraQuem.user_id || '') ? 'selected' : ''}>${esc(p.name)}${p.location_name ? ` (${esc(p.location_name)})` : ''}</option>`).join('')}
+          <option value="__nome" ${paraQuem.nome !== undefined ? 'selected' : ''}>✎ Outra pessoa (escrever o nome)</option></select>` : ''}
+        <input class="form-control form-control-sm ${escrevendo ? '' : 'd-none'}" id="nt-para-nome" maxlength="120" placeholder="Nome de quem vai ficar com o item" value="${esc(paraQuem.nome || '')}">`;
+      extra.querySelector('#nt-para-uid')?.addEventListener('change', (e) => {
+        const nome = extra.querySelector('#nt-para-nome');
+        if (e.target.value === '__nome') { delete paraQuem.user_id; paraQuem.nome = nome.value; nome.classList.remove('d-none'); nome.focus(); }
+        else { paraQuem.user_id = e.target.value; delete paraQuem.nome; nome.classList.add('d-none'); }
+      });
+      extra.querySelector('#nt-para-nome').addEventListener('input', (e) => { paraQuem.nome = e.target.value; delete paraQuem.user_id; });
+    }
+  }
+
   async function modoMaterial(on) {
     ehMaterial = on;
     const boxM = document.getElementById('nt-mat-box');
     textosPasso2();
     boxM.style.display = on ? '' : 'none';
+    document.getElementById('nt-para-box').style.display = on ? '' : 'none';
+    if (on) montarPara();
     if (!on) return;
     if (!materiais) {
       boxM.innerHTML = '<div class="text-muted small">Carregando materiais...</div>';
@@ -798,6 +848,8 @@ Views.newTicket = async function newTicket(el) {
     if ((!entName && !window.EMPRESA_UNICA) || (!locSel.disabled && !locSel.value)) showWhere();
   };
   document.getElementById('nt-location').addEventListener('change', updateWhere);
+  // o nome do local em "Para o local do chamado" acompanha a escolha
+  document.getElementById('nt-location').addEventListener('change', () => { if (ehMaterial) montarPara(); });
   document.getElementById('nt-location').addEventListener('change', (e) => gravarUltimoPosto(currentEntity(), e.target.value));
 
   async function loadCategories(entityId) {
@@ -915,6 +967,7 @@ Views.newTicket = async function newTicket(el) {
 
   const onEntity = async () => {
     const id = currentEntity();
+    pessoasPara = null; paraQuem = { tipo: 'local' };
     await Promise.all([loadCategories(id), loadImpacts(id), loadLocations(id), loadAssets(id)]);
     updateWhere();
   };
@@ -1005,6 +1058,8 @@ Views.newTicket = async function newTicket(el) {
       .concat(Object.entries(detalhes).flatMap(([id, ls]) => ls.filter((l) => l.quantity > 0).map((l) => ({ material_id: Number(id), quantity: l.quantity,
         ...(l.metragem ? { metragem: l.metragem } : {}), ...(l.para_asset_id ? { para_asset_id: l.para_asset_id } : {}) }))));
     if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-2'), 'Escolha pelo menos um material (ou sugira um item).'); return; }
+    if (ehMaterial && paraQuem.tipo === 'outro_local' && !paraQuem.location_id) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Escolha para qual local vai o pedido.'); return; }
+    if (ehMaterial && paraQuem.tipo === 'pessoa' && !paraQuem.user_id && !String(paraQuem.nome || '').trim()) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Diga para quem é o pedido.'); return; }
     const manutSel = document.getElementById('nt-manut-equip');
     if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
     if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-2'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Conte o que está acontecendo.'); return; }
@@ -1020,6 +1075,7 @@ Views.newTicket = async function newTicket(el) {
     };
     if (neededCal.value) payload.needed_by = neededCal.value;
     if (ehMaterial) payload.materials = itens;
+    if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
     if (catMode === 'simple') payload.simple_category_id = parseInt(pickedSimple, 10);
     else payload.category_id = parseInt(catSel.value, 10);

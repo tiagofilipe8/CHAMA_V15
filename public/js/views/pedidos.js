@@ -55,7 +55,9 @@ const PedidoUI = (() => {
     if (podeMudar) linhas.set(String(m.id), { t, m, op: { vePreco, locais } });
     // tipo do material (consumível, equipamento, periférico) e, se foi sugestão, o atalho para cadastrar
     //   (o tipo aparece na cor do ícone, como no inventário: sem a etiqueta)
-    const tipoESugestao = `${matDetalhe(m)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
+    const paraQuem = m.para_nome ? `<span class="pd-para" title="Na entrega fica com essa pessoa"><i class="bi bi-person-fill"></i>para ${esc(m.para_nome)}</span>`
+      : m.location_id && t.location_id && String(m.location_id) !== String(t.location_id) ? `<span class="pd-para" title="Vai para outro local"><i class="bi bi-signpost-split"></i>para ${esc(m.location_name || 'outro local')}</span>` : '';
+    const tipoESugestao = `${paraQuem}${matDetalhe(m)}${m.sugestao ? `<span class="mt-tipo mt-sug" title="Não estava na lista: a pessoa sugeriu"><i class="bi bi-lightbulb"></i>Sugestão</span>${Roles.can(API.user || {}, 'materials.manage') ? ` <a class="pd-sug-link" href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a>` : ''}` : ''}`;
     const total = m.price !== undefined && m.price !== null ? Number(m.price) * Number(m.quantity || 1) : null;
 
     const ativos = (m.asset_ids || []).filter(Boolean);
@@ -371,7 +373,8 @@ const PedidoUI = (() => {
             await API.post(`${url}/status`, { status: 'chegou' });
             toast(`${dados.m.name}: Na ORCIM, pronto para sair para o local.`, 'success');
           } else if (acao === 'entregar') {
-            const destino = await perguntarDestino({ name: dados.m.name, detalhe: dados.m.detalhe, location_name: dados.m.location_name || dados.t.location_name,
+            // para uma pessoa: fica com ela (em uso), sem perguntar (consumível só é entregue)
+            const destino = dados.m.para_nome && dados.m.tipo !== 'consumivel' ? 'inventario' : await perguntarDestino({ name: dados.m.name, detalhe: dados.m.detalhe, location_name: dados.m.location_name || dados.t.location_name,
               padrao: dados.m.destino || (dados.m.tipo === 'consumivel' ? 'nenhum' : '') });
             if (!destino) { botao.disabled = false; return; }
             await API.post(`${url}/entregar`, { destino });
@@ -646,7 +649,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         <div class="mp-itens">${ms.map((m) => `
           <div class="mp-item">
             <div class="mp-item-tx">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
-              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}</small>
+              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.para_nome ? ` · para ${esc(m.para_nome)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
               ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>
             ${linhaTempo(p, m)}

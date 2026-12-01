@@ -616,6 +616,28 @@ async function criarChamado(req, res) {
     if (rows.length) return res.status(422).json({ error: 'Informe onde está acontecendo (localização).' });
   }
 
+  // requisição: para quem é (o local do chamado, a própria pessoa, outra pessoa ou outro local)
+  const dp = req.body && typeof req.body.destino_pedido === 'object' && req.body.destino_pedido ? req.body.destino_pedido : {};
+  let paraLoc = null; let paraUid = null; let paraNome = null;
+  if (catFlags.is_material && dp.tipo && dp.tipo !== 'local') {
+    if (dp.tipo === 'outro_local') {
+      const l = /^\d+$/.test(String(dp.location_id || '')) ? (await query('SELECT id FROM locations WHERE id = $1 AND entity_id = $2 AND active', [dp.location_id, entId])).rows[0] : null;
+      if (!l) return res.status(422).json({ error: 'Escolha para qual local vai o pedido.' });
+      paraLoc = l.id;
+    } else if (dp.tipo === 'eu' || dp.tipo === 'pessoa') {
+      const uid = dp.tipo === 'eu' ? user.id : dp.user_id;
+      if (uid && /^\d+$/.test(String(uid))) {
+        const p = (await query(`SELECT u.id, u.location_id, (u.entity_id = $2 OR EXISTS (SELECT 1 FROM user_entities ue WHERE ue.user_id = u.id AND ue.entity_id = $2)) AS da_empresa
+                                FROM users u WHERE u.id = $1 AND u.active`, [uid, entId])).rows[0];
+        if (!p || (dp.tipo === 'pessoa' && !p.da_empresa)) return res.status(422).json({ error: 'Essa pessoa não é da empresa do chamado.' });
+        paraUid = p.id;
+        // o item vai até o local da pessoa (para a rota); na entrega fica com ela
+        if (p.location_id && p.da_empresa && (await query('SELECT 1 FROM locations WHERE id = $1 AND entity_id = $2', [p.location_id, entId])).rows.length) paraLoc = p.location_id;
+      } else if (dp.tipo === 'pessoa' && String(dp.nome || '').trim()) paraNome = String(dp.nome).trim().slice(0, 120);
+      else return res.status(422).json({ error: 'Diga para quem é o pedido.' });
+    } else return res.status(422).json({ error: 'Destino do pedido inválido.' });
+  }
+
   // Data de necessidade e opcional ("sem pressa" = sem data)
   if (needed_by) {
     if (!validDate(needed_by)) return res.status(422).json({ error: 'Data de necessidade inválida.' });
@@ -694,13 +716,14 @@ async function criarChamado(req, res) {
     for (const m of materiaisOk) {
       const tipo = m.tipo || 'periferico';
       const tipoInv = tipo === 'equipamento' ? (m.asset_type || 'OTHER') : tipo === 'consumivel' ? 'OTHER' : 'PERIPHERAL';
-      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, detalhe, metragem, para_asset_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null, m.detalhe || null, m.metragem || null, m.para_asset_id || null]);
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, detalhe, metragem, para_asset_id, location_id, para_user_id, para_nome)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null, m.detalhe || null, m.metragem || null, m.para_asset_id || null, paraLoc, paraUid, paraNome]);
     }
     // sugestões: entram no pedido como item ainda sem cadastro; a ORCIM é avisada para cadastrar
     for (const s of sugestoes) {
-      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, sugestao) VALUES ($1, NULL, $2, 'un', $3, $4, $5, $6, TRUE)`,
-        [ticketId, s.name, s.qtd, s.tipo, s.tipo === 'periferico' || !s.tipo ? 'PERIPHERAL' : 'OTHER', s.tipo === 'consumivel' ? 'nenhum' : null]);
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, sugestao, location_id, para_user_id, para_nome) VALUES ($1, NULL, $2, 'un', $3, $4, $5, $6, TRUE, $7, $8, $9)`,
+        [ticketId, s.name, s.qtd, s.tipo, s.tipo === 'periferico' || !s.tipo ? 'PERIPHERAL' : 'OTHER', s.tipo === 'consumivel' ? 'nenhum' : null, paraLoc, paraUid, paraNome]);
     }
     if (sugestoes.length) {
       const orcim = await query(`SELECT id FROM users WHERE active AND role = 'admin' AND id <> $1`, [user.id]);
@@ -768,8 +791,9 @@ router.get('/:id', async (req, res) => {
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.location_id, l.name AS location_name, u.name AS status_by_name,
-                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id
-           FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id
+                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
+                  m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome
+           FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id
            WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);
   // manutenção do item pedida por este chamado: a linha do tempo aparece na página do chamado
@@ -1723,6 +1747,9 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
   let ids = []; let unit = null; let daOrcim = false; let faltouNaOrcim = false;
   // item já comprado é entregue ele mesmo (não tira do Estoque da ORCIM)
   if ((m.asset_ids || []).length) orcim = false;
+  // pedido para uma pessoa: fica em uso com ela (não vai para o estoque do posto); consumível continua só entregue
+  const paraPessoa = !!(m.para_user_id || m.para_nome);
+  if (paraPessoa && destino !== 'nenhum') destino = 'inventario';
   await withTransaction(async (q) => {
     // trava a linha: "Recebi" de quem pediu e a confirmação do técnico ao mesmo tempo não entregam duas vezes
     const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
@@ -1736,6 +1763,10 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
       else faltouNaOrcim = true; // quem pediu recebeu: registra a entrega e avisa a TI para conferir o Estoque da ORCIM
     }
     if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, { ...m, status: 'entregue', destino }, 'entregue', user);
+    if (paraPessoa && destino !== 'nenhum' && ids.length) {
+      await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
+        [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
+    }
     await q(`UPDATE ticket_materials SET status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
                     status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = $7,
                     etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,

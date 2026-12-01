@@ -1221,6 +1221,10 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS avaliado_em TIMESTAMPTZ;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelamento_motivo TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tickets_origem_externo ON tickets (origem, id_externo) WHERE origem IS NOT NULL;
 
+-- Requisição para uma pessoa (02/12/2026): na entrega o item fica com ela (sai do local)
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS para_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS para_nome TEXT;
+
 -- Compra (01/12/2026): fornecedor e nota fiscal, na linha do pedido e no item (preenchidos ao "Receber" na ORCIM)
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS fornecedor TEXT;
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS nota_fiscal TEXT;
