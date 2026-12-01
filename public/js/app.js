@@ -285,6 +285,8 @@ function renderNav() {
   });
   fecha();
   nav.innerHTML = html;
+  // o "?" ao lado de cada item: abre a ajuda com os processos daquele menu (public/js/ajuda.js)
+  if (window.Ajuda) Ajuda.marcar(nav);
   montarAbas(items);
   pintarNovidades();
   Atendimento.carregar();
