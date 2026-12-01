@@ -111,6 +111,77 @@ const Rotas = (() => {
     return leafletP;
   };
 
+  // Desenha o mapa (Montar rota e página da rota): cada local na cor da urgência (vermelho = operação parada ou
+  //   score alto, laranja = médio, verde = baixo, cinza = sem chamado), as paradas com o número, a linha da viagem
+  //   e a saída. op: { ordem (paradas, na ordem), locais (outros locais para mostrar), inicio, jaTemRota,
+  //   aoClicar(id, naRota) (sem ele o mapa é só para olhar), vista { c, z }, aoMover(vista) }. Devolve o mapa (ou null).
+  function mapaLeaflet(box, op) {
+    return carregarLeaflet().then((L) => {
+      if (!box || !document.body.contains(box)) return null;
+      // pediram outro desenho depois deste (ou o espaço já tem um mapa): vale só o último
+      if ((op.valido && !op.valido()) || box._leaflet_id) return null;
+      if (!L) { box.innerHTML = '<div class="ro-mapa-off"><i class="bi bi-map"></i> Não deu para abrir o mapa agora. O resto da tela funciona normal.</div>'; return null; }
+      const mapa = L.map(box, { scrollWheelZoom: false, zoomControl: true });
+      const fundo = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        // o servidor manda não enviar a origem (helmet); o OpenStreetMap exige saber de onde vem o pedido
+        maxZoom: 18, referrerPolicy: 'strict-origin-when-cross-origin',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+      }).addTo(mapa);
+      fundo.on('tileerror', () => box.classList.add('sem-net'));
+      fundo.on('tileload', () => box.classList.remove('sem-net'));
+      const ordem = op.ordem || [];
+      const naRota = new Map(ordem.map((p, i) => [String(p.location_id), i + 1]));
+      const jaTem = op.jaTemRota || {};
+      const vistos = new Set();
+      const pontos = [];
+      [...ordem, ...(op.locais || [])].forEach((p) => {
+        if (!p || !temPonto(p)) return;
+        const id = String(p.location_id);
+        if (vistos.has(id)) return;
+        vistos.add(id);
+        const n = naRota.get(id);
+        const qtdCh = (p.chamados || []).length;
+        const parada = U.temParada(p.chamados || []);
+        const tom = parada || Number(p.score) >= U.ALVO_LOCAL ? 'quente' : Number(p.score) >= 6 ? 'morno' : qtdCh ? 'calmo' : 'nada';
+        const tam = n ? 28 : tom === 'nada' ? 12 : 20;
+        const html = n ? `<span class="rm-pin rm-${tom} rm-na-rota">${n}</span>` : `<span class="rm-pin rm-${tom}">${parada ? '<i class="bi bi-fire"></i>' : ''}</span>`;
+        const m = L.marker([p.lat, p.lng], {
+          icon: L.divIcon({ className: 'rm-ico', html, iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2] }),
+          zIndexOffset: n ? 1000 : parada ? 600 : qtdCh ? 300 : 0, title: p.location_name, keyboard: !!op.aoClicar, riseOnHover: true,
+        });
+        const info = [qtdCh ? `${qtdCh} chamado(s) · score ${U.n1(p.score)}` : 'sem chamado aberto', parada ? 'operação parada' : '',
+          !n && jaTem[id] ? `já tem rota ${nomeDia(jaTem[id])}` : ''].filter(Boolean).join(' · ');
+        const acao = op.aoClicar ? (n ? `parada ${n} da rota · clique para tirar` : 'clique para pôr na rota') : (n ? `parada ${n} da rota` : '');
+        m.bindTooltip(`<b>${esc(p.location_name)}</b><br><small>${esc(info)}</small>${acao ? `<br><small class="rm-acao">${acao}</small>` : ''}`, { direction: 'top', offset: [0, -tam / 2] });
+        if (op.aoClicar) m.on('click', () => op.aoClicar(id, !!n));
+        m.addTo(mapa);
+        if (n || qtdCh) pontos.push([p.lat, p.lng]);
+      });
+      // a linha da viagem: saída -> paradas, na ordem
+      const inicio = op.inicio;
+      const linha = [...(temPonto(inicio) ? [[inicio.lat, inicio.lng]] : []), ...ordem.filter(temPonto).map((p) => [p.lat, p.lng])];
+      if (linha.length > 1) L.polyline(linha, { color: '#2563eb', weight: 3, opacity: 0.8, dashArray: '7 6' }).addTo(mapa);
+      if (temPonto(inicio)) {
+        L.marker([inicio.lat, inicio.lng], { icon: L.divIcon({ className: 'rm-ico', html: '<span class="rm-saida"><i class="bi bi-house-door-fill"></i></span>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 1200 })
+          .bindTooltip(`<b>Saída</b><br><small>${esc(inicio.location_name || 'sua localização')}</small>`, { direction: 'top' }).addTo(mapa);
+      }
+      if (op.vista) mapa.setView(op.vista.c, op.vista.z, { animate: false });
+      else {
+        const foco = linha.length ? linha : pontos;
+        if (foco.length > 1) mapa.fitBounds(L.latLngBounds(foco).pad(0.15), { maxZoom: 14, animate: false });
+        else if (foco.length === 1) mapa.setView(foco[0], 13, { animate: false });
+        else mapa.setView([-19.92, -43.94], 10, { animate: false });
+      }
+      if (op.aoMover) mapa.on('moveend', () => op.aoMover({ c: mapa.getCenter(), z: mapa.getZoom() }));
+      // a roda do mouse só dá zoom depois de clicar no mapa (para não prender a rolagem da página)
+      mapa.on('click focus', () => mapa.scrollWheelZoom.enable());
+      mapa.on('mouseout', () => mapa.scrollWheelZoom.disable());
+      return mapa;
+    });
+  }
+  // o mapa da página da rota (um por vez: ao redesenhar, o anterior sai)
+  let mapaPagina = null;
+
   const Saida = {
     cache: null,
     negado: false,
@@ -772,63 +843,15 @@ const Rotas = (() => {
     //   saindo do ponto de partida. Clicar num local põe ou tira da rota.
     function desenharMapa(ordem, inicio, cand) {
       const box = $('#ro-mapa'); if (!box) return;
-      carregarLeaflet().then((L) => {
-        if (!document.body.contains(box)) return;
-        if (!L) { box.innerHTML = '<div class="ro-mapa-off"><i class="bi bi-map"></i> Não deu para abrir o mapa agora. O resto da tela funciona normal.</div>'; return; }
-        if (mapaAtual) { mapaAtual.remove(); mapaAtual = null; }
-        const mapa = L.map(box, { scrollWheelZoom: false, zoomControl: true });
-        mapaAtual = mapa;
-        const fundo = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 18, referrerPolicy: 'strict-origin-when-cross-origin',
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-        }).addTo(mapa);
-        fundo.on('tileerror', () => box.classList.add('sem-net'));
-        fundo.on('tileload', () => box.classList.remove('sem-net'));
-        const naRota = new Map(ordem.map((p, i) => [String(p.location_id), i + 1]));
-        const ids = new Set([...cand.map(String), ...escolhidos.map(String), ...locaisCoord.map((l) => String(l.id))]);
-        const pontos = [];
-        ids.forEach((id) => {
-          const p = pegar(id); if (!p || !temPonto(p)) return;
-          const n = naRota.get(id);
-          const qtdCh = (p.chamados || []).length;
-          const parada = U.temParada(p.chamados || []);
-          const tom = parada || Number(p.score) >= U.ALVO_LOCAL ? 'quente' : Number(p.score) >= 6 ? 'morno' : qtdCh ? 'calmo' : 'nada';
-          const tam = n ? 28 : tom === 'nada' ? 12 : 20;
-          const html = n ? `<span class="rm-pin rm-${tom} rm-na-rota">${n}</span>` : `<span class="rm-pin rm-${tom}">${parada ? '<i class="bi bi-fire"></i>' : ''}</span>`;
-          const m = L.marker([p.lat, p.lng], {
-            icon: L.divIcon({ className: 'rm-ico', html, iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2] }),
-            zIndexOffset: n ? 1000 : parada ? 600 : qtdCh ? 300 : 0, title: p.location_name, keyboard: true, riseOnHover: true,
-          });
-          const info = [qtdCh ? `${qtdCh} chamado(s) · score ${U.n1(p.score)}` : 'sem chamado aberto', parada ? 'operação parada' : '',
-            jaTemRota[id] ? `já tem rota ${nomeDia(jaTemRota[id])}` : ''].filter(Boolean).join(' · ');
-          m.bindTooltip(`<b>${esc(p.location_name)}</b><br><small>${esc(info)}</small><br><small class="rm-acao">${n ? `parada ${n} da rota · clique para tirar` : 'clique para pôr na rota'}</small>`,
-            { direction: 'top', offset: [0, -tam / 2] });
-          m.on('click', () => {
-            if (n) escolhidos = escolhidos.filter((x) => x !== id); else if (!escolhidos.includes(id)) escolhidos.push(id);
-            ajustou(); pintar();
-          });
-          m.addTo(mapa);
-          if (n || qtdCh) pontos.push([p.lat, p.lng]);
-        });
-        // a linha da viagem: saída -> paradas, na ordem
-        const linha = [...(temPonto(inicio) ? [[inicio.lat, inicio.lng]] : []), ...ordem.filter(temPonto).map((p) => [p.lat, p.lng])];
-        if (linha.length > 1) L.polyline(linha, { color: '#2563eb', weight: 3, opacity: 0.8, dashArray: '7 6' }).addTo(mapa);
-        if (temPonto(inicio)) {
-          L.marker([inicio.lat, inicio.lng], { icon: L.divIcon({ className: 'rm-ico', html: '<span class="rm-saida"><i class="bi bi-house-door-fill"></i></span>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 1200 })
-            .bindTooltip(`<b>Saída</b><br><small>${esc(inicio.location_name || 'sua localização')}</small>`, { direction: 'top' }).addTo(mapa);
-        }
-        if (vistaMapa) mapa.setView(vistaMapa.c, vistaMapa.z, { animate: false });
-        else {
-          const foco = linha.length ? linha : pontos;
-          if (foco.length > 1) mapa.fitBounds(L.latLngBounds(foco).pad(0.15), { maxZoom: 14, animate: false });
-          else if (foco.length === 1) mapa.setView(foco[0], 13, { animate: false });
-          else mapa.setView([-19.92, -43.94], 10, { animate: false });
-        }
-        mapa.on('moveend', () => { vistaMapa = { c: mapa.getCenter(), z: mapa.getZoom() }; });
-        // a roda do mouse só dá zoom depois de clicar no mapa (para não prender a rolagem da página)
-        mapa.on('click focus', () => mapa.scrollWheelZoom.enable());
-        mapa.on('mouseout', () => mapa.scrollWheelZoom.disable());
-      });
+      if (mapaAtual) { mapaAtual.remove(); mapaAtual = null; }
+      const ids = new Set([...cand.map(String), ...escolhidos.map(String), ...locaisCoord.map((l) => String(l.id))]);
+      mapaLeaflet(box, {
+        ordem, inicio, locais: [...ids].map(pegar).filter(Boolean), jaTemRota, vista: vistaMapa, aoMover: (v) => { vistaMapa = v; },
+        aoClicar: (id, naRota) => {
+          if (naRota) escolhidos = escolhidos.filter((x) => x !== id); else if (!escolhidos.includes(id)) escolhidos.push(id);
+          ajustou(); pintar();
+        },
+      }).then((m) => { if (!m) return; if (mapaAtual && mapaAtual !== m) mapaAtual.remove(); mapaAtual = m; });
     }
 
     // ---- etapa 2: locais e ordem (uma tela só) ----
@@ -1111,6 +1134,7 @@ const Rotas = (() => {
             <ul>${r.eventos.map((ev) => `<li><small>${fmt.dateTime(ev.created_at)}</small> ${esc(ev.detalhe || ev.acao)}</li>`).join('')}</ul></details>` : ''}
           ${Saida.bloco(saida, temBase, nomeBase)}
           <div id="ro-resumo-pag">${resumoBloco(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase), mapsUrl(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase)))}</div>
+          <div class="ro-mapa-box ro-nao-imprime"><div class="ro-mapa ro-mapa-pag" id="ro-mapa-pag" aria-label="Mapa da rota"></div></div>
           ${quem ? `<small class="text-muted">${quem}</small>` : ''}
           ${r.status === 'agendada' && r.data > h ? `<small class="text-muted">Você começa a rota no dia (${dataCurta(r.data)}). Até lá, marque ou desmarque o que vai levar em cada parada.</small>` : ''}
         </div>
@@ -1123,8 +1147,20 @@ const Rotas = (() => {
           ${levarDaParada(p)}
         </li>`).join('')}</ol>`;
     const recarregar = () => pagina(id, el);
+    // o mapa da rota (só para olhar): as paradas numeradas na cor da urgência, a linha da viagem e a saída
+    let versaoMapa = 0;
+    const desenharMapaPag = () => {
+      const v = ++versaoMapa;
+      if (mapaPagina) { mapaPagina.remove(); mapaPagina = null; }
+      const box = el.querySelector('#ro-mapa-pag');
+      if (!box || !ordem.some(temPonto)) { if (box) box.closest('.ro-mapa-box').remove(); return; }
+      mapaLeaflet(box, { ordem, inicio: Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase), valido: () => v === versaoMapa })
+        .then((m) => { if (!m) return; if (mapaPagina && mapaPagina !== m) mapaPagina.remove(); mapaPagina = m; });
+    };
+    desenharMapaPag();
     // ponto de partida: troca o resumo (km, tempo e o link do Google Maps) sem recarregar a página
     const pintarSaida = () => {
+      desenharMapaPag();
       const ini = Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase);
       const box = el.querySelector('#ro-resumo-pag');
       if (box) box.innerHTML = resumoBloco(ordem, ini, mapsUrl(ordem, ini));
