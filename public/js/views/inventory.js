@@ -531,8 +531,21 @@ function invLogHtml(a) {
     <div class="text-muted">${fmt.dateTime(e.quando)} · ${esc(e.quem)}</div></div>`).join('');
 }
 
+// equipamento (por unidade) sem a etiqueta da ORCIM: o aviso para preencher (na ficha e na janela do item)
+const TAG_FIM = ['DISPOSED', 'LOST'];
+function invAvisoEtqHtml(a) {
+  const faltaEtq = a.controle !== 'quantidade' && !a.asset_tag && !TAG_FIM.includes(a.status);
+  const podeEtq = faltaEtq && Roles.can(API.user || {}, 'inventory.manage');
+  const avisoEtq = faltaEtq ? `<div class="iv-aviso-etq" id="iv-aviso-etq"><i class="bi bi-upc-scan iv-aviso-ico"></i>
+    <span class="iv-aviso-tx"><b>Falta a etiqueta da ORCIM.</b> ${podeEtq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'A TI cola a etiqueta e preenche na próxima visita.'}
+      ${a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
+    ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">
+      <button class="btn btn-sm btn-warning" type="submit"><i class="bi bi-check2"></i> Salvar</button></form>` : ''}</div>` : '';
+  return avisoEtq;
+}
+
 // grava a etiqueta da ORCIM que faltava (item de empresa pelo inventário; item da ORCIM pelo Estoque da ORCIM)
-function invLigarAvisoEtq(a, el) {
+function invLigarAvisoEtq(a, el, depois) {
   const f = el.querySelector('#iv-etq-form');
   if (!f) return;
   const inp = f.querySelector('#iv-etq-in');
@@ -545,7 +558,7 @@ function invLigarAvisoEtq(a, el) {
     try {
       await API.patch(a.entity_id === null ? `/orcim/${a.id}` : `/inventory/assets/${a.id}`, { asset_tag: tag });
       toast(`Etiqueta da ORCIM ${tag} salva.`, 'success');
-      Views.assetDetail(a.id, el);
+      if (depois) depois(); else Views.assetDetail(a.id, el);
     } catch (err) { bt.disabled = false; showError(err); }
   });
 }
@@ -555,14 +568,8 @@ Views.assetDetail = async function assetDetail(id, el) {
   const a = await API.get('/inventory/assets/' + id).catch(e=>{ el.innerHTML=emptyState('Erro', e.message,'bi-exclamation'); return null; });
   if (!a) return;
   if (window.migalhaDetalhe) window.migalhaDetalhe(`${a.name}${a.asset_tag ? ` (${a.asset_tag})` : ''}`.slice(0, 70));
-  // equipamento (por unidade) sem a etiqueta da ORCIM: aviso na ficha para preencher
-  const faltaEtq = a.controle !== 'quantidade' && !a.asset_tag && !['DISPOSED', 'LOST'].includes(a.status);
-  const podeEtq = faltaEtq && Roles.can(user, 'inventory.manage');
-  const avisoEtq = faltaEtq ? `<div class="iv-aviso-etq" id="iv-aviso-etq"><i class="bi bi-upc-scan iv-aviso-ico"></i>
-      <span class="iv-aviso-tx"><b>Falta a etiqueta da ORCIM.</b> ${podeEtq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'A TI cola a etiqueta e preenche na próxima visita.'}
-        ${a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
-      ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">
-        <button class="btn btn-sm btn-warning" type="submit"><i class="bi bi-check2"></i> Salvar</button></form>` : ''}</div>` : '';
+  const faltaEtq = a.controle !== 'quantidade' && !a.asset_tag && !TAG_FIM.includes(a.status);
+  const avisoEtq = invAvisoEtqHtml(a);
   el.innerHTML = `
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h4 class="mb-0">${Item.titulo(a, { link: false, semEtiqueta: true }).replace('class="it-tit"', 'class="it-tit it-grande"')}</h4>

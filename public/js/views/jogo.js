@@ -422,7 +422,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
     const s = e.target.closest('.ig-slot:not(.vazio)');
     if (s) { sel = s.dataset.id; raiz.querySelectorAll('.ig-slot.sel').forEach((y) => y.classList.remove('sel')); s.classList.add('sel'); detalhe(); }
   });
-  raiz.addEventListener('dblclick', (e) => { const s = e.target.closest('.ig-slot:not(.vazio)'); const m = s && achar(s.dataset.id); if (m) location.hash = `#/inventory/${m.asset_id}`; });
+  raiz.addEventListener('dblclick', (e) => { const s = e.target.closest('.ig-slot:not(.vazio)'); const m = s && achar(s.dataset.id); if (m && m.asset_id) ItemJanela.abrir(m.asset_id); });
   let espera = null;
   el.querySelector('#jm-q').addEventListener('input', (e) => { clearTimeout(espera); espera = setTimeout(() => { prefs.q = e.target.value.trim(); salvar(); desenhar(); }, 250); });
   el.querySelector('#jm-pedir').addEventListener('click', () => manutEscolherItem());
@@ -527,7 +527,7 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
     const dd = e.target.closest('[data-dias]'); if (dd) { prefs.dias = Number(dd.dataset.dias); salvar(); carregar(); return; }
     const es = e.target.closest('[data-escopo]'); if (es) { prefs.escopo = es.dataset.escopo; salvar(); carregar(); return; }
     const lc = e.target.closest('[data-loc]'); if (lc) { prefs.loc = prefs.loc === lc.dataset.loc ? '' : lc.dataset.loc; salvar(); carregar(); return; }
-    const fi = e.target.closest('[data-ficha]'); if (fi) location.hash = `#/inventory/${fi.dataset.ficha}`;
+    const fi = e.target.closest('[data-ficha]'); if (fi) ItemJanela.abrir(fi.dataset.ficha);
   });
   el.querySelector('#jr-ent').addEventListener('change', (e) => { prefs.ent = e.target.value; prefs.loc = ''; salvar(); carregar(); });
   carregar();

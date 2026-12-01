@@ -517,8 +517,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       ${noEstoque && a.status !== 'STOCK' ? `<div class="ig-det-info"><i class="bi bi-truck"></i> Ainda não chegou: ${a.status === 'ORDERED' ? 'comprado, a caminho da ORCIM' : 'na ORCIM, separado para vir para cá'}</div>` : ''}
       <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVeSegredos() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
       <div class="ig-det-bt">
-        ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-box-arrow-up-right"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota R${esc(String(a.rota.id))}</a>` : ''}`
-    : selecionado.origem === 'orcim' ? '<a class="btn btn-sm ig-bt" href="#/orcim"><i class="bi bi-boxes"></i> Abrir o Estoque da ORCIM</a>' : `<a class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir a ficha</a>`}
+        ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota R${esc(String(a.rota.id))}</a>` : ''}`
+    : `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>`}
         ${noEstoque && podeRetirar && a.status === 'STOCK' ? '<button type="button" class="btn btn-sm ig-bt" data-acao="baixa"><i class="bi bi-box-arrow-up"></i> Tirar do estoque</button>' : ''}
         ${!noEstoque && !foraPosto && selecionado.origem !== 'orcim' && podeMexer && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="devolver"><i class="bi bi-box-arrow-in-down"></i> Devolver ao estoque</button>' : ''}
         ${selecionado.origem !== 'orcim' && !foraPosto && podeTransferir && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
@@ -584,6 +584,13 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     logBt.classList.remove('ig-avisa'); void logBt.offsetWidth; logBt.classList.add('ig-avisa');
     recarregar();
   };
+
+  // a janela do item mudou algo (editou, moveu, etiquetou...): atualiza esta tela (enquanto ela estiver aberta)
+  const aoMudarItem = () => {
+    if (!document.body.contains(raiz)) { window.removeEventListener('item:mudou', aoMudarItem); return; }
+    depois('Item alterado na ficha');
+  };
+  window.addEventListener('item:mudou', aoMudarItem);
 
   // Novo item: já vem com a empresa e o local (ou a pessoa) escolhidos; no Estoque da ORCIM, registra lá
   const novoBt = el.querySelector('#ig-novo-bt');
@@ -652,7 +659,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   document.addEventListener('keydown', teclaEsc);
   raiz.addEventListener('dblclick', (e) => {
     const s = e.target.closest('.ig-slot:not(.vazio)');
-    if (s && s.dataset.origem !== 'orcim') location.hash = `#/inventory/${s.dataset.id}`;
+    const a = s && achar(s.dataset.id, s.dataset.origem);
+    const id = a && (a._cham ? a.asset_id : a.id);
+    if (id && /^\d+$/.test(String(id))) { fecharPop(); ItemJanela.abrir(id); }
   });
   raiz.addEventListener('keydown', (e) => {
     const s = e.target.closest('.ig-slot:not(.vazio)');
