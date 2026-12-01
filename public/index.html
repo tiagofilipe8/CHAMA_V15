@@ -57,11 +57,16 @@
         document.title = s.app_name ? `Entrar — ${s.app_name}` : 'Central de Serviços';
         if (s.app_name) document.getElementById('login-title').textContent = s.app_name;
         const logo = document.getElementById('login-logo');
-        if (s.logo) logo.innerHTML = '';
+        // só troca o ícone pela logo quando tem logo cadastrada (sem ela ficava o ícone cortado ao lado de uma imagem
+        //   quebrada); se a logo não carregar, volta o ícone
+        if (s.logo) {
           const img = document.createElement('img');
-          img.src = s.logo;
           img.alt = 'Logo';
+          img.onerror = () => { logo.innerHTML = '<i class="bi bi-headset"></i>'; };
+          img.src = s.logo;
+          logo.innerHTML = '';
           logo.appendChild(img);
+        }
         const bg = document.getElementById('login-bg-layer');
         if (s.background) { bg.style.backgroundImage = `url("${s.background}")`; bg.classList.add('has-image'); }
       } catch {}
