@@ -96,7 +96,7 @@ Views.orcim = async function orcim(el) {
   // separado, em conserto e chegando: um cartão por posto (para onde vai), com a rota marcada que passa lá
   function desenharPostos(lista, q) {
     const corpo = el.querySelector('#oc-corpo');
-    const achados = lista.filter((a) => !q || [a.name, a.asset_tag, a.entity_name, a.location_name, a.requester_name, String(a.ticket_id), a.rota ? `r${a.rota.id}` : ''].some((v) => String(v || '').toLowerCase().includes(q)));
+    const achados = lista.filter((a) => !q || [a.name, a.asset_tag, a.entity_name, a.location_name, a.requester_name, String(a.ticket_id), a.rota ? codRota(a.rota) : ''].some((v) => String(v || '').toLowerCase().includes(q)));
     const grupos = new Map();
     achados.forEach((a) => {
       const k = String(a.location_id || '');
@@ -112,7 +112,7 @@ Views.orcim = async function orcim(el) {
       const r = g.rota;
       return `<div class="card panel-card mb-2 oc-grupo oc-posto">
         <div class="iv-tipo-cab"><i class="bi bi-geo-alt-fill"></i>${esc(g.nome)}${g.ent ? ` <small class="text-muted fw-normal">${esc(g.ent)}</small>` : ''}
-          ${r ? `<a class="oc-posto-rota" href="#/rotas/${r.id}" title="Abrir a rota">${numRota(r.id)} ${esc(diaRota(r.data))}${r.tecnico ? ` · ${esc(r.tecnico)}` : ''}${r.status === 'em_andamento' ? ' · já saiu' : ''}${aba === 'chegando' ? ' · se chegar a tempo' : ''}</a>`
+          ${r ? `<a class="oc-posto-rota" href="#/rotas/${r.id}" title="Abrir a rota">${numRota(r)} ${esc(diaRota(r.data))}${r.tecnico ? ` · ${esc(r.tecnico)}` : ''}${r.status === 'em_andamento' ? ' · já saiu' : ''}${aba === 'chegando' ? ' · se chegar a tempo' : ''}</a>`
     : aba === 'chegando' ? '' : '<span class="oc-posto-semrota">sem rota marcada</span>'}
           <span>${g.itens.reduce((s, a) => s + qtdDe(a), 0)}</span></div>
         ${g.itens.map((a) => `<div class="oc-item">
@@ -123,7 +123,7 @@ Views.orcim = async function orcim(el) {
               a.detalhe ? esc(a.detalhe) : '',
               a.previsao ? `previsão ${esc(dataBr(a.previsao))}` : '',
               a.desde ? `${aba === 'chegando' ? 'comprado' : aba === 'conserto' ? 'nesta etapa' : 'na ORCIM'} ${esc(fmt.timeAgo(a.desde))}` : '',
-              a.rota && r && a.rota.id !== r.id ? `vai na ${numRota(a.rota.id)}` : !a.rota && r ? 'fora desta rota' : '',
+              a.rota && r && a.rota.id !== r.id ? `vai na ${numRota(a.rota)}` : !a.rota && r ? 'fora desta rota' : '',
             ].filter(Boolean).join(' · ')}</small>` })}</span>
           <span class="oc-btns"><a class="oc-ingresso" href="#/tickets/${a.ticket_id}" title="${esc(a.ticket_title || 'Abrir o chamado')}">${ingresso(a.ticket_id)}</a></span>
         </div>`).join('')}

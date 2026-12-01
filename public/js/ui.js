@@ -252,11 +252,31 @@ function ingresso(n, extra = '') {
   return s ? `<span class="ingresso ${extra}" title="Chamado #${esc(s)}">#${esc(s)}</span>` : '';
 }
 
-// Número da rota (R12): o mesmo em Rotas, no Estoque da ORCIM e no inventário, para falar da rota pelo número
-function numRota(id, extra = '') {
-  const s = String(id === null || id === undefined ? '' : id);
-  return s ? `<span class="rota-num ${extra}" title="Rota R${esc(s)}"><i class="bi bi-truck"></i>R${esc(s)}</span>` : '';
+// Código da rota: A-011226 = a primeira rota marcada para 01/12/2026. A letra é a ordem em que as rotas do dia foram
+//   criadas (A, B, C...); depois dia, mês e ano com 2 dígitos. Todo ano recomeça igual (01/01/2027: A-010127).
+//   O mesmo código em Rotas, no Estoque da ORCIM e no inventário.
+//   Recebe a rota ({ id, codigo }); sem o código (dado antigo), mostra R + o número.
+function codRota(r) {
+  const o = r && typeof r === 'object' ? r : { id: r };
+  return o.codigo || (o.id !== null && o.id !== undefined && o.id !== '' ? `R${o.id}` : '');
 }
+function numRota(r, extra = '') {
+  const c = codRota(r);
+  return c ? `<span class="rota-num ${extra}" title="${esc(explicaRota(c))}"><i class="bi bi-truck"></i>${esc(c)}</span>` : '';
+}
+// o que o código quer dizer: "A-011226" -> "Rota A-011226: a 1ª rota marcada para 01/12/2026"
+function explicaRota(c) {
+  const m = String(c || '').match(/^([A-Z])-(\d{2})(\d{2})(\d{2})$/);
+  if (!m) return c ? `Rota ${c}` : '';
+  return `Rota ${c}: a ${m[1].charCodeAt(0) - 64}ª rota marcada para ${m[2]}/${m[3]}/20${m[4]}`;
+}
+// o código que uma rota vai ter: n = a posição dela no dia (1 = A); dia em AAAA-MM-DD
+function codigoRota(n, dia) {
+  const [a, m, d] = String(dia || '').slice(0, 10).split('-');
+  return d ? `${String.fromCharCode(64 + Math.min(Math.max(n, 1), 26))}-${d}${m}${String(a).slice(2)}` : '';
+}
+// a explicação para a tela de Rotas
+const COMO_CODIGO_ROTA = 'Cada rota tem um código como <b>A-011226</b>: <b>A</b> é a ordem da rota no dia (A é a primeira rota marcada para aquele dia, B a segunda, C a terceira…); depois vêm o <b>dia</b> (01), o <b>mês</b> (12) e o <b>ano</b> (26). Todo ano recomeça igual: a primeira rota de 01/01/2027 é a A-010127. Se a rota for reagendada para outro dia, o código muda para o do novo dia; se uma rota do dia for excluída, as que foram marcadas depois dela sobem uma letra.';
 // o dia da rota em poucas letras: hoje, amanhã, ontem ou "qua 03/12"
 function diaRota(d) {
   const x = new Date(`${String(d || '').slice(0, 10)}T12:00:00`);

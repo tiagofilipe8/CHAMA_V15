@@ -113,7 +113,7 @@ const Rotas = (() => {
 
   // Desenha o mapa (Montar rota e página da rota): cada local na cor da urgência (vermelho = operação parada ou
   //   score alto, laranja = médio, verde = baixo, cinza = sem chamado), as paradas com o número, a linha da viagem
-  //   e a saída. op: { ordem (paradas, na ordem), locais (outros locais para mostrar), inicio, jaTemRota (e jaTemRotaId: o número),
+  //   e a saída. op: { ordem (paradas, na ordem), locais (outros locais para mostrar), inicio, jaTemRota (e jaTemRotaId: a rota, para o código),
   //   aoClicar(id, naRota) (sem ele o mapa é só para olhar), vista { c, z }, aoMover(vista) }. Devolve o mapa (ou null).
   function mapaLeaflet(box, op) {
     return carregarLeaflet().then((L) => {
@@ -152,7 +152,7 @@ const Rotas = (() => {
           zIndexOffset: n ? 1000 : parada ? 600 : qtdCh ? 300 : 0, title: p.location_name, keyboard: !!op.aoClicar, riseOnHover: true,
         });
         const info = [qtdCh ? `${qtdCh} chamado(s) · score ${U.n1(p.score)}` : 'sem chamado aberto', parada ? 'operação parada' : '',
-          !n && jaTem[id] ? `já tem a rota ${(op.jaTemRotaId || {})[id] ? `R${op.jaTemRotaId[id]} ` : ''}${nomeDia(jaTem[id])}` : ''].filter(Boolean).join(' · ');
+          !n && jaTem[id] ? `já tem a rota ${(op.jaTemRotaId || {})[id] ? `${codRota(op.jaTemRotaId[id])} ` : ''}${nomeDia(jaTem[id])}` : ''].filter(Boolean).join(' · ');
         const acao = op.aoClicar ? (n ? `parada ${n} da rota · clique para tirar` : 'clique para pôr na rota') : (n ? `parada ${n} da rota` : '');
         m.bindTooltip(`<b>${esc(p.location_name)}</b><br><small>${esc(info)}</small>${acao ? `<br><small class="rm-acao">${acao}</small>` : ''}`, { direction: 'top', offset: [0, -tam / 2] });
         // o clique redesenha a tela (e o mapa): deixa o Leaflet terminar o clique antes
@@ -396,7 +396,7 @@ const Rotas = (() => {
       <span class="ro-tx">
         ${passa ? '<span class="tg tg-teal mb-1 align-self-start"><i class="bi bi-geo-alt-fill"></i> Rota da TI agendada para o seu local</span>' : ''}
         <span class="ro-trajeto">${paradas.map((p) => `<span class="${String(p.location_id) === meuLocal ? 'meu' : ''}">${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span>
-        <small class="text-muted">${numRota(r.id)} ${info.join(' · ')}</small>
+        <small class="text-muted">${numRota(r)} ${info.join(' · ')}</small>
       </span>
       ${modoPosto ? '' : `${tagSit(r)}<i class="bi bi-chevron-right ro-seta"></i>`}
     </${tag}>`;
@@ -455,6 +455,7 @@ const Rotas = (() => {
         <div class="seg" role="group" aria-label="Ver"><button type="button" data-vista="lista"><i class="bi bi-list-ul"></i> Próximas</button><button type="button" data-vista="mes"><i class="bi bi-calendar3"></i> Mês</button></div>
         ${pode ? '<a class="btn btn-primary btn-sm ms-auto" href="#/rotas/nova"><i class="bi bi-plus-lg"></i> Montar rota</a>' : ''}
       </div>`}
+      <details class="ro-codigo-ajuda"><summary><i class="bi bi-truck"></i> Como funciona o código da rota (ex.: <b>${esc(codigoRota(1, h))}</b>)</summary><p>${COMO_CODIGO_ROTA}</p></details>
       <div id="ro-corpo">${spinner()}</div>`;
     const corpo = el.querySelector('#ro-corpo');
     const marcarVista = () => el.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('active', b.dataset.vista === vista));
@@ -576,7 +577,7 @@ const Rotas = (() => {
       toast(plano.status === 'concluida' ? 'Essa rota já foi concluída.' : 'Só quem agendou, o técnico da rota ou o admin mestre editam.', 'warning');
       location.hash = `#/rotas/${plano.id}`; return;
     }
-    if (plano && window.migalhaDetalhe) window.migalhaDetalhe(`Editar a rota R${plano.id || editarId} de ${nomeDia(plano.data)}`);
+    if (plano && window.migalhaDetalhe) window.migalhaDetalhe(`Editar a rota ${codRota(plano.codigo ? plano : { id: plano.id || editarId })} de ${nomeDia(plano.data)}`);
     const temCoord = (l) => l.latitude != null && l.longitude != null && l.latitude !== '' && l.longitude !== '';
     // locais: os que têm chamado aberto (por score) e, se precisar, qualquer local com coordenadas
     let porId = new Map();
@@ -610,9 +611,9 @@ const Rotas = (() => {
     const locaisCoord = todos.filter(temCoord);
     // locais que já têm rota agendada (fora a que está sendo editada)
     const jaTemRota = {};
-    const jaTemRotaId = {}; // o número da rota (R12) que já passa no local
+    const jaTemRotaId = {}; // a rota que já passa no local (para mostrar o código, ex.: A-0112)
     (futuras.rotas || []).filter((r) => String(r.id) !== String(editarId || '') && r.status !== 'concluida')
-      .forEach((r) => (r.paradas || []).forEach((p) => { const k = String(p.location_id); if (!jaTemRota[k] || r.data < jaTemRota[k]) { jaTemRota[k] = r.data; jaTemRotaId[k] = r.id; } }));
+      .forEach((r) => (r.paradas || []).forEach((p) => { const k = String(p.location_id); if (!jaTemRota[k] || r.data < jaTemRota[k]) { jaTemRota[k] = r.data; jaTemRotaId[k] = r; } }));
 
     let prefs = { qtd: 5 };
     try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('rotas_prefs') || '{}') }; } catch { /* padrão */ }
@@ -792,6 +793,12 @@ const Rotas = (() => {
     // ---- etapa 1: dia e técnico ----
     //   vem primeiro porque muda a sugestão: quem já tem visita marcada até esse dia fica de fora, e as contas
     //   saem da sua localização (hoje) ou da Base da ORCIM (outro dia). Também avisa se o técnico já tem rota no dia.
+    // o código que a rota vai ter no dia escolhido (A-011226 = a primeira do dia 01/12/2026)
+    const codigoDaRota = () => {
+      if (plano && plano.data === campos.dia && plano.codigo) return plano.codigo;
+      const doDiaTodas = (futuras.rotas || []).filter((r) => r.data === campos.dia && String(r.id) !== String(editarId || ''));
+      return codigoRota(doDiaTodas.length + 1, campos.dia);
+    };
     function telaDia() {
       const amanha = somaDias(h, 1);
       const doDia = (futuras.rotas || []).filter((r) => r.data === campos.dia && String(r.id) !== String(editarId || '') && r.status !== 'concluida');
@@ -811,9 +818,10 @@ const Rotas = (() => {
         </div>
         <div class="ro-dia-info">
           <div class="ro-dia-linha"><i class="bi bi-calendar-event"></i><span><b>${esc(nomeDia(campos.dia))}</b>${!['hoje', 'amanhã', 'ontem'].includes(nomeDia(campos.dia)) ? '' : ` · ${dataCurta(campos.dia)}`}</span></div>
-          ${doTec.length ? `<div class="ro-dia-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span><b>${esc(tec.name)}</b> já tem ${doTec.length === 1 ? 'uma rota' : `${doTec.length} rotas`} neste dia: ${doTec.map((r) => `${numRota(r.id)} ${esc((r.paradas || []).map((p) => p.location_name).join(' → ') || 'sem paradas')}`).join(' · ')}. Dá para agendar mesmo assim, ou escolha outro dia ou técnico.</span></div>` : ''}
+          <div class="ro-dia-linha"><i class="bi bi-truck"></i><span>Código desta rota: ${numRota({ codigo: codigoDaRota() })} <small class="text-muted">${plano && plano.data === campos.dia ? 'é o código que ela já tem' : 'a letra é a ordem dela entre as rotas do dia'}</small></span></div>
+          ${doTec.length ? `<div class="ro-dia-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span><b>${esc(tec.name)}</b> já tem ${doTec.length === 1 ? 'uma rota' : `${doTec.length} rotas`} neste dia: ${doTec.map((r) => `${numRota(r)} ${esc((r.paradas || []).map((p) => p.location_name).join(' → ') || 'sem paradas')}`).join(' · ')}. Dá para agendar mesmo assim, ou escolha outro dia ou técnico.</span></div>` : ''}
           ${doDia.length ? `<div class="ro-dia-linha"><i class="bi bi-signpost-split"></i><span>${doDia.length === 1 ? 'Já tem 1 rota' : `Já tem ${doDia.length} rotas`} neste dia:
-            ${doDia.map((r) => `<a href="#/rotas/${r.id}">${numRota(r.id)} ${esc(r.technician_name || 'técnico a definir')}: ${esc((r.paradas || []).map((p) => p.location_name).join(' → '))}</a>`).join(' · ')}</span></div>`
+            ${doDia.map((r) => `<a href="#/rotas/${r.id}">${numRota(r)} ${esc(r.technician_name || 'técnico a definir')}: ${esc((r.paradas || []).map((p) => p.location_name).join(' → '))}</a>`).join(' · ')}</span></div>`
     : '<div class="ro-dia-linha text-muted"><i class="bi bi-signpost-split"></i><span>Nenhuma outra rota neste dia.</span></div>'}
           ${visitados ? `<div class="ro-dia-linha text-muted"><i class="bi bi-truck"></i><span>${visitados} ${visitados === 1 ? 'local já tem visita marcada' : 'locais já têm visita marcada'} até esse dia: ${visitados === 1 ? 'fica' : 'ficam'} fora da sugestão.</span></div>` : ''}
           <div class="ro-dia-linha text-muted"><i class="bi bi-geo-fill"></i><span>As contas de distância saem ${saida === 'base' && temBase ? `da <b>${esc(nomeBase)}</b>` : 'da <b>sua localização</b>'}${campos.dia !== h && temBase ? ' (rota de outro dia sai da base)' : ''}. Dá para trocar no próximo passo.</span></div>
@@ -1075,7 +1083,7 @@ const Rotas = (() => {
       [r, urg, manuts, baseOrcim] = await Promise.all([API.get(`/rotas/${id}`), API.get('/dashboard/urgencia'), API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })),
         API.get('/settings/base-orcim').catch(() => null)]);
     } catch (e) { el.innerHTML = emptyState('Não foi possível abrir a rota', e.message, 'bi-exclamation-triangle'); return; }
-    if (window.migalhaDetalhe) window.migalhaDetalhe(`Rota R${r.id} · ${nomeDia(r.data)}`);
+    if (window.migalhaDetalhe) window.migalhaDetalhe(`Rota ${codRota(r)} · ${nomeDia(r.data)}`);
     const porLoc = new Map(urg.locais.filter((l) => l.location_id).map((l) => [String(l.location_id), l]));
     const entMap = U.entregasPorLocal(urg);
     const chaveMap = U.manutPorLocal(urg);
@@ -1123,7 +1131,7 @@ const Rotas = (() => {
     el.innerHTML = `
       <div class="card panel-card mb-3 ro-cab ro-cab-${sit}">
         <div class="ro-cab-tx">
-          <div class="ro-cab-topo"><h5>${numRota(r.id, 'grande')} Rota de ${nomeDia(r.data)} ${tagSit(r)}</h5>
+          <div class="ro-cab-topo"><h5>${numRota(r, 'grande')} Rota de ${nomeDia(r.data)} ${tagSit(r)}</h5>
         <div class="ro-cab-botoes ro-nao-imprime">
           ${podeComecar ? '<button type="button" class="btn btn-primary" id="ro-comecar"><i class="bi bi-play-fill"></i> Começar rota</button>' : ''}
           ${podeConcluir ? '<button type="button" class="btn btn-success" id="ro-concluir"><i class="bi bi-check2-circle"></i> Concluir rota</button>' : ''}

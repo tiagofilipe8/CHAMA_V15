@@ -79,7 +79,7 @@ router.get('/', async (req, res) => {
             COALESCE(a.entity_id, t.entity_id) AS entity_id, e.name AS entity_name,
             COALESCE(x.loc_linha, t.location_id, a.location_id) AS location_id, l.name AS location_name,
             t.title AS ticket_title, t.priority AS ticket_priority, ur.name AS requester_name,
-            (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status, 'tecnico', ut.name)
+            (SELECT json_build_object('id', r.id, 'codigo', (SELECT chr(64 + LEAST(count(*), 26)::int) FROM route_plans r2 WHERE r2.data = r.data AND r2.id <= r.id) || '-' || to_char(r.data, 'DDMMYY'), 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status, 'tecnico', ut.name)
                FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id LEFT JOIN users ut ON ut.id = r.technician_id
                WHERE s.location_id = COALESCE(x.loc_linha, t.location_id, a.location_id) AND r.status IN ('agendada','em_andamento')
                  AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date

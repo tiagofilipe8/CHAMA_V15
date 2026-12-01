@@ -391,7 +391,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       || `Separado na ORCIM para o chamado #${a.ticket_id}: vai para ${praOnde}`;
     const cham = a._cham ? `<span class="ig-cham" title="${esc(dicaCham)}">${ingresso(a.ticket_id)}</span>` : '';
     const marcas = [
-      a.rota ? `<i class="bi bi-truck ig-m ig-m-rota" title="Na rota R${esc(String(a.rota.id))} (${esc(diaRota(a.rota.data))})"></i>` : '',
+      a.rota ? `<i class="bi bi-truck ig-m ig-m-rota" title="Na rota ${esc(codRota(a.rota))} (${esc(diaRota(a.rota.data))})"></i>` : '',
       !a._cham && a.pedido_status && !['entregue', 'cancelado'].includes(a.pedido_status) ? '<i class="bi bi-cart3 ig-m ig-m-ped" title="Pedido"></i>' : '',
 
       !a.location_id && a.responsible_name && grupo(a) !== 'etq' ? '<i class="bi bi-person-fill ig-m ig-m-pes" title="Com uma pessoa"></i>' : '',
@@ -429,7 +429,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       .map((g) => {
         const q = g.itens.reduce((s, a) => s + un(a), 0);
         const r = g.rota;
-        const rota = r ? `<span class="ig-posto-rota" title="${esc(`Rota R${r.id} · ${diaRota(r.data)}${r.tecnico ? ` · ${r.tecnico}` : ''}${situ === 'chegando' ? ' (se o item chegar na ORCIM a tempo)' : ''}`)}">${numRota(r.id)} ${esc(diaRota(r.data))}${r.tecnico ? ` · ${esc(String(r.tecnico).split(' ')[0])}` : ''}</span>`
+        const rota = r ? `<span class="ig-posto-rota" title="${esc(`Rota ${codRota(r)} · ${diaRota(r.data)}${r.tecnico ? ` · ${r.tecnico}` : ''}${situ === 'chegando' ? ' (se o item chegar na ORCIM a tempo)' : ''}`)}">${numRota(r)} ${esc(diaRota(r.data))}${r.tecnico ? ` · ${esc(String(r.tecnico).split(' ')[0])}` : ''}</span>`
           : situ === 'chegando' ? '' : '<span class="ig-posto-semrota" title="Nenhuma rota marcada passa neste posto levando o item">sem rota</span>';
         return `<div class="ig-posto-cab"><span class="ig-posto-nome"><i class="bi bi-geo-alt-fill"></i> ${esc(g.nome)}</span><small>${q} ${q === 1 ? 'item' : 'itens'}</small>${rota}</div>
           ${g.itens.map((a) => slot(a, 'orcim')).join('')}`;
@@ -612,12 +612,12 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     box.innerHTML = `<div class="ig-det-it">${Item.titulo(a, { link: selecionado.origem !== 'orcim' || !!(a._cham && a.asset_id) })}</div>
       ${a._cham ? `<div class="ig-det-info"><i class="bi bi-ticket-detailed"></i> ${esc(frase)} · chamado ${ingresso(a.ticket_id)} ${esc(a.ticket_title || '')}</div>
       <div class="ig-det-info"><i class="bi bi-geo-alt"></i> ${a._situ === 'conserto' ? 'Volta para' : 'Vai para'} <b>${esc(a.location_name || 'o posto do chamado')}</b>${a.entity_name ? ` · ${esc(a.entity_name)}` : ''}
-        · ${a.rota ? `${numRota(a.rota.id)} ${esc(diaRota(a.rota.data))}${a.rota.tecnico ? ` · ${esc(a.rota.tecnico)}` : ''}` : `<span class="text-muted">${a._situ === 'chegando' ? 'ainda não chegou' : 'sem rota marcada'}</span>`}</div>` : ''}
+        · ${a.rota ? `${numRota(a.rota)} ${esc(diaRota(a.rota.data))}${a.rota.tecnico ? ` · ${esc(a.rota.tecnico)}` : ''}` : `<span class="text-muted">${a._situ === 'chegando' ? 'ainda não chegou' : 'sem rota marcada'}</span>`}</div>` : ''}
       ${foraPosto ? `<div class="ig-det-info"><i class="bi bi-tools"></i> Fora do posto: ${esc((MANUT_ETAPAS[a.manut_status] || [''])[0])}</div>` : ''}
       ${noEstoque && a.status !== 'STOCK' ? `<div class="ig-det-info"><i class="bi bi-truck"></i> Ainda não chegou: ${a.status === 'ORDERED' ? 'comprado, a caminho da ORCIM' : 'na ORCIM, separado para vir para cá'}</div>` : ''}
       <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVeSegredos() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
       <div class="ig-det-bt">
-        ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota R${esc(String(a.rota.id))}</a>` : ''}`
+        ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${esc(codRota(a.rota))}</a>` : ''}`
     : `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>`}
         ${noEstoque && podeRetirar && a.status === 'STOCK' ? '<button type="button" class="btn btn-sm ig-bt" data-acao="baixa"><i class="bi bi-box-arrow-up"></i> Tirar do estoque</button>' : ''}
         ${!noEstoque && !foraPosto && selecionado.origem !== 'orcim' && podeMexer && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="devolver"><i class="bi bi-box-arrow-in-down"></i> Devolver ao estoque</button>' : ''}
@@ -796,7 +796,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     return `<dt>Chamado</dt><dd>${ingresso(a.ticket_id)} ${esc(a.ticket_title || '')}</dd>
       ${a.requester_name ? `<dt>Pedido por</dt><dd><i class="bi bi-person"></i> ${esc(a.requester_name)}</dd>` : ''}
       <dt>${a._situ === 'conserto' ? 'Volta para' : 'Vai para'}</dt><dd><i class="bi bi-signpost-split"></i> ${esc(a.location_name || 'o posto do chamado')}${a.entity_name ? ` · ${esc(a.entity_name)}` : ''}</dd>
-      <dt>Rota</dt><dd>${r ? `${numRota(r.id)} ${esc(diaRota(r.data))}${r.tecnico ? ` · ${esc(r.tecnico)}` : ''}${r.status === 'em_andamento' ? ' · <b>já saiu</b>' : ''}${a._situ === 'chegando' ? ' · se chegar a tempo' : ''}`
+      <dt>Rota</dt><dd>${r ? `${numRota(r)} ${esc(diaRota(r.data))}${r.tecnico ? ` · ${esc(r.tecnico)}` : ''}${r.status === 'em_andamento' ? ' · <b>já saiu</b>' : ''}${a._situ === 'chegando' ? ' · se chegar a tempo' : ''}`
     : `<span class="ig-tip-sem">${a._situ === 'chegando' ? 'ainda não chegou na ORCIM' : 'sem rota marcada ainda'}</span>`}</dd>
       ${a.detalhe ? `<dt>${a._situ === 'conserto' ? 'Problema' : 'Detalhe'}</dt><dd>${esc(a.detalhe)}</dd>` : ''}
       ${a.previsao ? `<dt>Previsão</dt><dd><i class="bi bi-calendar-event"></i> ${esc(fmtData(a.previsao))}</dd>` : ''}

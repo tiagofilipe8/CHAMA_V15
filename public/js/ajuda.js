@@ -54,6 +54,7 @@ const Ajuda = (() => {
       ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.'],
       ['rotas-levar', 'Conferir o que levar', 'Os itens de cada parada antes de sair.'],
       ['rotas-concluir', 'Fazer e concluir a rota', 'Marcar cada parada e fechar a rota no fim do dia.'],
+      ['rotas-codigo', 'Entender o código da rota', 'A-011226: A é a ordem da rota no dia; depois dia, mês e ano.'],
     ],
     '#/visitas': [
       ['visitas-ver', 'Ver quando a TI vem', 'As visitas marcadas para o seu local.'],
