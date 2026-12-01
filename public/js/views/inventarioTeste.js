@@ -78,6 +78,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       <div class="ig-main">
         <div class="ig-cab"><span class="ig-cab-tit">${modoOrcim ? 'Estoque da ORCIM' : 'Inventário'}</span><span class="ig-cab-onde" id="ig-onde"></span><button type="button" class="ig-trocar ig-so-cel" id="ig-trocar" aria-controls="ig-lado"><i class="bi bi-geo-alt-fill"></i> Trocar local ou pessoa</button>${modoOrcim ? '<span class="ig-cab-dica"><i class="bi bi-hand-index"></i> Arraste um item para um local à esquerda ou para o Ativo do local para enviar</span>' : ''}
           <span class="ig-legenda" role="group" aria-label="Mostrar só um tipo" title="Clique para mostrar só esse tipo${podeMexer ? '. Arraste os itens para transferir: tudo fica no log' : ''}">${[['etq', 'Equipamentos'], ['sem', 'Periféricos'], ['cons', 'Consumíveis']].map(([k, n]) => `<button type="button" class="g-${k} ${prefs.grupo === k ? 'on' : ''}" data-grupo="${k}" aria-pressed="${prefs.grupo === k}"><i></i>${n}</button>`).join('')}</span>
+          ${podeMexer ? `<button type="button" class="btn btn-sm ig-bt ig-novo-bt" id="ig-novo-bt" title="${modoOrcim ? 'Registrar um item no Estoque da ORCIM' : 'Cadastrar um item no local ou com a pessoa escolhida'}"><i class="bi bi-plus-lg"></i> ${modoOrcim ? 'Registrar item' : 'Novo item'}</button>` : ''}
           <button type="button" class="btn btn-sm ig-bt ig-log-bt" id="ig-log-bt" aria-controls="ig-gaveta" aria-expanded="false"><i class="bi bi-journal-text"></i> Log <b id="ig-log-n"></b></button></div>
         <div class="ig-dois ${modoOrcim ? 'ig-dois-orcim' : ''}">
           ${modoOrcim ? '<section class="ig-painel ig-inv" id="ig-estoque"></section><section class="ig-painel ig-inv" id="ig-ativo"></section>'
@@ -583,6 +584,18 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     logBt.classList.remove('ig-avisa'); void logBt.offsetWidth; logBt.classList.add('ig-avisa');
     recarregar();
   };
+
+  // Novo item: já vem com a empresa e o local (ou a pessoa) escolhidos; no Estoque da ORCIM, registra lá
+  const novoBt = el.querySelector('#ig-novo-bt');
+  if (novoBt) novoBt.addEventListener('click', () => {
+    if (modoOrcim) { Views.orcim.registrar(() => depois('Item registrado no Estoque da ORCIM')); return; }
+    const sel = prefs.sel || {};
+    const l = sel.tipo === 'local' ? locPorId.get(String(sel.id)) : null;
+    const padrao = l ? { entity_id: l.entity_id, location_id: l.id }
+      : sel.tipo === 'pessoa' ? { entity_id: sel.ent || prefs.ent || null, pessoa: { uid: sel.uid || '', nome: sel.nome || '' } }
+        : { entity_id: prefs.ent || null };
+    Views.inventory.openAssetModal(null, () => depois('Item novo cadastrado'), padrao);
+  });
 
   // ---------- cliques ----------
   raiz.addEventListener('click', (e) => {

@@ -4268,3 +4268,7 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; backgroun
 .nav-linha > .nav-item.nav-atend .nav-atend-num { gap: 3px; }
 .nav-linha > .nav-item.nav-atend .nav-atend-num .ingresso { padding: 0 5px 0 10px; }
 .nav-linha > .nav-item.nav-atend .nav-atend-num .ingresso::before { left: 5px; }
+
+/* Inventário (modo jogo): Novo item / Registrar item no topo, ao lado do Log */
+.ig-bt.ig-novo-bt { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.ig-bt.ig-novo-bt:hover, .ig-bt.ig-novo-bt:focus-visible { filter: brightness(1.08); color: #fff; }

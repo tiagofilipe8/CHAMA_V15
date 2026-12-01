@@ -14,7 +14,8 @@ function invPhotoUrl(assetId, photoId) {
   return `/api/inventory/assets/${assetId}/photos/${photoId}/file${t}`;
 }
 
-async function openAssetModal(asset, cb) {
+// padrao (só no item novo): { entity_id, location_id, status, pessoa: { uid, nome } } — já vem com o local ou a pessoa escolhidos
+async function openAssetModal(asset, cb, padrao = {}) {
   const user = API.user || {};
   const ents = await API.get('/entities').catch(()=>[]);
   const isEdit = asset != null && asset !== '';
@@ -28,7 +29,7 @@ async function openAssetModal(asset, cb) {
   const m = document.createElement('div'); m.className='modal fade';
   const up = (v) => (v==null?'':String(v));
   m.innerHTML = `<div class="modal-dialog modal-lg"><div class="modal-content">
-    <div class="modal-header"><h6>${isEdit?'Editar ativo':'Novo ativo'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-header"><h6>${isEdit?'Editar item':'Novo item'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
       <div class="row">
         <div class="col-md-8 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="a-name" value="${esc(up(a?.name).toUpperCase())}"></div>
@@ -48,8 +49,8 @@ async function openAssetModal(asset, cb) {
         <div class="col-md-4 mb-2"><label class="form-label small">N° Série / TAG</label><input class="form-control inv-upper" id="a-serial" value="${esc(up(a?.serial_number).toUpperCase())}"></div>
       </div>
       <div class="row">
-        <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="a-status">${Object.entries(INV_STATUS).map(([k,v])=>`<option value="${k}" ${(a?.status||'OPERATING')===k?'selected':''}>${v}</option>`).join('')}</select></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Empresa *</label><select class="form-select" id="a-entity">${ents.filter(e=>e.active).map(e=>`<option value="${e.id}" ${String(a?.entity_id)===String(e.id)?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
+        <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="a-status">${Object.entries(INV_STATUS).map(([k,v])=>`<option value="${k}" ${(a?.status||padrao.status||'OPERATING')===k?'selected':''}>${v}</option>`).join('')}</select></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Empresa *</label><select class="form-select" id="a-entity">${ents.filter(e=>e.active).map(e=>`<option value="${e.id}" ${String(a ? a.entity_id : padrao.entity_id)===String(e.id)?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
         <div class="col-md-5 mb-2"><div class="a-onde-cab"><label class="form-label small mb-0">Onde fica</label>
             <span class="seg seg-mini" role="group" aria-label="Onde fica o item"><button type="button" data-onde="local"><i class="bi bi-geo-alt"></i> Num local</button><button type="button" data-onde="pessoa"><i class="bi bi-person"></i> Com uma pessoa</button></span></div>
           <div data-onde-box="local"><select class="form-select" id="a-loc"><option value="">— sem local —</option></select></div>
@@ -157,12 +158,13 @@ async function openAssetModal(asset, cb) {
     const ent = m.querySelector('#a-entity').value;
     let locs = [];
     try { locs = ent ? await API.get(`/locations?entity_id=${ent}&active=true`) : []; } catch {}
-    const atual = selLoc.value || (a && String(a.entity_id) === String(ent) ? String(a.location_id || '') : '');
+    const atual = selLoc.value || (a && String(a.entity_id) === String(ent) ? String(a.location_id || '')
+      : !a && padrao.location_id && String(padrao.entity_id) === String(ent) ? String(padrao.location_id) : '');
     selLoc.innerHTML = '<option value="">— sem local —</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('');
     selLoc.value = locs.some((l) => String(l.id) === atual) ? atual : '';
   };
   // Onde fica: num local (posto) OU com uma pessoa (usuário cadastrado ou só o nome) — um ou outro
-  const comPessoa = !!(a && !a.location_id && (a.responsible_user_id || a.dono_nome));
+  const comPessoa = !!(a && !a.location_id && (a.responsible_user_id || a.dono_nome)) || !!(!a && padrao.pessoa && (padrao.pessoa.uid || padrao.pessoa.nome));
   let onde = comPessoa ? 'pessoa' : 'local';
   // transferir (de local, de pessoa, entre local e pessoa) é só da equipe da ORCIM (permissão "Transferir itens entre locais")
   const podeTransferir = Roles.can(user, 'stock.transfer');
@@ -195,7 +197,9 @@ async function openAssetModal(asset, cb) {
     let pessoas = [];
     try { pessoas = ent ? await API.get(`/inventory/pessoas?entity_id=${ent}`) : []; } catch {}
     pessoasLista = pessoas;
-    const atual = selDono.value || (a?.dono_nome ? OUTRA : String(a?.responsible_user_id || ''));
+    const novaPessoa = !a && padrao.pessoa && String(padrao.entity_id || '') === String(ent) ? padrao.pessoa : null;
+    if (novaPessoa && !novaPessoa.uid && novaPessoa.nome && !inDonoNome.value) inDonoNome.value = novaPessoa.nome;
+    const atual = selDono.value || (a?.dono_nome ? OUTRA : String(a?.responsible_user_id || '')) || (novaPessoa ? (novaPessoa.uid ? String(novaPessoa.uid) : OUTRA) : '');
     // quem já estava com o item continua na lista, mesmo que seja de outra empresa
     if (a?.responsible_user_id && !pessoas.some((p) => String(p.id) === String(a.responsible_user_id))) pessoas.unshift({ id: a.responsible_user_id, name: a.responsible_name || `Usuário ${a.responsible_user_id}` });
     selDono.innerHTML = '<option value="">— escolha a pessoa —</option>'

@@ -4,10 +4,13 @@
 //   transfere para uma empresa e posto: Estoque de T.I. do posto ou já em uso.
 //   Itens por quantidade (mouse, teclado, cabo) podem ir em parte.
 // ---------------------------------------------------------------
+// estados de um item no Estoque da ORCIM
+const ORCIM_ESTADOS = { STOCK: 'Em estoque', ORDERED: 'A caminho (comprado)', REPAIR: 'Em conserto', BROKEN: 'Estragado' };
+
 Views.orcim = async function orcim(el) {
   const user = API.user || {};
   const vePreco = Roles.can(user, 'inventory.secrets');
-  const ESTADOS = { STOCK: 'Em estoque', ORDERED: 'A caminho (comprado)', REPAIR: 'Em conserto', BROKEN: 'Estragado' };
+  const ESTADOS = ORCIM_ESTADOS;
   let busca = '';
   // se está na ORCIM, está no Estoque da ORCIM: o livre (da ORCIM) e o que é dos postos, pelo motivo
   const SITU = {
@@ -128,64 +131,8 @@ Views.orcim = async function orcim(el) {
     }).join('') : emptyState(lista.length ? 'Nada encontrado' : vazio, lista.length ? 'Mude a busca.' : SITU[aba][2], SITU[aba][1]);
   }
 
-  // ---------- registrar / editar ----------
-  function abrirItem(a) {
-    const m = document.createElement('div');
-    m.className = 'modal fade';
-    m.innerHTML = `<div class="modal-dialog modal-lg"><div class="modal-content">
-      <div class="modal-header"><h6><i class="bi bi-boxes me-1"></i> ${a ? 'Editar item da ORCIM' : 'Registrar item no Estoque da ORCIM'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body">
-        <div class="row">
-          <div class="col-md-6 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="o-name" value="${esc(a?.name || '')}" placeholder="Ex.: MONITOR 24&quot; DELL"></div>
-          <div class="col-md-3 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="o-type">${Object.entries(INV_TYPES).map(([k, v]) => `<option value="${k}" ${(a?.type || 'COMPUTER') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-          <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="o-status">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${(a?.status || 'STOCK') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-        </div>
-        <div class="row">
-          <div class="col-md-8 mb-2"><label class="form-label small">Como é contado</label>
-            <select class="form-select" id="o-controle">
-              <option value="unidade" ${(a?.controle || 'unidade') === 'unidade' ? 'selected' : ''}>Por unidade — tem etiqueta (monitor, PC, impressora)</option>
-              <option value="quantidade" ${a?.controle === 'quantidade' ? 'selected' : ''}>Por quantidade — sem etiqueta (mouse, teclado, cabo)</option>
-            </select></div>
-          <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? '' : 'd-none'}" id="o-qtd-box"><label class="form-label small">Quantidade</label><input class="form-control" id="o-qtd" type="number" min="0" value="${a?.quantity ?? 1}"></div>
-          <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? 'd-none' : ''}" id="o-tag-box"><label class="form-label small">Etiqueta Orcim</label><input class="form-control inv-upper" id="o-tag" value="${esc(a?.asset_tag || '')}"></div>
-        </div>
-        <div class="row">
-          <div class="col-md-4 mb-2"><label class="form-label small">Fabricante</label><input class="form-control inv-upper" id="o-man" value="${esc(a?.manufacturer || '')}"></div>
-          <div class="col-md-4 mb-2"><label class="form-label small">Modelo</label><input class="form-control inv-upper" id="o-model" value="${esc(a?.model || '')}"></div>
-          <div class="col-md-4 mb-2"><label class="form-label small">Nº de série</label><input class="form-control inv-upper" id="o-serial" value="${esc(a?.serial_number || '')}"></div>
-        </div>
-        <div class="row">
-          ${vePreco ? `<div class="col-md-4 mb-2"><label class="form-label small">Preço (R$) <span class="text-muted" id="o-un">${a?.controle === 'quantidade' ? 'por unidade' : ''}</span></label><input class="form-control" id="o-price" type="number" min="0" step="0.01" value="${a?.price ?? ''}" placeholder="0,00"></div>` : ''}
-          <div class="col mb-2"><label class="form-label small">Observações</label><input class="form-control" id="o-notes" value="${esc(a?.notes || '')}" placeholder="Ex.: comprado na Kabum, nota 1234"></div>
-        </div>
-      </div>
-      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" id="o-save">${a ? 'Salvar' : 'Registrar'}</button></div>
-    </div></div>`;
-    document.body.appendChild(m);
-    const modal = new bootstrap.Modal(m);
-    m.addEventListener('hidden.bs.modal', () => m.remove());
-    const ctl = m.querySelector('#o-controle');
-    const trocar = () => {
-      const q = ctl.value === 'quantidade';
-      m.querySelector('#o-qtd-box').classList.toggle('d-none', !q);
-      m.querySelector('#o-tag-box').classList.toggle('d-none', q);
-      const un = m.querySelector('#o-un'); if (un) un.textContent = q ? 'por unidade' : '';
-    };
-    ctl.addEventListener('change', trocar);
-    m.querySelector('#o-type').addEventListener('change', (e) => { if (!a && e.target.value === 'PERIPHERAL') { ctl.value = 'quantidade'; trocar(); } });
-    m.querySelector('#o-save').onclick = async () => {
-      const v = (s) => m.querySelector(s).value.trim();
-      const b = { name: v('#o-name'), type: v('#o-type'), status: v('#o-status'), controle: ctl.value, manufacturer: v('#o-man'), model: v('#o-model'), serial_number: v('#o-serial'), notes: v('#o-notes') };
-      if (ctl.value === 'quantidade') b.quantity = parseInt(v('#o-qtd'), 10); else b.asset_tag = v('#o-tag');
-      if (vePreco) b.price = v('#o-price');
-      if (!b.name) { toast('Informe o nome do item.', 'warning'); return; }
-      try {
-        if (a) await API.patch(`/orcim/${a.id}`, b); else await API.post('/orcim', b);
-        modal.hide(); toast(a ? 'Item atualizado.' : 'Item registrado no Estoque da ORCIM.', 'success'); carregar();
-      } catch (e) { showError(e); }
-    };
-    modal.show();
-  }
+  // registrar / editar: orcimAbrirItem (fora da página, também usado no Inventário)
+  const abrirItem = (a) => orcimAbrirItem(a, carregar);
 
   // ---------- transferir para uma empresa ----------
   function transferir(a) {
@@ -265,3 +212,66 @@ Views.orcim = async function orcim(el) {
   el.querySelector('#oc-novo').addEventListener('click', () => abrirItem(null));
   carregar();
 };
+
+// ---------- registrar / editar um item do Estoque da ORCIM (janela) ----------
+function orcimAbrirItem(a, depois) {
+  const vePreco = Roles.can(API.user || {}, 'inventory.secrets');
+  const ESTADOS = ORCIM_ESTADOS;
+  const m = document.createElement('div');
+  m.className = 'modal fade';
+  m.innerHTML = `<div class="modal-dialog modal-lg"><div class="modal-content">
+    <div class="modal-header"><h6><i class="bi bi-boxes me-1"></i> ${a ? 'Editar item da ORCIM' : 'Registrar item no Estoque da ORCIM'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <div class="row">
+        <div class="col-md-6 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="o-name" value="${esc(a?.name || '')}" placeholder="Ex.: MONITOR 24&quot; DELL"></div>
+        <div class="col-md-3 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="o-type">${Object.entries(INV_TYPES).map(([k, v]) => `<option value="${k}" ${(a?.type || 'COMPUTER') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="o-status">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${(a?.status || 'STOCK') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div class="col-md-8 mb-2"><label class="form-label small">Como é contado</label>
+          <select class="form-select" id="o-controle">
+            <option value="unidade" ${(a?.controle || 'unidade') === 'unidade' ? 'selected' : ''}>Por unidade — tem etiqueta (monitor, PC, impressora)</option>
+            <option value="quantidade" ${a?.controle === 'quantidade' ? 'selected' : ''}>Por quantidade — sem etiqueta (mouse, teclado, cabo)</option>
+          </select></div>
+        <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? '' : 'd-none'}" id="o-qtd-box"><label class="form-label small">Quantidade</label><input class="form-control" id="o-qtd" type="number" min="0" value="${a?.quantity ?? 1}"></div>
+        <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? 'd-none' : ''}" id="o-tag-box"><label class="form-label small">Etiqueta Orcim</label><input class="form-control inv-upper" id="o-tag" value="${esc(a?.asset_tag || '')}"></div>
+      </div>
+      <div class="row">
+        <div class="col-md-4 mb-2"><label class="form-label small">Fabricante</label><input class="form-control inv-upper" id="o-man" value="${esc(a?.manufacturer || '')}"></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Modelo</label><input class="form-control inv-upper" id="o-model" value="${esc(a?.model || '')}"></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Nº de série</label><input class="form-control inv-upper" id="o-serial" value="${esc(a?.serial_number || '')}"></div>
+      </div>
+      <div class="row">
+        ${vePreco ? `<div class="col-md-4 mb-2"><label class="form-label small">Preço (R$) <span class="text-muted" id="o-un">${a?.controle === 'quantidade' ? 'por unidade' : ''}</span></label><input class="form-control" id="o-price" type="number" min="0" step="0.01" value="${a?.price ?? ''}" placeholder="0,00"></div>` : ''}
+        <div class="col mb-2"><label class="form-label small">Observações</label><input class="form-control" id="o-notes" value="${esc(a?.notes || '')}" placeholder="Ex.: comprado na Kabum, nota 1234"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" id="o-save">${a ? 'Salvar' : 'Registrar'}</button></div>
+  </div></div>`;
+  document.body.appendChild(m);
+  const modal = new bootstrap.Modal(m);
+  m.addEventListener('hidden.bs.modal', () => m.remove());
+  const ctl = m.querySelector('#o-controle');
+  const trocar = () => {
+    const q = ctl.value === 'quantidade';
+    m.querySelector('#o-qtd-box').classList.toggle('d-none', !q);
+    m.querySelector('#o-tag-box').classList.toggle('d-none', q);
+    const un = m.querySelector('#o-un'); if (un) un.textContent = q ? 'por unidade' : '';
+  };
+  ctl.addEventListener('change', trocar);
+  m.querySelector('#o-type').addEventListener('change', (e) => { if (!a && e.target.value === 'PERIPHERAL') { ctl.value = 'quantidade'; trocar(); } });
+  m.querySelector('#o-save').onclick = async () => {
+    const v = (s) => m.querySelector(s).value.trim();
+    const b = { name: v('#o-name'), type: v('#o-type'), status: v('#o-status'), controle: ctl.value, manufacturer: v('#o-man'), model: v('#o-model'), serial_number: v('#o-serial'), notes: v('#o-notes') };
+    if (ctl.value === 'quantidade') b.quantity = parseInt(v('#o-qtd'), 10); else b.asset_tag = v('#o-tag');
+    if (vePreco) b.price = v('#o-price');
+    if (!b.name) { toast('Informe o nome do item.', 'warning'); return; }
+    try {
+      if (a) await API.patch(`/orcim/${a.id}`, b); else await API.post('/orcim', b);
+      modal.hide(); toast(a ? 'Item atualizado.' : 'Item registrado no Estoque da ORCIM.', 'success'); if (depois) depois();
+    } catch (e) { showError(e); }
+  };
+  modal.show();
+}
+// usado pelo Inventário (modo jogo): Views.orcim.registrar(depois)
+Views.orcim.registrar = (depois) => orcimAbrirItem(null, depois);
