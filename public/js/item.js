@@ -160,8 +160,11 @@ const Item = {
       if (dono) partes.push(`<span class="it-chip it-dono" title="Fica com ${esc(dono)}"><i class="bi bi-person-fill"></i>${esc(dono)}</span>`);
       if (nome) {
         const empresa = Item.campo(a, 'entity_name', 'empresa');
-        partes.push(Item.link(Item.linkLocal(a), `<i class="bi ${orcim ? 'bi-boxes' : 'bi-geo-alt-fill'}"></i>${esc(nome)}`,
-          orcim ? 'Abrir o Estoque da ORCIM' : `Ver os itens de ${nome}${empresa ? ` (${empresa})` : ''}`, `it-chip it-local${orcim ? ' it-orcim' : ''}`));
+        // ainda não chegou (na ORCIM ou comprado): o posto é o destino, "→ Posto X"
+        const vem = !orcim && ['READY', 'ORDERED'].includes(st);
+        partes.push(Item.link(Item.linkLocal(a), `<i class="bi ${orcim ? 'bi-boxes' : vem ? 'bi-arrow-right' : 'bi-geo-alt-fill'}"></i>${esc(nome)}`,
+          orcim ? 'Abrir o Estoque da ORCIM' : vem ? `Vai para ${nome}${empresa ? ` (${empresa})` : ''}: ainda não chegou (${st === 'READY' ? 'está na ORCIM' : 'comprado, a caminho da ORCIM'})`
+            : `Ver os itens de ${nome}${empresa ? ` (${empresa})` : ''}`, `it-chip it-local${orcim ? ' it-orcim' : ''}${vem ? ' it-vem' : ''}`));
       }
     }
     if (o.etiqueta) {

@@ -252,6 +252,23 @@ function ingresso(n, extra = '') {
   return s ? `<span class="ingresso ${extra}" title="Chamado #${esc(s)}">#${esc(s)}</span>` : '';
 }
 
+// Número da rota (R12): o mesmo em Rotas, no Estoque da ORCIM e no inventário, para falar da rota pelo número
+function numRota(id, extra = '') {
+  const s = String(id === null || id === undefined ? '' : id);
+  return s ? `<span class="rota-num ${extra}" title="Rota R${esc(s)}"><i class="bi bi-truck"></i>R${esc(s)}</span>` : '';
+}
+// o dia da rota em poucas letras: hoje, amanhã, ontem ou "qua 03/12"
+function diaRota(d) {
+  const x = new Date(`${String(d || '').slice(0, 10)}T12:00:00`);
+  if (isNaN(x)) return String(d || '');
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const dif = Math.round((x - hoje) / 864e5);
+  if (dif === 0) return 'hoje';
+  if (dif === 1) return 'amanhã';
+  if (dif === -1) return 'ontem';
+  return `${x.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+}
+
 // Estrelas (0 a 5) somente leitura
 function starsHtml(n) {
   const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));

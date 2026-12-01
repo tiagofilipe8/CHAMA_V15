@@ -46,29 +46,54 @@ router.get('/', async (req, res) => {
   const tot = await query(
     `SELECT COALESCE(sum(${UN}),0)::int AS itens, COALESCE(sum(a.price * ${UN}),0)::float AS valor
      FROM assets a WHERE a.entity_id IS NULL AND a.status NOT IN ('DISPOSED','LOST','BROKEN')`);
-  // o que chegou na ORCIM por chamado e está lá agora (aparece no inventário da ORCIM até sair):
-  //   item de pedido "Na ORCIM" (chegou, ainda não saiu para o local) e equipamento em manutenção (retirado, em conserto, pronto).
-  //   Continua sendo da empresa (não entra no Estoque da ORCIM); só mostra onde está.
+  // tudo o que está (ou vai chegar) na ORCIM por causa de um chamado; continua sendo da empresa, só mostra onde está:
+  //   pedido  = item do pedido que chegou (Na ORCIM), separado para o chamado e esperando ir para o posto
+  //   separado = pedido atendido com o Estoque da ORCIM (o item livre sai do estoque na entrega): a linha do pedido
+  //   manutencao = equipamento do posto na ORCIM para conserto (retirado, em conserto, pronto para voltar)
+  //   chegando = item comprado para o chamado, a caminho da ORCIM
+  //   rota = a próxima rota marcada que passa no posto e leva o item (se o item não foi desmarcado nela)
   const cham = await query(
-    `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.controle, a.quantity, a.price, a.manufacturer, a.model, a.serial_number,
-            a.entity_id, e.name AS entity_name, COALESCE(x.location_id, a.location_id) AS location_id, l.name AS location_name,
-            x.origem, x.ticket_id, x.etapa, x.desde, t.title AS ticket_title, t.priority AS ticket_priority
-     FROM (
-       (SELECT DISTINCT ON (u.aid) u.aid, 'pedido'::text AS origem, tm.ticket_id, tm.status AS etapa,
-               COALESCE((tm.etapas->>'chegou')::timestamptz, tm.status_at) AS desde, tm.location_id
-        FROM ticket_materials tm
-        CROSS JOIN LATERAL unnest(COALESCE(tm.asset_ids, '{}'::bigint[]) || CASE WHEN tm.asset_id IS NULL THEN '{}'::bigint[] ELSE ARRAY[tm.asset_id] END) AS u(aid)
-        WHERE tm.status = 'chegou'
-        ORDER BY u.aid, tm.id DESC)
-       UNION ALL
-       (SELECT m.asset_id, 'manutencao'::text, m.ticket_id, m.status, m.status_at, m.location_id
-        FROM manutencoes m WHERE m.status IN ('retirada','em_conserto','pronta'))
-     ) x
-     JOIN assets a ON a.id = x.aid AND a.entity_id IS NOT NULL
-     LEFT JOIN entities e ON e.id = a.entity_id
-     LEFT JOIN locations l ON l.id = COALESCE(x.location_id, a.location_id)
+    `WITH pedidos AS (
+       SELECT DISTINCT ON (u.aid) u.aid AS asset_id, CASE WHEN tm.status = 'comprado' THEN 'chegando' ELSE 'pedido' END AS origem,
+              tm.id AS linha_id, NULL::bigint AS manut_id, tm.ticket_id, tm.status AS etapa,
+              COALESCE((tm.etapas->>tm.status)::timestamptz, tm.status_at) AS desde, tm.location_id AS loc_linha,
+              tm.name AS nome_linha, tm.quantity AS qtd_linha, tm.unit, tm.detalhe, tm.previsao, tm.asset_type, tm.tipo
+       FROM ticket_materials tm
+       CROSS JOIN LATERAL unnest(COALESCE(tm.asset_ids, '{}'::bigint[]) || CASE WHEN tm.asset_id IS NULL THEN '{}'::bigint[] ELSE ARRAY[tm.asset_id] END) AS u(aid)
+       WHERE tm.status IN ('chegou','comprado')
+       ORDER BY u.aid, tm.id DESC
+     ), separados AS (
+       SELECT NULL::bigint, 'separado'::text, tm.id, NULL::bigint, tm.ticket_id, tm.status, tm.status_at, tm.location_id,
+              tm.name, tm.quantity, tm.unit, tm.detalhe, tm.previsao, tm.asset_type, tm.tipo
+       FROM ticket_materials tm
+       WHERE tm.status = 'chegou' AND tm.origem_orcim AND tm.asset_id IS NULL AND COALESCE(array_length(tm.asset_ids, 1), 0) = 0
+     ), manut AS (
+       SELECT m.asset_id, 'manutencao'::text, NULL::bigint, m.id, m.ticket_id, m.status, m.status_at, m.location_id,
+              NULL::text, 1, 'un'::text, m.problema, m.previsao, NULL::text, NULL::text
+       FROM manutencoes m WHERE m.status IN ('retirada','em_conserto','pronta')
+     ), x AS (SELECT * FROM pedidos UNION ALL SELECT * FROM separados UNION ALL SELECT * FROM manut)
+     SELECT COALESCE(a.id::text, 'l' || x.linha_id) AS id, x.asset_id, x.origem, x.linha_id, x.manut_id, x.ticket_id, x.etapa, x.desde,
+            x.unit, x.detalhe, x.previsao, x.qtd_linha, x.tipo,
+            COALESCE(a.name, x.nome_linha) AS name, a.asset_tag, COALESCE(a.type, x.asset_type, 'PERIPHERAL') AS type, a.status, a.controle,
+            COALESCE(a.quantity, x.qtd_linha) AS quantity, a.price, a.manufacturer, a.model, a.serial_number,
+            COALESCE(a.entity_id, t.entity_id) AS entity_id, e.name AS entity_name,
+            COALESCE(x.loc_linha, t.location_id, a.location_id) AS location_id, l.name AS location_name,
+            t.title AS ticket_title, t.priority AS ticket_priority, ur.name AS requester_name,
+            (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status, 'tecnico', ut.name)
+               FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id LEFT JOIN users ut ON ut.id = r.technician_id
+               WHERE s.location_id = COALESCE(x.loc_linha, t.location_id, a.location_id) AND r.status IN ('agendada','em_andamento')
+                 AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date
+                 AND (x.linha_id IS NULL OR NOT (x.linha_id = ANY(r.itens_fora)))
+                 AND (x.manut_id IS NULL OR NOT (x.manut_id = ANY(r.manut_fora)))
+               ORDER BY r.data, r.id LIMIT 1) AS rota
+     FROM x
+     LEFT JOIN assets a ON a.id = x.asset_id
      LEFT JOIN tickets t ON t.id = x.ticket_id
-     ORDER BY x.desde DESC NULLS LAST, a.id`);
+     LEFT JOIN entities e ON e.id = COALESCE(a.entity_id, t.entity_id)
+     LEFT JOIN locations l ON l.id = COALESCE(x.loc_linha, t.location_id, a.location_id)
+     LEFT JOIN users ur ON ur.id = t.requester_id
+     WHERE x.asset_id IS NULL OR a.entity_id IS NOT NULL
+     ORDER BY x.desde DESC NULLS LAST`);
   const ver = veSegredos(req.user);
   res.json({
     itens: rows.map((a) => limpar(a, req.user)),

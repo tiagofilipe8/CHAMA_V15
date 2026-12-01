@@ -180,7 +180,7 @@ function pageDescFromPath() {
     '/team-tickets': 'Os chamados de todas as pessoas das empresas que você acompanha.',
     '/new': 'Conte o problema e onde ele está. A equipe de TI recebe o chamado na hora.',
     '/inventory': 'Computadores, impressoras e outros equipamentos de cada empresa: o que são, onde estão, quanto custaram e em que estado estão.',
-    '/orcim': 'Itens da ORCIM que ainda não foram para nenhuma empresa. Registre e transfira para a empresa e o posto.',
+    '/orcim': 'Tudo o que está na ORCIM: os itens livres da ORCIM e o que é dos postos (separado para chamados, em conserto ou chegando).',
     '/chat': 'Converse com a equipe. Use @ para citar alguém e # para marcar um chamado.',
     '/estoque': 'Itens guardados no estoque de cada posto. Quem pega um item dá baixa aqui, dizendo o motivo.',
     '/pedidos': 'Chamados com pedido de material e clique no item para dizer de onde ele sai (estoque do local, ORCIM ou compra).',

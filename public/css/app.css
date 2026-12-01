@@ -4118,3 +4118,75 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; backgroun
 .rm-rotulo.nada { color: #64748b; font-weight: 500; }
 .ro-mapa.rm-longe .rm-rotulo:not(.na-rota) { display: none; }
 .ro-mapa.rm-meio .rm-rotulo.nada { display: none; }
+
+/* ---------- Estoque da ORCIM por situação, o posto só com o que está lá e o número da rota (01/12) ---------- */
+/* número da rota: R12 num chip azul (o mesmo em Rotas, no Estoque da ORCIM e no inventário) */
+.rota-num { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; background: #e0ecff; color: #1d4ed8;
+  font-weight: 800; font-size: .8em; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle; line-height: 1.45; letter-spacing: 0; text-transform: none; }
+.rota-num i { font-size: .95em; }
+.rota-num.grande { font-size: .9rem; padding: 2px 8px; }
+[data-bs-theme="dark"] .rota-num { background: rgba(96,165,250,.18); color: #93c5fd; }
+
+/* Inventário teste: as abas de situação do Estoque da ORCIM (livre, separado p/ chamados, em conserto, chegando) */
+.ig-situ { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 8px 2px; }
+.ig-situ button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid rgba(91,56,24,.28);
+  background: rgba(255,244,225,.55); color: var(--kraft-tx, #5b3818); border-radius: 7px; padding: 4px 8px; font-size: .76rem; font-weight: 600; white-space: nowrap; }
+.ig-situ button small { background: rgba(91,56,24,.12); border-radius: 9px; padding: 0 6px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ig-situ button:hover { background: rgba(255,244,225,.9); }
+.ig-situ button.on { background: var(--kraft-tx, #5b3818); color: #fff8ec; border-color: transparent; }
+.ig-situ button.on small { background: rgba(255,255,255,.22); }
+[data-bs-theme="dark"] .ig-situ button { background: rgba(0,0,0,.18); border-color: rgba(243,217,177,.25); }
+[data-bs-theme="dark"] .ig-situ button.on { color: #3a2610; }
+/* separado, em conserto e chegando: agrupado pelo posto de destino, com a rota que leva */
+.ig-grade-postos { justify-content: start; align-content: start; row-gap: 8px; }
+.ig-posto-cab { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 2px 3px; margin-top: 6px;
+  border-bottom: 1px dashed rgba(91,56,24,.35); color: var(--kraft-tx, var(--ink)); font-size: .78rem; }
+.ig-posto-cab:first-child { margin-top: 0; }
+.ig-posto-nome { font-weight: 800; }
+.ig-posto-cab small { opacity: .75; }
+.ig-posto-rota { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 600; }
+.ig-posto-semrota { margin-left: auto; font-size: .72rem; font-style: italic; opacity: .7; }
+.ig-posto-vazio { grid-column: 1 / -1; text-align: center; padding: 28px 8px; color: var(--kraft-tx, var(--muted)); opacity: .8; font-size: .85rem; }
+.ig-m-rota { color: #1d4ed8; }
+[data-bs-theme="dark"] .ig-m-rota { color: #93c5fd; }
+/* o posto só com o que está lá: o que ainda vem (ou está fora para conserto) numa faixa embaixo, que não arrasta */
+.ig-faixa { flex: 0 0 auto; max-height: 38%; overflow: auto; border-top: 2px dashed color-mix(in srgb, var(--inv, #64748b) 40%, transparent);
+  background: color-mix(in srgb, var(--inv, #64748b) 5%, var(--card)); }
+.ig-faixa-cab { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; padding: 7px 12px 0; font-size: .78rem; font-weight: 700; color: var(--ink); }
+.ig-faixa-cab > i { color: var(--inv, var(--muted)); }
+.ig-faixa-cab b { background: var(--surface-2); padding: 0 6px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.ig-faixa-cab small { font-weight: 400; color: var(--muted); }
+.ig .ig-faixa .ig-grade { min-height: 0; background: transparent; padding: 8px 12px 10px; justify-content: start; }
+.ig-slot.ig-fixo { opacity: .72; border-style: dashed !important; cursor: default; }
+.ig-slot.ig-fixo:hover, .ig-slot.ig-fixo.sel { opacity: 1; }
+.ig-rodape-vem { color: var(--muted); font-size: .76rem; }
+
+/* página do Estoque da ORCIM: as abas e um cartão por posto */
+.oc-situ-barra { display: flex; }
+.oc-situ button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-weight: 600; }
+.oc-situ-n { background: var(--surface-2); color: var(--ink); border-radius: 9px; padding: 0 7px; font-size: .74rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.oc-situ button.active .oc-situ-n { background: rgba(255,255,255,.22); color: #fff; }
+.oc-posto { border-left: 4px solid #b98c58; }
+.oc-posto .iv-tipo-cab { font-size: .82rem; text-transform: none; letter-spacing: 0; flex-wrap: wrap; }
+.oc-posto .iv-tipo-cab > span:last-child { margin-left: auto; }
+.oc-posto .iv-tipo-cab > .oc-posto-rota ~ span:last-child, .oc-posto .iv-tipo-cab > .oc-posto-semrota ~ span:last-child { margin-left: 0; }
+.oc-posto .iv-tipo-cab .rota-num { background: #e0ecff; padding: 1px 6px; border-radius: 5px; }
+[data-bs-theme="dark"] .oc-posto .iv-tipo-cab .rota-num { background: rgba(96,165,250,.18); }
+.oc-posto-rota { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; font-weight: 600; color: var(--ink); text-decoration: none; }
+.oc-posto-rota:hover { text-decoration: underline; }
+.oc-posto-semrota { margin-left: auto; font-size: .76rem; font-style: italic; color: var(--muted); font-weight: 400; background: none !important; }
+.oc-ingresso { text-decoration: none; }
+@media (max-width: 575.98px) { .oc-situ { width: 100%; } .oc-situ button { padding: 6px 10px; } }
+
+/* Estoque de T.I.: o que ainda vem para o posto, à parte */
+.es-vem { border-top: 1px dashed var(--border); }
+.es-vem-cab { padding: 8px 14px 0; font-size: .82rem; font-weight: 700; color: var(--ink); }
+.es-vem-cab > i { color: #2563eb; }
+.es-vem-cab small { font-weight: 400; color: var(--muted); margin-left: 4px; }
+.es-vem .es-card { border-style: dashed; background: var(--surface-2); }
+/* o selo do local quando o item ainda não chegou: "→ Posto X" */
+.it-chip.it-vem { border: 1px dashed currentColor; }
+/* na grade por posto o ingresso do chamado é a etiqueta do item: um pouco maior */
+.ig-grade-postos { row-gap: 12px; padding-top: 14px; }
+.ig-grade-postos .ig-cham { top: -9px; }
+.ig-grade-postos .ig-cham .ingresso { font-size: max(9px, calc(var(--slot) * .19)); padding: 2px 5px 2px 9px; }

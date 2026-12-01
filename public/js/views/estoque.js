@@ -6,7 +6,8 @@
 // ---------------------------------------------------------------
 const Estoque = (() => {
   const NO_ESTOQUE = { STOCK: 'Em estoque', READY: 'Na ORCIM (aguardando entrega)', ORDERED: 'Comprado - aguardando chegar' };
-  const PODE_PEGAR = ['STOCK', 'READY'];
+  // só dá baixa no que já chegou ao posto (o que está na ORCIM ou comprado aparece em "A caminho para cá")
+  const PODE_PEGAR = ['STOCK'];
   const TIPO_MOV = {
     withdraw: ['Baixa (retirada)', 'mv-saida', 'bi-box-arrow-up'],
     return: ['Devolução ao estoque', 'mv-volta', 'bi-box-arrow-in-down'],
@@ -231,11 +232,9 @@ const Estoque = (() => {
         grupos.get(k).itens.push(it);
       });
       const vePreco = lista.some((it) => it.price !== undefined);
-      corpo.innerHTML = [...grupos.values()].map((g) => `
-        <div class="card panel-card mb-3">
-          <div class="dp-bloco-cab"><span><i class="bi bi-geo-alt"></i> ${esc(g.posto)} <small class="text-muted fw-normal">· ${esc(g.empresa)}</small></span>
-            <small class="text-muted">${g.itens.reduce((s, i) => s + (i.controle === 'quantidade' ? Number(i.quantity || 0) : 1), 0)} item(ns)${vePreco ? ` · ${invMoeda(g.itens.reduce((s, i) => s + Number(i.price || 0) * (i.controle === 'quantidade' ? Number(i.quantity || 0) : 1), 0))}` : ''}</small></div>
-          <div class="es-grade">${g.itens.map((it) => `
+      const un = (i) => (i.controle === 'quantidade' ? Number(i.quantity || 0) : 1);
+      // um cartão de item (o mesmo no estoque e no que ainda vem)
+      const cartao = (it) => `
             <div class="es-card">
               ${Item.titulo(it, { local: false, semEtiqueta: true })}
               ${it.controle === 'quantidade' && !(it.quantity > 0) ? '<span class="tg tg-red align-self-start">Esgotado</span>' : ''}
@@ -244,13 +243,25 @@ const Estoque = (() => {
               <div class="es-card-rodape">
                 <small class="text-muted">${[it.desde ? `no estoque desde ${dataCurta(it.desde)}` : '', it.price !== undefined && it.price !== null ? (it.controle === 'quantidade' ? `${invMoeda(it.price)}/un · <b>${invMoeda(Number(it.price) * Number(it.quantity || 0))}</b>` : `<b>${invMoeda(it.price)}</b>`) : ''].filter(Boolean).join(' · ')}</small>
                 <span class="d-flex gap-1">
-                  ${['comprado', 'chegou', 'rota'].includes(it.pedido_status) ? `<small class="text-muted align-self-center" title="Fica livre depois de entregue"><i class="bi bi-lock"></i> reservado p/ #${esc(it.pedido_ticket_id)}</small>` : `
+                  ${['comprado', 'chegou', 'rota'].includes(it.pedido_status) ? `<small class="text-muted align-self-center" title="Fica livre depois de entregue"><i class="bi bi-lock"></i> reservado p/ ${ingresso(it.pedido_ticket_id)}</small>` : it.status !== 'STOCK' ? `<small class="text-muted align-self-center"><i class="bi bi-truck"></i> ${it.status === 'ORDERED' ? 'comprado' : 'na ORCIM'}</small>` : `
                   ${can('stock.transfer') ? `<button class="btn btn-sm btn-outline-secondary" data-transf="${it.id}" title="Transferir para outra unidade"><i class="bi bi-arrow-left-right"></i></button>` : ''}
                   ${can('stock.withdraw') && PODE_PEGAR.includes(it.status) && !(it.controle === 'quantidade' && !(it.quantity > 0)) ? `<button class="btn btn-sm btn-primary" data-baixa="${it.id}"><i class="bi bi-box-arrow-up"></i> Dar baixa</button>` : ''}`}
                 </span>
               </div>
-            </div>`).join('')}</div>
-        </div>`).join('');
+            </div>`;
+      corpo.innerHTML = [...grupos.values()].map((g) => {
+        // no posto só conta o que está lá; o que está na ORCIM ou comprado vem embaixo, à parte
+        const aqui = g.itens.filter((i) => i.status === 'STOCK');
+        const vem = g.itens.filter((i) => i.status !== 'STOCK');
+        return `
+        <div class="card panel-card mb-3">
+          <div class="dp-bloco-cab"><span><i class="bi bi-geo-alt"></i> ${esc(g.posto)} <small class="text-muted fw-normal">· ${esc(g.empresa)}</small></span>
+            <small class="text-muted">${aqui.reduce((s, i) => s + un(i), 0)} item(ns) no posto${vePreco ? ` · ${invMoeda(aqui.reduce((s, i) => s + Number(i.price || 0) * un(i), 0))}` : ''}${vem.length ? ` · ${vem.reduce((s, i) => s + un(i), 0)} a caminho` : ''}</small></div>
+          ${aqui.length ? `<div class="es-grade">${aqui.map(cartao).join('')}</div>` : '<div class="dp-vazio">Nada guardado no posto agora.</div>'}
+          ${vem.length ? `<div class="es-vem"><div class="es-vem-cab"><i class="bi bi-truck"></i> A caminho para cá <small>na ORCIM ou comprado; entra no estoque quando chegar</small></div>
+            <div class="es-grade">${vem.map(cartao).join('')}</div></div>` : ''}
+        </div>`;
+      }).join('');
       const achar = (id) => lista.find((x) => String(x.id) === String(id));
       corpo.querySelectorAll('[data-baixa]').forEach((b) => b.addEventListener('click', () => darBaixa(achar(b.dataset.baixa), itens)));
       corpo.querySelectorAll('[data-transf]').forEach((b) => b.addEventListener('click', () => transferir(achar(b.dataset.transf), itens)));
