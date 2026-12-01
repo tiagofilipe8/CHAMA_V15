@@ -4492,3 +4492,11 @@ body.ij-aberta { overflow: hidden; }
 [data-bs-theme="dark"] .ig-loc.ig-loc-semlocal .ig-loc-nome small { color: #e6c27a; }
 [data-bs-theme="dark"] .ig-loc.ig-loc-semlocal .ig-loc-n span { background: rgba(232,163,23,.25); color: #fde68a; }
 [data-bs-theme="dark"] .ig-loc.ig-loc-semlocal.sel { background: rgba(232,163,23,.2); }
+
+/* ---------- A ficha do item encaixada na direita (Inventário): sem fundo escuro; a tela abre espaço ---------- */
+:root { --ij-larg: min(480px, 36vw); }
+.ij.ij-lado { width: var(--ij-larg); box-shadow: -8px 0 24px rgba(15,23,42,.10); }
+@media (min-width: 1200px) { body.ij-lado-on .app-main { padding-right: var(--ij-larg); transition: padding-right .2s ease-out; } }
+@media (max-width: 1199.98px) { .ij.ij-lado { width: min(480px, 92vw); box-shadow: -14px 0 36px rgba(15,23,42,.22); } }
+@media (max-width: 767.98px) { .ij.ij-lado { width: 100vw; } }
+@media (prefers-reduced-motion: reduce) { body.ij-lado-on .app-main { transition: none; } }

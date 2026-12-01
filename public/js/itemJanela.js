@@ -47,19 +47,26 @@ const ItemJanela = (() => {
     janela.addEventListener('change', mudanca);
   }
 
-  // abre a janela do item (op.aba: começa nessa aba)
+  // abre a janela do item (op.aba: começa nessa aba; op.lado: encaixada na direita da tela, sem escurecer o resto)
   async function abrir(id, op = {}) {
     montar();
     if (!aberta()) { voltar = document.activeElement; mudou = false; }
     if (op.aba) aba = op.aba;
-    document.body.classList.add('ij-aberta');
-    fundo.classList.add('on');
+    // encaixada (Inventário): a tela continua usável ao lado, sem o fundo escuro; a grade abre espaço para ela
+    const lado = !!op.lado;
+    const eraLado = document.body.classList.contains('ij-lado-on');
+    janela.classList.toggle('ij-lado', lado);
+    janela.setAttribute('aria-modal', lado ? 'false' : 'true');
+    fundo.classList.toggle('on', !lado);
+    document.body.classList.toggle('ij-aberta', !lado);
+    document.body.classList.toggle('ij-lado-on', lado);
     janela.classList.add('on');
+    if (lado !== eraLado) setTimeout(() => window.dispatchEvent(new Event('resize')), 240);
     const meu = ++pedido;
     janela.innerHTML = `<div class="ij-cab"><div class="ij-tit-c"><h2 id="ij-titulo">Abrindo o item…</h2></div>
       <button type="button" class="ij-ico-bt" data-ij="fechar" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></div>
       <div class="ij-corpo">${spinner()}</div>`;
-    janela.focus({ preventScroll: true });
+    if (!lado) janela.focus({ preventScroll: true });
     try {
       const a = await API.get(`/inventory/assets/${id}`);
       if (meu !== pedido) return;
@@ -77,6 +84,8 @@ const ItemJanela = (() => {
     fundo.classList.remove('on');
     janela.classList.remove('on');
     document.body.classList.remove('ij-aberta');
+    if (document.body.classList.contains('ij-lado-on')) { document.body.classList.remove('ij-lado-on'); setTimeout(() => window.dispatchEvent(new Event('resize')), 240); }
+    janela.classList.remove('ij-lado');
     const id = item && item.id;
     item = null;
     if (mudou) window.dispatchEvent(new CustomEvent('item:mudou', { detail: { id } }));
@@ -88,6 +97,8 @@ const ItemJanela = (() => {
   async function recarregar() {
     mudou = true;
     if (!item) return;
+    // encaixada: a tela ao lado está à vista, então já se atualiza agora
+    if (janela.classList.contains('ij-lado')) { window.dispatchEvent(new CustomEvent('item:mudou', { detail: { id: item.id } })); mudou = false; }
     const id = item.id;
     const meu = ++pedido;
     try {

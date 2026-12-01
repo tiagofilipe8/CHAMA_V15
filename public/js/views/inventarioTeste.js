@@ -614,7 +614,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const box = el.querySelector('#ig-det');
     const a = selecionado && achar(selecionado.id, selecionado.origem);
     const pop = el.querySelector('#ig-pop');
-    if (!a) { pop.classList.add('d-none'); return; }
+    // com a ficha aberta na direita, o cartão pequeno não aparece por cima
+    if (!a || (window.ItemJanela && ItemJanela.aberta())) { pop.classList.add('d-none'); return; }
     const noEstoque = ESTOQUE.includes(a.status) && selecionado.origem !== 'orcim';
     const foraPosto = selecionado.origem !== 'orcim' && FORA_POSTO.includes(a.manut_status);
     const frase = { conserto: 'Na ORCIM para conserto', chegando: 'Comprado, a caminho da ORCIM', separado: 'Na ORCIM, separado para o chamado' }[a._situ] || '';
@@ -697,7 +698,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   // a janela do item mudou algo (editou, moveu, etiquetou...): atualiza esta tela (enquanto ela estiver aberta)
   const aoMudarItem = () => {
     if (!document.body.contains(raiz)) { window.removeEventListener('item:mudou', aoMudarItem); return; }
+    const marcado = selecionado;
     depois('Item alterado na ficha');
+    selecionado = marcado;
   };
   window.addEventListener('item:mudou', aoMudarItem);
 
@@ -759,6 +762,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       el.querySelectorAll('.ig-slot.sel').forEach((x) => x.classList.remove('sel'));
       s.classList.add('sel');
       tip.classList.add('d-none');
+      // a ficha do item na direita da tela (o cartão pequeno fica só para o que ainda não é item do inventário)
+      const a = achar(s.dataset.id, s.dataset.origem);
+      const idFicha = a && (a._cham ? a.asset_id : a.id);
+      if (can('inventory.view') && idFicha && /^\d+$/.test(String(idFicha))) { el.querySelector('#ig-pop').classList.add('d-none'); ItemJanela.abrir(idFicha, { lado: true }); return; }
+      if (window.ItemJanela && ItemJanela.aberta()) ItemJanela.fechar();
       desenharDetalhe();
       return;
     }
@@ -774,7 +782,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const s = e.target.closest('.ig-slot:not(.vazio)');
     const a = s && achar(s.dataset.id, s.dataset.origem);
     const id = a && (a._cham ? a.asset_id : a.id);
-    if (id && /^\d+$/.test(String(id))) { fecharPop(); ItemJanela.abrir(id); }
+    if (id && /^\d+$/.test(String(id))) { el.querySelector('#ig-pop').classList.add('d-none'); ItemJanela.abrir(id, { lado: true }); }
   });
   raiz.addEventListener('keydown', (e) => {
     const s = e.target.closest('.ig-slot:not(.vazio)');
