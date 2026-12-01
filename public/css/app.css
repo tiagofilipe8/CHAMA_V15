@@ -4109,3 +4109,12 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; backgroun
 .dp-cal-link-tx small { color: var(--muted); font-size: .76rem; line-height: 1.3; }
 .dp-cal-link > .bi-arrow-right { margin-left: auto; color: var(--muted); }
 .dp-meio-cal .dp-bloco { margin-bottom: 0; }
+
+/* mapa: o nome do local ao lado da bolinha */
+.rm-ico { overflow: visible; }
+.rm-rotulo { position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-50%); white-space: nowrap; font-size: 11px; font-weight: 600; line-height: 1.2;
+  color: #1f2937; background: rgba(255,255,255,.88); padding: 1px 5px; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.22); }
+.rm-rotulo.na-rota { font-weight: 800; color: #1e3a8a; font-size: 12px; }
+.rm-rotulo.nada { color: #64748b; font-weight: 500; }
+.ro-mapa.rm-longe .rm-rotulo:not(.na-rota) { display: none; }
+.ro-mapa.rm-meio .rm-rotulo.nada { display: none; }

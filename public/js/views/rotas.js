@@ -144,7 +144,9 @@ const Rotas = (() => {
         const parada = U.temParada(p.chamados || []);
         const tom = parada || Number(p.score) >= U.ALVO_LOCAL ? 'quente' : Number(p.score) >= 6 ? 'morno' : qtdCh ? 'calmo' : 'nada';
         const tam = n ? 28 : tom === 'nada' ? 12 : 20;
-        const html = n ? `<span class="rm-pin rm-${tom} rm-na-rota">${n}</span>` : `<span class="rm-pin rm-${tom}">${parada ? '<i class="bi bi-fire"></i>' : ''}</span>`;
+        // o nome do local ao lado da bolinha (as paradas sempre; os outros só de perto, para não embolar)
+        const rotulo = `<span class="rm-rotulo${n ? ' na-rota' : ''}${tom === 'nada' ? ' nada' : ''}">${esc(p.location_name)}</span>`;
+        const html = (n ? `<span class="rm-pin rm-${tom} rm-na-rota">${n}</span>` : `<span class="rm-pin rm-${tom}">${parada ? '<i class="bi bi-fire"></i>' : ''}</span>`) + rotulo;
         const m = L.marker([p.lat, p.lng], {
           icon: L.divIcon({ className: 'rm-ico', html, iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2] }),
           zIndexOffset: n ? 1000 : parada ? 600 : qtdCh ? 300 : 0, title: p.location_name, keyboard: !!op.aoClicar, riseOnHover: true,
@@ -153,7 +155,8 @@ const Rotas = (() => {
           !n && jaTem[id] ? `já tem rota ${nomeDia(jaTem[id])}` : ''].filter(Boolean).join(' · ');
         const acao = op.aoClicar ? (n ? `parada ${n} da rota · clique para tirar` : 'clique para pôr na rota') : (n ? `parada ${n} da rota` : '');
         m.bindTooltip(`<b>${esc(p.location_name)}</b><br><small>${esc(info)}</small>${acao ? `<br><small class="rm-acao">${acao}</small>` : ''}`, { direction: 'top', offset: [0, -tam / 2] });
-        if (op.aoClicar) m.on('click', () => op.aoClicar(id, !!n));
+        // o clique redesenha a tela (e o mapa): deixa o Leaflet terminar o clique antes
+        if (op.aoClicar) m.on('click', () => { m.closeTooltip(); setTimeout(() => op.aoClicar(id, !!n), 0); });
         m.addTo(mapa);
         if (n || qtdCh) pontos.push([p.lat, p.lng]);
       });
@@ -172,6 +175,9 @@ const Rotas = (() => {
         else if (foco.length === 1) mapa.setView(foco[0], 13, { animate: false });
         else mapa.setView([-19.92, -43.94], 10, { animate: false });
       }
+      // de longe só aparecem os nomes das paradas; chegando perto, os dos outros locais (e por último os sem chamado)
+      const nomesPeloZoom = () => { const z = mapa.getZoom(); box.classList.toggle('rm-longe', z < 12); box.classList.toggle('rm-meio', z < 13); };
+      mapa.on('zoomend', nomesPeloZoom); nomesPeloZoom();
       if (op.aoMover) mapa.on('moveend', () => op.aoMover({ c: mapa.getCenter(), z: mapa.getZoom() }));
       // a roda do mouse só dá zoom depois de clicar no mapa (para não prender a rolagem da página)
       mapa.on('click focus', () => mapa.scrollWheelZoom.enable());
