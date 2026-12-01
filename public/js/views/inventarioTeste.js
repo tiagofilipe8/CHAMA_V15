@@ -159,7 +159,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   // escolha inicial: o local do Usuário, o que estava escolhido ou o primeiro local com itens
   const escolherInicial = () => {
     if (doLocal) { prefs.sel = { tipo: 'local', id: String(user.location_id || '') }; return; }
-    if (prefs.sel && (prefs.sel.tipo === 'pessoa' || (prefs.sel.tipo === 'orcim' && veOrcim) || locPorId.has(String(prefs.sel.id)))) return;
+    if (prefs.sel && (prefs.sel.tipo === 'pessoa' || prefs.sel.tipo === 'semlocal' || (prefs.sel.tipo === 'orcim' && veOrcim) || locPorId.has(String(prefs.sel.id)))) return;
     const comItens = cont.locais.filter((c) => c.location_id && (c.ativo || c.estoque) && locPorId.has(String(c.location_id)))
       .sort((a, b) => principal(entNome(a.entity_id)) - principal(entNome(b.entity_id)) || (b.ativo + b.estoque) - (a.ativo + a.estoque));
     prefs.sel = comItens.length ? { tipo: 'local', id: String(comItens[0].location_id) } : (locs[0] ? { tipo: 'local', id: String(locs[0].id) } : null);
@@ -186,7 +186,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   }
   async function carregarItens() {
     const p = new URLSearchParams({ limit: '500' });
-    if (prefs.q) { p.set('q', prefs.q); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel || prefs.sel.tipo === 'orcim') { itens = []; if (veOrcim) await carregarOrcim(); return; } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
+    if (prefs.q) { p.set('q', prefs.q); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel || prefs.sel.tipo === 'orcim') { itens = []; if (veOrcim) await carregarOrcim(); return; } else if (prefs.sel.tipo === 'semlocal') { p.set('sem_local', '1'); p.set('entity_id', prefs.sel.ent); } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
     else if (prefs.sel.uid) p.set('responsible_user_id', prefs.sel.uid);
     else p.set('dono_nome', prefs.sel.nome);
     try { itens = await API.get(`/inventory/assets?${p}`); } catch (e) { itens = []; showError(e); }
@@ -223,7 +223,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       const aberta = busca ? true : empAberta(eid, lista.length);
       return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp="${eid}">
         ${cabEmpresa(eid, 'data-abre-emp', aberta, 'bi-buildings-fill', ls.length, `${ls.length} localidade(s)`, 'bi-geo-alt-fill')}
-        <div class="ig-emp-locais">${ver.sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
+        <div class="ig-emp-locais">${linhaSemLocal(eid, busca)}${ver.sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
           const c = porLoc.get(String(l.id)) || { ativo: 0, estoque: 0 };
           const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !prefs.q;
           return `<button type="button" class="ig-loc ${sel ? 'sel' : ''} ${selOrcim() && String(prefs.destino || '') === String(l.id) ? 'ig-destino' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}">
@@ -232,6 +232,14 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         }).join('')}</div></div>`;
     }).join('');
     box.innerHTML = linhaOrcim(busca) + (html || '<div class="ig-vazio-tx">Nada encontrado.</div>');
+  }
+  // itens da empresa sem local e sem pessoa: uma linha destacada no topo dos locais dela (para arrumar)
+  function linhaSemLocal(eid, busca) {
+    const n = ((cont.sem_local || []).find((x) => String(x.entity_id) === String(eid)) || {}).n || 0;
+    if (!n || doLocal || (busca && !'sem local nem pessoa'.includes(busca))) return '';
+    const sel = !prefs.q && prefs.sel?.tipo === 'semlocal' && String(prefs.sel.ent) === String(eid);
+    return `<button type="button" class="ig-loc ig-loc-semlocal ${sel ? 'sel' : ''}" data-semlocal="${eid}" title="Itens desta empresa que não estão em nenhum local nem com ninguém: abra cada um e diga onde fica">
+        <i class="bi bi-exclamation-triangle-fill"></i><span class="ig-loc-nome">Sem local nem pessoa<small>diga onde cada um fica</small></span><span class="ig-loc-n"><span>${n}</span></span></button>`;
   }
   // Estoque da ORCIM: o primeiro "local" (o que é da ORCIM e o que é dos postos e está lá)
   function linhaOrcim(busca) {
@@ -467,7 +475,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <div class="ig-sec-cab"><i class="bi ${ic}"></i><b>${nome}</b><small>${nf(soma(lista))}</small>${dica ? `<span class="ig-sec-dica">${dica}</span>` : ''}</div>
         <div class="ig-grade so-linha" ${drop ? `data-drop="${drop}"` : ''} ${solta ? '' : 'data-nao-solta="1"'}>${lista.map((a) => slot(a, drop || (ESTOQUE.includes(a.status) ? 'estoque' : 'ativo'), k === 'vem')).join('')}</div>
       </section>`;
-    const titulo = ehPessoa ? `<i class="bi bi-person-fill"></i> Com ${esc(prefs.sel.nome || '')}` : prefs.q ? '<i class="bi bi-search"></i> Resultado da busca' : '<i class="bi bi-geo-alt-fill"></i> Itens do local';
+    const titulo = ehPessoa ? `<i class="bi bi-person-fill"></i> Com ${esc(prefs.sel.nome || '')}` : prefs.q ? '<i class="bi bi-search"></i> Resultado da busca' : prefs.sel?.tipo === 'semlocal' ? '<i class="bi bi-exclamation-triangle"></i> Sem local nem pessoa' : '<i class="bi bi-geo-alt-fill"></i> Itens do local';
     const mandar = ehLocal && veOrcim && podeMexer ? '<button type="button" class="btn btn-sm ig-bt ig-mandar-bt" data-mandar-orcim title="Abre o Estoque da ORCIM para arrastar itens para este local"><i class="bi bi-boxes"></i> Mandar da ORCIM</button>' : '';
     box.dataset.tipo = 'local';
     box.innerHTML = `<div class="ig-tit">${titulo}<span class="ig-tit-conta">${contas}</span>${mandar}</div>
@@ -577,6 +585,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const onde = el.querySelector('#ig-onde');
     if (prefs.q) onde.innerHTML = `<i class="bi bi-search"></i> Busca: <b>${esc(prefs.q)}</b> <small>${itens.length} resultado(s) em todos os locais</small>`;
     else if (!prefs.sel) onde.innerHTML = 'Escolha um local';
+    else if (prefs.sel.tipo === 'semlocal') onde.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-warning"></i> <b>Sem local nem pessoa</b> <small>${esc(entNome(prefs.sel.ent))} · abra cada item (clique duplo) e diga onde ele fica</small>`;
     else if (selOrcim()) onde.innerHTML = '<i class="bi bi-boxes"></i> <b>Estoque da ORCIM</b> <small>itens da ORCIM e o que é dos postos e está lá</small>';
     else if (prefs.sel.tipo === 'local') { const l = locPorId.get(String(prefs.sel.id)); onde.innerHTML = `<i class="bi bi-geo-alt-fill"></i> <b>${esc(l ? l.name : 'Local')}</b> <small>${esc(entNome(l && l.entity_id))}</small>`; }
     else onde.innerHTML = `<i class="bi bi-person-fill"></i> Com <b>${esc(prefs.sel.nome || '')}</b>`;
@@ -727,6 +736,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (fc) { prefs.cat = fc.dataset.cat; salvar(); painelLocal(); completar(); return; }
     if (t.closest('[data-mandar-orcim]')) { prefs.ladoAba = 'locais'; pintarAbaLado(); prefs.destino = String(prefs.sel.id); prefs.sel = { tipo: 'orcim' }; prefs.orcAba = 'livre'; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     if (t.closest('[data-voltar-destino]')) { prefs.sel = { tipo: 'local', id: String(prefs.destino) }; prefs.destino = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    const semL = t.closest('[data-semlocal]');
+    if (semL) { prefs.destino = ''; prefs.sel = { tipo: 'semlocal', ent: semL.dataset.semlocal }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     if (t.closest('[data-orcim-loc]')) { prefs.sel = { tipo: 'orcim' }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const loc = t.closest('.ig-loc');
     if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
@@ -803,7 +814,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       ${a.desde ? `<dt>${desde}</dt><dd><i class="bi bi-clock-history"></i> ${esc(fmtData(a.desde))}</dd>` : ''}`;
   }
   raiz.addEventListener('mouseover', (e) => {
-    const naLista = e.target.closest('.ig-loc:not(.ig-loc-orcim), .ig-pessoa, [data-emp-info]');
+    const naLista = e.target.closest('.ig-loc:not(.ig-loc-orcim):not(.ig-loc-semlocal), .ig-pessoa, [data-emp-info]');
     if (naLista) { dicaLista(naLista); return; }
     const s = e.target.closest('.ig-slot:not(.vazio)');
     if (!s) return;
@@ -864,7 +875,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const y = Math.min(Math.max(8, r.top), innerHeight - h - 8);
     tip.style.left = `${x}px`; tip.style.top = `${y}px`;
   });
-  const COM_DICA = '.ig-slot:not(.vazio), .ig-loc:not(.ig-loc-orcim), .ig-pessoa, [data-emp-info]';
+  const COM_DICA = '.ig-slot:not(.vazio), .ig-loc:not(.ig-loc-orcim):not(.ig-loc-semlocal), .ig-pessoa, [data-emp-info]';
   raiz.addEventListener('mouseout', (e) => { if (e.target.closest(COM_DICA) && !e.relatedTarget?.closest?.(COM_DICA)) tip.classList.add('d-none'); });
   // rolou alguma lista ou grade: o cartão sai (ele fica parado ao lado do que estava embaixo do mouse)
   raiz.addEventListener('scroll', () => tip.classList.add('d-none'), true);
@@ -888,7 +899,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     el.querySelectorAll('.ig-pegando, .ig-alvo').forEach((x) => x.classList.remove('ig-pegando', 'ig-alvo'));
   });
   // onde dá para soltar o que está sendo arrastado
-  const alvoDe = (t) => t.closest('.ig-grade[data-drop]:not([data-nao-solta]), .ig-loc:not(.ig-loc-orcim), .ig-pessoa');
+  const alvoDe = (t) => t.closest('.ig-grade[data-drop]:not([data-nao-solta]), .ig-loc:not(.ig-loc-orcim):not(.ig-loc-semlocal), .ig-pessoa');
   const aceita = (alvo) => {
     if (!arrastando || !alvo) return false;
     const { a, origem } = arrastando;

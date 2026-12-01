@@ -132,7 +132,7 @@ const Jogo = (() => {
 
   // lista da esquerda (locais) com contagem; clicar filtra
   const listaLocais = (itens, sel, total) => `<button type="button" class="ig-loc ${!sel ? 'sel' : ''}" data-filtro-loc=""><i class="bi bi-grid-3x3-gap-fill"></i><span class="ig-loc-nome">Todos os locais</span><span class="ig-loc-n"><span>${total}</span></span></button>
-    ${itens.map((l) => `<button type="button" class="ig-loc ${String(sel) === String(l.id) ? 'sel' : ''}" data-filtro-loc="${l.id}" title="${esc(l.nome)}"><i class="bi bi-geo-alt-fill"></i><span class="ig-loc-nome">${esc(l.nome)}${l.sub ? `<small>${esc(l.sub)}</small>` : ''}</span>
+    ${itens.map((l) => `<button type="button" class="ig-loc ${String(sel) === String(l.id) ? 'sel' : ''}${l.id === 'sem' ? ' ig-loc-semlocal' : ''}" data-filtro-loc="${l.id}" title="${esc(l.id === 'sem' ? 'Sem local: abra cada item e diga onde ele fica' : l.nome)}"><i class="bi ${l.id === 'sem' ? 'bi-exclamation-triangle-fill' : 'bi-geo-alt-fill'}"></i><span class="ig-loc-nome">${esc(l.nome)}${l.sub ? `<small>${esc(l.sub)}</small>` : ''}</span>
       <span class="ig-loc-n">${l.fogo ? '<span class="ig-fogo-mini" title="Tem pedido de operação parada"><i class="bi bi-fire"></i></span>' : ''}<span>${l.n}</span></span></button>`).join('')}`;
 
   return { abas, icone, slot, completar, aoRedimensionar, dicas, arrastar, TAM, tamanho, botoesTamanho, ligarTamanho, hoje, dia, listaLocais };
@@ -352,7 +352,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
     const q = prefs.q.toLowerCase();
     const todos = d.itens.filter((m) => !q || `${m.name} ${m.asset_tag || ''} ${m.problema || ''} ${m.location_name || ''}`.toLowerCase().includes(q));
     const porLoc = new Map();
-    todos.forEach((m) => { const k = String(m.location_id || 'sem'); if (!porLoc.has(k)) porLoc.set(k, { id: k, nome: m.location_name || 'sem local', sub: m.entity_name || '', n: 0 }); if (!FINAIS.includes(m.status)) porLoc.get(k).n += 1; });
+    todos.forEach((m) => { const k = String(m.location_id || 'sem'); if (!porLoc.has(k)) porLoc.set(k, { id: k, nome: m.location_name || 'Sem local', sub: m.entity_name || '', n: 0 }); if (!FINAIS.includes(m.status)) porLoc.get(k).n += 1; });
     if (prefs.loc && !porLoc.has(prefs.loc)) prefs.loc = '';
     el.querySelector('#jm-locais').innerHTML = Jogo.listaLocais([...porLoc.values()].sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome)), prefs.loc, todos.filter((m) => !FINAIS.includes(m.status)).length);
     const ver = todos.filter((m) => !prefs.loc || String(m.location_id || 'sem') === prefs.loc);

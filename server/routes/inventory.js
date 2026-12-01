@@ -179,7 +179,12 @@ router.get('/contagem', requireInv, async (req, res) => {
        WHERE ${where} AND (a.responsible_user_id IS NOT NULL OR a.dono_nome IS NOT NULL) AND a.status NOT IN ('DISPOSED','LOST')
        GROUP BY 1, 2, 3, 4`, params),
   ]);
-  res.json({ locais: locais.rows, pessoas: pessoas.rows });
+  // itens sem local e sem pessoa (precisam de arrumação): aparecem destacados na lista do Inventário
+  const semLocal = fixo !== null ? { rows: [] } : await query(
+    `SELECT a.entity_id, count(*)::int AS n FROM assets a
+      WHERE ${where} AND a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL AND a.status NOT IN ('DISPOSED','LOST')
+      GROUP BY 1`, params);
+  res.json({ locais: locais.rows, pessoas: pessoas.rows, sem_local: semLocal.rows });
 });
 
 // Dono do item: usuário cadastrado OU só o nome (um ou outro). Devolve { uid, nome } ou { erro }
@@ -223,6 +228,8 @@ router.get('/assets', requireInv, async (req, res) => {
   // itens que ficam com uma pessoa (usuário cadastrado ou só o nome)
   if (req.query.responsible_user_id && /^\d+$/.test(req.query.responsible_user_id)) add('a.responsible_user_id = ?', req.query.responsible_user_id);
   if (req.query.dono_nome) { add('a.dono_nome = ?', String(req.query.dono_nome)); conds.push('a.responsible_user_id IS NULL'); }
+  // sem local e sem pessoa (para arrumar)
+  if (req.query.sem_local === '1') conds.push('a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL');
   if (q) {
     const like = `%${q}%`;
     params.push(like, like, like, like);
@@ -344,6 +351,7 @@ router.post('/assets', requireInv, async (req, res) => {
   if (ctl.erro) return res.status(422).json({ error: ctl.erro });
   const dono = await lerDono(b, null);
   if (dono.erro) return res.status(422).json({ error: dono.erro });
+  if (!location_id && !dono.uid && !dono.nome) return res.status(422).json({ error: 'Diga onde o item fica: num local ou com uma pessoa.' });
   const donoTel = String(b.dono_telefone || '').trim().slice(0, 40) || null;
   const tag = etiquetaLimpa(asset_tag);
   const tagEmp = etiquetaLimpa(b.etiqueta_empresa);
@@ -412,6 +420,11 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
     if ((antes && depois && antes !== depois) || String(entDestino) !== String(asset.entity_id)) {
       return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais ou entre pessoas.' });
     }
+  }
+  // o item fica num local ou com uma pessoa (só cobra quando a mudança mexe em onde ele fica)
+  if (entDestino && (b.location_id !== undefined || b.responsible_user_id !== undefined || b.dono_nome !== undefined)) {
+    const donoFim = (b.responsible_user_id !== undefined || b.dono_nome !== undefined) ? await lerDono(b, asset) : { uid: asset.responsible_user_id, nome: asset.dono_nome };
+    if (!donoFim.erro && !locDestino && !donoFim.uid && !donoFim.nome) return res.status(422).json({ error: 'Diga onde o item fica: num local ou com uma pessoa.' });
   }
   // etiquetas: maiúsculas e sem repetir
   if (b.asset_tag !== undefined) b.asset_tag = etiquetaLimpa(b.asset_tag);

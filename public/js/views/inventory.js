@@ -53,7 +53,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
         <div class="col-md-4 mb-2"><label class="form-label small">Empresa *</label><select class="form-select" id="a-entity">${ents.filter(e=>e.active).map(e=>`<option value="${e.id}" ${String(a ? a.entity_id : padrao.entity_id)===String(e.id)?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
         <div class="col-md-5 mb-2"><div class="a-onde-cab"><label class="form-label small mb-0">Onde fica</label>
             <span class="seg seg-mini" role="group" aria-label="Onde fica o item"><button type="button" data-onde="local"><i class="bi bi-geo-alt"></i> Num local</button><button type="button" data-onde="pessoa"><i class="bi bi-person"></i> Com uma pessoa</button></span></div>
-          <div data-onde-box="local"><select class="form-select" id="a-loc"><option value="">— sem local —</option></select></div>
+          <div data-onde-box="local"><select class="form-select" id="a-loc"><option value="">— escolha o local —</option></select></div>
           <div data-onde-box="pessoa" class="d-none"><select class="form-select" id="a-dono"><option value="">— escolha a pessoa —</option></select>
             <input class="form-control mt-1 d-none" id="a-dono-nome" maxlength="120" placeholder="Nome de quem fica com o item" value="${esc(a?.dono_nome || '')}">
             <input class="form-control mt-1" id="a-dono-tel" maxlength="40" placeholder="Telefone de contato (opcional)" value="${esc(a?.dono_telefone || '')}"></div>
@@ -160,7 +160,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
     try { locs = ent ? await API.get(`/locations?entity_id=${ent}&active=true`) : []; } catch {}
     const atual = selLoc.value || (a && String(a.entity_id) === String(ent) ? String(a.location_id || '')
       : !a && padrao.location_id && String(padrao.entity_id) === String(ent) ? String(padrao.location_id) : '');
-    selLoc.innerHTML = '<option value="">— sem local —</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('');
+    selLoc.innerHTML = '<option value="">— escolha o local —</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('');
     selLoc.value = locs.some((l) => String(l.id) === atual) ? atual : '';
   };
   // Onde fica: num local (posto) OU com uma pessoa (usuário cadastrado ou só o nome) — um ou outro
@@ -272,6 +272,9 @@ async function openAssetModal(asset, cb, padrao = {}) {
       } else if (selDono.value) {
         body.responsible_user_id = Number(selDono.value); body.dono_nome = null;
       } else { toast('Escolha com quem o item fica (ou escreva o nome).', 'warning'); return; }
+    } else if (!travado && !selLoc.value) {
+      // o item fica num local ou com uma pessoa: um dos dois
+      toast('Escolha o local onde o item fica (ou marque "Com uma pessoa").', 'warning'); selLoc.focus(); return;
     } else if (comPessoa) {
       // estava com uma pessoa e agora vai para um local: deixa de ter dono
       body.responsible_user_id = null; body.dono_nome = null;

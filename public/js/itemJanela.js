@@ -165,7 +165,7 @@ const ItemJanela = (() => {
       ? (qtd ? `${invMoeda(a.price)} por unidade · ${invMoeda(Number(a.price) * Number(a.quantity || 0))}` : invMoeda(a.price)) : '';
     const tickets = (a.tickets || []).slice(0, 6);
     return `<div class="ij-campos">
-        ${campo('Onde fica', onde || '<span class="ij-vazio">sem local</span>')}
+        ${campo('Onde fica', onde || (a.entity_id !== null ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> sem local nem pessoa</span> <small class="ij-sub">use Editar para dizer onde fica</small>' : ''))}
         ${campo(a.location_id ? 'Com quem está' : 'Fica com', comQuem)}
         ${campo('Empresa', esc(a.entity_name || (a.entity_id === null ? 'Estoque da ORCIM' : '')))}
         ${campo('Estado', invEstado(a.status))}

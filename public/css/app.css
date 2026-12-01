@@ -4479,3 +4479,16 @@ body.ij-aberta { overflow: hidden; }
 .ro-codigo-ajuda[open] summary::after { content: '·  fechar'; }
 .ro-codigo-ajuda summary b { color: var(--ink); }
 .ro-codigo-ajuda p { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--ink); max-width: 760px; }
+
+/* ---------- Sem local nem pessoa (01/12): destacado nas listas laterais, para arrumar ---------- */
+.ig-loc.ig-loc-semlocal { background: #fff7e6; border: 1px dashed #e8a317; color: #7a4a05; }
+.ig-loc.ig-loc-semlocal > i { color: #d97706; }
+.ig-loc.ig-loc-semlocal .ig-loc-nome { font-weight: 700; }
+.ig-loc.ig-loc-semlocal .ig-loc-nome small { display: block; font-weight: 500; color: #9a6a1c; }
+.ig-loc.ig-loc-semlocal .ig-loc-n span { background: #fde68a; color: #7a4a05; }
+.ig-loc.ig-loc-semlocal:hover { background: #fef0cc; }
+.ig-loc.ig-loc-semlocal.sel { background: #fde7b0; border-style: solid; box-shadow: inset 3px 0 0 #d97706; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-semlocal { background: rgba(232,163,23,.1); border-color: rgba(232,163,23,.55); color: #f5d9a0; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-semlocal .ig-loc-nome small { color: #e6c27a; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-semlocal .ig-loc-n span { background: rgba(232,163,23,.25); color: #fde68a; }
+[data-bs-theme="dark"] .ig-loc.ig-loc-semlocal.sel { background: rgba(232,163,23,.2); }
