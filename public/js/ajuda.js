@@ -75,6 +75,16 @@ const Ajuda = (() => {
       ['pedidos-entregar', 'Levar e entregar no posto', 'Pela rota ou direto, e quem pediu confirma.'],
       ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.'],
     ],
+    '#/estoque': [
+      ['estoque-baixa', 'Tirar um item do estoque', 'Quem pega um item do Estoque de T.I. dá baixa dizendo o motivo.'],
+      ['estoque-caminho', 'Ver o que está a caminho do posto', 'O que está separado na ORCIM ou foi comprado para o posto.'],
+      ['estoque-transferir', 'Transferir para outro posto', 'Mandar um item guardado para outro local.'],
+    ],
+    '#/inventario-teste/orcim': [
+      ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo.'],
+      ['orcim-enviar2', 'Mandar um item para um posto', 'Arrastar o item para o local na lista à esquerda.'],
+      ['orcim-separado2', 'Ver o que está separado para chamados', 'As abas Separado, Em conserto e Chegando, com a rota de cada um.'],
+    ],
     '#/inventario-teste/manutencao': [
       ['jmanut-etapa', 'Mudar a etapa de uma manutenção', 'A buscar, retirado, em conserto, pronto, voltando e devolvido.'],
     ],

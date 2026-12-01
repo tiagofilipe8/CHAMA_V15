@@ -53,16 +53,18 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   let prefs = { sel: null, q: '', ent: '', estado: '', grupo: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', orcAba: 'livre', abertas: {}, pesAbertas: {} };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('invgame_prefs') || '{}') }; } catch { /* padrão */ }
   if (!veOrcim) prefs.fonte = 'local';
-  if (op.modo === 'orcim' && veOrcim) {
-    prefs.sel = { tipo: 'orcim' }; prefs.q = '';
-    try { localStorage.setItem('invgame_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ }
-    location.replace('#/inventario-teste/inventario');
-    return;
-  }
+  // aba Estoque da ORCIM (#/inventario-teste/orcim): o Inventário com o Estoque da ORCIM escolhido.
+  //   Na aba Inventário, se a ORCIM estava escolhida, volta para o local de antes.
+  const rotaOrcim = op.modo === 'orcim' && veOrcim;
+  if (rotaOrcim && prefs.sel?.tipo !== 'orcim') { if (prefs.sel) prefs.selAntes = prefs.sel; prefs.sel = { tipo: 'orcim' }; prefs.q = ''; }
+  if (!rotaOrcim && prefs.sel?.tipo === 'orcim') { prefs.sel = prefs.selAntes || null; prefs.destino = ''; }
+  try { localStorage.setItem('invgame_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ }
+  // trocar entre a ORCIM e um local troca de aba (para a aba de cima bater com o que está na tela)
+  const irAba = (orcim) => { const h = orcim ? '#/inventario-teste/orcim' : '#/inventario-teste/inventario'; if (location.hash !== h) { location.hash = h; return true; } return false; };
   const salvar = () => { try { localStorage.setItem('invgame_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ } };
 
   el.innerHTML = `<div class="ig" style="--slot:${TAM[prefs.tam] || 56}px">
-    ${Jogo.abas('inventario')}
+    ${Jogo.abas(rotaOrcim ? 'orcim' : 'inventario')}
     <section class="ig-painel ig-filtros">
       <div class="ig-tit"><i class="bi bi-sliders"></i> Filtros</div>
       <div class="ig-filtros-corpo">
@@ -630,7 +632,6 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${esc(codRota(a.rota))}</a>` : ''}`
     : `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>`}
         ${noEstoque && podeRetirar && a.status === 'STOCK' ? '<button type="button" class="btn btn-sm ig-bt" data-acao="baixa"><i class="bi bi-box-arrow-up"></i> Tirar do estoque</button>' : ''}
-        ${!noEstoque && !foraPosto && selecionado.origem !== 'orcim' && podeMexer && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="devolver"><i class="bi bi-box-arrow-in-down"></i> Devolver ao estoque</button>' : ''}
         ${selecionado.origem !== 'orcim' && !foraPosto && podeTransferir && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
         ${selecionado.origem !== 'orcim' && grupo(a) === 'etq' && a.entity_id && !['DISPOSED', 'LOST', 'ORDERED'].includes(a.status) && Roles.can(user, 'ticket.create')
     ? (a.manut_status ? '<a class="btn btn-sm ig-bt" href="#/manutencao"><i class="bi bi-wrench-adjustable"></i> Já está em manutenção</a>'
@@ -737,15 +738,15 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (grupoPes) { prefs.pesAbertas[grupoPes.dataset.abrePes] = grupoPes.getAttribute('aria-expanded') !== 'true'; salvar(); desenharPessoas(); carregarPessoas().then(desenharPessoas); return; }
     const fc = t.closest('[data-cat]');
     if (fc) { prefs.cat = fc.dataset.cat; salvar(); painelLocal(); completar(); return; }
-    if (t.closest('[data-mandar-orcim]')) { prefs.ladoAba = 'locais'; pintarAbaLado(); prefs.destino = String(prefs.sel.id); prefs.sel = { tipo: 'orcim' }; prefs.orcAba = 'livre'; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
-    if (t.closest('[data-voltar-destino]')) { prefs.sel = { tipo: 'local', id: String(prefs.destino) }; prefs.destino = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (t.closest('[data-mandar-orcim]')) { prefs.ladoAba = 'locais'; pintarAbaLado(); prefs.destino = String(prefs.sel.id); prefs.selAntes = prefs.sel; prefs.sel = { tipo: 'orcim' }; prefs.orcAba = 'livre'; selecionado = null; salvar(); if (irAba(true)) return; recarregar({ contagem: false, log: false }); return; }
+    if (t.closest('[data-voltar-destino]')) { prefs.sel = { tipo: 'local', id: String(prefs.destino) }; prefs.destino = ''; selecionado = null; salvar(); if (irAba(false)) return; recarregar({ contagem: false, log: false }); return; }
     const semL = t.closest('[data-semlocal]');
-    if (semL) { prefs.destino = ''; prefs.sel = { tipo: 'semlocal', ent: semL.dataset.semlocal }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
-    if (t.closest('[data-orcim-loc]')) { prefs.sel = { tipo: 'orcim' }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (semL) { prefs.destino = ''; prefs.sel = { tipo: 'semlocal', ent: semL.dataset.semlocal }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (t.closest('[data-orcim-loc]')) { if (prefs.sel?.tipo !== 'orcim') prefs.selAntes = prefs.sel; prefs.sel = { tipo: 'orcim' }; salvar(); if (irAba(true)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const loc = t.closest('.ig-loc');
-    if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const pes = t.closest('.ig-pessoa');
-    if (pes) { prefs.sel = { tipo: 'pessoa', uid: pes.dataset.uid || '', nome: pes.dataset.nome || pes.querySelector('.ig-loc-nome').childNodes[0].textContent.trim(), ent: pes.dataset.ent }; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (pes) { prefs.sel = { tipo: 'pessoa', uid: pes.dataset.uid || '', nome: pes.dataset.nome || pes.querySelector('.ig-loc-nome').childNodes[0].textContent.trim(), ent: pes.dataset.ent }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const aba = t.closest('[data-aba]');
     if (aba) { const lado = aba.closest('.ig-inv').id.replace('ig-', ''); prefs.aba[lado] = aba.dataset.aba; prefs.sub[lado] = ''; salvar(); painel(lado); completar(); return; }
     const orcAba = t.closest('[data-orcaba]');

@@ -57,6 +57,8 @@ function buildNav(u) {
   if (can('inventory.view') || can('stock.withdraw')) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário' });
+    equip.push({ g: 'cor-estoque', href: '#/estoque', icon: 'bi-box-seam', label: 'Estoque de T.I.', sub: true });
+    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });

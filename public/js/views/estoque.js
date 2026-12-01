@@ -189,6 +189,7 @@ const Estoque = (() => {
     // quem só dá baixa (sem "Ver o inventário") vê só o estoque do local do seu cadastro
     const preso = Roles.presoAoLocal(u());
     el.innerHTML = `
+      ${typeof Jogo !== 'undefined' ? `<div class="pd-modos mb-3">${Jogo.abas('estoque')}</div>` : ''}
       ${preso ? `<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>${u().location_name ? `Estoque de T.I. de <b>${esc(u().location_name)}</b>. Você vê e pega itens só do seu local.` : 'Seu usuário não está ligado a um local. Peça ao gestor para escolher o local no seu cadastro.'}</span></div>` : ''}
       <div class="card panel-card mb-3"><div class="card-body py-2 es-filtros">
         <select class="form-select form-select-sm ${preso ? 'd-none' : ''}" id="es-f-ent"><option value="">Todas as empresas</option>${ents.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>

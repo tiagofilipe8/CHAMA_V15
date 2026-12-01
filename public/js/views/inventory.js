@@ -596,7 +596,6 @@ Views.assetDetail = async function assetDetail(id, el) {
         ${a.entity_id !== null && !a.manut_status && Roles.can(user, 'ticket.create') && !['DISPOSED', 'LOST', 'ORDERED'].includes(a.status) ? `<a class="btn btn-sm btn-warning" href="#/new?entity_id=${a.entity_id}&asset_id=${a.id}&manutencao=1" title="Abre um chamado para a TI buscar e consertar este item"><i class="bi bi-tools"></i> Pedir manutenção</a>` : ''}
         ${a.manut_status ? `<a class="btn btn-sm btn-outline-warning" href="#/manutencao"><i class="bi bi-tools"></i> Ver a manutenção</a>` : ''}
         ${a.entity_id === null ? '<a class="btn btn-sm btn-outline-primary" href="#/orcim"><i class="bi bi-boxes"></i> Abrir no Estoque da ORCIM</a>' : !Roles.can(user, 'inventory.manage') ? '' : `
-        ${Roles.can(user, 'inventory.manage') && a.status !== 'STOCK' ? '<button class="btn btn-sm btn-outline-success" id="btn-devolver"><i class="bi bi-box-arrow-in-down"></i> Devolver ao estoque</button>' : ''}
         ${Roles.can(user, 'inventory.manage') ? '<button class="btn btn-sm btn-outline-secondary" id="btn-transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
         <button class="btn btn-sm btn-outline-secondary" id="btn-edit-asset"><i class="bi bi-pencil"></i> Editar</button>
         <button class="btn btn-sm btn-outline-primary" id="btn-provision"><i class="bi bi-cpu"></i> Gerar token Agent</button>

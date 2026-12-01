@@ -157,8 +157,9 @@ Views.newTicket = async function newTicket(el) {
   const qtds = {};
   const sugestoes = []; // { name, quantity, tipo } — itens que não estavam na lista
   let filtroTipo = '';
-  let vistaMat = 'grade';
-  try { vistaMat = localStorage.getItem('nt_mat_vista') || 'grade'; } catch { /* padrão */ }
+  // os materiais em lista por padrão (a grade continua no botão ao lado); a escolha da pessoa fica guardada
+  let vistaMat = 'lista';
+  try { vistaMat = localStorage.getItem('nt_mat_vista2') || 'lista'; } catch { /* padrão */ }
   const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const GRUPO_TIPO = { consumivel: 'g-cons', periferico: 'g-sem', equipamento: 'g-etq' };
   function textosPasso2() {
@@ -208,7 +209,7 @@ Views.newTicket = async function newTicket(el) {
       <div class="nt-mat-resumo" id="nt-mat-resumo"></div>`;
     boxM.querySelector('#nt-mat-q').addEventListener('input', pintarMateriais);
     boxM.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
-      vistaMat = b.dataset.vista; try { localStorage.setItem('nt_mat_vista', vistaMat); } catch { /* ok */ }
+      vistaMat = b.dataset.vista; try { localStorage.setItem('nt_mat_vista2', vistaMat); } catch { /* ok */ }
       pintarMateriais();
     }));
     boxM.querySelectorAll('[data-tipo]').forEach((b) => b.addEventListener('click', () => { filtroTipo = b.dataset.tipo; pintarMateriais(); }));

@@ -151,7 +151,6 @@ const ItemJanela = (() => {
       b.push(`<a class="btn btn-sm btn-warning" href="#/new?entity_id=${a.entity_id}&asset_id=${a.id}&manutencao=1"><i class="bi bi-tools"></i> Pedir manutenção</a>`);
     }
     if (a.status === 'STOCK' && can('stock.withdraw')) b.push(bt('baixa', 'bi-box-arrow-up', 'Tirar do estoque'));
-    if (!['STOCK', 'READY', 'ORDERED'].includes(a.status) && !fora && !longe && can('inventory.manage')) b.push(bt('devolver', 'bi-box-arrow-in-down', 'Devolver ao estoque'));
     if (!fora && !longe && can('stock.transfer')) b.push(bt('transferir', 'bi-arrow-left-right', 'Transferir'));
     return b.join('');
   }
