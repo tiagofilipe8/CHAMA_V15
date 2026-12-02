@@ -1284,3 +1284,11 @@ CREATE TABLE IF NOT EXISTS rota_tracados (
   fonte TEXT NOT NULL DEFAULT 'osrm',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Integração SGO, fase 1 (02/12/2026)
+--   CNPJ de cada Localização: o SGO acha o local do gerente por ele (14 caracteres, sem pontuação; sem repetir entre locais ativos)
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS cnpj TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_locations_cnpj_ativo ON locations (cnpj) WHERE active AND cnpj IS NOT NULL;
+--   tipo de cada notificação (aberto, tecnico, situacao, comentario, item, previsao, manutencao, visita): o SGO repassa ao gerente
+ALTER TABLE inapp_notifications ADD COLUMN IF NOT EXISTS tipo TEXT;
+CREATE INDEX IF NOT EXISTS idx_inapp_ticket ON inapp_notifications (ticket_id);

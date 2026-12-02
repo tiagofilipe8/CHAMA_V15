@@ -1230,7 +1230,7 @@ router.post('/:id/status', async (req, res) => {
   if (fechouPelaEquipe && ticket.requester_id) {
     const ate = new Date(Date.now() + DIAS_PARA_REABRIR * 86400000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
     await notify.createInApp(ticket.requester_id, `Chamado #${ticket.id} fechado`,
-      `Se o problema não foi resolvido, você pode reabrir até ${ate}.`, ticket.id).catch(() => {});
+      `Se o problema não foi resolvido, você pode reabrir até ${ate}.`, ticket.id, null, 'situacao').catch(() => {});
   }
   if (resolution) {
     await notify.solutionToWhatsApp(updated, resolution.notes).catch((e) =>
@@ -1244,7 +1244,9 @@ router.post('/:id/status', async (req, res) => {
 //   resolvido -> fica "Resolvido" esperando o técnico avaliar (causa + checklist) e fechar
 //   os outros -> fecha na hora, marcado como "fechado pelo usuário" (sem nota)
 // ---------------------------------------------------------------------
-router.post('/:id/encerrar-usuario', async (req, res) => {
+// também chamado pela integração do SGO (o gerente encerra pelo SGO): publicoSgo.js
+router.post('/:id/encerrar-usuario', (req, res) => encerrarPeloUsuario(req, res));
+async function encerrarPeloUsuario(req, res) {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
@@ -1319,7 +1321,7 @@ router.post('/:id/encerrar-usuario', async (req, res) => {
       `${MOTIVOS_USUARIO[motivo]}${nota ? ` — ${nota}` : ''}`, ticket.id).catch(() => {});
   }
   res.json(decorate(updated, user));
-});
+}
 
 // Sugestões para o checklist da nota (o que dá para saber pelo próprio chamado)
 router.get('/:id/avaliacao-sugestoes', async (req, res) => {
@@ -1743,7 +1745,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   if (!mudouSituacao && b.previsao !== undefined && novo.previsao && diaIso(novo.previsao) !== diaIso(atual.previsao)
     && !['entregue', 'cancelado'].includes(novo.status) && ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
     await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: nova previsão de entrega`,
-      `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: entrega prevista para ${diaIso(novo.previsao) === hojeSP() ? 'hoje' : dataBR(diaIso(novo.previsao))}`, ticket.id, '#/meus-pedidos').catch(() => {});
+      `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: entrega prevista para ${diaIso(novo.previsao) === hojeSP() ? 'hoje' : dataBR(diaIso(novo.previsao))}`, ticket.id, '#/meus-pedidos', 'previsao').catch(() => {});
   }
   if (mudouSituacao) {
     const posto = novo.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [novo.location_id])).rows[0]?.name : ticket.location_name;
@@ -1752,7 +1754,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     const texto = `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[novo.status]}${posto && novo.status !== 'cancelado' ? ` · vai para ${posto}${onde}` : ''}${prev}${forcar.nota ? ` · ${forcar.nota}` : ''}`;
     await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`, [ticket.id, user.id, `Pedido de material — ${texto}`]);
     if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
-      await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: ${SITUACAO_MATERIAL[novo.status].toLowerCase()}`, texto, ticket.id, '#/meus-pedidos').catch(() => {});
+      await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: ${SITUACAO_MATERIAL[novo.status].toLowerCase()}`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
     }
   }
   res.json({ ok: true, asset_ids: ids, asset_id: ids[0] || null });
@@ -1844,7 +1846,7 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
   const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Entregue${posto ? ` em ${posto}` : ''} (${onde})${daOrcim ? ' · saiu do Estoque da ORCIM' : ''}${faltouNaOrcim ? ' · o Estoque da ORCIM não tinha esse item no sistema: confira lá' : ''} · confirmado por ${quem}`;
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
   if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
-    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos').catch(() => {});
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
   }
   // quem pediu confirmou: avisa quem levou (técnico que marcou "a caminho do local")
   if ((porQuemPediu || faltouNaOrcim) && m.status_by && String(m.status_by) !== String(user.id)) {
@@ -1913,7 +1915,7 @@ router.post('/:id/materials/:mid/separar', async (req, res) => {
   const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Separado para rota (saiu do Estoque da ORCIM) · vai para ${loc.name}`;
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
   if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
-    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: separado para rota`, texto, ticket.id, '#/meus-pedidos').catch(() => {});
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: separado para rota`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
   }
   res.json({ ok: true, asset_ids: ids });
 });
@@ -2025,7 +2027,7 @@ router.post('/:id/materials/:mid/do-local', async (req, res) => {
   const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: tinha no Estoque de T.I. de ${posto}. Já separamos de lá: é só pegar no estoque do local.`;
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
   if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
-    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: tem no estoque do local`, texto, ticket.id, '#/meus-pedidos').catch(() => {});
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: tem no estoque do local`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
   }
   res.json({ ok: true });
 });
@@ -2068,7 +2070,7 @@ router.post('/:id/messages', async (req, res) => {
     const textoLimpo = content.replace(RE_MENCAO, '@$1');
     for (const u of citados) {
       await notify.createInApp(u.id, `${user.name} citou você no chamado ${s.number}`,
-        textoLimpo.length > 240 ? `${textoLimpo.slice(0, 239)}…` : textoLimpo, ticket.id).catch(() => {});
+        textoLimpo.length > 240 ? `${textoLimpo.slice(0, 239)}…` : textoLimpo, ticket.id, null, 'comentario').catch(() => {});
     }
     // quem foi citado já recebeu o aviso de citação: não recebe o de "nova mensagem" também
     const jaAvisados = new Set(citados.map((u) => String(u.id)));
@@ -2189,3 +2191,5 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
 
 module.exports = router;
 module.exports.criarChamado = criarChamado;
+module.exports.encerrarPeloUsuario = encerrarPeloUsuario;
+module.exports.MOTIVOS_USUARIO = MOTIVOS_USUARIO;

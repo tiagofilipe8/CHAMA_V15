@@ -23,6 +23,12 @@ function tagPerfil(u) {
   return `<span class="tg ${cor}"><i class="bi ${icone}"></i>${esc(posto ? 'Posto' : Roles.label(u))}</span>`;
 }
 
+// CNPJ com pontuação: 11.222.333/0001-81 (vai pondo conforme digita)
+function fmtCnpj(v) {
+  const c = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
+  return [[0, 2, ''], [2, 5, '.'], [5, 8, '.'], [8, 12, '/'], [12, 14, '-']].map(([a, z, sep]) => (c.length > a ? sep + c.slice(a, z) : '')).join('');
+}
+
 Views.adminUsers = async function adminUsers(el) {
   const _u = currentUser();
   // admin local e gestor administram somente usuarios da propria empresa
@@ -1155,6 +1161,7 @@ Views.adminLocations = async function adminLocations(el) {
             <div class="loc-info">
               <div><b>${esc(l.name)}</b>${l.active ? '' : ' <span class="tg tg-gray">Inativa</span>'}</div>
               <div class="small text-muted">${esc([l.address, l.cep ? `CEP ${l.cep}` : '', [l.city, l.state].filter(Boolean).join('/')].filter(Boolean).join(' · ') || 'sem endereço')}</div>
+              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : ''}
             </div>
             <div class="loc-tags">
               ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-gray" title="Sem latitude/longitude"><i class="bi bi-map"></i>sem mapa</span>'}
@@ -1212,6 +1219,10 @@ Views.adminLocations = async function adminLocations(el) {
         <div class="row">
           <div class="col-12 mb-2"><label class="form-label small">Nome *</label>
             <input class="form-control" id="lm-name" value="${esc((l && l.name) || '')}" placeholder="Ex.: Posto X"></div>
+        </div>
+        <div class="row">
+          <div class="col-12 mb-2"><label class="form-label small">CNPJ <span class="text-muted fw-normal">(a integração do SGO acha o local por ele)</span></label>
+            <input class="form-control" id="lm-cnpj" maxlength="18" placeholder="00.000.000/0000-00" value="${esc(fmtCnpj((l && l.cnpj) || ''))}" autocomplete="off"></div>
         </div>
         <div class="row">
           <div class="col-4 mb-2"><label class="form-label small">CEP</label>
@@ -1277,6 +1288,9 @@ Views.adminLocations = async function adminLocations(el) {
     const syncAcesso = () => { if (acesso) m.querySelector('#lm-acesso-box').style.display = acesso.checked ? '' : 'none'; };
     if (acesso) acesso.addEventListener('change', syncAcesso);
     syncAcesso();
+    // CNPJ: põe a pontuação sozinho (00.000.000/0000-00; aceita o CNPJ com letras)
+    const cnpjIn = m.querySelector('#lm-cnpj');
+    cnpjIn.addEventListener('input', () => { cnpjIn.value = fmtCnpj(cnpjIn.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14)); });
     // CEP: coloca o traço sozinho (00000-000)
     const cepIn = m.querySelector('#lm-cep');
     cepIn.addEventListener('input', () => {
@@ -1299,6 +1313,7 @@ Views.adminLocations = async function adminLocations(el) {
       const body = {
         name: m.querySelector('#lm-name').value.trim(),
         cep: m.querySelector('#lm-cep').value.trim(),
+        cnpj: m.querySelector('#lm-cnpj').value.trim(),
         address: m.querySelector('#lm-address').value.trim(),
         city: m.querySelector('#lm-city').value.trim(),
         state: m.querySelector('#lm-state').value.trim().toUpperCase(),
@@ -1308,6 +1323,7 @@ Views.adminLocations = async function adminLocations(el) {
       };
       if (!body.name) { toast('Informe o nome.', 'warning'); return; }
       if (body.cep && body.cep.replace(/\D/g, '').length !== 8) { toast('CEP inválido: use 8 números (ex.: 30516-120).', 'warning'); return; }
+      if (body.cnpj && body.cnpj.replace(/[^0-9A-Za-z]/g, '').length !== 14) { toast('CNPJ inválido: use os 14 caracteres (ex.: 11.222.333/0001-81).', 'warning'); return; }
       if (acesso && acesso.checked) {
         const username = m.querySelector('#lm-user').value.trim();
         const password = m.querySelector('#lm-pass').value;

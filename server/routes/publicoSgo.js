@@ -1,9 +1,15 @@
 // ---------------------------------------------------------------------
 // Integração SGO → Central (pedidos de TI do SGO Operação Postos e do SGO Restaurantes)
 //   Mesmo contrato que o SGE (engenharia) expõe para o SGO:
-//     POST /api/publico/sgo/chamados                      criar (idempotente por origem + idExterno)
+//     POST /api/publico/sgo/chamados                      criar (idempotente por origem + idExterno); o local sai do cnpj
 //     GET  /api/publico/sgo/chamados?desde= | ?ids=        andamento
+//     POST /api/publico/sgo/chamados/{idExterno}/encerrar  o próprio gerente encerra (motivos da Central)
 //     POST /api/publico/sgo/chamados/{idExterno}/avaliacao nota de 1 a 5 (nota baixa reabre)
+//     GET  /api/publico/sgo/catalogo                       categorias, prioridades, materiais e motivos de encerramento
+//     GET  /api/publico/sgo/locais                         locais ativos com CNPJ
+//     GET  /api/publico/sgo/locais/{cnpj}/equipamentos     equipamentos em uso no local (etiquetas)
+//     GET  /api/publico/sgo/calendario?de=&ate=            quantos chamados precisam ficar prontos em cada dia
+//     GET  /api/publico/sgo/notificacoes?desde=<id>        avisos dos chamados desta origem, com o número do chamado
 //   Cabeçalho x-sge-chave: uma chave por origem (Cadastros > Integração SGO); só o hash SHA-256 fica no banco.
 //   Erros sempre { "erro": "..." } em português. O pedido de TI pode trazer o bloco "ti" (categoria, equipamento,
 //   itens com metros e impressora, prazo e melhor horário). O chamado é criado pelo MESMO caminho da tela
@@ -21,6 +27,7 @@ const { perfilDaEmpresa } = require('./optionProfiles');
 const settings = require('../services/settingsStore');
 const { lerFotos, ErroFoto, MAX_FOTOS, MAX_BYTES } = require('../services/sgoFotos');
 const tickets = require('./tickets');
+const cnpjUtil = require('../services/cnpj');
 
 const router = express.Router();
 const ORIGENS = { sgo_postos: 'SGO Operação Postos', sgo_restaurantes: 'SGO Restaurantes' };
@@ -76,8 +83,10 @@ function validar(b) {
   const idExterno = b.idExterno === undefined || b.idExterno === null ? '' : String(b.idExterno).trim();
   if (!idExterno) return { erro: 'Informe o idExterno.' };
   if (idExterno.length > 80) return { erro: 'idExterno com mais de 80 caracteres.' };
-  const unidade = String(b.unidade || '').trim();
-  if (!unidade) return { erro: 'Informe a unidade.' };
+  const unidade = String(b.unidade || '').trim().slice(0, 200);
+  const cnpj = b.cnpj === undefined || b.cnpj === null || b.cnpj === '' ? '' : cnpjUtil.normalizar(b.cnpj);
+  if (cnpj && !cnpjUtil.valido(cnpj)) return { erro: `cnpj inválido (${String(b.cnpj).slice(0, 30)}): confira os 14 caracteres.` };
+  if (!cnpj && !unidade) return { erro: 'Informe o cnpj do local do gerente.' };
   const sol = b.solicitante && typeof b.solicitante === 'object' ? b.solicitante : {};
   const nome = String(sol.nome || '').trim();
   if (!nome) return { erro: 'Informe o solicitante.nome.' };
@@ -122,7 +131,7 @@ function validar(b) {
   if (precisaAte && precisaAte < hojeSP()) return { erro: 'ti.precisaAte não pode ser no passado.' };
   return {
     dados: {
-      idExterno, unidade, nome: nome.slice(0, 120), contato: contato.slice(0, 40), descricao: descricao.slice(0, 8000), prioridade,
+      idExterno, unidade, cnpj, nome: nome.slice(0, 120), contato: contato.slice(0, 40), descricao: descricao.slice(0, 8000), prioridade,
       local: String(b.local || '').trim().slice(0, 200), fotos: b.fotos || [], semTi: !b.ti,
       ti: { categoria, etiqueta, etiquetaDe, semEtiqueta: !!(eq && eq.semEtiqueta), naoEncontrei: !!(eq && eq.naoEncontrei), itens, precisaAte,
         melhorHorario: String(ti.melhorHorario || '').trim().slice(0, 120) },
@@ -133,9 +142,27 @@ function validar(b) {
 // ---------------- do pedido para o chamado ----------------
 async function acharUnidade(nome) {
   const alvo = normal(nome);
-  const { rows } = await query('SELECT id, name, entity_id FROM locations WHERE active ORDER BY id');
+  const { rows } = await query('SELECT id, name, entity_id, cnpj FROM locations WHERE active ORDER BY id');
   return rows.find((l) => normal(l.name) === alvo) || null;
 }
+async function acharLocal(d) {
+  if (d.cnpj) return (await query('SELECT id, name, entity_id, cnpj FROM locations WHERE active AND cnpj = $1', [d.cnpj])).rows[0] || null;
+  return acharUnidade(d.unidade);
+}
+const naoAchouLocal = (d) => (d.cnpj ? `CNPJ ${cnpjUtil.formatar(d.cnpj)} não está cadastrado na Central de Serviços. Avise a TI.`
+  : `Unidade "${d.unidade}" não encontrada no sistema de TI.`);
+// a categoria da Central para cada código do SGO (a mesma regra da abertura e do catálogo)
+function acharCategoria(cats, cod) {
+  let cat = null;
+  if (cod === 'materiais') cat = cats.find((c) => c.is_material && c.kind === 'simple');
+  else if (cod === 'manutencao') cat = cats.find((c) => c.is_manutencao && c.kind === 'simple');
+  else cat = cats.find((c) => !c.is_material && !c.is_manutencao && normal(c.name).startsWith(NOME_CATEGORIA[cod]));
+  if (!cat && cod === 'outro') cat = cats.find((c) => c.kind === 'simple' && normal(c.name).startsWith('sistema ou programa'));
+  return cat || null;
+}
+const categoriasDoPerfil = async (perfil) => (await query(
+  `SELECT id, name, kind, is_material, is_manutencao, requires_asset FROM categories
+   WHERE active AND COALESCE(profile_id, 0) = COALESCE($1::bigint, 0) ORDER BY (kind = 'simple') DESC, sort_order, id`, [perfil])).rows;
 // o equipamento pela etiqueta: a da ORCIM ou a da empresa (de: 'orcim' | 'empresa' só diz qual procurar primeiro)
 async function acharEquipamento(entityId, etiqueta, locId, de = '') {
   if (!etiqueta) return null;
@@ -155,15 +182,9 @@ async function acharEquipamento(entityId, etiqueta, locId, de = '') {
 async function montarPayload(d, loc, cfg) {
   const avisos = [];
   const perfil = await perfilDaEmpresa(loc.entity_id);
-  const cats = (await query(
-    `SELECT id, name, kind, is_material, is_manutencao, requires_asset FROM categories
-     WHERE active AND COALESCE(profile_id, 0) = COALESCE($1::bigint, 0) ORDER BY (kind = 'simple') DESC, sort_order, id`, [perfil])).rows;
+  const cats = await categoriasDoPerfil(perfil);
   const cod = d.ti.categoria;
-  let cat = null;
-  if (cod === 'materiais') cat = cats.find((c) => c.is_material && c.kind === 'simple');
-  else if (cod === 'manutencao') cat = cats.find((c) => c.is_manutencao && c.kind === 'simple');
-  else cat = cats.find((c) => !c.is_material && !c.is_manutencao && normal(c.name).startsWith(NOME_CATEGORIA[cod]));
-  if (!cat && cod === 'outro') cat = cats.find((c) => c.kind === 'simple' && normal(c.name).startsWith('sistema ou programa'));
+  const cat = acharCategoria(cats, cod);
   if (!cat) return { status: 422, erro: `A categoria "${cod}" não existe no sistema de TI. Avise a TI.` };
   const corpo = { entity_id: loc.entity_id, location_id: loc.id, description: d.descricao };
   if (cat.kind === 'simple') corpo.simple_category_id = cat.id; else corpo.category_id = cat.id;
@@ -227,8 +248,8 @@ async function usuarioDaOrigem(userId, entityId) {
   return { ...u, entity_id: entityId, location_id: null };
 }
 
-// cria pelo mesmo caminho da tela (POST /api/tickets)
-function criarPeloMesmoCaminho(user, corpo) {
+// chama uma rota da Central pelo mesmo caminho da tela (as mesmas regras, avisos e histórico)
+function pelaTela(fn, user, corpo, params = {}) {
   return new Promise((resolve, reject) => {
     const res = {
       statusCode: 200,
@@ -236,9 +257,11 @@ function criarPeloMesmoCaminho(user, corpo) {
       json(b) { resolve({ status: this.statusCode, body: b }); return this; },
       setHeader() {}, set() { return this; },
     };
-    Promise.resolve(tickets.criarChamado({ user, body: corpo, headers: {}, get: () => undefined, is: () => false, ip: '' }, res)).catch(reject);
+    Promise.resolve(fn({ user, body: corpo, params, query: {}, headers: {}, get: () => undefined, is: () => false, ip: '' }, res)).catch(reject);
   });
 }
+// cria pelo mesmo caminho da tela (POST /api/tickets)
+const criarPeloMesmoCaminho = (user, corpo) => pelaTela(tickets.criarChamado, user, corpo);
 
 async function guardarFotos(ticketId, userId, fotos) {
   if (!fotos.length) return;
@@ -258,7 +281,9 @@ const ITEM_SITUACAO = { solicitado: 'PEDIDO', comprado: 'COMPRADO', chegou: 'NA_
 const MANUT_ETAPA = { pedida: 'PEDIDA', retirada: 'RETIRADA', em_conserto: 'EM_CONSERTO', pronta: 'PRONTA', rota: 'A_CAMINHO', devolvida: 'DEVOLVIDA', sem_conserto: 'SEM_CONSERTO', cancelada: 'CANCELADA' };
 function situacaoSgo(t, itens) {
   if (t.status === 7) return 'CANCELADO';
-  if ([5, 6].includes(t.status)) return t.avaliacao_nota ? 'ENCERRADO' : 'AGUARDANDO_AVALIACAO';
+  // fechado (pela TI, pela avaliação ou pelo próprio gerente) = ENCERRADO; resolvido esperando fechar = AGUARDANDO_AVALIACAO
+  if (t.status === 6) return 'ENCERRADO';
+  if (t.status === 5) return t.avaliacao_nota ? 'ENCERRADO' : 'AGUARDANDO_AVALIACAO';
   if (t.status === 4) return 'AGUARDANDO';
   // esperando o conserto (equipamento com a TI) ou a compra/chegada dos itens
   if (['retirada', 'em_conserto', 'pronta'].includes(t.manut_status)) return 'AGUARDANDO';
@@ -347,8 +372,8 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       const [p] = await pedidosSgo(o.origem, 'id = $2', [ja.id]);
       return res.status(200).json({ ok: true, criado: false, numero: `#${ja.id}`, situacao: p ? p.situacao : 'RECEBIDO', acompanhamento: null });
     }
-    const loc = await acharUnidade(d.unidade);
-    if (!loc) return erro(res, 422, `Unidade "${d.unidade}" não encontrada no sistema de TI.`);
+    const loc = await acharLocal(d);
+    if (!loc) return erro(res, 422, naoAchouLocal(d));
     let fotos;
     try { fotos = await lerFotos(d.fotos, arquivos); } catch (e) { if (e instanceof ErroFoto) return erro(res, 400, e.message); throw e; }
     const cfg = await lerConfig();
@@ -367,7 +392,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
                      melhor_horario = $7, sgo_categoria = $8 WHERE id = $1`,
       [id, o.origem, d.idExterno, d.nome, d.contato || null, d.local || null, d.ti.melhorHorario || null, d.semTi ? null : d.ti.categoria]);
       await query(`INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value) VALUES ($1, $2, 'integracao', $3, $4)`,
-        [id, user.id, o.nome, `Criado pela API do ${o.nome} · pedido ${d.idExterno} · ${d.nome}`]);
+        [id, user.id, o.nome, `Criado pela API do ${o.nome} · pedido ${d.idExterno} · ${d.nome}${d.unidade ? ` · ${d.unidade}` : ''}${d.cnpj ? ` · CNPJ ${cnpjUtil.formatar(d.cnpj)}` : ''}`]);
       await guardarFotos(id, user.id, fotos);
     } catch (e) {
       // não fica chamado pela metade: desfaz e o SGO manda de novo
@@ -375,7 +400,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       try { fs.rmSync(path.join(config.uploadsDir, 'tickets', String(id)), { recursive: true, force: true }); } catch { /* ok */ }
       throw e;
     }
-    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
+    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, local: { nome: loc.name, cnpj: loc.cnpj || null }, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
   } finally {
     await trava.query('SELECT pg_advisory_unlock(hashtext($1))', [`sgo:${o.origem}:${d.idExterno}`]).catch(() => {});
     trava.release();
@@ -432,6 +457,144 @@ router.post('/chamados/:idExterno/avaliacao', seguro(async (req, res) => {
     await notify.createInApp(t.assigned_user_id, `#${t.id} reaberto pelo ${o.nome}`, texto, t.id).catch(() => {});
   }
   return res.json({ ok: true, situacao: 'REABERTO' });
+}));
+
+// ---------------- consultas para montar a tela do gerente ----------------
+const NOME_TELA = {
+  computador: 'Computador com problema', internet: 'Internet ou rede', sistema: 'Sistema ou programa', impressora: 'Impressora ou impressão',
+  acesso: 'Acesso ou senha', fiscal: 'Nota fiscal / certificado', periferico: 'Equipamentos ou periféricos', eletrico: 'Problemas elétricos',
+  materiais: 'Requisição de materiais', manutencao: 'Solicitar manutenção', outro: 'Outro assunto de TI',
+};
+const PEDE_TEXTO = { outro: 'obrigatorio', sozinho: 'recomendado' };
+router.get('/catalogo', seguro(async (req, res) => {
+  const cats = await categoriasDoPerfil(null);
+  const categorias = CATEGORIAS.map((cod) => {
+    const c = acharCategoria(cats, cod);
+    return c ? { codigo: cod, nome: cod === 'outro' ? NOME_TELA.outro : c.name, pedeEquipamento: cod === 'manutencao' ? 'obrigatorio' : PEDE_EQUIP.includes(cod) ? 'sim' : 'nao' } : null;
+  }).filter(Boolean);
+  const cfg = await lerConfig();
+  const niveis = (await query('SELECT name, description, priority FROM impact_levels WHERE active AND profile_id IS NULL ORDER BY priority')).rows;
+  const prioridades = ['critica', 'alta', 'normal', 'baixa'].map((cod) => {
+    const p = Number(cfg.prioridades[cod]);
+    const n = niveis.find((x) => x.priority === p) || niveis.slice().sort((a, b) => Math.abs(a.priority - p) - Math.abs(b.priority - p))[0];
+    return { codigo: cod, urgencia: n ? n.name : null, descricao: n ? n.description || null : null };
+  });
+  const materiais = (await query(`SELECT name, unit, tipo FROM materials WHERE active
+    ORDER BY CASE tipo WHEN 'equipamento' THEN 1 WHEN 'periferico' THEN 2 ELSE 3 END, sort_order, name`)).rows.map((m) => {
+    const n = normal(m.name);
+    return { nome: m.name, tipo: m.tipo || 'periferico', unidade: m.unit || 'un',
+      pedeMetros: m.tipo === 'periferico' && /\bcabo/.test(n), pedeImpressora: /toner|cartucho|cilindro|drum|unidade de imagem|fotocondutor/.test(n) };
+  });
+  const motivosEncerramento = Object.entries(tickets.MOTIVOS_USUARIO).map(([codigo, nome]) => ({
+    codigo, nome, pedeTexto: PEDE_TEXTO[codigo] || 'nao', pedeRef: codigo === 'repetido', precisaTecnico: codigo === 'resolvido' }));
+  res.json({ ok: true, categorias, prioridades, materiais, motivosEncerramento });
+}));
+
+router.get('/locais', seguro(async (req, res) => {
+  const { rows } = await query('SELECT cnpj, name, city, state FROM locations WHERE active AND cnpj IS NOT NULL ORDER BY name');
+  res.json({ ok: true, locais: rows.map((l) => ({ cnpj: l.cnpj, cnpjFormatado: cnpjUtil.formatar(l.cnpj), nome: l.name, cidade: l.city || null, uf: l.state || null })) });
+}));
+
+router.get('/locais/:cnpj/equipamentos', seguro(async (req, res) => {
+  const c = cnpjUtil.normalizar(req.params.cnpj);
+  if (!cnpjUtil.valido(c)) return erro(res, 400, 'cnpj inválido: confira os 14 caracteres.');
+  const loc = (await query('SELECT id, name FROM locations WHERE active AND cnpj = $1', [c])).rows[0];
+  if (!loc) return erro(res, 404, `CNPJ ${cnpjUtil.formatar(c)} não está cadastrado na Central de Serviços. Avise a TI.`);
+  const { rows } = await query(
+    `SELECT name, type, asset_tag, etiqueta_empresa FROM assets
+      WHERE location_id = $1 AND status NOT IN ('DISPOSED','LOST','STOCK','READY','ORDERED')
+        AND (asset_tag IS NOT NULL OR etiqueta_empresa IS NOT NULL)
+      ORDER BY type, name, asset_tag`, [loc.id]);
+  res.json({ ok: true, local: { nome: loc.name, cnpj: c }, equipamentos: rows.map((a) => ({
+    nome: a.name, tipo: a.type, etiquetaOrcim: a.asset_tag || null, etiquetaEmpresa: a.etiqueta_empresa || null,
+    impressora: a.type === 'PRINTER' || /impressora|multifuncional/.test(normal(a.name)) })) });
+}));
+
+router.get('/calendario', seguro(async (req, res) => {
+  const ok = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(s));
+  const de = req.query.de === undefined ? hojeSP() : String(req.query.de);
+  const ate = req.query.ate === undefined ? new Date(Date.parse(de) + 60 * 86400000).toISOString().slice(0, 10) : String(req.query.ate);
+  if (!ok(de) || !ok(ate)) return erro(res, 400, 'de e ate no formato AAAA-MM-DD.');
+  const dias = (Date.parse(ate) - Date.parse(de)) / 86400000;
+  if (dias < 0 || dias > 120) return erro(res, 400, 'Período de até 120 dias, com de antes de ate.');
+  const { rows } = await query(
+    `SELECT to_char(needed_by, 'YYYY-MM-DD') AS dia, count(*)::int AS n FROM tickets
+      WHERE needed_by BETWEEN $1 AND $2 AND status IN (1,2,3,4) GROUP BY 1 ORDER BY 1`, [de, ate]);
+  const porDia = {};
+  rows.forEach((r) => { porDia[r.dia] = r.n; });
+  res.json({ ok: true, de, ate, dias: porDia });
+}));
+
+// ---------------- notificações dos chamados desta origem ----------------
+//   O usuário da integração recebe os avisos de quem abriu (e, como gestor da empresa, de outros chamados):
+//   aqui saem só os dos chamados que vieram deste SGO, em ordem de id.
+const TIPOS_AVISO = ['aberto', 'tecnico', 'situacao', 'comentario', 'item', 'previsao', 'manutencao', 'visita'];
+function tipoDoAviso(n) {
+  if (TIPOS_AVISO.includes(n.tipo)) return n.tipo;
+  const s = normal(n.title);
+  if (/aberto com sucesso/.test(s)) return 'aberto';
+  if (/previsao/.test(s)) return 'previsao';
+  if (/manutencao/.test(s)) return 'manutencao';
+  if (/rota da ti/.test(s)) return 'visita';
+  if (/seu pedido/.test(s)) return 'item';
+  if (/mensagem|citou voce/.test(s)) return 'comentario';
+  if (/atribuido/.test(s)) return 'tecnico';
+  return 'situacao';
+}
+router.get('/notificacoes', seguro(async (req, res) => {
+  const o = req.integ;
+  const desde = req.query.desde === undefined || req.query.desde === '' ? 0 : Number(req.query.desde);
+  if (!Number.isInteger(desde) || desde < 0) return erro(res, 400, 'desde precisa ser o id da última notificação recebida (0 na primeira vez).');
+  const { rows } = await query(
+    `SELECT n.id, n.title, n.message, n.tipo, n.created_at, t.id AS ticket_id, t.id_externo
+       FROM inapp_notifications n JOIN tickets t ON t.id = n.ticket_id
+      WHERE n.user_id = $1 AND t.origem = $2 AND n.id > $3
+      ORDER BY n.id LIMIT 500`, [o.userId, o.origem, desde]);
+  const notificacoes = rows.map((n) => ({
+    id: Number(n.id), numero: `#${n.ticket_id}`, idExterno: n.id_externo, tipo: tipoDoAviso(n),
+    titulo: n.title, texto: n.message || '', criadoEm: new Date(n.created_at).toISOString() }));
+  res.json({ ok: true, notificacoes, ultimoId: notificacoes.length ? notificacoes.at(-1).id : desde });
+}));
+
+// ---------------- o próprio gerente encerra ----------------
+//   Mesmos motivos e regras de quem abriu o chamado pela Central (encerrar-usuario): o texto vai para a conversa do chamado
+//   e o técnico (ou a coordenação) é avisado.
+router.post('/chamados/:idExterno/encerrar', seguro(async (req, res) => {
+  const o = req.integ;
+  const b = req.body || {};
+  const t = (await query('SELECT id, status, assigned_user_id, requester_id, entity_id, solicitante_nome FROM tickets WHERE origem = $1 AND id_externo = $2',
+    [o.origem, String(req.params.idExterno)])).rows[0];
+  if (!t) return erro(res, 404, 'Pedido não encontrado para esta origem.');
+  if (![1, 2, 3, 4].includes(Number(t.status))) return erro(res, 409, 'Este pedido já foi encerrado.');
+  const motivo = String(b.motivo || '');
+  if (!tickets.MOTIVOS_USUARIO[motivo]) return erro(res, 400, `motivo inválido: use ${Object.keys(tickets.MOTIVOS_USUARIO).join(', ')}.`);
+  const texto = String(b.texto || '').trim().slice(0, 1000);
+  if (motivo === 'outro' && !texto) return erro(res, 400, 'Em outro, informe o texto.');
+  const corpo = { motivo, nota: texto, confirmar: !!b.confirmar };
+  if (motivo === 'resolvido') {
+    if (!t.assigned_user_id) return erro(res, 422, 'Este pedido ainda não tem técnico: use outro motivo (ex.: sozinho).');
+    corpo.tecnico_id = String(t.assigned_user_id);
+  }
+  if (motivo === 'repetido') {
+    const ref = String(b.ref || '').trim();
+    if (!ref) return erro(res, 400, 'Em repetido, informe ref: o idExterno ou o número (#12) do outro pedido.');
+    const porId = (await query('SELECT id FROM tickets WHERE origem = $1 AND id_externo = $2', [o.origem, ref])).rows[0];
+    corpo.ref = porId ? `#${porId.id}` : ref;
+  }
+  const base = await usuarioDaOrigem(o.userId, t.entity_id);
+  if (!base) return erro(res, 500, 'Integração sem usuário configurado. Peça à TI para gerar a chave de novo.');
+  const autor = String((b.autor && b.autor.nome) || t.solicitante_nome || '').trim().slice(0, 120);
+  const user = { ...base, name: autor ? `${autor} (${o.nome})` : o.nome };
+  const r = await pelaTela(tickets.encerrarPeloUsuario, user, corpo, { id: String(t.id) });
+  if (r.status === 409 && r.body && r.body.em_atendimento) {
+    return res.status(409).json({ erro: r.body.error, emAtendimento: true, tecnico: r.body.tecnico || null });
+  }
+  if (r.status >= 400) {
+    const msg = (r.body && (r.body.error || r.body.erro)) || 'Não foi possível encerrar.';
+    return erro(res, r.status === 403 ? 403 : r.status >= 500 ? 500 : 422, msg);
+  }
+  const novo = Number(r.body && r.body.status);
+  return res.json({ ok: true, numero: `#${t.id}`, situacao: novo === 5 ? 'AGUARDANDO_AVALIACAO' : 'ENCERRADO' });
 }));
 
 // erros inesperados: resposta curta em português (sem detalhes internos)

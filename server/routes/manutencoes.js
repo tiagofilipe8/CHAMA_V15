@@ -165,7 +165,7 @@ router.patch('/:id(\\d+)', async (req, res) => {
     quem.delete(String(user.id));
     for (const uid of quem) {
       await notify.createInApp(uid, `Manutenção de ${m.name}: ${ETAPAS[novo].toLowerCase()}`,
-        `${m.name}${m.asset_tag ? ` (${m.asset_tag})` : ''} · ${ETAPAS[novo]}`, m.ticket_id, m.ticket_id ? '#/meus-pedidos' : '#/manutencao').catch(() => {});
+        `${m.name}${m.asset_tag ? ` (${m.asset_tag})` : ''} · ${ETAPAS[novo]}`, m.ticket_id, m.ticket_id ? '#/meus-pedidos' : '#/manutencao', 'manutencao').catch(() => {});
     }
   }
   res.json({ ok: true });

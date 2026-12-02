@@ -172,7 +172,7 @@ async function ligarSugestao(tmId, mat, user) {
   const texto = `A sugestão virou material cadastrado: ${tm.quantity} ${mat.unit || 'un'} · ${mat.name}. Já está no pedido.`;
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [t.id, user.id, `Requisição de materiais — ${texto}`]);
   if (t.requester_id && String(t.requester_id) !== String(user.id)) {
-    await notify.createInApp(t.requester_id, `Seu pedido #${t.id}: o item que você sugeriu foi cadastrado`, texto, t.id, '#/meus-pedidos').catch(() => {});
+    await notify.createInApp(t.requester_id, `Seu pedido #${t.id}: o item que você sugeriu foi cadastrado`, texto, t.id, '#/meus-pedidos', 'item').catch(() => {});
   }
 }
 

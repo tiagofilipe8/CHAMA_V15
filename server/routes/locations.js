@@ -5,6 +5,8 @@ const {
   requireAuth, isMaster, isLocalAdmin, isStaff, canAccessEntity, entityIdsOf, has,
 } = require('../middleware/auth');
 
+const cnpjUtil = require('../services/cnpj');
+
 const router = express.Router();
 router.use(requireAuth);
 
@@ -50,7 +52,7 @@ function readBody(body) {
     return Number.isFinite(n) && Math.abs(n) <= lim ? Math.round(n * 1e6) / 1e6 : NaN;
   };
   return {
-    name: clean(b.name), code: clean(b.code), address: clean(b.address), cep: lerCep(b.cep),
+    name: clean(b.name), code: clean(b.code), address: clean(b.address), cep: lerCep(b.cep), cnpj: cnpjUtil.ler(b.cnpj),
     city: clean(b.city), state: clean(b.state), active: b.active,
     latitude: coord(b.latitude, 90), longitude: coord(b.longitude, 180),
   };
@@ -62,7 +64,9 @@ function lerCep(v) {
   if (!dig) return null;
   return dig.length === 8 ? `${dig.slice(0, 5)}-${dig.slice(5)}` : NaN;
 }
-const cepErro = (b) => (Number.isNaN(b.cep) ? 'CEP inválido: use 8 números (ex.: 30516-120).' : null);
+const cepErro = (b) => (Number.isNaN(b.cep) ? 'CEP inválido: use 8 números (ex.: 30516-120).'
+  : Number.isNaN(b.cnpj) ? 'CNPJ inválido: confira os 14 caracteres (ex.: 11.222.333/0001-81).' : null);
+const CNPJ_REPETIDO = 'Já existe uma localização ativa com esse CNPJ.';
 const coordErro = (b) => (Number.isNaN(b.latitude) ? 'Latitude inválida (de -90 a 90, ex.: -23.550520).'
   : Number.isNaN(b.longitude) ? 'Longitude inválida (de -180 a 180, ex.: -46.633308).'
     : ((b.latitude == null) !== (b.longitude == null) && b.latitude !== undefined && b.longitude !== undefined)
@@ -101,16 +105,17 @@ router.post('/', async (req, res) => {
   if (puErr) return res.status(422).json({ error: puErr });
   try {
     const { rows } = await query(
-      `INSERT INTO locations (entity_id, name, code, address, city, state, active, latitude, longitude, cep)
-       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, TRUE), $8, $9, $10) RETURNING *`,
+      `INSERT INTO locations (entity_id, name, code, address, city, state, active, latitude, longitude, cep, cnpj)
+       VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, TRUE), $8, $9, $10, $11) RETURNING *`,
       [entityId, b.name, b.code || null, b.address || null, b.city || null, b.state || null,
-       b.active === undefined ? true : !!b.active, b.latitude ?? null, b.longitude ?? null, b.cep ?? null]);
+       b.active === undefined ? true : !!b.active, b.latitude ?? null, b.longitude ?? null, b.cep ?? null, b.cnpj ?? null]);
     if (req.body?.posto_user) await criarUsuarioPosto(req.body.posto_user, rows[0]);
     res.status(201).json(rows[0]);
   } catch (err) {
     if (String(err.message).includes('uq_locations_entity_name')) {
       return res.status(409).json({ error: 'Já existe uma localização com esse nome nesta empresa.' });
     }
+    if (String(err.message).includes('uq_locations_cnpj_ativo')) return res.status(409).json({ error: CNPJ_REPETIDO });
     res.status(400).json({ error: 'Não foi possível criar a localização.', details: err.message });
   }
 });
@@ -129,7 +134,7 @@ router.patch('/:id', async (req, res) => {
   }
   const cepErr = cepErro(b);
   if (cepErr) return res.status(422).json({ error: cepErr });
-  ['code', 'address', 'city', 'state', 'cep'].forEach((k) => { if (b[k] !== undefined) add(`${k} = ?`, b[k]); });
+  ['code', 'address', 'city', 'state', 'cep', 'cnpj'].forEach((k) => { if (b[k] !== undefined) add(`${k} = ?`, b[k]); });
   const cErr = coordErro(b);
   if (cErr) return res.status(422).json({ error: cErr });
   ['latitude', 'longitude'].forEach((k) => { if (b[k] !== undefined) add(`${k} = ?`, b[k]); });
@@ -152,6 +157,7 @@ router.patch('/:id', async (req, res) => {
     if (String(err.message).includes('uq_locations_entity_name')) {
       return res.status(409).json({ error: 'Já existe uma localização com esse nome nesta empresa.' });
     }
+    if (String(err.message).includes('uq_locations_cnpj_ativo')) return res.status(409).json({ error: CNPJ_REPETIDO });
     res.status(400).json({ error: 'Não foi possível atualizar.', details: err.message });
   }
 });

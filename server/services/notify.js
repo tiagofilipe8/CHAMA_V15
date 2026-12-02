@@ -118,13 +118,13 @@ async function summary(ticket) {
   };
 }
 
-async function createInApp(userId, title, message, ticketId = null, link = null) {
+async function createInApp(userId, title, message, ticketId = null, link = null, tipo = null) {
   // todo aviso de um chamado leva o número dele no título (no sininho e, pela integração, no SGO, o chamado é achado por ele)
   let ttl = String(title || '');
   if (ticketId && !new RegExp(`#${ticketId}(?!\\d)`).test(ttl)) ttl = `#${ticketId} · ${ttl}`;
   const { rows } = await query(
-    `INSERT INTO inapp_notifications (user_id, ticket_id, title, message, link)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`, [userId, ticketId, ttl, message, link]);
+    `INSERT INTO inapp_notifications (user_id, ticket_id, title, message, link, tipo)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, [userId, ticketId, ttl, message, link, tipo]);
   realtime.emitToUsers([userId], 'notification:new', rows[0]);
   return rows[0];
 }
@@ -164,6 +164,11 @@ async function getAdminsAndTechs() {
   return rows;
 }
 
+// o tipo de cada aviso (a integração do SGO repassa ao gerente): aberto, tecnico, situacao, comentario, item, previsao, manutencao, visita
+const TIPO_DO_EVENTO = {
+  'ticket.created': 'novo', 'ticket.created.confirmation': 'aberto', 'status.changed': 'situacao', 'ticket.assigned': 'tecnico',
+  'comment.added': 'comentario', 'estimate.changed': 'previsao', 'approval.requested': 'situacao', 'approval.responded': 'situacao',
+};
 // Central de envio: email + whatsapp + in-app + socket
 async function deliver({ ticket, event, recipients, title, subject, message, ticketMsg }) {
   const settings = await settingsStore.getAll();
@@ -187,7 +192,7 @@ async function deliver({ ticket, event, recipients, title, subject, message, tic
     const ttl = typeof title === 'function' ? title(ticket, r) : String(title || '');
     const subj = typeof subject === 'function' ? subject(ticket, r) : String(subject || ttl);
 
-    await createInApp(r.id, ttl, msgText, ticket.id).catch(() => {});
+    await createInApp(r.id, ttl, msgText, ticket.id, null, TIPO_DO_EVENTO[event] || null).catch(() => {});
 
     if (emailOn && !isPreview() && r.email) {
       const html = `<div style="font-family:Arial,sans-serif;line-height:1.6">

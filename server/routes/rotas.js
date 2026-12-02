@@ -159,7 +159,7 @@ async function avisar(req, planoId, v, locais, titulo) {
   for (const c of chamados.rows) {
     if (jaAvisados.has(String(c.requester_id))) continue;
     await notify.createInApp(c.requester_id, `${titulo.replace('o seu local', 'o local do chamado')}: ${dataBR(v.data)}`,
-      `${c.local}${v.tecnico ? ` · técnico: ${v.tecnico.name}` : ''}${v.nota ? ` · ${v.nota}` : ''}`, c.id, `#/tickets/${c.id}`).catch(() => {});
+      `${c.local}${v.tecnico ? ` · técnico: ${v.tecnico.name}` : ''}${v.nota ? ` · ${v.nota}` : ''}`, c.id, `#/tickets/${c.id}`, 'visita').catch(() => {});
   }
 }
 

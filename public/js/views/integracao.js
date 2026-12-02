@@ -15,6 +15,25 @@ Views.integracao = async function integracao(el) {
     ['normal', 'Normal', 'dá para esperar um pouco'],
     ['baixa', 'Baixa', 'sem pressa'],
   ];
+  // o que o SGO pode chamar (todas com a chave no cabeçalho x-sge-chave)
+  const CHAMADAS = [
+    ['GET /catalogo', 'Categorias, urgências, materiais e motivos de encerramento, para a tela do gerente.'],
+    ['GET /locais', 'Os locais com CNPJ cadastrado (para conferir com os do SGO).'],
+    ['GET /locais/{cnpj}/equipamentos', 'Equipamentos em uso no local, com as etiquetas da ORCIM e da empresa.'],
+    ['GET /calendario', 'Quantos chamados precisam ficar prontos em cada dia (para escolher a data).'],
+    ['POST /chamados', 'Abre o chamado no local cujo CNPJ bate com o do gerente.'],
+    ['GET /notificacoes?desde=', 'Os avisos dos chamados do SGO, com o número do chamado.'],
+    ['POST /chamados/{id}/encerrar', 'O próprio gerente encerra, com o motivo e o texto.'],
+    ['GET /chamados?desde=', 'O andamento dos pedidos (situação, itens, manutenção).'],
+  ];
+  // quantos locais já têm CNPJ (sem CNPJ, o pedido do SGO daquele local não acha onde abrir)
+  function locaisCnpj() {
+    const l = dados.locais || {};
+    if (!l.total) return '';
+    const todos = l.com_cnpj === l.total;
+    return `<div class="small mt-2 ${todos ? 'text-success' : 'text-warning-emphasis'}"><i class="bi ${todos ? 'bi-check-circle' : 'bi-exclamation-triangle'} me-1"></i>
+      CNPJ cadastrado em <b>${l.com_cnpj} de ${l.total}</b> locais ativos.${todos ? '' : ` Faltam: ${esc(l.sem_cnpj || '')}. <a href="#/admin/locations">Cadastrar em Localizações</a>`}</div>`;
+  }
   const SITUACOES = [
     ['RECEBIDO', 'chegou e está na fila'],
     ['COM_TECNICO', 'já tem técnico responsável'],
@@ -89,7 +108,7 @@ Views.integracao = async function integracao(el) {
     const exemplo = `curl -X POST "${base}/chamados" \\
   -H "x-sge-chave: SUA_CHAVE" \\
   -H "Content-Type: application/json" \\
-  -d '{"idExterno":"TESTE-1","unidade":"Nome do posto","solicitante":{"nome":"Fulano"},
+  -d '{"idExterno":"TESTE-1","cnpj":"11.222.333/0001-81","solicitante":{"nome":"Fulano"},
        "descricao":"Teste da integração: pode cancelar","prioridade":"baixa"}'`;
     el.innerHTML = `
       <div style="max-width:1060px">
@@ -103,6 +122,7 @@ Views.integracao = async function integracao(el) {
             <div class="small text-muted">Cada SGO tem a sua chave e manda no cabeçalho <code>x-sge-chave</code>. A chave só aparece na hora em que é gerada:
               aqui fica guardada apenas uma impressão dela, então ninguém consegue ler a chave depois, nem pelo banco.
               Trocar a chave derruba a anterior na hora.</div>
+            ${locaisCnpj()}
           </div>
         </div>
 
@@ -141,12 +161,20 @@ Views.integracao = async function integracao(el) {
                 </table>
               </div>
             </div>
+            <div class="card panel-card mb-3">
+              <div class="card-header"><i class="bi bi-diagram-3 me-1"></i> O que o SGO pode chamar</div>
+              <div class="card-body p-0">
+                <table class="table table-sm mb-0 info-table">
+                  <tbody>${CHAMADAS.map(([c, d]) => `<tr><th><code>${esc(c)}</code></th><td>${d}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+            </div>
             <div class="card panel-card">
               <div class="card-header d-flex align-items-center"><i class="bi bi-terminal me-1"></i> Teste rápido
                 <button class="btn btn-sm btn-link ms-auto p-0" id="ig-copiar-ex"><i class="bi bi-clipboard"></i> Copiar</button></div>
               <div class="card-body">
                 <pre class="integ-pre mb-2">${esc(exemplo)}</pre>
-                <div class="form-text">Troque <code>SUA_CHAVE</code> e o nome do posto. Mandar de novo o mesmo <code>idExterno</code> não cria outro chamado: volta o mesmo número.</div>
+                <div class="form-text">Troque <code>SUA_CHAVE</code> e o CNPJ (de um local cadastrado em Localizações). Mandar de novo o mesmo <code>idExterno</code> não cria outro chamado: volta o mesmo número.</div>
               </div>
             </div>
           </div>

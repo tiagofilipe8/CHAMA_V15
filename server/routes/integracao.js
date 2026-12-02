@@ -47,7 +47,11 @@ router.get('/', seguro(async (req, res) => {
       pedidos: c.pedidos || 0, abertos: c.abertos || 0, avaliados: c.avaliados || 0, ultimo_pedido: c.ultimo_pedido || null };
   });
   const urgencias = (await query(`SELECT DISTINCT ON (priority) priority, name FROM impact_levels WHERE active AND profile_id IS NULL ORDER BY priority, sort_order, id`)).rows;
-  res.json({ origens, config: await lerConfig(), urgencias });
+  // CNPJ: o SGO acha o local do gerente por ele
+  const locais = (await query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE cnpj IS NOT NULL)::int AS com_cnpj,
+                                       string_agg(name, ', ' ORDER BY name) FILTER (WHERE cnpj IS NULL) AS sem_cnpj
+                                FROM locations WHERE active`)).rows[0];
+  res.json({ origens, config: await lerConfig(), urgencias, locais });
 }));
 
 router.post('/:origem/chave', seguro(async (req, res) => {
