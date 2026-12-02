@@ -10,6 +10,10 @@ const Ajuda = (() => {
   // chave: o endereço do menu sem o "?..." (ou um nome especial: abrir-chamado, meus-chamados)
   //   cada processo: [id, nome, o que é, permissão (opcional: só aparece para quem tem)]
   const PROCESSOS = {
+    '#/feedback': [
+      ['feedback-mandar', 'Mandar um feedback', 'Dúvida, reclamação, sugestão ou algo que não funcionou.'],
+      ['feedback-ler', 'Ler os feedbacks', 'Tudo o que mandaram (só o administrador mestre).', 'mestre'],
+    ],
     'abrir-chamado': [
       ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, contar o que aconteceu e enviar.'],
       ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens: para o seu local, para você, para outra pessoa ou outro local.'],
@@ -124,7 +128,7 @@ const Ajuda = (() => {
   };
   const tutoriais = {}; // id do processo -> função que guia a pessoa (tutoriais.js)
   // os processos de um menu que esta pessoa pode fazer
-  const processos = (chave) => (PROCESSOS[chave] || []).filter(([, , , perm]) => !perm || Roles.can(API.user || {}, perm));
+  const processos = (chave) => (PROCESSOS[chave] || []).filter(([, , , perm]) => !perm || (perm === 'mestre' ? Roles.isMaster(API.user || {}) : Roles.can(API.user || {}, perm)));
   let painel = null;
   let botaoAberto = null;
   const chaveDe = (a) => (a.classList.contains('nav-cta') ? 'abrir-chamado' : a.id === 'nav-mine' ? 'meus-chamados' : String(a.getAttribute('href') || '').split('?')[0]);

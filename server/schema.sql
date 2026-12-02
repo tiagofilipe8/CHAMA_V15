@@ -1247,3 +1247,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_assets_etiqueta_empresa ON assets (entity_i
 UPDATE assets a SET asset_tag = upper(a.asset_tag)
  WHERE a.asset_tag <> upper(a.asset_tag)
    AND NOT EXISTS (SELECT 1 FROM assets b WHERE b.id <> a.id AND upper(b.asset_tag) = upper(a.asset_tag));
+
+-- Menu de feedback (semanas de teste, 02/12/2026): dúvidas, reclamações e sugestões sobre o sistema; só o administrador mestre lê
+CREATE TABLE IF NOT EXISTS feedbacks (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  user_nome TEXT,
+  perfil TEXT,
+  local_nome TEXT,
+  tipo TEXT NOT NULL DEFAULT 'outro',
+  texto TEXT NOT NULL,
+  tela TEXT,
+  tela_nome TEXT,
+  lido BOOLEAN NOT NULL DEFAULT FALSE,
+  lido_em TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_feedbacks_data ON feedbacks (created_at DESC);

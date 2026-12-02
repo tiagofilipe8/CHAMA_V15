@@ -35,6 +35,7 @@ const orcimRoutes = require('./routes/orcim');
 const rotaRoutes = require('./routes/rotas');
 const relatorioRoutes = require('./routes/relatorios');
 const manutencaoRoutes = require('./routes/manutencoes');
+const feedbackRoutes = require('./routes/feedback');
 const backupService = require('./services/backup');
 const maintenanceAlerts = require('./services/maintenanceAlerts');
 
@@ -97,6 +98,7 @@ app.use('/api/orcim', orcimRoutes);
 app.use('/api/rotas', rotaRoutes);
 app.use('/api/relatorios', relatorioRoutes);
 app.use('/api/manutencoes', manutencaoRoutes);
+app.use('/api/feedback', feedbackRoutes);
 
 // Garante que handlers assincronos lancados virem resposta 500 (nao crash)
 const wrapAsync = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);

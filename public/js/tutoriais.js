@@ -22,6 +22,19 @@
   const INV = '#/inventario-teste/inventario';
   const ORC = '#/inventario-teste/orcim';
 
+  // ---------- Menu de feedback ----------
+  def('feedback-mandar', [
+    { ir: '#/feedback', alvo: '.fb-intro', titulo: 'Para que serve', texto: 'Nestas semanas de teste, conte qualquer coisa sobre o sistema. Só o administrador lê.' },
+    { alvo: '.fb-tipos', titulo: 'O tipo', texto: 'Dúvida, reclamação, sugestão, algo que não funcionou ou outro.' },
+    { alvo: '#fb-texto', titulo: 'Escreva', texto: 'Do jeito que vier: o que você tentou fazer, o que aconteceu, o que esperava.' },
+    { alvo: '#fb-tela', titulo: 'A tela', texto: 'Vai junto a tela em que você estava antes de abrir o feedback. Não é sobre ela? <b>não é sobre ela</b>.' },
+    { alvo: '#fb-enviar', titulo: 'Enviar', texto: 'Pode mandar quantos quiser.' },
+  ]);
+  def('feedback-ler', [
+    { ir: '#/feedback', alvo: '.fb-lista-card', titulo: 'Os feedbacks', texto: 'Tudo o que mandaram, do mais novo para o mais velho, com quem mandou e a tela. Cada um novo também chega no sininho.' },
+    { alvo: '[data-fb-sit]', titulo: 'Não lidos ou todos', texto: 'Marque como lido o que você já viu; o número no menu mostra os não lidos.' },
+  ]);
+
   // ---------- Abrir chamado ----------
   def('chamado-abrir', [
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },

@@ -19,6 +19,8 @@ function buildNav(u) {
     if (lista.length) items.push({ group: titulo, g }, ...lista.map((i) => ({ ...i, g })));
   };
 
+  // Menu de feedback (semanas de teste): bem no topo, para todo mundo; só o administrador mestre lê os feedbacks
+  items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback', desc: 'Semanas de teste: conte dúvidas, problemas e sugestões' });
   // Abrir chamado: a acao principal do sistema, sempre no topo do menu e em destaque
   if (can('ticket.create')) items.push({ cta: true, href: '#/new', icon: 'bi-plus-lg', label: 'Abrir chamado' });
   // Meus chamados (os que abri e os que estao comigo), logo abaixo, com sininho de novidade.
@@ -112,6 +114,7 @@ function pageTitleFromPath() {
     '/team-tickets': 'Chamados da Equipe',
     '/mine': 'Meus chamados',
     '/meus-pedidos': 'Meus pedidos',
+    '/feedback': 'Menu de feedback',
     '/atendimento': 'Meu atendimento',
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
@@ -171,6 +174,7 @@ function pageDescFromPath() {
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu e os que estão com você. O sininho marca os que tiveram novidade.',
+    '/feedback': 'Semanas de teste: escreva dúvidas, reclamações e sugestões sobre o sistema. Só o administrador mestre lê.',
     '/meus-pedidos': 'Acompanhe o que você pediu: entregas de material (pedido, comprado, na ORCIM, a caminho, entregue) e manutenções de itens (a buscar, em conserto, voltando, devolvido).',
     '/team-tickets': 'Os chamados de todas as pessoas das empresas que você acompanha.',
     '/new': 'Conte o problema e onde ele está. A equipe de TI recebe o chamado na hora.',
@@ -257,6 +261,9 @@ function renderNav() {
   items.forEach((it) => {
     if (it.cta) {
       html += `<a class="nav-cta" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
+    } else if (it.feedback) {
+      html += `<a class="nav-item nav-feedback" id="nav-feedback" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
+        + `<b class="nav-fb-n d-none" title="Feedbacks não lidos"></b><small class="nav-fb-desc">${esc(it.desc)}</small></a>`;
     } else if (it.top) {
       html += `<a class="nav-item nav-top" id="nav-mine" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
         + '<span class="nav-bell d-none" title="Seus chamados tiveram novidade"><i class="bi bi-bell-fill"></i><b></b></span></a>';
@@ -287,6 +294,7 @@ function renderNav() {
   });
   fecha();
   nav.innerHTML = html;
+  if (window.FeedbackNav) FeedbackNav.contar();
   // o "?" ao lado de cada item: abre a ajuda com os processos daquele menu (public/js/ajuda.js)
   if (window.Ajuda) Ajuda.marcar(nav);
   montarAbas(items);
@@ -338,6 +346,7 @@ function moduloAtual() {
   if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao')) return ['Sistema', 'tg-gray', 'bi-gear'];
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
+  if (p.startsWith('/feedback')) return ['Feedback', 'tg-amber', 'bi-megaphone'];
   if (p.startsWith('/causas') || p.startsWith('/relatorios')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
   return ['Atendimento', 'tg-blue', 'bi-headset'];
 }
@@ -356,6 +365,7 @@ function migalhasDoCaminho() {
     Cadastros: can('users.manage') ? '#/admin/users' : null,
     Sistema: Roles.isMaster(u) ? '#/admin/settings' : null,
     Relatórios: can('ticket.rating') ? '#/causas' : '#/relatorios',
+    Feedback: '#/feedback',
     Chat: '#/chat',
     'Minha conta': '#/perfil',
   }[grupo] || null;
@@ -505,6 +515,7 @@ const routes = [
   { re: /^#\/pedidos$/, view: () => Views.pedidos },
   { re: /^#\/manutencao$/, view: () => Views.manutencao },
   { re: /^#\/meus-pedidos(\?.*)?$/, view: () => Views.meusPedidos },
+  { re: /^#\/feedback$/, view: () => Views.feedback },
   { re: /^#\/orcim$/, view: () => () => { location.replace('#/inventario-teste/orcim'); } }, // a página antiga saiu: a aba Estoque da ORCIM
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },
