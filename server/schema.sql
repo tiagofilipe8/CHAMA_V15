@@ -1300,3 +1300,24 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sgo_unidade TEXT;
 --   aviso na hora (opcional): o endereço do SGO e a chave que a Central manda no cabeçalho x-central-chave
 ALTER TABLE integracao_chaves ADD COLUMN IF NOT EXISTS aviso_url TEXT;
 ALTER TABLE integracao_chaves ADD COLUMN IF NOT EXISTS aviso_chave TEXT;
+
+-- Perfis: quem é da ORCIM faz o trabalho de TI, quem é da empresa cliente acompanha (02/12/2026). Uma vez só.
+--   Gestor: sai triagem e técnico, situação e fechar, preço e senhas, mexer em equipamentos;
+--           continua com painel/score/rotas, causas e notas, relatório de custos, estoque e dar baixa.
+--   Moderador: ganha relatório de custos, preço e senhas, assumir e atender chamados.
+--   Técnico: ganha triagem, relatório de custos, mudar a situação de qualquer chamado.
+DO $marco$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'perfis_orcim_empresa') THEN
+    INSERT INTO role_permissions (role_key, permission, allowed, updated_at)
+    SELECT 'manager', p, FALSE, now()
+      FROM unnest(ARRAY['ticket.triage','ticket.assign','ticket.status_any','ticket.resolve_direct','inventory.secrets','inventory.manage']) AS p
+    ON CONFLICT (role_key, permission) DO UPDATE SET allowed = FALSE, updated_at = now();
+    INSERT INTO role_permissions (role_key, permission, allowed, updated_at)
+    SELECT r, p, TRUE, now()
+      FROM (VALUES ('manager','dashboard.view'), ('manager','ticket.rating'), ('manager','stock.report'), ('manager','stock.withdraw'),
+                   ('moderator','stock.report'), ('moderator','inventory.secrets'), ('moderator','ticket.take'), ('moderator','ticket.work'),
+                   ('technician','ticket.triage'), ('technician','stock.report'), ('technician','ticket.status_any')) AS v(r, p)
+    ON CONFLICT (role_key, permission) DO UPDATE SET allowed = TRUE, updated_at = now();
+    INSERT INTO schema_marcos (nome) VALUES ('perfis_orcim_empresa');
+  END IF;
+END $marco$;

@@ -87,27 +87,41 @@ const MASTER_ONLY = [
   'Visualização de cargos',
 ];
 
+// Quem é da ORCIM faz o trabalho de TI; quem é da empresa cliente acompanha (02/12/2026, marco perfis_orcim_empresa):
+//   - Moderador: coordena (triagem e técnico) e também atende; vê custos, preço e senhas
+//   - Técnico: atende, faz a triagem e muda a situação de qualquer chamado; vê custos
+//   - Gestor: acompanha a empresa (painel, score, rotas, causas e notas, custos, estoque e dar baixa);
+//     não faz triagem, não escolhe técnico, não muda a situação nem fecha, não vê preço/senhas e não mexe em equipamentos
 const DEFAULTS = {
   moderator: [
-    'ticket.create', 'ticket.view_all', 'ticket.triage', 'ticket.assign',
+    'ticket.create', 'ticket.view_all', 'ticket.triage', 'ticket.assign', 'ticket.take', 'ticket.work',
     'ticket.status_any', 'ticket.resolve_direct', 'ticket.cancel', 'ticket.internal', 'ticket.rating',
-    'dashboard.view', 'inventory.view', 'inventory.manage', 'stock.withdraw', 'stock.transfer',
+    'dashboard.view', 'inventory.view', 'inventory.manage', 'inventory.secrets',
+    'stock.withdraw', 'stock.transfer', 'stock.report',
   ],
   technician: [
-    'ticket.create', 'ticket.view_all', 'ticket.take', 'ticket.work', 'ticket.cancel', 'ticket.resolve_direct',
-    'ticket.internal', 'ticket.rating', 'dashboard.view', 'inventory.view', 'inventory.manage',
-    'inventory.secrets', 'stock.withdraw', 'stock.transfer',
+    'ticket.create', 'ticket.view_all', 'ticket.triage', 'ticket.take', 'ticket.work', 'ticket.status_any',
+    'ticket.cancel', 'ticket.resolve_direct', 'ticket.internal', 'ticket.rating', 'dashboard.view',
+    'inventory.view', 'inventory.manage', 'inventory.secrets', 'stock.withdraw', 'stock.transfer', 'stock.report',
   ],
   // Gestor = chefe da empresa cliente (absorveu o antigo Administrador Local).
   //   Não cadastra usuário, material nem local: os cadastros são da ORCIM (02/12/2026; marco gestor_sem_cadastros)
   manager: [
-    'ticket.create', 'ticket.view_company', 'ticket.triage', 'ticket.assign',
-    'ticket.status_any', 'ticket.resolve_direct', 'ticket.approve', 'ticket.cancel', 'ticket.manager_note',
-    'ticket.rating', 'dashboard.view', 'inventory.view', 'inventory.manage',
-    'inventory.secrets', 'stock.withdraw', 'stock.report',
+    'ticket.create', 'ticket.view_company', 'ticket.approve', 'ticket.cancel', 'ticket.manager_note',
+    'ticket.rating', 'dashboard.view', 'inventory.view', 'stock.withdraw', 'stock.report',
   ],
   // o Usuário vê só o que está em uso no local do seu cadastro (localFixo); o estoque é da equipe (02/12/2026)
   user: ['ticket.create', 'ticket.approve', 'ticket.cancel', 'inventory.view'],
+};
+
+// O que muda nos perfis já gravados (uma vez só, marco perfis_orcim_empresa no schema.sql)
+const AJUSTE_ORCIM_EMPRESA = {
+  tirar: { manager: ['ticket.triage', 'ticket.assign', 'ticket.status_any', 'ticket.resolve_direct', 'inventory.secrets', 'inventory.manage'] },
+  dar: {
+    manager: ['dashboard.view', 'ticket.rating', 'stock.report', 'stock.withdraw'],
+    moderator: ['stock.report', 'inventory.secrets', 'ticket.take', 'ticket.work'],
+    technician: ['ticket.triage', 'stock.report', 'ticket.status_any'],
+  },
 };
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
@@ -118,4 +132,4 @@ function roleKeyOf(user) {
   return user.role;
 }
 
-module.exports = { ROLE_KEYS, PERMISSIONS, MASTER_ONLY, DEFAULTS, ALL_KEYS, roleKeyOf, DEPENDENCIAS, normalizarPerfil };
+module.exports = { ROLE_KEYS, PERMISSIONS, MASTER_ONLY, DEFAULTS, ALL_KEYS, roleKeyOf, DEPENDENCIAS, normalizarPerfil, AJUSTE_ORCIM_EMPRESA };

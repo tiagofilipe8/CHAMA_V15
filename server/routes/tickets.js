@@ -178,9 +178,10 @@ function emitUpdate(ticket, s) {
   if (ticket.entity_id) realtime.emitToEntities([ticket.entity_id], 'ticket:update', s);
 }
 
-// Quem faz triagem (admin, admin local, moderador) vira o moderador do chamado
+// Quem coordena (Administrador Mestre ou Moderador da ORCIM) vira o moderador do chamado ao fazer a triagem.
+//   O Técnico também faz triagem, mas não vira o moderador; o Gestor (empresa cliente) não faz triagem (02/12/2026)
 async function claimModerator(ticket, user) {
-  if (!ticket.assigned_moderator_id && (isModerator(user) || isLocalAdmin(user) || isMaster(user) || has(user, 'ticket.triage'))) {
+  if (!ticket.assigned_moderator_id && (isModerator(user) || isMaster(user))) {
     await query('UPDATE tickets SET assigned_moderator_id = $1 WHERE id = $2', [user.id, ticket.id]);
     await addHistory(ticket.id, user.id, 'moderator', null, user.name);
   }

@@ -4614,3 +4614,19 @@ body.ij-aberta { overflow: hidden; }
 .td-contato-campos dd { font-size: .84rem; margin: 0; overflow-wrap: anywhere; }
 [data-bs-theme="dark"] .td-contato { border-color: rgba(45,212,191,.3); background: rgba(45,212,191,.07); }
 [data-bs-theme="dark"] .td-contato-cab > i { color: #5eead4; }
+
+/* ---------- Cadastro de usuário: onde a pessoa trabalha (ORCIM ou empresa cliente) (02/12/2026) ---------- */
+.onde-escolha { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.onde-op { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--card); }
+.onde-op input { margin-top: 4px; flex: none; }
+.onde-op b { display: block; font-size: .9rem; color: var(--ink); }
+.onde-op small { display: block; color: var(--muted); font-size: .76rem; line-height: 1.35; }
+.onde-op:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.onde-op:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.onde-op.disabled { opacity: .55; cursor: not-allowed; }
+.onde-ico { flex: none; width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem; }
+.onde-ico.orcim { background: #f3e6cf; color: #6b4a26; }
+.onde-ico.empresa { background: #e0f2fe; color: #075985; }
+[data-bs-theme="dark"] .onde-ico.orcim { background: rgba(201,160,106,.18); color: #e6cfa8; }
+[data-bs-theme="dark"] .onde-ico.empresa { background: rgba(56,189,248,.14); color: #7dd3fc; }
+@media (max-width: 575px) { .onde-escolha { grid-template-columns: 1fr; } }

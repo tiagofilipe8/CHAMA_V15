@@ -9,6 +9,8 @@ const router = express.Router();
 router.use(requireAuth);
 
 const ROLES = ['admin', 'moderator', 'technician', 'client'];
+// Onde a pessoa trabalha: ORCIM (equipe de TI, sem empresa nem local) ou empresa cliente (Gestor/Usuário, com empresa)
+const DA_ORCIM = ['admin', 'moderator', 'technician'];
 
 // Quem administra usuarios:
 //  - Administrador Mestre: todos
@@ -123,11 +125,13 @@ router.post('/', async (req, res) => {
     const d = String(phone).replace(/\D/g, '');
     if (d.length !== 11) return res.status(422).json({ error: 'Telefone deve conter 11 dígitos no formato (xx) xxxxxxxxx.' });
   }
-  const finalEntityId = scopedToEntity(user) ? user.entity_id : (entity_id || null);
-  if (r === 'admin_local' && !finalEntityId) {
-    return res.status(422).json({ error: 'O Administrador Local precisa estar ligado a uma empresa.' });
+  const daOrcim = DA_ORCIM.includes(r);
+  const finalEntityId = daOrcim ? null : scopedToEntity(user) ? user.entity_id : (entity_id || null);
+  if (!daOrcim && !finalEntityId) {
+    return res.status(422).json({ error: 'Escolha a empresa da pessoa (Gestor e Usuário são de uma empresa cliente).' });
   }
-  const locErr = await checkLocation(location_id, finalEntityId);
+  const finalLocationId = daOrcim ? null : (location_id || null);
+  const locErr = await checkLocation(finalLocationId, finalEntityId);
   if (locErr) return res.status(422).json({ error: locErr });
   try {
     const exists = await query(`SELECT 1 FROM users WHERE username = $1`, [String(username).trim()]);
@@ -138,7 +142,7 @@ router.post('/', async (req, res) => {
       `INSERT INTO users (username, password_hash, name, email, phone, role, client_level, entity_id, location_id, active)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, TRUE))
        RETURNING id`, [String(username).trim(), hash, name, email || null, phone || null,
-                       r, level, finalEntityId, location_id || null,
+                       r, level, finalEntityId, finalLocationId,
                        active === undefined ? true : !!active]);
     const newId = rows[0].id;
     if (isMaster(user) && r === 'client' && level === 2 && Array.isArray(extra_entity_ids)) {
@@ -179,12 +183,15 @@ router.patch('/:id', async (req, res) => {
     const d = String(phone).replace(/\D/g, '');
     if (d.length !== 11) return res.status(422).json({ error: 'Telefone deve conter 11 dígitos no formato (xx) xxxxxxxxx.' });
   }
-  const newEntity = entity_id !== undefined ? (scopedToEntity(actor) ? actor.entity_id : (entity_id || null)) : t.entity_id;
   const newRole = role !== undefined ? String(role) : t.role;
-  if (newRole === 'admin_local' && !newEntity) {
-    return res.status(422).json({ error: 'O Administrador Local precisa estar ligado a uma empresa.' });
+  const daOrcim = DA_ORCIM.includes(newRole);
+  // ORCIM: sem empresa e sem local (mesmo que a tela mande); empresa: precisa de uma
+  const newEntity = daOrcim ? null
+    : entity_id !== undefined ? (scopedToEntity(actor) ? actor.entity_id : (entity_id || null)) : t.entity_id;
+  if (!daOrcim && !newEntity) {
+    return res.status(422).json({ error: 'Escolha a empresa da pessoa (Gestor e Usuário são de uma empresa cliente).' });
   }
-  if (location_id !== undefined) {
+  if (location_id !== undefined && !daOrcim) {
     const locErr = await checkLocation(location_id, newEntity);
     if (locErr) return res.status(422).json({ error: locErr });
   }
@@ -197,11 +204,17 @@ router.patch('/:id', async (req, res) => {
   if (phone !== undefined) add('phone = ?', phone || null);
   if (role !== undefined) add('role = ?', newRole);
   if (client_level !== undefined) add('client_level = ?', parseInt(client_level, 10) === 2 ? 2 : 1);
-  if (entity_id !== undefined) add('entity_id = ?', newEntity);
-  if (location_id !== undefined) add('location_id = ?', location_id || null);
-  // trocou de empresa sem informar posto: limpa o posto antigo
-  if (entity_id !== undefined && location_id === undefined && String(newEntity || '') !== String(t.entity_id || '')) {
-    add('location_id = ?', null);
+  if (daOrcim) {
+    // passou a ser (ou já é) da ORCIM: tira a empresa e o local
+    if (t.entity_id !== null || entity_id !== undefined) add('entity_id = ?', null);
+    if (t.location_id !== null || location_id !== undefined) add('location_id = ?', null);
+  } else {
+    if (entity_id !== undefined) add('entity_id = ?', newEntity);
+    if (location_id !== undefined) add('location_id = ?', location_id || null);
+    // trocou de empresa sem informar posto: limpa o posto antigo
+    if (entity_id !== undefined && location_id === undefined && String(newEntity || '') !== String(t.entity_id || '')) {
+      add('location_id = ?', null);
+    }
   }
   if (active !== undefined) add('active = ?', !!active);
   if (password) add('password_hash = ?', await bcrypt.hash(String(password), 10));
@@ -216,6 +229,8 @@ router.patch('/:id', async (req, res) => {
       const finalLevel = client_level !== undefined ? (parseInt(client_level, 10) === 2 ? 2 : 1) : t.client_level;
       const keep = newRole === 'client' && finalLevel === 2;
       await saveExtraEntities(id, keep ? extra_entity_ids : [], newEntity);
+    } else if (daOrcim) {
+      await saveExtraEntities(id, [], null);
     }
     const full = await query(`${USER_SELECT} WHERE u.id = $1`, [id]);
     res.json({ user: publicUser(full.rows[0]) });

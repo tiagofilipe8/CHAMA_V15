@@ -6,11 +6,14 @@
 const SR_EFEITOS = { BROKEN: 'Estragado', REPAIR: 'Em conserto', LOST: 'Extraviado (furto/perda)', STOCK: 'Volta ao estoque' };
 const CARGO_DESC = {
   admin: 'Governa tudo.',
-  moderator: 'Auxilia a manutenção do sistema.',
-  technician: 'Atende os chamados do sistema.',
-  manager: 'Acompanha os usuários da empresa da qual faz parte e os chamados deles.',
-  user: 'Abre chamados.',
+  moderator: 'Coordena a equipe: faz a triagem, escolhe o técnico e também atende.',
+  technician: 'Atende os chamados, faz a triagem e muda a situação de qualquer chamado.',
+  manager: 'Acompanha a própria empresa: chamados, painel, custos e estoque. Quem atende é a ORCIM.',
+  user: 'Abre chamados e acompanha os seus.',
 };
+// De onde a pessoa é: ORCIM (equipe de TI, atende todas as empresas) ou uma empresa cliente
+const PERFIS_ORCIM = ['admin', 'moderator', 'technician'];
+const ehDaOrcim = (role) => PERFIS_ORCIM.includes(role);
 
 // ---------------- Usuarios ----------------
 // Perfil com a cor do módulo: gestão = violeta, equipe Orcim = azul, posto = verde-água, usuário = cinza
@@ -44,6 +47,11 @@ Views.adminUsers = async function adminUsers(el) {
           <option value="technician">Técnico</option>
           <option value="client">Usuário / Gestor</option>
         </select>
+        <select class="form-select form-select-sm" id="u-onde" style="max-width:190px" aria-label="Onde trabalha">
+          <option value="">ORCIM e empresas</option>
+          <option value="orcim">Só a ORCIM</option>
+          <option value="empresa">Só as empresas</option>
+        </select>
         <select class="form-select form-select-sm multi-empresa" id="u-entity" style="max-width:220px">
           <option value="">Todas as empresas</option>
         </select>
@@ -52,7 +60,7 @@ Views.adminUsers = async function adminUsers(el) {
     </div>
     <div class="card panel-card">
       <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Usuário</th><th>Perfil</th><th class="multi-empresa">Empresa</th><th>Localização</th><th>Contato</th><th>Ativo</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Usuário</th><th>Perfil</th><th>Onde trabalha</th><th>Localização</th><th>Contato</th><th>Ativo</th><th class="text-end">Ações</th></tr></thead>
         <tbody id="u-body"><tr><td colspan="7" class="text-center py-3 text-muted">Carregando usuários...</td></tr></tbody>
       </table></div>
     </div>`;
@@ -69,7 +77,8 @@ Views.adminUsers = async function adminUsers(el) {
       if (_u.entity_id) p.set('entity_id', _u.entity_id);
     } else if (ent) p.set('entity_id', ent);
     try {
-      const users = await API.get('/users?' + p);
+      const onde = document.getElementById('u-onde').value;
+      const users = (await API.get('/users?' + p)).filter((x) => !onde || (onde === 'orcim') === ehDaOrcim(x.role));
       document.getElementById('u-body').innerHTML = users.length
         ? users.map((u) => {
             const isSelf = String(u.id) === String(API.user.id);
@@ -77,8 +86,10 @@ Views.adminUsers = async function adminUsers(el) {
           <tr>
             <td><strong>${esc(u.name)}</strong><br><small class="text-muted">@${esc(u.username)}</small></td>
             <td>${tagPerfil(u)}</td>
-            <td class="multi-empresa">${esc(u.entity_name || '—')}${(u.extra_entity_ids || []).length ? `<br><small class="text-muted">+${u.extra_entity_ids.length} empresa(s)</small>` : ''}</td>
-            <td>${esc(u.location_name || '—')}</td>
+            <td>${ehDaOrcim(u.role)
+              ? '<span class="tag-onde tag-orcim ms-0"><i class="bi bi-boxes"></i>ORCIM</span>'
+              : `<span class="tag-onde tag-empresa ms-0"><i class="bi bi-building"></i>${esc(u.entity_name || 'sem empresa')}</span>${(u.extra_entity_ids || []).length ? `<br><small class="text-muted">+${u.extra_entity_ids.length} empresa(s)</small>` : ''}`}</td>
+            <td>${ehDaOrcim(u.role) ? '<span class="text-muted">—</span>' : esc(u.location_name || '—')}</td>
             <td>${esc(u.email || '')}<br><small class="text-muted">${esc(u.phone || '')}</small></td>
             <td>${u.active ? '<span class="tg tg-green">Ativo</span>' : '<span class="tg tg-gray">Inativo</span>'}</td>
             <td class="text-end">
@@ -113,7 +124,7 @@ Views.adminUsers = async function adminUsers(el) {
     }));
   }
 
-  ['u-q', 'u-role', 'u-entity'].forEach((id) => {
+  ['u-q', 'u-role', 'u-entity', 'u-onde'].forEach((id) => {
     document.getElementById(id).addEventListener('change', load);
   });
   const uq = document.getElementById('u-q');
@@ -145,16 +156,16 @@ Views.adminUsers = async function adminUsers(el) {
     const isMgrModal = _isManager;
     // perfil = papel + nivel (Usuario e Gestor sao "client" com nivel 1 ou 2)
     const ALL_PROFILES = [
-      { value: 'client:1', label: 'Usuário', help: `Por empresa · ${CARGO_DESC.user}` },
-      { value: 'client:2', label: 'Gestor', help: `Por empresa · ${CARGO_DESC.manager}` },
-      { value: 'technician', label: 'Técnico', help: `Orcim · ${CARGO_DESC.technician}` },
-      { value: 'moderator', label: 'Moderador', help: `Orcim · ${CARGO_DESC.moderator}` },
-      { value: 'admin', label: 'Administrador Mestre', help: `Orcim · ${CARGO_DESC.admin}` },
+      { value: 'client:1', lado: 'empresa', label: 'Usuário', help: CARGO_DESC.user },
+      { value: 'client:2', lado: 'empresa', label: 'Gestor', help: CARGO_DESC.manager },
+      { value: 'technician', lado: 'orcim', label: 'Técnico', help: CARGO_DESC.technician },
+      { value: 'moderator', lado: 'orcim', label: 'Moderador', help: CARGO_DESC.moderator },
+      { value: 'admin', lado: 'orcim', label: 'Administrador Mestre', help: CARGO_DESC.admin },
     ];
-    const allowed = Roles.isMaster(_u) ? ALL_PROFILES.map((p) => p.value)
-      : ['client:1', 'client:2'];
-    const profileOptions = ALL_PROFILES.filter((p) => allowed.includes(p.value));
+    // só o Administrador Mestre cadastra gente da ORCIM; quem mais cadastra (se tiver a permissão) só cria gente da empresa
+    const podeOrcim = Roles.isMaster(_u);
     const curProfile = u ? (u.role === 'client' ? `client:${u.client_level === 2 ? 2 : 1}` : u.role) : 'client:1';
+    let lado = u ? (ehDaOrcim(u.role) ? 'orcim' : 'empresa') : 'empresa';
     const m = document.createElement('div');
     m.className = 'modal fade';
     m.innerHTML = `<div class="modal-dialog"><div class="modal-content">
@@ -176,16 +187,29 @@ Views.adminUsers = async function adminUsers(el) {
           <div class="col-md-6 mb-2"><label class="form-label small">WhatsApp / Telefone ${isMgrModal ? '*' : ''}</label>
             <input class="form-control" id="f-phone" type="tel" placeholder="" maxlength="14" value="${esc((u && u.phone) || '')}" ${isMgrModal ? 'required' : ''}></div>
         </div>
+        <fieldset class="mb-2">
+          <legend class="form-label small mb-1">Onde a pessoa trabalha *</legend>
+          <div class="onde-escolha" role="radiogroup">
+            <label class="onde-op ${podeOrcim ? '' : 'disabled'}" title="${podeOrcim ? '' : 'Só o Administrador Mestre cadastra a equipe da ORCIM'}">
+              <input type="radio" name="f-onde" value="orcim" ${lado === 'orcim' ? 'checked' : ''} ${podeOrcim ? '' : 'disabled'}>
+              <span class="onde-ico orcim"><i class="bi bi-boxes"></i></span>
+              <span><b>ORCIM</b><small>Equipe de TI: atende e coordena os chamados de todas as empresas.</small></span>
+            </label>
+            <label class="onde-op">
+              <input type="radio" name="f-onde" value="empresa" ${lado === 'empresa' ? 'checked' : ''}>
+              <span class="onde-ico empresa"><i class="bi bi-building"></i></span>
+              <span><b>Empresa cliente</b><small>Gestor ou usuário de uma empresa: vê só a própria empresa.</small></span>
+            </label>
+          </div>
+        </fieldset>
         <div class="row">
           <div class="col-md-6 mb-2"><label class="form-label small">Perfil *</label>
-            <select class="form-select" id="f-profile">
-              ${profileOptions.map((o) => `<option value="${o.value}" ${o.value === curProfile ? 'selected' : ''}>${o.label}</option>`).join('')}
-            </select>
+            <select class="form-select" id="f-profile"></select>
             <div class="form-text" id="f-profile-help"></div></div>
-          <div class="col-md-6 mb-2 multi-empresa"><label class="form-label small">Empresa <span id="f-entity-req"></span></label>
+          <div class="col-md-6 mb-2 multi-empresa f-so-empresa"><label class="form-label small">Empresa *</label>
             <select class="form-select" id="f-entity" ${isMgrModal ? 'disabled' : ''}></select></div>
         </div>
-        <div class="row">
+        <div class="row f-so-empresa">
           <div class="col-md-6 mb-2"><label class="form-label small">Localização (posto)</label>
             <select class="form-select" id="f-location"><option value="">—</option></select>
             <div class="form-text">O usuário vê e pega itens só do Estoque de T.I. deste local.</div></div>
@@ -227,7 +251,7 @@ Views.adminUsers = async function adminUsers(el) {
       entSel.innerHTML = own ? `<option value="${own.id}" selected>${esc(own.name)}</option>` : `<option value="">Sem empresa</option>`;
       entSel.disabled = true;
     } else {
-      entSel.innerHTML = `<option value="">— sem empresa (equipe de suporte) —</option>` +
+      entSel.innerHTML = `<option value="">— escolha a empresa —</option>` +
         ents.filter((e) => e.active).map((e) => `<option value="${e.id}" ${u && u.entity_id === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
       if (window.EMPRESA_UNICA && !entSel.value) entSel.value = String(window.EMPRESA_UNICA.id);
     }
@@ -247,16 +271,26 @@ Views.adminUsers = async function adminUsers(el) {
       const v = profSel.value;
       const p = ALL_PROFILES.find((x) => x.value === v);
       m.querySelector('#f-profile-help').textContent = p ? p.help : '';
-      m.querySelector('#f-entity-req').textContent = ['client:1', 'client:2', 'admin_local'].includes(v) ? '*' : '';
       m.querySelector('#f-extra-box').style.display = v === 'client:2' && Roles.isMaster(_u) ? '' : 'none';
     };
+    // ORCIM: perfis da equipe, sem empresa nem local. Empresa: Gestor ou Usuário, com empresa e local.
+    const onLado = () => {
+      lado = (m.querySelector('input[name="f-onde"]:checked') || {}).value || 'empresa';
+      const antes = profSel.value || curProfile;
+      const ops = ALL_PROFILES.filter((o) => o.lado === lado && (podeOrcim || o.lado === 'empresa'));
+      profSel.innerHTML = ops.map((o) => `<option value="${o.value}">${o.label}</option>`).join('');
+      profSel.value = ops.some((o) => o.value === antes) ? antes : (lado === 'orcim' ? 'technician' : 'client:1');
+      m.querySelectorAll('.f-so-empresa').forEach((x) => { x.hidden = lado === 'orcim'; });
+      onProfile();
+    };
+    m.querySelectorAll('input[name="f-onde"]').forEach((r) => r.addEventListener('change', onLado));
     if (extraSel) {
       extraSel.innerHTML = ents.filter((e) => e.active).map((e) =>
         `<option value="${e.id}" ${u && (u.extra_entity_ids || []).map(String).includes(String(e.id)) ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
     }
     profSel.onchange = onProfile;
     entSel.addEventListener('change', loadLocs);
-    onProfile();
+    onLado();
     loadLocs();
 
     m.querySelector('#f-save').onclick = async () => {
@@ -286,13 +320,14 @@ Views.adminUsers = async function adminUsers(el) {
         phone: phoneVal || null,
         role: roleVal,
         client_level: profVal === 'client:2' ? 2 : 1,
-        entity_id: isMgrModal ? _u.entity_id : (parseInt(m.querySelector('#f-entity').value, 10) || null),
-        location_id: parseInt(locSel.value, 10) || null,
+        // gente da ORCIM não fica presa a empresa nem a local
+        entity_id: lado === 'orcim' ? null : isMgrModal ? _u.entity_id : (parseInt(m.querySelector('#f-entity').value, 10) || null),
+        location_id: lado === 'orcim' ? null : (parseInt(locSel.value, 10) || null),
         active: m.querySelector('#f-active').checked,
       };
-      if (['client', 'admin_local'].includes(roleVal) && !body.entity_id) { toast('Escolha a empresa.', 'warning'); return; }
+      if (lado === 'empresa' && !body.entity_id) { toast('Escolha a empresa da pessoa.', 'warning'); entSel.focus(); return; }
       if (Roles.isMaster(_u)) {
-        body.extra_entity_ids = profVal === 'client:2' ? Array.from(extraSel.selectedOptions).map((o) => o.value) : [];
+        body.extra_entity_ids = lado === 'empresa' && profVal === 'client:2' ? Array.from(extraSel.selectedOptions).map((o) => o.value) : [];
       }
       if (pass) body.password = pass;
       if (u) {
