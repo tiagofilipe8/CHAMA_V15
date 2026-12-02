@@ -3872,7 +3872,7 @@ label.ro-lv-item { cursor: pointer; }
 [data-bs-theme="dark"] .ig-inv[data-tipo] > .ig-grade { background: color-mix(in srgb, var(--inv) 9%, var(--surface-2)); }
 #side-nav .nav-item.cor-ativo > i { color: #4ade80; }
 #side-nav .nav-item.cor-estoque > i { color: #60a5fa; }
-#side-nav .nav-item.cor-orcim > i { color: #c4b5fd; }
+#side-nav .nav-item.cor-orcim > i { color: #d6a76a; } /* cor de papelão, como a aba */
 
 /* Meus pedidos: abas Pedidos de entrega | Pedidos de manutenção */
 .mp-abas { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -4479,9 +4479,17 @@ body.ij-aberta { overflow: hidden; }
 .pd-motivos label .form-control { flex: 1 1 auto; max-width: 260px; }
 .ro-separar { margin-left: auto; white-space: nowrap; }
 
-/* ---------- Cortes (02/12): a aba Estoque da ORCIM separada das outras, no fim ---------- */
-.ig-modos a.ig-modo-orcim { margin-left: auto; }
-@media (max-width: 767px) { .ig-modos a.ig-modo-orcim { margin-left: 12px; } }
+/* ---------- A aba Estoque da ORCIM (02/12): junto das outras, com cor de papelão (sem textura) ---------- */
+.ig-modos a.ig-modo-orcim { background: #ead6b4; border-color: #c9a46e; color: #5b3818; }
+.ig-modos a.ig-modo-orcim i { color: #8a5a2b; }
+.ig-modos a.ig-modo-orcim:hover { background: #e0c79d; color: #4a2d12; }
+.ig-modos a.ig-modo-orcim.on { background: #8a5a2b; border-color: #8a5a2b; color: #fff8ec; }
+.ig-modos a.ig-modo-orcim.on i { color: #f3d9b1; }
+[data-bs-theme="dark"] .ig-modos a.ig-modo-orcim { background: #4a3720; border-color: #7a5a34; color: #f3d9b1; }
+[data-bs-theme="dark"] .ig-modos a.ig-modo-orcim i { color: #d6a76a; }
+[data-bs-theme="dark"] .ig-modos a.ig-modo-orcim:hover { background: #5c4429; color: #fff3df; }
+[data-bs-theme="dark"] .ig-modos a.ig-modo-orcim.on { background: #c49a5e; border-color: #c49a5e; color: #2b1a08; }
+[data-bs-theme="dark"] .ig-modos a.ig-modo-orcim.on i { color: #3a2610; }
 
 /* ---------- Tutorial guiado (02/12): destaque na tela e o balão com o passo ---------- */
 .tut-fundo { position: fixed; inset: 0; z-index: 2000; background: rgba(15,23,42,.45); pointer-events: none; display: none; }

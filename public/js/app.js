@@ -58,14 +58,13 @@ function buildNav(u) {
   const doLocal = Roles.presoAoLocal(u);
   if (can('inventory.view') || can('stock.withdraw')) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
-    equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário' });
+    equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário da empresa' });
+    // Estoque da ORCIM (o estoque da equipe da ORCIM): logo abaixo, na mesma ordem das abas do topo, com o ícone cor de papelão
+    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ cor: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });
   }
-  // Estoque da ORCIM: item próprio (não é subcategoria do Inventário), só para a equipe da ORCIM. O Estoque de T.I. de cada
-  //   local fica no Inventário (painel ao lado do Ativo); a página dele saiu.
-  if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM' });
   grupo('Equipamentos', 'g-equip', equip);
 
   // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
@@ -127,8 +126,8 @@ function pageTitleFromPath() {
     '/pedidos': 'Pedidos',
     '/manutencao': 'Itens em manutenção',
     '/inventario/relatorio': 'Relatório de inventário',
-    '/inventario-teste': 'Inventário',
-    '/inventario-teste/inventario': 'Inventário (modo jogo)',
+    '/inventario-teste': 'Inventário da empresa',
+    '/inventario-teste/inventario': 'Inventário da empresa',
     '/inventario-teste/pedidos': 'Pedidos (modo jogo)',
     '/inventario-teste/orcim': 'Estoque da ORCIM (modo jogo)',
     '/inventario-teste/manutencao': 'Manutenção (modo jogo)',
@@ -289,7 +288,7 @@ function renderNav() {
         ? `<a class="nav-item nav-atend" id="nav-atend" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-atend-num"></span></a>`
         : it.chamados
           ? `<a class="nav-item" id="nav-chamados" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-novos d-none" title="Chamados novos esperando técnico"><b></b><span></span></span></a>`
-          : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
+          : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}${it.cor ? ` ${it.cor}` : ''}" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
     }
   });
   fecha();
@@ -376,12 +375,12 @@ function migalhasDoCaminho() {
     lista.push({ txt: can('ticket.view_all') ? 'Chamados' : 'Meus chamados', href: '#/tickets' });
     lista.push({ txt: migalhaExtra || `Chamado #${m[1]}` });
   } else if ((m = path.match(/^\/inventory\/(\d+)/))) {
-    lista.push({ txt: 'Inventário', href: '#/inventario-teste/inventario' });
+    lista.push({ txt: 'Inventário da empresa', href: '#/inventario-teste/inventario' });
     lista.push({ txt: migalhaExtra || `Equipamento #${m[1]}` });
   } else if (path === '/inventory/agents') {
-    lista.push({ txt: 'Inventário', href: '#/inventario-teste/inventario' }, { txt: 'Agentes' });
+    lista.push({ txt: 'Inventário da empresa', href: '#/inventario-teste/inventario' }, { txt: 'Agentes' });
   } else if (path === '/estoque' && can('inventory.view')) {
-    lista.push({ txt: 'Inventário', href: '#/inventario-teste/inventario' }, { txt: 'Estoque de T.I.' });
+    lista.push({ txt: 'Inventário da empresa', href: '#/inventario-teste/inventario' }, { txt: 'Estoque de T.I.' });
   } else if (/^\/chat\/\d+/.test(path)) {
     lista.push({ txt: migalhaExtra || 'Conversa' });
   } else if (/^\/rotas\//.test(path)) {

@@ -15,12 +15,12 @@ const Jogo = (() => {
   function abas(atual) {
     const preso = Roles.presoAoLocal(u());
     const lista = [
-      ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário', can('inventory.view') || can('stock.withdraw')],
+      ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário da empresa', can('inventory.view') || can('stock.withdraw')],
+      // o Estoque da ORCIM (o estoque da equipe): junto das outras, com cor de papelão
+      ['orcim', '#/inventario-teste/orcim', 'bi-boxes', 'Estoque da ORCIM', can('inventory.manage') && (Roles.isMaster(u()) || can('ticket.view_all'))],
       ['pedidos', '#/pedidos', 'bi-cart3', 'Pedidos', can('inventory.view') && !preso],
       ['manutencao', '#/inventario-teste/manutencao', 'bi-tools', 'Manutenção', can('inventory.view') || can('stock.withdraw')],
       ['relatorio', '#/inventario-teste/relatorio', 'bi-bar-chart-line', 'Relatório', can('stock.report')],
-      // a ORCIM é outra coisa (o estoque da equipe): aba separada, no fim
-      ['orcim', '#/inventario-teste/orcim', 'bi-boxes', 'Estoque da ORCIM', can('inventory.manage') && (Roles.isMaster(u()) || can('ticket.view_all'))],
     ].filter((x) => x[4]);
     return `<nav class="ig-modos" aria-label="Telas do modo jogo">${lista.map(([k, href, ic, nome]) => `<a href="${href}" class="${k === atual ? 'on' : ''} ${k === 'orcim' ? 'ig-modo-orcim' : ''}"><i class="bi ${ic}"></i> ${nome}</a>`).join('')}</nav>`;
   }
