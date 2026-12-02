@@ -44,9 +44,9 @@ const PERMISSIONS = [
   { key: 'stock.report', group: 'Estoque de T.I.', label: 'Relatório de inventário e custos', help: 'Valor do inventário, retiradas do estoque por motivo e custo dos equipamentos.' },
   { key: 'stock.transfer', group: 'Estoque de T.I.', label: 'Transferir itens entre locais', help: 'Mudar um item de um posto para outro (ou de empresa). Só a equipe da ORCIM: nem gestores, nem usuários.' },
   // Cadastros da própria empresa
-  { key: 'users.manage', group: 'Cadastros da empresa', label: 'Usuários' },
-  { key: 'locations.manage', group: 'Cadastros da empresa', label: 'Localizações' },
-  { key: 'materials.manage', group: 'Cadastros da empresa', label: 'Lista de materiais', help: 'Consumíveis, periféricos e equipamentos que podem ser pedidos no chamado "Requisição de materiais".' },
+  { key: 'users.manage', group: 'Cadastros da empresa', label: 'Usuários', help: 'Criar e editar os acessos das pessoas. Quem cadastra é a ORCIM: o Gestor não.' },
+  { key: 'locations.manage', group: 'Cadastros da empresa', label: 'Localizações', help: 'Postos, restaurantes e escritórios. Quem cadastra é a ORCIM: o Gestor não.' },
+  { key: 'materials.manage', group: 'Cadastros da empresa', label: 'Lista de materiais', help: 'Consumíveis, periféricos e equipamentos que podem ser pedidos no chamado "Requisição de materiais". Quem cadastra é a ORCIM: o Gestor não.' },
 ];
 
 // Permissões que só funcionam junto com outra. Ao salvar (e na tela) a dependência é ajustada:
@@ -98,12 +98,13 @@ const DEFAULTS = {
     'ticket.internal', 'ticket.rating', 'dashboard.view', 'inventory.view', 'inventory.manage',
     'inventory.secrets', 'stock.withdraw', 'stock.transfer',
   ],
-  // Gestor = chefe da empresa cliente (absorveu o antigo Administrador Local)
+  // Gestor = chefe da empresa cliente (absorveu o antigo Administrador Local).
+  //   Não cadastra usuário, material nem local: os cadastros são da ORCIM (02/12/2026; marco gestor_sem_cadastros)
   manager: [
     'ticket.create', 'ticket.view_company', 'ticket.triage', 'ticket.assign',
     'ticket.status_any', 'ticket.resolve_direct', 'ticket.approve', 'ticket.cancel', 'ticket.manager_note',
-    'ticket.rating', 'dashboard.view', 'inventory.view', 'inventory.manage', 'users.manage',
-    'locations.manage', 'materials.manage', 'inventory.secrets', 'stock.withdraw', 'stock.report',
+    'ticket.rating', 'dashboard.view', 'inventory.view', 'inventory.manage',
+    'inventory.secrets', 'stock.withdraw', 'stock.report',
   ],
   // o Usuário vê só o que está em uso no local do seu cadastro (localFixo); o estoque é da equipe (02/12/2026)
   user: ['ticket.create', 'ticket.approve', 'ticket.cancel', 'inventory.view'],

@@ -43,6 +43,9 @@ const PedidoUI = (() => {
   const editando = new Set();
   // grupo do item, com as cores do inventário: equipamento, periférico, consumível
   const grupoDe = (m) => Item.grupoMat(m) || (m.asset_type === 'PERIPHERAL' ? 'sem' : 'etq');
+  // rotas: só a equipe da ORCIM abre (e quem atende ou distribui monta); o Gestor só vê a agenda das rotas
+  const ehEquipe = () => { const x = API.user || {}; return Roles.isMaster(x) || (Roles.can(x, 'dashboard.view') && ['admin', 'moderator', 'technician'].includes(x.role)); };
+  const montaRota = () => { const x = API.user || {}; return Roles.isMaster(x) || (ehEquipe() && (Roles.can(x, 'ticket.work') || Roles.can(x, 'ticket.assign'))); };
   // próxima etapa de cada item: o que o botão diz e faz
   const PROXIMA = {
     solicitado: { nome: 'Atender', ic: 'bi-hand-index-thumb', cls: 'btn-primary', acao: 'atender', dica: 'Dizer de onde sai: estoque do local, ORCIM ou compra' },
@@ -99,8 +102,14 @@ const PedidoUI = (() => {
     const px = ['chegou', 'rota'].includes(st) && m.rota
       ? { nome: `Rota ${m.rota.id} · ${ddmm(m.rota.data)}`, ic: 'bi-truck', cls: 'btn-outline-primary', acao: 'verrota', dica: st === 'rota' ? `A caminho na rota ${m.rota.id}: a entrega se confirma na parada` : `Vai na rota ${m.rota.id} de ${ddmm(m.rota.data)}: ao iniciar a rota, fica a caminho do local` }
       : PROXIMA[st];
-    const botao = bloqueado || !px ? '' : `<button type="button" class="btn btn-sm ${px.cls} pd-prox" data-prox="${px.acao}" title="${esc(px.dica)}">
-        <i class="bi ${px.ic || 'bi-arrow-right'}"></i> ${esc(px.nome)}</button>`;
+    // quem não é da equipe (Gestor) não abre nem monta rota: vê só em qual rota o item vai (ou que espera uma)
+    let pxv = px;
+    if (pxv && pxv.acao === 'verrota' && !ehEquipe()) pxv = { ...pxv, info: true };
+    if (pxv && pxv.acao === 'montar' && !montaRota()) pxv = { nome: 'Esperando rota', ic: 'bi-hourglass-split', info: true, dica: 'Separado: a ORCIM monta a rota que passa no local' };
+    const botao = bloqueado || !pxv ? '' : pxv.info
+      ? `<span class="pd-prox pd-rota-info" data-prox="info" title="${esc(pxv.dica)}"><i class="bi ${pxv.ic}"></i> ${esc(pxv.nome)}</span>`
+      : `<button type="button" class="btn btn-sm ${pxv.cls} pd-prox" data-prox="${pxv.acao}" title="${esc(pxv.dica)}">
+        <i class="bi ${pxv.ic || 'bi-arrow-right'}"></i> ${esc(pxv.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
       <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span>
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
@@ -187,7 +196,7 @@ const PedidoUI = (() => {
           ${st === 'comprado' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-box-arrow-in-down"></i><span><b>Chegou na ORCIM?</b><small>confira e receba: fica separado para a rota de ${esc(locNome)}</small></span></div>
             <button type="button" class="btn btn-sm btn-success" data-acao="receber"><i class="bi bi-box-arrow-in-down"></i> Receber</button></div>` : ''}
           ${st === 'chegou' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-bag-check"></i><span><b>Separado para ${esc(locNome)}</b><small>${m.rota ? `vai na rota ${m.rota.id} de ${String(m.rota.data).slice(8, 10)}/${String(m.rota.data).slice(5, 7)}: ao iniciar a rota, fica a caminho do local` : 'nenhuma rota marcada passa no local ainda'}</small></span></div>
-            <div class="d-flex gap-2 flex-wrap">${m.rota ? `<a class="btn btn-sm btn-outline-primary" href="#/rotas/${m.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${m.rota.id}</a>` : '<a class="btn btn-sm btn-outline-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>'}
+            <div class="d-flex gap-2 flex-wrap">${m.rota ? (ehEquipe() ? `<a class="btn btn-sm btn-outline-primary" href="#/rotas/${m.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${m.rota.id}</a>` : '') : montaRota() ? '<a class="btn btn-sm btn-outline-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}
               <button type="button" class="btn btn-sm btn-outline-success" data-acao="entregar"><i class="bi bi-check2-circle"></i> Entregar direto</button>
               ${m.origem_orcim && (m.asset_ids || []).length ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-acao="devolver-orcim"><i class="bi bi-arrow-counterclockwise"></i> Devolver para a ORCIM</button>' : ''}</div></div>` : ''}
           ${st === 'rota' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-truck"></i><span><b>A caminho de ${esc(locNome)}</b><small>na parada: Entregue, ou Não entregue (volta para separado e vai na próxima rota)</small></span></div>
@@ -388,7 +397,7 @@ const PedidoUI = (() => {
       nome.addEventListener('click', (e) => { if (!e.target.closest('a, [data-href]')) abrir(); });
       botao.addEventListener('click', async () => {
         const acao = botao.dataset.prox;
-        if (acao === 'atender') { abrir(); return; }
+        if (acao === 'atender' || acao === 'info') { abrir(); return; }
         if (acao === 'receber') { receber(dados.t, dados.m, dados.op, depois); return; }
         if (acao === 'verrota' && dados.m.rota) { location.hash = `#/rotas/${dados.m.rota.id}`; return; }
         if (acao === 'montar') { location.hash = '#/rotas/nova'; return; }

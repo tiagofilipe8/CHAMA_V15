@@ -849,6 +849,14 @@ DO $marco$ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('usuario_sem_estoque');
   END IF;
 END $marco$;
+-- o Gestor não cadastra usuário, material nem local (02/12/2026): os cadastros são da ORCIM
+DO $marco$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'gestor_sem_cadastros') THEN
+    UPDATE role_permissions SET allowed = FALSE, updated_at = now()
+      WHERE role_key = 'manager' AND permission IN ('users.manage', 'locations.manage', 'materials.manage');
+    INSERT INTO schema_marcos (nome) VALUES ('gestor_sem_cadastros');
+  END IF;
+END $marco$;
 -- o técnico passa a poder fechar o chamado direto (o usuário ainda pode reabrir em até 3 dias)
 DO $marco$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'tecnico_fecha_direto') THEN

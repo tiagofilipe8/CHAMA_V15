@@ -439,7 +439,7 @@ const Rotas = (() => {
         <span class="ro-trajeto">${paradas.map((p) => `<span class="${String(p.location_id) === meuLocal ? 'meu' : ''}">${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span>
         <small class="text-muted">${numRota(r)} ${info.join(' · ')}</small>
       </span>
-      ${modoPosto ? '' : `${tagSit(r)}<i class="bi bi-chevron-right ro-seta"></i>`}
+      ${modoPosto ? '' : `${tagSit(r)}${semLink ? '' : '<i class="bi bi-chevron-right ro-seta"></i>'}`}
     </${tag}>`;
   }
 
@@ -587,7 +587,7 @@ const Rotas = (() => {
       corpo.querySelector('.ro-dia-lista').innerHTML = `
         ${diaSel && pode && diaSel >= h ? `<div class="mb-2"><a class="btn btn-sm btn-outline-primary" href="#/rotas/nova?dia=${diaSel}"><i class="bi bi-plus-lg"></i> Montar outra rota para ${dataCurta(diaSel)}</a></div>` : ''}
         ${lista.length ? lista.map((r) => cartao(r, opt)).join('')
-    : emptyState(diaSel ? 'Nenhuma rota neste dia' : 'Nenhuma rota neste mês', modoPosto ? 'Quando a TI agendar uma visita ao seu local, ela aparece aqui.' : 'Clique num dia para montar uma rota nele.', 'bi-calendar3')}`;
+    : emptyState(diaSel ? 'Nenhuma rota neste dia' : 'Nenhuma rota neste mês', modoPosto ? 'Quando a TI agendar uma visita ao seu local, ela aparece aqui.' : (pode ? 'Clique num dia para montar uma rota nele.' : 'Quando a ORCIM agendar uma rota, ela aparece aqui.'), 'bi-calendar3')}`;
     }
     const render = () => (vista === 'mes' ? mesVista() : lista());
     render();
@@ -1112,6 +1112,8 @@ const Rotas = (() => {
 
   // ---------------- Página da rota ----------------
   async function pagina(id, el) {
+    // o Gestor (e quem não é da equipe) só vê a agenda das rotas
+    if (!ehEquipe()) { location.hash = '#/rotas'; toast('Seu perfil vê só a agenda das rotas.', 'info'); return; }
     el.innerHTML = spinner();
     let r; let urg; let manuts; let baseOrcim = null;
     try {

@@ -168,7 +168,9 @@ function pageDescFromPath() {
     '/causas': 'Por que abrem e por que fecham os chamados, e a nota de cada local e usuário com a TI.',
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
-    '/rotas': 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.',
+    '/rotas': ['admin', 'moderator', 'technician'].includes(u.role)
+      ? 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.'
+      : 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Quem monta as rotas é a ORCIM.',
     '/rotas/nova': 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/tickets': listaTickets,

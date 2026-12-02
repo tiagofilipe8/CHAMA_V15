@@ -4546,15 +4546,18 @@ body.ij-aberta { overflow: hidden; }
 .fb-item-pe { display: flex; align-items: center; gap: 8px; font-size: .8rem; }
 [data-bs-theme="dark"] .fb-tipos label.on { background: rgba(63,209,174,.15); color: #8ee6cf; }
 
-/* ---------- Inventários (02/12): mais contraste nos quadradinhos dos itens (claro e escuro) ---------- */
-.ig .ig-slot[class*="g-"]:not(.vazio) { background: color-mix(in srgb, var(--g) 13%, #fff); border: 2px solid color-mix(in srgb, var(--g) 62%, #fff);
-  box-shadow: 0 1px 3px rgba(15,23,42,.14); }
-.ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 18%, #fff); border-color: var(--g); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 25%, transparent), 0 2px 6px rgba(15,23,42,.16); }
-.ig .ig-slot.vazio { border: 1px solid #b3bfcc; background: rgba(255,255,255,.78); box-shadow: inset 0 1px 2px rgba(15,23,42,.08); }
-[data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio) { background: color-mix(in srgb, var(--g) 22%, #111a24); border-color: color-mix(in srgb, var(--g) 72%, #111a24);
-  box-shadow: 0 1px 0 rgba(0,0,0,.45); }
-[data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 30%, #111a24); border-color: var(--g); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 30%, transparent); }
-[data-bs-theme="dark"] .ig .ig-slot.vazio { border: 1px solid rgba(148,163,184,.42); background: rgba(255,255,255,.055); box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+/* ---------- Inventários (02/12): quadradinhos em linhas cinza bem claras, cheios e vazios, sem borda colorida.
+   O item se distingue pelo fundo suave no tom do grupo e pelo ícone colorido; a barrinha de baixo continua dizendo a situação ---------- */
+.ig .ig-slot, .ig .ig-slot[class*="g-"]:not(.vazio) { border: 1px solid #e2e7ee; box-shadow: none; }
+.ig .ig-slot[class*="g-"]:not(.vazio) { background: color-mix(in srgb, var(--g) 8%, #fff); }
+.ig .ig-slot:not(.vazio):hover, .ig .ig-slot[class*="g-"]:not(.vazio):hover { border-color: #c7d0dc; box-shadow: 0 2px 8px rgba(15,23,42,.08); }
+.ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 12%, #fff); }
+.ig .ig-slot.vazio { border: 1px solid #dfe4eb; background: transparent; box-shadow: none; }
+[data-bs-theme="dark"] .ig .ig-slot, [data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio) { border-color: rgba(226,232,240,.11); box-shadow: none; }
+[data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio) { background: color-mix(in srgb, var(--g) 13%, #111a24); }
+[data-bs-theme="dark"] .ig .ig-slot:not(.vazio):hover, [data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio):hover { border-color: rgba(226,232,240,.24); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+[data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 18%, #111a24); }
+[data-bs-theme="dark"] .ig .ig-slot.vazio { border-color: rgba(226,232,240,.08); background: rgba(255,255,255,.02); box-shadow: none; }
 
 /* ---------- Estoque da ORCIM (02/12): selo da situação no item; os ícones das abas na mesma cor (a legenda) ---------- */
 .ig { --s-livre: #16a34a; --s-separado: #2563eb; --s-conserto: #ea580c; --s-chegando: #7c3aed; }
@@ -4580,3 +4583,7 @@ body.ij-aberta { overflow: hidden; }
 .tag-empresa { background: #e0f2fe; color: #075985; box-shadow: inset 0 0 0 1px #bae6fd; }
 [data-bs-theme="dark"] .tag-orcim { background: rgba(201,160,106,.18); color: #e6cfa8; box-shadow: inset 0 0 0 1px rgba(201,160,106,.35); }
 [data-bs-theme="dark"] .tag-empresa { background: rgba(56,189,248,.14); color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(56,189,248,.3); }
+
+/* ---------- Pedidos: quem não é da equipe vê em qual rota o item vai, sem abrir nem montar (02/12) ---------- */
+.pd-rota-info { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border: 1px dashed var(--bs-border-color); border-radius: 6px;
+  font-size: .78rem; color: var(--bs-secondary-color); cursor: pointer; }

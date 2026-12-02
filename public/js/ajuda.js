@@ -53,10 +53,11 @@ const Ajuda = (() => {
       ['urgencia-parada', 'Achar as operações paradas', 'Ver primeiro os postos que estão sem conseguir trabalhar.'],
     ],
     '#/rotas': [
-      ['rotas-montar', 'Montar uma rota', 'Dia e técnico, locais e ordem, o que levar e agendar.'],
-      ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.'],
-      ['rotas-levar', 'Separar e conferir o que levar', 'Só vai o que está separado; dá para separar ali o que tem na ORCIM.'],
-      ['rotas-concluir', 'Iniciar, entregar e concluir a rota', 'Iniciar rota, Entregue ou Não entregue em cada parada e Concluir.'],
+      ['rotas-montar', 'Montar uma rota', 'Dia e técnico, locais e ordem, o que levar e agendar.', 'equipe'],
+      ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.', 'equipe'],
+      ['rotas-levar', 'Separar e conferir o que levar', 'Só vai o que está separado; dá para separar ali o que tem na ORCIM.', 'equipe'],
+      ['rotas-concluir', 'Iniciar, entregar e concluir a rota', 'Iniciar rota, Entregue ou Não entregue em cada parada e Concluir.', 'equipe'],
+      ['rotas-agenda', 'Ver a agenda das rotas', 'Quando a ORCIM passa nos locais da empresa (só para ver).', 'fora_equipe'],
     ],
     '#/visitas': [
       ['visitas-ver', 'Ver quando a TI vem', 'As visitas marcadas para o seu local.'],
@@ -128,7 +129,16 @@ const Ajuda = (() => {
   };
   const tutoriais = {}; // id do processo -> função que guia a pessoa (tutoriais.js)
   // os processos de um menu que esta pessoa pode fazer
-  const processos = (chave) => (PROCESSOS[chave] || []).filter(([, , , perm]) => !perm || (perm === 'mestre' ? Roles.isMaster(API.user || {}) : Roles.can(API.user || {}, perm)));
+  // 4º campo: uma permissão, 'mestre', 'equipe' (equipe da ORCIM) ou 'fora_equipe' (Gestor e Usuário)
+  const daEquipe = (u) => Roles.isMaster(u) || ['admin', 'moderator', 'technician'].includes(u.role);
+  const processos = (chave) => (PROCESSOS[chave] || []).filter(([, , , perm]) => {
+    const u = API.user || {};
+    if (!perm) return true;
+    if (perm === 'mestre') return Roles.isMaster(u);
+    if (perm === 'equipe') return daEquipe(u);
+    if (perm === 'fora_equipe') return !daEquipe(u);
+    return Roles.can(u, perm);
+  });
   let painel = null;
   let botaoAberto = null;
   const chaveDe = (a) => (a.classList.contains('nav-cta') ? 'abrir-chamado' : a.id === 'nav-mine' ? 'meus-chamados' : String(a.getAttribute('href') || '').split('?')[0]);

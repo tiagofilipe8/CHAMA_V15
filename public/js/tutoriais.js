@@ -168,6 +168,10 @@
     { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregue</b> (em uso ou no Estoque de T.I.) ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.' },
     { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha e dá para reagendar.' },
   ]);
+  def('rotas-agenda', [
+    { ir: '#/rotas', alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'A agenda das rotas', texto: 'Em <b>Próximas</b>, as rotas de hoje e dos próximos dias; em <b>Mês</b>, o calendário. Cada rota mostra o dia, os locais e o técnico. Quem monta as rotas é a ORCIM.' },
+    { alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Cada rota', texto: 'Os locais na ordem da visita. Quando a rota passa no seu local, ela fica marcada.' },
+  ]);
   def('visitas-ver', [
     { ir: '#/visitas', alvo: ['.ag-dia.hoje', '#ro-corpo'], titulo: 'As visitas da TI', texto: 'Os dias em que a TI passa no seu local. Você é avisado quando marcam, mudam ou cancelam.' },
   ]);
