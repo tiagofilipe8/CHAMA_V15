@@ -4567,3 +4567,7 @@ body.ij-aberta { overflow: hidden; }
 .ig-slot:has(.ig-situ-selo) .ig-marcas { right: calc(max(18px, var(--slot) * .34) - 2px); }
 .ig-situ button.s-livre > i { color: var(--s-livre); } .ig-situ button.s-separado > i { color: var(--s-separado); }
 .ig-situ button.s-conserto > i { color: var(--s-conserto); } .ig-situ button.s-chegando > i { color: var(--s-chegando); }
+
+/* ---------- Rotas (02/12): pelas ruas (OSRM) ---------- */
+.ro-resumo.pelas-ruas .ro-resumo-nota { color: #15803d; font-weight: 600; }
+[data-bs-theme="dark"] .ro-resumo.pelas-ruas .ro-resumo-nota { color: #4ade80; }

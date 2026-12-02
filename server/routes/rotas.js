@@ -2,6 +2,7 @@ const express = require('express');
 const { query, withTransaction } = require('../db');
 const { requireAuth, has, isMaster, entityIdsOf } = require('../middleware/auth');
 const notify = require('../services/notify');
+const crypto = require('crypto');
 
 // ---------------------------------------------------------------------
 // Rotas da TI: o técnico planeja em que dia vai a quais locais.
@@ -319,6 +320,40 @@ router.delete('/:id(\\d+)', async (req, res) => {
     if (locais.length) await avisar(req, p.id, { data: p.data, tecnico: null, nota: null }, locais, 'A rota da TI para o seu local foi cancelada');
   }
   res.json({ ok: true });
+});
+
+// Traçado pelas ruas (OSRM público, sem chave), guardado por sequência de pontos: a mesma sequência não é pedida de novo.
+//   { pontos: [[lat, lng], ...] } (2 a 25): só locais e a Base da ORCIM; a localização do técnico não sai daqui (a tela desenha esse trecho reto).
+//   Responde { geometria: [[lat, lng]...], distancia_m, duracao_s, trechos: [{ distancia_m, duracao_s }], guardado }; 503 se o serviço não responder.
+let ultimoOsrm = 0;
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+router.post('/tracado', async (req, res) => {
+  if (!ehEquipe(req.user)) return res.status(403).json({ error: 'Só a equipe da TI.' });
+  const num = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v)); // vazio não vira 0,0
+  const pts = (Array.isArray(req.body?.pontos) ? req.body.pontos : []).map((p) => [num(p && p[0]), num(p && p[1])])
+    .filter(([la, ln]) => Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180).map(([la, ln]) => [r5(la), r5(ln)]);
+  if (pts.length < 2 || pts.length > 25) return res.status(422).json({ error: 'Mande de 2 a 25 pontos.' });
+  const chave = crypto.createHash('sha1').update(pts.map((p) => p.join(',')).join(';')).digest('hex');
+  const g = (await query('SELECT geometria, distancia_m, duracao_s, trechos FROM rota_tracados WHERE chave = $1', [chave])).rows[0];
+  if (g) return res.json({ geometria: g.geometria, distancia_m: Number(g.distancia_m), duracao_s: Number(g.duracao_s), trechos: g.trechos, guardado: true });
+  // o servidor de demonstração do OSRM pede no máximo 1 pedido por segundo
+  const espera = Math.max(0, ultimoOsrm + 1100 - Date.now());
+  ultimoOsrm = Date.now() + espera;
+  if (espera) await new Promise((r) => setTimeout(r, espera));
+  let j = null;
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${pts.map(([la, ln]) => `${ln},${la}`).join(';')}?overview=full&geometries=geojson&steps=false`;
+    const r = await fetch(url, { headers: { 'User-Agent': 'CentralDeServicos-rotas/1.0' }, signal: AbortSignal.timeout(12000) });
+    j = await r.json();
+  } catch { return res.status(503).json({ error: 'O serviço de rotas não respondeu agora.' }); }
+  const rota = j && j.code === 'Ok' && Array.isArray(j.routes) && j.routes[0];
+  if (!rota || !rota.geometry) return res.status(503).json({ error: 'O serviço de rotas não achou o caminho.' });
+  const geometria = rota.geometry.coordinates.map(([ln, la]) => [r5(la), r5(ln)]);
+  const trechos = (rota.legs || []).map((l) => ({ distancia_m: Math.round(l.distance), duracao_s: Math.round(l.duration) }));
+  const out = { geometria, distancia_m: Math.round(rota.distance), duracao_s: Math.round(rota.duration), trechos };
+  await query(`INSERT INTO rota_tracados (chave, pontos, geometria, distancia_m, duracao_s, trechos) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (chave) DO NOTHING`,
+    [chave, JSON.stringify(pts), JSON.stringify(geometria), out.distancia_m, out.duracao_s, JSON.stringify(trechos)]);
+  res.json({ ...out, guardado: false });
 });
 
 module.exports = router;

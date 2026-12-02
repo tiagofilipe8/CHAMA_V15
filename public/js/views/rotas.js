@@ -61,15 +61,40 @@ const Rotas = (() => {
       <div class="ro-chs-lista">${chs.map(chamadoLinha).join('')}</div></details>`;
   };
 
-  // distância e tempo (linha reta × fator de estrada, a uma velocidade média) e o link do Google Maps
+  // distância e tempo: pelas ruas quando o traçado (OSRM) chegou; senão, linha reta × fator de estrada, a uma velocidade média
   const temPonto = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
   const dist = (a, b) => (temPonto(a) && temPonto(b) ? U.km(a, b) : 0);
-  const resumoKm = (ordem, inicio) => {
+  const textoTempo = (horas) => (horas < 1 ? `${Math.round(horas * 60)} min` : `${U.n1(Math.round(horas * 10) / 10)} h`);
+  const resumoKm = (ordem, inicio, t) => {
     let total = 0; let antes = inicio;
     const trechos = ordem.map((p) => { const d = antes ? dist(antes, p) * U.FATOR_ESTRADA : 0; total += d; if (temPonto(p)) antes = p; return d; });
-    const horas = total / U.VELOCIDADE;
-    return { trechos, km: Math.round(total), tempo: horas < 1 ? `${Math.round(horas * 60)} min` : `${U.n1(Math.round(horas * 10) / 10)} h` };
+    if (!t) return { trechos, km: Math.round(total), tempo: textoTempo(total / U.VELOCIDADE), ruas: false };
+    // pelas ruas: a Base da ORCIM entra no traçado; saindo da sua localização, esse primeiro trecho continua estimado (ela não sai daqui)
+    const comBase = !!(inicio && inicio.base);
+    const comPonto = ordem.filter(temPonto);
+    const gpsKm = !comBase && temPonto(inicio) && comPonto[0] ? dist(inicio, comPonto[0]) * U.FATOR_ESTRADA : 0;
+    const km = t.distancia_m / 1000 + gpsKm;
+    const horas = t.duracao_s / 3600 + gpsKm / U.VELOCIDADE;
+    const porRua = comPonto.length === ordem.length
+      ? ordem.map((p, i) => (i === 0 ? (comBase ? (t.trechos[0] || {}).distancia_m / 1000 : gpsKm) : ((t.trechos[comBase ? i : i - 1] || {}).distancia_m || 0) / 1000)) : trechos;
+    return { trechos: porRua, km: Math.round(km * 10) / 10, tempo: textoTempo(horas), ruas: true, estimado: gpsKm > 0 };
   };
+  // o traçado pelas ruas: o servidor pede ao OSRM e guarda (a mesma sequência de pontos não é pedida de novo)
+  const tracados = new Map();
+  const pontosRua = (ordem, inicio) => [...(inicio && inicio.base && temPonto(inicio) ? [inicio] : []), ...ordem.filter(temPonto)].map((p) => [p.lat, p.lng]);
+  function tracar(ordem, inicio) {
+    const pts = pontosRua(ordem, inicio);
+    if (pts.length < 2 || !ehEquipe()) return Promise.resolve(null);
+    const k = pts.map((p) => p.join(',')).join(';');
+    if (!tracados.has(k)) tracados.set(k, API.post('/rotas/tracado', { pontos: pts }).catch(() => { tracados.delete(k); return null; }));
+    return tracados.get(k);
+  }
+  // troca o resumo (km e tempo) de uma tela pelo das ruas quando o traçado chegar
+  const resumoPelasRuas = (raiz, ordem, inicio, url) => tracar(ordem, inicio).then((t) => {
+    const box = t && raiz && raiz.querySelector('.ro-resumo');
+    if (box) box.outerHTML = resumoBloco(ordem, inicio, url, t);
+    return t;
+  });
   const mapsUrl = (ordem, inicio) => {
     const pts = ordem.filter(temPonto);
     if (!pts.length) return null;
@@ -78,14 +103,15 @@ const Rotas = (() => {
     return `https://www.google.com/maps/dir/?api=1${temPonto(inicio) ? `&origin=${encodeURIComponent(pt(inicio))}` : ''}&destination=${encodeURIComponent(pt(destino))}${meio.length ? `&waypoints=${encodeURIComponent(meio.map(pt).join('|'))}` : ''}&travelmode=driving`;
   };
   // Resumo em destaque: paradas, km e tempo, com o botão do Google Maps ao lado
-  const resumoBloco = (ordem, inicio, url) => {
-    const r = resumoKm(ordem, inicio);
+  const resumoBloco = (ordem, inicio, url, t) => {
+    const r = resumoKm(ordem, inicio, t);
+    const aprox = !r.ruas || r.estimado ? '~' : '';
     // uma barra só (cabe na tela do notebook): os números em destaque e o Google Maps na ponta
-    return `<div class="ro-resumo" title="Estimativa pela distância entre os locais. O Google Maps mostra o caminho e o trânsito de verdade.">
+    return `<div class="ro-resumo ${r.ruas ? 'pelas-ruas' : ''}" title="${r.ruas ? `Pelas ruas (OSRM), sem contar o trânsito${r.estimado ? '; o trecho da sua localização até a primeira parada é estimado' : ''}.` : 'Estimativa pela distância entre os locais.'} O Google Maps mostra o trânsito de verdade.">
       <div class="ro-stat"><i class="bi bi-geo-alt-fill"></i><b>${ordem.length}</b><small>parada${ordem.length === 1 ? '' : 's'}</small></div>
-      <div class="ro-stat"><i class="bi bi-signpost-2-fill"></i><b>~${U.n1(r.km)} km</b><small>no total</small></div>
-      <div class="ro-stat"><i class="bi bi-clock-fill"></i><b>~${r.tempo}</b><small>de estrada</small></div>
-      <span class="ro-resumo-nota">estimativa pela distância</span>
+      <div class="ro-stat"><i class="bi bi-signpost-2-fill"></i><b>${aprox}${U.n1(r.km)} km</b><small>no total</small></div>
+      <div class="ro-stat"><i class="bi bi-clock-fill"></i><b>${aprox}${r.tempo}</b><small>de estrada</small></div>
+      <span class="ro-resumo-nota">${r.ruas ? '<i class="bi bi-sign-turn-right"></i> pelas ruas' : 'estimativa pela distância'}</span>
       ${url ? `<a class="btn btn-maps ro-nao-imprime" href="${url}" target="_blank" rel="noopener noreferrer"><i class="bi bi-map-fill"></i> Abrir no Google Maps</a>` : ''}
     </div>`;
   };
@@ -163,7 +189,19 @@ const Rotas = (() => {
       // a linha da viagem: saída -> paradas, na ordem
       const inicio = op.inicio;
       const linha = [...(temPonto(inicio) ? [[inicio.lat, inicio.lng]] : []), ...ordem.filter(temPonto).map((p) => [p.lat, p.lng])];
-      if (linha.length > 1) L.polyline(linha, { color: '#2563eb', weight: 3, opacity: 0.8, dashArray: '7 6' }).addTo(mapa);
+      const reta = linha.length > 1 ? L.polyline(linha, { color: '#2563eb', weight: 3, opacity: 0.8, dashArray: '7 6' }).addTo(mapa) : null;
+      // pelas ruas (OSRM, guardado no servidor): troca a linha reta; da sua localização até a 1ª parada continua reta (ela não sai daqui)
+      tracar(ordem, inicio).then((t) => {
+        if (!t || !mapa._loaded || !document.body.contains(box)) return;
+        try {
+          if (reta) mapa.removeLayer(reta);
+          L.polyline(t.geometria, { color: '#2563eb', weight: 4, opacity: 0.85 }).addTo(mapa);
+          const primeira = ordem.find(temPonto);
+          if (temPonto(inicio) && !inicio.base && primeira) L.polyline([[inicio.lat, inicio.lng], [primeira.lat, primeira.lng]], { color: '#2563eb', weight: 3, opacity: 0.7, dashArray: '7 6' }).addTo(mapa);
+          box.classList.add('pelas-ruas');
+        } catch { /* o mapa saiu da tela */ }
+        if (op.aoTracar) op.aoTracar(t);
+      });
       if (temPonto(inicio)) {
         L.marker([inicio.lat, inicio.lng], { icon: L.divIcon({ className: 'rm-ico', html: '<span class="rm-saida"><i class="bi bi-house-door-fill"></i></span>', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 1200 })
           .bindTooltip(`<b>Saída</b><br><small>${esc(inicio.location_name || 'sua localização')}</small>`, { direction: 'top' }).addTo(mapa);
@@ -212,7 +250,7 @@ const Rotas = (() => {
     },
     // o ponto: { lat, lng, location_name } ou null (aí a conta começa na primeira parada)
     ponto(v, base, nomeBase) {
-      if (v === 'base' && base) return { lat: Number(base.latitude), lng: Number(base.longitude), location_name: nomeBase };
+      if (v === 'base' && base) return { lat: Number(base.latitude), lng: Number(base.longitude), location_name: nomeBase, base: true };
       return v === 'gps' ? Saida.cache : null;
     },
     seletor(v, temBase) {
@@ -861,6 +899,7 @@ const Rotas = (() => {
           if (naRota) escolhidos = escolhidos.filter((x) => x !== id); else if (!escolhidos.includes(id)) escolhidos.push(id);
           ajustou(); pintar();
         },
+        aoTracar: (t) => { const box = tela.querySelector('.ro-resumo'); if (box) box.outerHTML = resumoBloco(ordem, inicio, mapsUrl(ordem, inicio), t); },
       }).then((m) => { if (!m) return; if (mapaAtual && mapaAtual !== m) mapaAtual.remove(); mapaAtual = m; });
     }
 
@@ -1019,6 +1058,7 @@ const Rotas = (() => {
             <button type="button" class="btn btn-primary" id="ro-salvar"><i class="bi bi-calendar-check"></i> ${plano ? 'Salvar alterações' : 'Agendar rota'}</button></span></div>
         <div class="small text-muted text-end">Quem é desses locais recebe um aviso com o dia da visita.</div>
       </div>`;
+      resumoPelasRuas(tela, ordem, pontoInicio(), url); // km e tempo pelas ruas, quando o traçado chegar
       const conta = () => {
         const c = contarLevar(itens, fora, naOrcim, manutsRota, foraM);
         const txt = $('#ro-lv-conta'); if (txt) txt.textContent = c.total ? `${c.marcados} de ${c.total} marcados para esta rota · desmarque o que não vai. O que ainda não chegou fica desmarcado e o gestor é avisado quando a rota começar.` : 'Nada para levar ou buscar nessas paradas.';
@@ -1151,7 +1191,7 @@ const Rotas = (() => {
       </div>
       <ol class="ro-paradas ro-paradas-pag">${ordem.map((p, i) => `<li class="card panel-card ro-parada">
           <div class="ro-parada-cab"><span class="ur-num">${i + 1}</span>
-            <span class="ro-parada-tx"><b>${esc(p.location_name)}</b><small>${esc([p.address, p.city].filter(Boolean).join(' · '))}${res.trechos[i] ? ` · ~${U.n1(Math.round(res.trechos[i]))} km do anterior` : ''}</small></span>
+            <span class="ro-parada-tx"><b>${esc(p.location_name)}</b><small>${esc([p.address, p.city].filter(Boolean).join(' · '))}${res.trechos[i] ? ` · <span data-trecho="${i}">~${U.n1(Math.round(res.trechos[i]))} km do anterior</span>` : ''}</small></span>
             ${U.manutIcone(chaveMap.get(String(p.location_id)))}${U.caixaEntregas(entMap.get(String(p.location_id)))}${p.chamados.length ? scorePill(p.score, U.temParada(p.chamados)) : ''}</div>
           ${chamadosHtml(p)}
           ${levarDaParada(p)}
@@ -1164,7 +1204,13 @@ const Rotas = (() => {
       if (mapaPagina) { mapaPagina.remove(); mapaPagina = null; }
       const box = el.querySelector('#ro-mapa-pag');
       if (!box || !ordem.some(temPonto)) { if (box) box.closest('.ro-mapa-box').remove(); return; }
-      mapaLeaflet(box, { ordem, inicio: Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase), valido: () => v === versaoMapa })
+      const ini = Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase);
+      mapaLeaflet(box, { ordem, inicio: ini, valido: () => v === versaoMapa, aoTracar: (t) => {
+        if (v !== versaoMapa) return;
+        const rb = el.querySelector('#ro-resumo-pag'); if (rb) rb.innerHTML = resumoBloco(ordem, ini, mapsUrl(ordem, ini), t);
+        const tr = resumoKm(ordem, ini, t).trechos;
+        el.querySelectorAll('[data-trecho]').forEach((sp) => { const d = tr[Number(sp.dataset.trecho)]; if (d) sp.textContent = `${U.n1(Math.round(d))} km do anterior`; });
+      } })
         .then((m) => { if (!m) return; if (mapaPagina && mapaPagina !== m) mapaPagina.remove(); mapaPagina = m; });
     };
     desenharMapaPag();

@@ -1264,3 +1264,15 @@ CREATE TABLE IF NOT EXISTS feedbacks (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_feedbacks_data ON feedbacks (created_at DESC);
+
+-- Traçado das rotas pelas ruas (OSRM), guardado por sequência de pontos: a mesma sequência não é pedida de novo (02/12/2026)
+CREATE TABLE IF NOT EXISTS rota_tracados (
+  chave TEXT PRIMARY KEY,
+  pontos JSONB NOT NULL,
+  geometria JSONB NOT NULL,
+  distancia_m NUMERIC NOT NULL,
+  duracao_s NUMERIC NOT NULL,
+  trechos JSONB NOT NULL,
+  fonte TEXT NOT NULL DEFAULT 'osrm',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
