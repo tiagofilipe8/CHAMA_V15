@@ -149,6 +149,18 @@ async function avisar(req, planoId, v, locais, titulo) {
     await notify.createInApp(p.id, `${titulo}: ${dataBR(v.data)}`,
       `${p.local}${v.tecnico ? ` · técnico: ${v.tecnico.name}` : ''}${v.nota ? ` · ${v.nota}` : ''}`, null, '#/visitas').catch(() => {});
   }
+  // quem abriu chamado ainda aberto nesses locais e não é do local (ex.: o usuário do SGO, alguém de outro posto):
+  //   um aviso por chamado, com o número, para acompanhar a visita pelo chamado
+  const jaAvisados = new Set(pessoas.rows.map((p) => String(p.id)));
+  const chamados = await query(
+    `SELECT t.id, t.requester_id, l.name AS local FROM tickets t JOIN locations l ON l.id = t.location_id
+     WHERE t.location_id::text = ANY($1::text[]) AND t.status NOT IN (5,6,7) AND t.requester_id IS NOT NULL AND t.requester_id <> $2
+     ORDER BY t.id`, [locais, req.user.id]);
+  for (const c of chamados.rows) {
+    if (jaAvisados.has(String(c.requester_id))) continue;
+    await notify.createInApp(c.requester_id, `${titulo.replace('o seu local', 'o local do chamado')}: ${dataBR(v.data)}`,
+      `${c.local}${v.tecnico ? ` · técnico: ${v.tecnico.name}` : ''}${v.nota ? ` · ${v.nota}` : ''}`, c.id, `#/tickets/${c.id}`).catch(() => {});
+  }
 }
 
 // Agendar: { data, technician_id, nota, locais: [ids na ordem de visita] }

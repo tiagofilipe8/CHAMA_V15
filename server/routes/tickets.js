@@ -1738,6 +1738,13 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   const txtCompra = (v) => String(v ?? '').trim().slice(0, 120) || null;
   if (b.fornecedor !== undefined) await query('UPDATE ticket_materials SET fornecedor = $2 WHERE id = $1', [atual.id, txtCompra(b.fornecedor)]);
   if (b.nota_fiscal !== undefined) await query('UPDATE ticket_materials SET nota_fiscal = $2 WHERE id = $1', [atual.id, txtCompra(b.nota_fiscal)]);
+  // só a previsão de entrega mudou: quem pediu fica sabendo do novo dia
+  const diaIso = (d) => (!d ? null : d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d).slice(0, 10));
+  if (!mudouSituacao && b.previsao !== undefined && novo.previsao && diaIso(novo.previsao) !== diaIso(atual.previsao)
+    && !['entregue', 'cancelado'].includes(novo.status) && ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: nova previsão de entrega`,
+      `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: entrega prevista para ${diaIso(novo.previsao) === hojeSP() ? 'hoje' : dataBR(diaIso(novo.previsao))}`, ticket.id, '#/meus-pedidos').catch(() => {});
+  }
   if (mudouSituacao) {
     const posto = novo.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [novo.location_id])).rows[0]?.name : ticket.location_name;
     const onde = novo.status === 'entregue' && novo.destino === 'estoque' ? ' (Estoque de T.I.)' : '';

@@ -47,7 +47,6 @@
   def('chamado-material', [
     { ir: '#/new', alvo: '.nt-cat-mat', titulo: 'Requisição de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Requisição de materiais</b>.' },
     { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Não achou? <b>Sugerir um item</b>.' },
-    { alvo: '#nt-para-box', titulo: 'Para quem é', texto: 'Para o local do chamado, para você, para outra pessoa ou para outro local. Quando é para uma pessoa, o item fica com ela na entrega.' },
     { alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
   ]);
   def('chamado-manutencao', [

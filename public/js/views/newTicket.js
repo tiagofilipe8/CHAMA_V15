@@ -173,6 +173,8 @@ Views.newTicket = async function newTicket(el) {
   // Requisição: para quem é o pedido — o local do chamado, a própria pessoa (inventário pessoal), outra pessoa ou
   //   outro local. Na entrega, o que é para uma pessoa fica com ela (sai do local).
   let paraQuem = { tipo: 'local' };
+  // fora por enquanto (02/12/2026): o material vai sempre para o local do chamado. Para voltar, PARA_QUEM_LIGADO = true
+  const PARA_QUEM_LIGADO = false;
   let pessoasPara = null; // pessoas da empresa (carrega quando escolhe "Para outra pessoa")
   async function montarPara() {
     const box = document.getElementById('nt-para-box');
@@ -222,8 +224,8 @@ Views.newTicket = async function newTicket(el) {
     const boxM = document.getElementById('nt-mat-box');
     textosPasso2();
     boxM.style.display = on ? '' : 'none';
-    document.getElementById('nt-para-box').style.display = on ? '' : 'none';
-    if (on) montarPara();
+    document.getElementById('nt-para-box').style.display = on && PARA_QUEM_LIGADO ? '' : 'none';
+    if (on && PARA_QUEM_LIGADO) montarPara();
     if (!on) return;
     if (!materiais) {
       boxM.innerHTML = '<div class="text-muted small">Carregando materiais...</div>';
@@ -849,7 +851,7 @@ Views.newTicket = async function newTicket(el) {
   };
   document.getElementById('nt-location').addEventListener('change', updateWhere);
   // o nome do local em "Para o local do chamado" acompanha a escolha
-  document.getElementById('nt-location').addEventListener('change', () => { if (ehMaterial) montarPara(); });
+  document.getElementById('nt-location').addEventListener('change', () => { if (ehMaterial && PARA_QUEM_LIGADO) montarPara(); });
   document.getElementById('nt-location').addEventListener('change', (e) => gravarUltimoPosto(currentEntity(), e.target.value));
 
   async function loadCategories(entityId) {

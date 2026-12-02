@@ -16,7 +16,7 @@ const Ajuda = (() => {
     ],
     'abrir-chamado': [
       ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, contar o que aconteceu e enviar.'],
-      ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens: para o seu local, para você, para outra pessoa ou outro local.'],
+      ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens para o local do chamado.'],
       ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta e pedir o conserto.'],
       ['chamado-anexos', 'Mandar foto ou arquivo', 'Tirar a foto do problema ou anexar um arquivo.'],
     ],

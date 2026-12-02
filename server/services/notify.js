@@ -16,12 +16,12 @@ const APPROVAL_LABELS = { none: '—', pending: 'Pendente', approved: 'Aprovado'
 // Templates padrão em pt-BR — o administrador pode sobrescrever em Configurações → Notificações
 const DEFAULT_TEMPLATES = {
   'ticket.created': {
-    title: 'Novo chamado recebido',
+    title: 'Novo chamado {{number}} recebido',
     subject: '[Novo] {{number}} - {{title}}',
     message: 'Um novo chamado foi aberto por {{requester_name}} ({{entity_name}}).\nNúmero: {{number}}\nTítulo: {{title}}\nPrioridade: {{priority_label}}\nStatus: {{status_label}}',
   },
   'ticket.created.confirmation': {
-    title: 'Chamado aberto com sucesso',
+    title: 'Chamado {{number}} aberto com sucesso',
     subject: 'Chamado {{number}} aberto',
     message: 'Seu chamado foi registrado. Número: {{number}}\nTítulo: {{title}}\nAcompanhe as atualizações pelo sistema ou por e-mail/WhatsApp.',
   },
@@ -119,9 +119,12 @@ async function summary(ticket) {
 }
 
 async function createInApp(userId, title, message, ticketId = null, link = null) {
+  // todo aviso de um chamado leva o número dele no título (no sininho e, pela integração, no SGO, o chamado é achado por ele)
+  let ttl = String(title || '');
+  if (ticketId && !new RegExp(`#${ticketId}(?!\\d)`).test(ttl)) ttl = `#${ticketId} · ${ttl}`;
   const { rows } = await query(
     `INSERT INTO inapp_notifications (user_id, ticket_id, title, message, link)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`, [userId, ticketId, title, message, link]);
+     VALUES ($1, $2, $3, $4, $5) RETURNING *`, [userId, ticketId, ttl, message, link]);
   realtime.emitToUsers([userId], 'notification:new', rows[0]);
   return rows[0];
 }
@@ -156,7 +159,7 @@ async function getParticipants(ticketId, entityId, excludeUserId = null) {
 
 async function getAdminsAndTechs() {
   const { rows } = await query(
-    `SELECT id, name, email, phone FROM users
+    `SELECT id, name, email, phone, role FROM users
      WHERE active = TRUE AND role IN ('admin','moderator','technician')`);
   return rows;
 }
@@ -413,4 +416,4 @@ module.exports = {
   approvalRequested,
   approvalResponded,
   deliver,
-};
+};
