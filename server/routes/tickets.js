@@ -792,7 +792,12 @@ router.get('/:id', async (req, res) => {
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.location_id, l.name AS location_name, u.name AS status_by_name,
                   m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
-                  m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome
+                  m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome,
+                  (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
+                     FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
+                    WHERE s.location_id = COALESCE(m.location_id, (SELECT tk.location_id FROM tickets tk WHERE tk.id = m.ticket_id))
+                      AND r.status IN ('agendada','em_andamento') AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date
+                      AND NOT (m.id = ANY(r.itens_fora)) ORDER BY r.data, r.id LIMIT 1) AS rota
            FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id
            WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);
@@ -1468,7 +1473,7 @@ router.get('/:id/mencionaveis', async (req, res) => {
 //   O solicitante é avisado a cada mudança (sem o preço).
 // ---------------------------------------------------------------------
 const SITUACAO_MATERIAL = {
-  solicitado: 'Pedido', comprado: 'Comprado (a caminho da ORCIM)', chegou: 'Na ORCIM',
+  solicitado: 'Pedido', comprado: 'Comprado (a caminho da ORCIM)', chegou: 'Separado para rota',
   rota: 'A caminho do local', entregue: 'Entregue', cancelado: 'Cancelado',
 };
 const ESTADO_DO_PEDIDO = { comprado: 'ORDERED', chegou: 'READY', rota: 'READY' };
@@ -1477,13 +1482,24 @@ const podeMexerPedido = (user, ticket) => canResolve(user, ticket) || (has(user,
 
 // Pedido cancelado com item já comprado: o item existe (está chegando ou já chegou na ORCIM),
 //   então vai para o Estoque da ORCIM em vez de sumir (Comprado continua "a caminho"; Na ORCIM / a caminho do local = em estoque)
-async function devolverParaOrcim(q, ticket, vivos, user) {
+async function devolverParaOrcim(q, ticket, vivos, user, motivo = 'cancelado') {
   for (const a of vivos.filter((x) => ['ORDERED', 'READY'].includes(x.status))) {
     const estado = a.status === 'ORDERED' ? 'ORDERED' : 'STOCK';
+    // contado por quantidade (cabo, papel...): soma de volta no mesmo item do Estoque da ORCIM, se tiver
+    const igual = estado === 'STOCK' && a.controle === 'quantidade' && a.name ? (await q(
+      `SELECT id FROM assets WHERE entity_id IS NULL AND status = 'STOCK' AND controle = 'quantidade' AND upper(name) = upper($1) AND id <> $2 ORDER BY id LIMIT 1`,
+      [a.name, a.id])).rows[0] : null;
+    if (igual) {
+      await q('UPDATE assets SET quantity = quantity + $2, updated_at = now() WHERE id = $1', [igual.id, Number(a.quantity) || 0]);
+      await q(`UPDATE assets SET quantity = 0, status = 'DISPOSED', entity_id = NULL, location_id = NULL, updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`,
+        [a.id, `Pedido #${ticket.id} ${motivo}: somado de volta ao Estoque da ORCIM`]);
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetUpdated','quantity',$3)`, [igual.id, user.id, `+${a.quantity} (pedido #${ticket.id} ${motivo})`]);
+      continue;
+    }
     await q(`UPDATE assets SET entity_id = NULL, location_id = NULL, status = $2, updated_at = now(),
-               notes = concat_ws(' · ', notes, $3::text) WHERE id = $1`, [a.id, estado, `Pedido #${ticket.id} cancelado: voltou para o Estoque da ORCIM`]);
+               notes = concat_ws(' · ', notes, $3::text) WHERE id = $1`, [a.id, estado, `Pedido #${ticket.id} ${motivo}: voltou para o Estoque da ORCIM`]);
     await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','entity_id',$3,'Estoque da ORCIM')`,
-      [a.id, user.id, `pedido #${ticket.id} cancelado`]);
+      [a.id, user.id, `pedido #${ticket.id} ${motivo}`]);
   }
 }
 
@@ -1502,12 +1518,54 @@ async function cancelarPedidosDoChamado(ticket, user) {
     `Pedido de material cancelado junto com o chamado (${rows.length} item(ns))${comprados ? ` · ${comprados} já comprado(s) foram para o Estoque da ORCIM` : ''}`]);
 }
 
+// Itens separados do Estoque da ORCIM (reservados para o pedido) acompanham a etapa do pedido
+async function seguirItensDaOrcim(q, ticket, m, vivos, situacao, user) {
+  if (situacao === 'solicitado') { await devolverParaOrcim(q, ticket, vivos, user, 'separação desfeita'); return []; }
+  if (situacao === 'entregue' && m.destino === 'nenhum') {
+    for (const a of vivos) {
+      await q(`UPDATE assets SET status = 'DISPOSED', updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`, [a.id, `Consumível entregue pelo pedido #${ticket.id}`]);
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,'DISPOSED')`, [a.id, user.id, a.status]);
+    }
+    return [];
+  }
+  const local = m.location_id || ticket.location_id || null;
+  const estado = situacao === 'entregue' ? (m.destino === 'estoque' ? 'STOCK' : 'OPERATING') : 'READY';
+  const out = [];
+  for (const a of vivos) {
+    // guardado no Estoque de T.I. do posto: o contado por quantidade soma com o mesmo item de lá
+    const igual = estado === 'STOCK' && a.controle === 'quantidade' ? (await q(
+      `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK'
+         AND upper(name) = upper($3) AND id <> $4 ORDER BY id LIMIT 1`, [ticket.entity_id, local, a.name, a.id])).rows[0] : null;
+    if (igual) {
+      await q(`UPDATE assets SET price = CASE WHEN $3::numeric IS NULL THEN price WHEN price IS NULL OR quantity = 0 THEN $3::numeric
+                 ELSE round((price * quantity + $3::numeric * $2) / (quantity + $2), 2) END, quantity = quantity + $2 WHERE id = $1`, [igual.id, Number(a.quantity) || 0, a.price]);
+      await q(`UPDATE assets SET quantity = 0, status = 'DISPOSED', updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`, [a.id, `Somado ao estoque do posto (pedido #${ticket.id})`]);
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetUpdated','quantity',$3)`, [igual.id, user.id, `+${a.quantity} (pedido #${ticket.id})`]);
+      out.push(String(igual.id));
+      continue;
+    }
+    await q('UPDATE assets SET status = $2, location_id = $3, updated_at = now() WHERE id = $1', [a.id, estado, local]);
+    if (a.status !== estado) {
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,$4)`, [a.id, user.id, a.status, estado]);
+    }
+    if (estado === 'STOCK') {
+      await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity) VALUES ($1,'entry',$2,$3,$4,$5,$6,$7)`,
+        [a.id, user.id, ticket.entity_id, local, a.price == null ? null : Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity) : 1), `Entregue pelo pedido #${ticket.id}`, a.controle === 'quantidade' ? Number(a.quantity) : 1]);
+    }
+    out.push(String(a.id));
+  }
+  return out;
+}
+
 // Deixa os equipamentos do item iguais à situação do pedido (dentro de uma transação)
 async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   const ids = (m.asset_ids || []).map(String);
-  let vivos = ids.length ? (await q('SELECT id, status, controle FROM assets WHERE id = ANY($1::bigint[]) AND entity_id IS NOT NULL', [ids])).rows : [];
+  let vivos = ids.length ? (await q('SELECT id, status, controle, name, quantity, price FROM assets WHERE id = ANY($1::bigint[]) AND entity_id IS NOT NULL', [ids])).rows : [];
   const apagar = async (lista) => { if (lista.length) await q('DELETE FROM assets WHERE id = ANY($1::bigint[])', [lista.map((a) => a.id)]); };
   if (situacao === 'cancelado') { await devolverParaOrcim(q, ticket, vivos, user); return []; }
+  // separado do Estoque da ORCIM: são os itens de verdade (com etiqueta, série, quantidade). Não viram outro registro:
+  //   só acompanham a etapa; voltar para "Pedido" devolve para a ORCIM; consumível entregue sai do inventário (usado)
+  if (m.origem_orcim && vivos.length) return seguirItensDaOrcim(q, ticket, m, vivos, situacao, user);
   if (situacao === 'solicitado' || (situacao === 'entregue' && m.destino === 'nenhum')) {
     // voltou para "Pedido" (a compra foi desfeita) ou é consumível: não fica no inventário
     await apagar(vivos.filter((a) => ['ORDERED', 'READY'].includes(a.status) || situacao === 'entregue'));
@@ -1683,7 +1741,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     const posto = novo.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [novo.location_id])).rows[0]?.name : ticket.location_name;
     const onde = novo.status === 'entregue' && novo.destino === 'estoque' ? ' (Estoque de T.I.)' : '';
     const prev = novo.previsao && !['entregue', 'cancelado'].includes(novo.status) ? ` · entrega prevista para ${novo.previsao === hojeSP() ? 'hoje' : dataBR(novo.previsao)}` : '';
-    const texto = `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[novo.status]}${posto && novo.status !== 'cancelado' ? ` · vai para ${posto}${onde}` : ''}${prev}`;
+    const texto = `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[novo.status]}${posto && novo.status !== 'cancelado' ? ` · vai para ${posto}${onde}` : ''}${prev}${forcar.nota ? ` · ${forcar.nota}` : ''}`;
     await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`, [ticket.id, user.id, `Pedido de material — ${texto}`]);
     if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
       await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: ${SITUACAO_MATERIAL[novo.status].toLowerCase()}`, texto, ticket.id, '#/meus-pedidos').catch(() => {});
@@ -1768,7 +1826,7 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
         [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
     }
     await q(`UPDATE ticket_materials SET status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
-                    status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = $7,
+                    status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
                     etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
       [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim]);
   });
@@ -1793,7 +1851,76 @@ const podeEntregarPedido = (user, ticket) => podeMexerPedido(user, ticket) && ha
 router.post('/:id/materials/:mid/rota', (req, res) => {
   const b = req.body || {};
   if (b.destino !== undefined && !['estoque', 'inventario', 'nenhum'].includes(String(b.destino))) return res.status(422).json({ error: 'Destino inválido.' });
-  return atualizarItemPedido(req, res, { status: 'rota', destino: b.destino || 'inventario', previsao: b.previsao || hojeSP(), orcim: !!b.orcim });
+  return atualizarItemPedido(req, res, { status: 'rota', destino: b.destino || 'inventario', previsao: b.previsao || hojeSP(), ...(b.orcim !== undefined ? { orcim: !!b.orcim } : {}) });
+});
+
+// Separar do Estoque da ORCIM: o item sai de lá agora e fica "Separado para rota", reservado para este pedido
+//   (aparece em Separado p/ chamados e no "a caminho" do posto). Na entrega, é ele mesmo que vai para o posto.
+//   Só a equipe da ORCIM. { asset_ids? } itens da ORCIM escolhidos (senão, os que combinam com o nome)
+router.post('/:id/materials/:mid/separar', async (req, res) => {
+  const user = req.user;
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(user, ticket) || entityIdsOf(user) !== null) return res.status(403).json({ error: 'Só a equipe da ORCIM separa itens do Estoque da ORCIM.' });
+  const m = (await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  if (m.status !== 'solicitado') return res.status(422).json({ error: 'Só dá para separar um item que ainda está como Pedido.' });
+  const locId = m.location_id || ticket.location_id;
+  const loc = locId ? (await query('SELECT id, name FROM locations WHERE id = $1 AND entity_id = $2', [locId, ticket.entity_id])).rows[0] : null;
+  if (!loc) return res.status(422).json({ error: 'O pedido não tem posto de destino. Escolha o posto no pedido.' });
+  const ent = (await query('SELECT id, name FROM entities WHERE id = $1', [ticket.entity_id])).rows[0];
+  const precisa = Math.max(Number(m.quantity) || 1, 1);
+  const achados = (await orcimEstoque.procurar([{ id: m.id, name: m.name }]))[m.id];
+  let candidatos = achados ? achados.itens : [];
+  const escolhidos = Array.isArray(req.body?.asset_ids) ? req.body.asset_ids.map(String).filter((x) => /^\d+$/.test(x)) : [];
+  if (escolhidos.length) candidatos = candidatos.filter((a) => escolhidos.includes(String(a.id)));
+  const tem = candidatos.reduce((s, a) => s + (a.controle === 'quantidade' ? Number(a.quantity) : 1), 0);
+  if (tem < precisa) return res.status(422).json({ error: tem ? `O Estoque da ORCIM tem só ${tem} — o pedido é de ${precisa}.` : `Não achei "${m.name}" no Estoque da ORCIM.` });
+  const ids = []; let valor = 0; let temPreco = false;
+  try {
+    await withTransaction(async (q) => {
+      const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
+      if (!agora || agora.status !== 'solicitado') throw Object.assign(new Error('Esse pedido mudou agora há pouco. Recarregue a página.'), { status: 409 });
+      let falta = precisa;
+      for (const c of candidatos) {
+        if (falta <= 0) break;
+        const item = (await q("SELECT * FROM assets WHERE id = $1 AND entity_id IS NULL AND status = 'STOCK' FOR UPDATE", [c.id])).rows[0];
+        if (!item) continue;
+        const qtd = item.controle === 'quantidade' ? Math.min(falta, Number(item.quantity)) : 1;
+        if (qtd <= 0) continue;
+        const alvo = await orcimEstoque.transferir(q, { item, ent, loc, destino: 'separado', qtd, userId: user.id, nota: `Separado para o pedido #${ticket.id} (vai para ${loc.name})` });
+        ids.push(String(alvo));
+        if (item.price != null) { valor += Number(item.price) * qtd; temPreco = true; }
+        falta -= qtd;
+      }
+      if (falta > 0) throw Object.assign(new Error('O Estoque da ORCIM mudou agora há pouco. Tente de novo.'), { status: 409 });
+      await q(`UPDATE ticket_materials SET status = 'chegou', origem_orcim = TRUE, asset_ids = $2::bigint[], asset_id = $3, price = COALESCE(price, $4),
+                 status_at = now(), status_by = $5, etapas = etapas || jsonb_build_object('chegou', now()) WHERE id = $1`,
+        [m.id, ids, ids[0] || null, temPreco ? Math.round((valor / precisa) * 100) / 100 : null, user.id]);
+    });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Separado para rota (saiu do Estoque da ORCIM) · vai para ${loc.name}`;
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
+  if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: separado para rota`, texto, ticket.id, '#/meus-pedidos').catch(() => {});
+  }
+  res.json({ ok: true, asset_ids: ids });
+});
+
+// Não entregue (na parada da rota): volta para "Separado para rota" e vai na próxima rota. { motivo }
+router.post('/:id/materials/:mid/nao-entregue', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não mexe nas entregas.' });
+  const m = (await query('SELECT status FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  if (m.status !== 'rota') return res.status(422).json({ error: 'Só o que está a caminho do local volta para separado.' });
+  const motivo = String(req.body?.motivo || '').trim().slice(0, 200);
+  req.body = {};
+  return atualizarItemPedido(req, res, { status: 'chegou', previsao: null, nota: `não foi entregue${motivo ? ` (${motivo})` : ''}; vai na próxima rota` });
 });
 
 // Confirmar a entrega: quem abriu o chamado (só quando está a caminho do local) ou o técnico

@@ -278,21 +278,23 @@ const Rotas = (() => {
     try { return await API.post('/orcim/procurar', { materiais: lista }); } catch { return {}; }
   }
   const usaOrcim = (m, naOrcim) => { const o = naOrcim[m.id]; return !!(o && !m.comprado && o.disponivel >= Number(m.quantity || 1)); };
-  // pode ir nesta rota: já está na ORCIM (ou a caminho) ou sai do Estoque da ORCIM; o resto aparece desmarcado com o motivo
-  const disponivel = (m, naOrcim) => ['chegou', 'rota'].includes(m.status) || usaOrcim(m, naOrcim);
-  const MOTIVO = { solicitado: 'a TI ainda não comprou', comprado: 'ainda não chegou na ORCIM' };
+  // vai na rota só o que está separado (ou já a caminho); o resto aparece desmarcado com o motivo.
+  //   Item que ainda é Pedido e tem no Estoque da ORCIM: o botão Separar tira de lá e ele já entra na rota
+  const disponivel = (m) => ['chegou', 'rota'].includes(m.status);
+  const MOTIVO = { solicitado: 'ainda não foi separado', comprado: 'ainda não chegou na ORCIM' };
   // modo: 'planejar' (caixinha marcada = vai nesta rota) | 'entregar' (rota em andamento) | 'ver' (só olhar)
-  function itemLevar(m, { modo, fora, naOrcim, podeMexer }) {
+  function itemLevar(m, { modo, fora, naOrcim, podeMexer, separar }) {
     const nome = Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etapa: false, etiqueta: false });
     const meio = `<span class="ro-lv-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="ro-lv-nome">${nome}${matDetalhe(m)}</span>
       <a class="ro-lv-tk" href="#/tickets/${m.ticket_id}" title="Chamado do pedido">${esc(m.ticket_number)}</a>`;
     const o = naOrcim[m.id];
-    const tagOrcim = o && !m.comprado && !['entregue', 'rota'].includes(m.status)
-      ? `<span class="pd-tag lv-orcim ${usaOrcim(m, naOrcim) ? '' : 'pouco'}" title="${esc(o.itens.map((a) => `${a.asset_tag ? `${a.asset_tag} · ` : ''}${a.name}`).join('\n'))}"><i class="bi bi-boxes"></i>${usaOrcim(m, naOrcim) ? 'sai do Estoque da ORCIM' : `a ORCIM tem só ${o.disponivel}`}</span>` : '';
+    const tagOrcim = o && m.status === 'solicitado'
+      ? `<span class="pd-tag lv-orcim ${usaOrcim(m, naOrcim) ? '' : 'pouco'}" title="${esc(o.itens.map((a) => `${a.asset_tag ? `${a.asset_tag} · ` : ''}${a.name}`).join('\n'))}"><i class="bi bi-boxes"></i>${usaOrcim(m, naOrcim) ? 'tem na ORCIM' : `a ORCIM tem só ${o.disponivel}`}</span>` : '';
     if (modo === 'planejar' && !disponivel(m, naOrcim)) {
       return `<div class="ro-lv-item indisp" title="Não dá para levar ainda">
         <input type="checkbox" class="form-check-input" disabled>
-        ${meio}<span class="ro-lv-st">${tagOrcim}${pedidoTag(m.status)}<small class="text-muted">${MOTIVO[m.status] || 'não dá para levar ainda'}</small></span></div>`;
+        ${meio}<span class="ro-lv-st">${tagOrcim}${pedidoTag(m.status)}<small class="text-muted">${MOTIVO[m.status] || 'não dá para levar ainda'}</small></span>
+        ${separar && podeMexer && m.status === 'solicitado' && usaOrcim(m, naOrcim) ? `<button type="button" class="btn btn-sm btn-outline-success ro-separar" data-separar="${m.id}" data-t="${m.ticket_id}" title="Tira do Estoque da ORCIM e deixa separado para esta rota"><i class="bi bi-bag-check"></i> Separar</button>` : ''}</div>`;
     }
     if (modo === 'planejar') {
       const marcado = !fora.has(String(m.id));
@@ -307,7 +309,8 @@ const Rotas = (() => {
     return `<div class="ro-lv-item" data-m="${m.id}" data-t="${m.ticket_id}">${meio}
       <span class="ro-lv-st">${pedidoTag(m.status)}</span>
       <span class="ro-lv-acao"><select class="form-select form-select-sm" data-dest aria-label="Para onde vai">${Object.entries(dest).map(([k, v]) => `<option value="${k}" ${k === (m.destino || 'inventario') ? 'selected' : ''}>${v}</option>`).join('')}</select>
-        <button type="button" class="btn btn-sm btn-success" data-entregue><i class="bi bi-check2-circle"></i> Entregue</button></span></div>`;
+        <button type="button" class="btn btn-sm btn-success" data-entregue><i class="bi bi-check2-circle"></i> Entregue</button>
+        <button type="button" class="btn btn-sm btn-outline-warning" data-nao-entregue title="Volta para separado e vai na próxima rota"><i class="bi bi-arrow-counterclockwise"></i> Não entregue</button></span></div>`;
   }
   // ---- manutenção na parada: buscar (pedida) ou devolver (pronto / a caminho); em conserto só aparece como aviso ----
   const tipoManut = (o) => (o.status === 'pedida' ? 'buscar' : ['pronta', 'rota'].includes(o.status) ? 'devolver' : 'conserto');
@@ -1100,7 +1103,7 @@ const Rotas = (() => {
     const h = r.hoje || hojeIso();
     const podeComecar = r.pode_agendar && r.status === 'agendada' && r.data <= h;
     const podeConcluir = r.pode_agendar && r.status !== 'concluida' && r.data <= h && (r.status === 'em_andamento' || sit === 'nao_concluida');
-    const op = { modo, fora, foraM, naOrcim, podeMexer: podeEntregar() && r.pode_agendar && r.status !== 'concluida' };
+    const op = { modo, fora, foraM, naOrcim, podeMexer: podeEntregar() && r.pode_agendar && r.status !== 'concluida', separar: veOrcim() };
     const quem = [r.started_at ? `começou ${fmt.dateTime(r.started_at)}${r.started_by_name ? ` (${esc(r.started_by_name)})` : ''}` : '',
       r.concluded_at ? `concluída ${fmt.dateTime(r.concluded_at)}${r.concluded_by_name ? ` (${esc(r.concluded_by_name)})` : ''}` : ''].filter(Boolean).join(' · ');
     // o que levar de cada parada: antes de começar, a caixinha diz o que vai; depois, só os marcados (com "Entregue")
@@ -1125,7 +1128,7 @@ const Rotas = (() => {
         <div class="ro-cab-tx">
           <div class="ro-cab-topo"><h5>${numRota(r, 'grande')} Rota de ${nomeDia(r.data)} ${tagSit(r)}</h5>
         <div class="ro-cab-botoes ro-nao-imprime">
-          ${podeComecar ? '<button type="button" class="btn btn-primary" id="ro-comecar"><i class="bi bi-play-fill"></i> Começar rota</button>' : ''}
+          ${podeComecar ? '<button type="button" class="btn btn-primary" id="ro-comecar"><i class="bi bi-play-fill"></i> Iniciar rota</button>' : ''}
           ${podeConcluir ? '<button type="button" class="btn btn-success" id="ro-concluir"><i class="bi bi-check2-circle"></i> Concluir rota</button>' : ''}
           <button type="button" class="btn btn-outline-secondary" id="ro-imprimir"><i class="bi bi-printer"></i> Imprimir</button>
           ${r.pode_editar && !['concluida', 'nao_concluida'].includes(r.status) ? `<a class="btn btn-outline-secondary" href="#/rotas/nova?editar=${r.id}"><i class="bi bi-pencil"></i> Editar</a>` : ''}
@@ -1143,7 +1146,7 @@ const Rotas = (() => {
           <div id="ro-resumo-pag">${resumoBloco(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase), mapsUrl(ordem, Saida.ponto(saida, temBase ? baseOrcim : null, nomeBase)))}</div>
           <div class="ro-mapa-box ro-nao-imprime"><div class="ro-mapa ro-mapa-pag" id="ro-mapa-pag" aria-label="Mapa da rota"></div></div>
           ${quem ? `<small class="text-muted">${quem}</small>` : ''}
-          ${r.status === 'agendada' && r.data > h ? `<small class="text-muted">Você começa a rota no dia (${dataCurta(r.data)}). Até lá, marque ou desmarque o que vai levar em cada parada.</small>` : ''}
+          ${r.status === 'agendada' && r.data > h ? `<small class="text-muted">Você inicia a rota no dia (${dataCurta(r.data)}). Até lá, separe e marque o que vai levar em cada parada.</small>` : ''}
         </div>
       </div>
       <ol class="ro-paradas ro-paradas-pag">${ordem.map((p, i) => `<li class="card panel-card ro-parada">
@@ -1217,17 +1220,37 @@ const Rotas = (() => {
         toast('Entrega confirmada e registrada no inventário.', 'success'); recarregar();
       } catch (e) { b.disabled = false; showError(e); }
     }));
+    // não entregue na parada: volta para separado e vai na próxima rota
+    el.querySelectorAll('[data-nao-entregue]').forEach((b) => b.addEventListener('click', async () => {
+      const lin = b.closest('.ro-lv-item');
+      const m = abertos.find((x) => String(x.id) === lin.dataset.m);
+      const motivo = await PedidoUI.perguntarMotivo({ name: m ? m.name : 'Item' });
+      if (motivo === null) return;
+      b.disabled = true;
+      try {
+        await API.post(`/tickets/${lin.dataset.t}/materials/${lin.dataset.m}/nao-entregue`, { motivo });
+        toast('Voltou para separado: vai na próxima rota.', 'info'); recarregar();
+      } catch (e) { b.disabled = false; showError(e); }
+    }));
+    // ainda é Pedido e tem no Estoque da ORCIM: separa (sai de lá) e já entra nesta rota
+    el.querySelectorAll('[data-separar]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await API.post(`/tickets/${b.dataset.t}/materials/${b.dataset.separar}/separar`, {});
+        toast('Separado: o item saiu do Estoque da ORCIM e vai nesta rota.', 'success'); recarregar();
+      } catch (e) { b.disabled = false; showError(e); }
+    }));
     el.querySelector('#ro-imprimir').addEventListener('click', () => imprimir(el));
     el.querySelector('#ro-comecar')?.addEventListener('click', async () => {
-      // os itens marcados (que ainda não saíram) ficam "a caminho do local" e quem pediu é avisado
+      // Iniciar rota: os itens separados e marcados (que ainda não saíram) ficam "a caminho do local" e quem pediu é avisado
       const sair = podeEntregar() ? abertos.filter((m) => m.status !== 'rota' && disponivel(m, naOrcim) && !fora.has(String(m.id))) : [];
       // itens consertados marcados voltam junto ("a caminho do local")
       const voltam = podeEntregar() ? todasManut.filter((o) => o.status === 'pronta' && !foraM.has(String(o.id))) : [];
       const nSai = sair.length + voltam.length;
-      if (!await confirmDialog({ title: 'Começar rota', body: `${nSai ? `${nSai} item(ns) marcados ficam a caminho do local e quem pediu é avisado. ` : ''}O gestor de cada local recebe um aviso do que ainda não vai nesta rota. A rota fica em andamento até você concluir no fim do dia.`, confirmText: 'Começar rota' })) return;
+      if (!await confirmDialog({ title: 'Iniciar rota', body: `${nSai ? `${nSai} item(ns) separados e marcados saem da ORCIM e ficam a caminho do local; quem pediu é avisado. ` : ''}O gestor de cada local recebe um aviso do que ainda não vai nesta rota. A rota fica em andamento até você concluir no fim do dia.`, confirmText: 'Iniciar rota' })) return;
       let falhou = 0;
       for (const m of sair) {
-        try { await API.post(`/tickets/${m.ticket_id}/materials/${m.id}/rota`, { destino: m.destino || 'inventario', orcim: usaOrcim(m, naOrcim) }); } catch (e) { falhou += 1; showError(e); }
+        try { await API.post(`/tickets/${m.ticket_id}/materials/${m.id}/rota`, { destino: m.destino || 'inventario' }); } catch (e) { falhou += 1; showError(e); }
       }
       for (const o of voltam) {
         try { await API.request('PATCH', `/manutencoes/${o.id}`, { status: 'rota' }); } catch (e) { falhou += 1; showError(e); }
@@ -1235,7 +1258,7 @@ const Rotas = (() => {
       try {
         await API.post(`/rotas/${r.id}/comecar`);
         if (window.recarregarRotasHoje) window.recarregarRotasHoje();
-        toast(`Rota começada${nSai - falhou ? `: ${nSai - falhou} item(ns) a caminho do local` : ''}.`, 'success'); recarregar();
+        toast(`Rota iniciada${nSai - falhou ? `: ${nSai - falhou} item(ns) a caminho do local` : ''}.`, 'success'); recarregar();
       } catch (e) { showError(e); }
     });
     el.querySelector('#ro-concluir')?.addEventListener('click', async () => {

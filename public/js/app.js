@@ -200,7 +200,7 @@ function pageDescFromPath() {
   if (/^\/tickets\/\d+/.test(path)) return 'Situação, conversa e histórico do chamado.';
   if (/^\/chat\/\d+/.test(path)) return 'Converse com a equipe. Use @ para citar alguém e # para marcar um chamado.';
   if (/^\/inventory\/\d+/.test(path)) return 'Dados do equipamento e os chamados ligados a ele.';
-  if (/^\/rotas\/\d+$/.test(path)) return 'Paradas, chamados e o que levar. No dia, comece a rota e conclua no fim.';
+  if (/^\/rotas\/\d+$/.test(path)) return 'Paradas, chamados e o que levar. Separe os itens, inicie a rota no dia (eles ficam a caminho do local) e conclua no fim.';
   return map[path] || '';
 }
 

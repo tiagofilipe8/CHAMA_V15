@@ -4484,3 +4484,9 @@ body.ij-aberta { overflow: hidden; }
   body.ij-lado-on .ig .ig-corpo { grid-template-columns: minmax(0, 1fr); }
   body.ij-lado-on .ig .ig-lado { display: none; }
 }
+
+/* ---------- Entrega (02/12): não entregue (motivo) e separar na rota ---------- */
+.pd-motivos { display: grid; gap: 6px; }
+.pd-motivos label { display: flex; align-items: center; gap: 8px; font-size: .86rem; }
+.pd-motivos label .form-control { flex: 1 1 auto; max-width: 260px; }
+.ro-separar { margin-left: auto; white-space: nowrap; }

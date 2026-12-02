@@ -4,7 +4,7 @@ const { requireAuth, scopeConditions, has } = require('../middleware/auth');
 
 // ---------------------------------------------------------------------
 // Pedidos (Equipamentos > Pedidos): chamados com pedido de material e a situação de cada item
-//   pedido -> comprado -> chegou -> entregue (ou cancelado)
+//   pedido -> (comprado ->) separado para rota -> a caminho do local -> entregue (ou cancelado)
 //   ?situacao=pendentes (padrão: falta entregar algum item) | todos
 //   ?entity_id=  ?location_id=  ?q=
 // ---------------------------------------------------------------------
@@ -48,7 +48,12 @@ router.get('/', async (req, res) => {
             (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe,
                      'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'asset_id', m.asset_id,
                      'asset_ids', m.asset_ids, 'asset_type', m.asset_type, 'price', m.price, 'fornecedor', m.fornecedor, 'nota_fiscal', m.nota_fiscal, 'para_user_id', m.para_user_id, 'para_nome', COALESCE(up.name, m.para_nome),
-                     'location_id', m.location_id, 'location_name', lm.name, 'etapas', m.etapas, 'previsao', m.previsao, 'origem_orcim', m.origem_orcim, 'origem_local', m.origem_local, 'tipo', m.tipo, 'sugestao', m.sugestao AND m.material_id IS NULL) ORDER BY m.id)
+                     'location_id', m.location_id, 'location_name', lm.name, 'etapas', m.etapas,
+                     'rota', (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
+                                FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
+                               WHERE s.location_id = COALESCE(m.location_id, t.location_id) AND r.status IN ('agendada','em_andamento')
+                                 AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date AND NOT (m.id = ANY(r.itens_fora))
+                               ORDER BY r.data, r.id LIMIT 1), 'previsao', m.previsao, 'origem_orcim', m.origem_orcim, 'origem_local', m.origem_local, 'tipo', m.tipo, 'sugestao', m.sugestao AND m.material_id IS NULL) ORDER BY m.id)
                FROM ticket_materials m LEFT JOIN locations lm ON lm.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id WHERE m.ticket_id = t.id) AS materiais
      FROM tickets t
      JOIN entities e ON e.id = t.entity_id

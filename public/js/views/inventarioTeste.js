@@ -779,7 +779,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const onde = a._situ === 'chegando' ? 'A caminho da ORCIM (comprado)'
       : a._situ === 'conserto' ? 'Na ORCIM · em conserto' : a._situ === 'separado' ? 'Na ORCIM · separado p/ o chamado'
         : s.dataset.origem === 'orcim' ? 'Estoque da ORCIM'
-          : a.status === 'READY' ? `Na ORCIM · vem para ${a.location_name || 'o posto'}` : a.status === 'ORDERED' ? `Comprado · vem para ${a.location_name || 'o posto'}`
+          : a.status === 'READY' ? `Separado na ORCIM · vai para ${a.location_name || 'o posto'}` : a.status === 'ORDERED' ? `Comprado · vem para ${a.location_name || 'o posto'}`
             : FORA_POSTO.includes(a.manut_status) ? (a.manut_status === 'rota' ? `Voltando para ${a.location_name || 'o posto'}` : 'Na ORCIM · em conserto')
               : a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local');
     const ped = !a._cham && a.pedido_status && PEDIDO_STATUS[a.pedido_status] && !['entregue', 'cancelado'].includes(a.pedido_status) ? `Pedido: ${PEDIDO_STATUS[a.pedido_status][0]}${a.pedido_ticket_id ? ` (#${a.pedido_ticket_id})` : ''}` : '';

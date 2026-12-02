@@ -6,13 +6,14 @@ const { query } = require('../db');
 
 // Transfere (dentro de uma transação q) um item da ORCIM para empresa + posto.
 //   destino 'estoque' -> Estoque de T.I. do posto (STOCK) · 'uso' -> em uso (OPERATING)
+//          · 'separado' -> reservado para um pedido, ainda na ORCIM esperando a rota (READY)
 //   itens por quantidade podem ir em parte; no estoque do posto somam com o mesmo item (custo médio)
 // Devolve o id do equipamento que ficou na empresa.
 async function transferir(q, { item, ent, loc, destino, qtd, userId, nota }) {
-  const estado = destino === 'uso' ? 'OPERATING' : 'STOCK';
+  const estado = destino === 'uso' ? 'OPERATING' : destino === 'separado' ? 'READY' : 'STOCK';
   const porQtd = item.controle === 'quantidade';
   const n = porQtd ? qtd : 1;
-  const texto = nota || `Transferido do Estoque da ORCIM para ${ent.name} · ${loc.name} (${destino === 'uso' ? 'em uso' : 'Estoque de T.I.'})`;
+  const texto = nota || `Transferido do Estoque da ORCIM para ${ent.name} · ${loc.name} (${destino === 'uso' ? 'em uso' : destino === 'separado' ? 'separado para a rota' : 'Estoque de T.I.'})`;
   const custo = item.price == null ? null : Number(item.price) * n;
   let alvo = item.id;
   const tudo = !porQtd || n === Number(item.quantity);

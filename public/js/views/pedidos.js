@@ -2,7 +2,8 @@
 // Equipamentos > Pedidos: chamados com pedido de material, ligados ao inventário
 //   Em cada item: preço unitário, posto para onde vai, tipo do equipamento e a situação.
 //   Comprado -> cada unidade já entra no inventário ("Comprado - aguardando chegar") com o preço e o posto;
-//   Na ORCIM -> o item já está na ORCIM, pronto para sair; Entregue -> Estoque de T.I. do posto ou Inventário (operando).
+//   Separado para rota -> o item está na ORCIM reservado para o pedido (separado do Estoque da ORCIM ou recebido da compra);
+//   Iniciar rota -> A caminho do local; Entregue -> Estoque de T.I. do posto ou Inventário (operando); Não entregue -> volta para Separado.
 //   "Atender" em cada item: tem no estoque do local (usa de lá), tem na ORCIM (separa) ou comprar.
 //   Quem abriu o chamado é avisado a cada mudança.
 // ---------------------------------------------------------------
@@ -46,7 +47,7 @@ const PedidoUI = (() => {
   const PROXIMA = {
     solicitado: { nome: 'Atender', ic: 'bi-hand-index-thumb', cls: 'btn-primary', acao: 'atender', dica: 'Dizer de onde sai: estoque do local, ORCIM ou compra' },
     comprado: { nome: 'Receber', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', dica: 'Chegou na ORCIM: confira o preço e, se for equipamento, a série e a etiqueta de cada unidade' },
-    chegou: { nome: 'Levar ao local', cls: 'btn-outline-primary', acao: 'atender', dica: 'Próxima etapa: montar rota ou entregar direto' },
+    chegou: { nome: 'Montar rota', ic: 'bi-signpost-split', cls: 'btn-outline-primary', acao: 'montar', dica: 'Separado, mas nenhuma rota marcada passa no local: montar uma' },
     rota: { nome: 'Entregue', cls: 'btn-outline-success', acao: 'entregar', dica: 'Próxima etapa: entregue no local' },
   };
   // linha de um item (Pedidos e chamado). locais = postos da empresa do chamado
@@ -92,8 +93,12 @@ const PedidoUI = (() => {
         <label class="pd-campo" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><span><i class="bi bi-calendar-event"></i> Previsão</span><input type="date" class="form-control form-control-sm pd-prev" value="${prev}"></label>
         <button type="button" class="btn btn-sm btn-link pd-editar-ok"><i class="bi bi-check2"></i> Pronto</button>
       </div>`;
-    // o botão diz qual é a próxima etapa (Atender abre a janela; Na ORCIM e Entregue já fazem a mudança)
-    const px = PROXIMA[st];
+    // o botão diz qual é a próxima etapa (Atender abre a janela; Entregue já faz a mudança).
+    //   Separado: se já tem rota marcada que passa no local, o botão leva a ela (ao iniciar a rota, fica a caminho do local)
+    const ddmm = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}` : '');
+    const px = st === 'chegou' && m.rota
+      ? { nome: `Rota ${m.rota.id} · ${ddmm(m.rota.data)}`, ic: 'bi-truck', cls: 'btn-outline-primary', acao: 'verrota', dica: `Vai na rota ${m.rota.id} de ${ddmm(m.rota.data)}: ao iniciar a rota, fica a caminho do local` }
+      : PROXIMA[st];
     const botao = bloqueado || !px ? '' : `<button type="button" class="btn btn-sm ${px.cls} pd-prox" data-prox="${px.acao}" title="${esc(px.dica)}">
         <i class="bi ${px.ic || 'bi-arrow-right'}"></i> ${esc(px.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
@@ -163,8 +168,8 @@ const PedidoUI = (() => {
               : orc ? `<div class="pd-opc-lista">${orc.itens.map((a) => `<div class="pd-opc-it">${Item.titulo({ ...a, entity_id: null }, { link: false, local: false, estado: false })}</div>`).join('')}</div>
               <div class="small ${orc.disponivel >= precisa ? 'text-success' : 'text-warning-emphasis'}">${orc.disponivel >= precisa ? `Tem ${orc.disponivel}: dá para atender.` : `Tem só ${orc.disponivel} — o pedido é de ${precisa}.`}</div>`
               : `<div class="pd-opc-nao">Não achei "${esc(m.name)}" no Estoque da ORCIM.</div>`}
-            ${orc && orc.disponivel >= precisa ? `<button type="button" class="btn btn-sm btn-success" data-acao="orcim"><i class="bi bi-building-check"></i> Separar da ORCIM</button>
-              <small class="pd-opc-nota">O pedido fica "Na ORCIM" e o item sai de lá na entrega (pela rota ou direto).</small>` : ''}
+            ${orc && orc.disponivel >= precisa ? `<button type="button" class="btn btn-sm btn-success" data-acao="orcim"><i class="bi bi-bag-check"></i> Separar para a rota</button>
+              <small class="pd-opc-nota">O item sai do Estoque da ORCIM agora e fica separado para a rota de ${esc(locNome)}. Ao iniciar a rota, fica a caminho do local.</small>` : ''}
           </div>
           <div class="pd-opc">
             <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>vai chegar na ORCIM</small></span></div>
@@ -179,11 +184,15 @@ const PedidoUI = (() => {
         </div>` : `
         <div class="pd-at-tit">Próximo passo</div>
         <div class="pd-opcoes">
-          ${st === 'comprado' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-building-check"></i><span><b>Chegou na ORCIM?</b><small>fica pronto para sair para ${esc(locNome)}</small></span></div>
-            <button type="button" class="btn btn-sm btn-success" data-acao="chegou"><i class="bi bi-building-check"></i> Chegou na ORCIM</button></div>` : ''}
-          ${['chegou', 'rota'].includes(st) ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-signpost-split"></i><span><b>${st === 'chegou' ? `Levar para ${esc(locNome)}` : `A caminho de ${esc(locNome)}`}</b><small>${st === 'chegou' ? 'monte uma rota, ou entregue direto' : 'quem pediu confirma quando receber'}</small></span></div>
-            <div class="d-flex gap-2 flex-wrap">${st === 'chegou' ? '<a class="btn btn-sm btn-outline-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}
-            <button type="button" class="btn btn-sm btn-success" data-acao="entregar"><i class="bi bi-check2-circle"></i> Entregue no local</button></div></div>` : ''}
+          ${st === 'comprado' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-box-arrow-in-down"></i><span><b>Chegou na ORCIM?</b><small>confira e receba: fica separado para a rota de ${esc(locNome)}</small></span></div>
+            <button type="button" class="btn btn-sm btn-success" data-acao="receber"><i class="bi bi-box-arrow-in-down"></i> Receber</button></div>` : ''}
+          ${st === 'chegou' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-bag-check"></i><span><b>Separado para ${esc(locNome)}</b><small>${m.rota ? `vai na rota ${m.rota.id} de ${String(m.rota.data).slice(8, 10)}/${String(m.rota.data).slice(5, 7)}: ao iniciar a rota, fica a caminho do local` : 'nenhuma rota marcada passa no local ainda'}</small></span></div>
+            <div class="d-flex gap-2 flex-wrap">${m.rota ? `<a class="btn btn-sm btn-outline-primary" href="#/rotas/${m.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${m.rota.id}</a>` : '<a class="btn btn-sm btn-outline-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>'}
+              <button type="button" class="btn btn-sm btn-outline-success" data-acao="entregar"><i class="bi bi-check2-circle"></i> Entregar direto</button>
+              ${m.origem_orcim && (m.asset_ids || []).length ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-acao="devolver-orcim"><i class="bi bi-arrow-counterclockwise"></i> Devolver para a ORCIM</button>' : ''}</div></div>` : ''}
+          ${st === 'rota' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-truck"></i><span><b>A caminho de ${esc(locNome)}</b><small>na parada: Entregue, ou Não entregue (volta para separado e vai na próxima rota)</small></span></div>
+            <div class="d-flex gap-2 flex-wrap"><button type="button" class="btn btn-sm btn-success" data-acao="entregar"><i class="bi bi-check2-circle"></i> Entregue no local</button>
+              <button type="button" class="btn btn-sm btn-outline-warning" data-acao="nao-entregue"><i class="bi bi-arrow-counterclockwise"></i> Não entregue</button></div></div>` : ''}
         </div>`}
         <details class="pd-at-mao"><summary>Mudar a etapa à mão</summary>
           <select class="form-select form-select-sm w-auto d-inline-block" data-etapa>${Object.entries(PEDIDO_STATUS).filter(([k]) => !['entregue', 'cancelado'].includes(k)).map(([k, v]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
@@ -210,7 +219,20 @@ const PedidoUI = (() => {
           feito('Usado do estoque do local. Quem pediu foi avisado para pegar lá.');
         });
       } else if (acao === 'orcim') {
-        enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou', orcim: true }); feito('Separado do Estoque da ORCIM: o pedido está "Na ORCIM".'); });
+        enviar(b, async () => { await API.post(`${url}/separar`, {}); feito('Separado para a rota: o item saiu do Estoque da ORCIM.'); });
+      } else if (acao === 'receber') {
+        reabrir = () => receber(t, m, { vePreco }, depois); bm.hide();
+      } else if (acao === 'devolver-orcim') {
+        enviar(b, async () => {
+          if (!await confirmDialog({ title: 'Devolver para a ORCIM', body: `${m.name}: o item volta para o Estoque da ORCIM (livre) e o pedido volta para "Pedido".`, confirmText: 'Devolver' })) { b.disabled = false; return; }
+          await API.post(`${url}/status`, { status: 'solicitado' }); feito('O item voltou para o Estoque da ORCIM.');
+        });
+      } else if (acao === 'nao-entregue') {
+        enviar(b, async () => {
+          const motivo = await perguntarMotivo({ name: m.name });
+          if (motivo === null) { b.disabled = false; return; }
+          await API.post(`${url}/nao-entregue`, { motivo }); feito('Voltou para separado: vai na próxima rota.');
+        });
       } else if (acao === 'comprar') {
         enviar(b, async () => {
           const corpo = { status: 'comprado', asset_type: md.querySelector('[data-tipo]').value };
@@ -219,7 +241,7 @@ const PedidoUI = (() => {
           await API.post(`${url}/status`, corpo); feito('Comprado: a caminho da ORCIM (já está no inventário).');
         });
       } else if (acao === 'chegou') {
-        enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou' }); feito('Na ORCIM: pronto para sair para o local.'); });
+        enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou' }); feito('Separado para a rota.'); });
       } else if (acao === 'entregar') {
         enviar(b, async () => {
           const destino = await perguntarDestino({ name: m.name, detalhe: m.detalhe, location_name: locNome, padrao: m.destino || (m.tipo === 'consumivel' ? 'nenhum' : '') });
@@ -329,10 +351,10 @@ const PedidoUI = (() => {
         }
         // periférico e consumível: o registro contado junto também guarda a compra
         for (const a of porQtd) await API.patch(`/inventory/assets/${a.id}`, { purchase_date: dataCompra, fornecedor: fornecedor || null, nota_fiscal: nota || null });
-        // 2) a linha do pedido: preço, fornecedor, nota e a etapa "Na ORCIM"
+        // 2) a linha do pedido: preço, fornecedor, nota e a etapa "Separado para rota"
         await API.post(`${url}/status`, { status: 'chegou', ...(precoIn ? { price: preco } : {}), fornecedor: fornecedor || null, nota_fiscal: nota || null });
         bm.hide();
-        toast(`${m.name}: recebido na ORCIM.`, 'success');
+        toast(`${m.name}: recebido e separado para a rota.`, 'success');
         if (depois) depois();
       } catch (err) { b.disabled = false; showError(err); }
     });
@@ -368,11 +390,13 @@ const PedidoUI = (() => {
         const acao = botao.dataset.prox;
         if (acao === 'atender') { abrir(); return; }
         if (acao === 'receber') { receber(dados.t, dados.m, dados.op, depois); return; }
+        if (acao === 'verrota' && dados.m.rota) { location.hash = `#/rotas/${dados.m.rota.id}`; return; }
+        if (acao === 'montar') { location.hash = '#/rotas/nova'; return; }
         botao.disabled = true;
         try {
           if (acao === 'chegou') {
             await API.post(`${url}/status`, { status: 'chegou' });
-            toast(`${dados.m.name}: Na ORCIM, pronto para sair para o local.`, 'success');
+            toast(`${dados.m.name}: separado para a rota.`, 'success');
           } else if (acao === 'entregar') {
             // para uma pessoa: fica com ela (em uso), sem perguntar (consumível só é entregue)
             const destino = dados.m.para_nome && dados.m.tipo !== 'consumivel' ? 'inventario' : await perguntarDestino({ name: dados.m.name, detalhe: dados.m.detalhe, location_name: dados.m.location_name || dados.t.location_name,
@@ -386,7 +410,35 @@ const PedidoUI = (() => {
       });
     });
   }
-  return { linhaItem, ligar, atender, receber, perguntarDestino, grupoDe };
+  // Não entregue (na parada): por quê? Volta para separado e vai na próxima rota. Devolve o motivo ('' sem motivo) ou null (desistiu)
+  function perguntarMotivo(item) {
+    return new Promise((resolve) => {
+      const MOTIVOS = ['Ninguém para receber', 'Local fechado', 'Não deu tempo nesta rota', 'Item com problema'];
+      const md = document.createElement('div');
+      md.className = 'modal fade pd-nao-entregue';
+      md.innerHTML = `<div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h6 class="mb-0"><i class="bi bi-arrow-counterclockwise me-1"></i> Não entregue</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body">
+          <p class="small mb-2"><b>${esc(item.name)}</b> volta para <b>Separado para rota</b> e vai na próxima rota que passar no local.</p>
+          <div class="pd-motivos" role="radiogroup" aria-label="Por que não foi entregue">${MOTIVOS.map((x, i) => `<label><input type="radio" name="pd-mot" value="${esc(x)}" ${i === 0 ? 'checked' : ''}> ${esc(x)}</label>`).join('')}
+            <label><input type="radio" name="pd-mot" value=""> Outro: <input class="form-control form-control-sm" data-outro maxlength="200" aria-label="Outro motivo"></label></div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-warning btn-sm" data-ok>Voltar para separado</button></div>
+      </div></div>`;
+      document.body.appendChild(md);
+      const bm = new bootstrap.Modal(md);
+      let r = null;
+      md.querySelector('[data-outro]').addEventListener('focus', () => { md.querySelector('input[name="pd-mot"][value=""]').checked = true; });
+      md.querySelector('[data-ok]').addEventListener('click', () => {
+        const sel = md.querySelector('input[name="pd-mot"]:checked');
+        r = sel && sel.value ? sel.value : md.querySelector('[data-outro]').value.trim();
+        bm.hide();
+      });
+      md.addEventListener('hidden.bs.modal', () => { md.remove(); resolve(r); });
+      bm.show();
+    });
+  }
+  return { linhaItem, ligar, atender, receber, perguntarDestino, perguntarMotivo, grupoDe };
 })();
 window.PedidoUI = PedidoUI;
 
@@ -448,7 +500,7 @@ Views.pedidos = async function pedidos(el) {
     el.querySelector('#pd-resumo').classList.toggle('filtrando', !!prefs.etapa);
     // as etapas e as cores viram filtro: clicar mostra só aquilo (clicar de novo tira)
     const GRUPOS = [['etq', 'Equipamentos'], ['sem', 'Periféricos'], ['cons', 'Consumíveis']];
-    const CURTO = { solicitado: 'Pedido', comprado: 'Comprado', chegou: 'Na ORCIM', rota: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' };
+    const CURTO = { solicitado: 'Pedido', comprado: 'Comprado', chegou: 'Separado', rota: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' };
     el.querySelector('#pd-resumo').innerHTML = Object.keys(PEDIDO_STATUS).filter((k) => conta[k]).map((k) => `<button type="button" class="pd-fil ${prefs.etapa === k ? 'on' : ''}" data-etapa="${k}" aria-pressed="${prefs.etapa === k}" title="Mostrar só os itens em &quot;${esc(PEDIDO_STATUS[k][0])}&quot;"><span class="pd-tag pd-${k}"><i class="bi ${PEDIDO_STATUS[k][1]}"></i>${CURTO[k] || esc(PEDIDO_STATUS[k][0])}</span> <b>${conta[k]}</b></button>`).join('')
       + `<span class="it-legenda pd-leg" role="group" aria-label="Filtrar pelo tipo">${GRUPOS.map(([k, n]) => `<button type="button" class="lg-${k} ${prefs.grupo === k ? 'on' : ''}" data-grupo="${k}" aria-pressed="${prefs.grupo === k}" title="Mostrar só ${n.toLowerCase()}"><i></i>${n}${contaG[k] ? ` <b>${contaG[k]}</b>` : ''}</button>`).join('')}</span>`
       + (semPreco ? `<button type="button" class="pd-fil pd-fil-preco ${prefs.semPreco ? 'on' : ''}" data-sem-preco aria-pressed="${prefs.semPreco}" title="Itens que ainda não têm preço"><i class="bi bi-currency-dollar"></i> Sem preço <b>${semPreco}</b></button>` : '')
@@ -560,14 +612,14 @@ Views.meusPedidos = async function meusPedidos(el) {
   const ETAPAS = [
     ['solicitado', 'Pedido', 'bi-hourglass-split'],
     ['comprado', 'Comprado · a caminho da ORCIM', 'bi-truck'],
-    ['chegou', 'Na ORCIM', 'bi-building-check'],
+    ['chegou', 'Separado para rota', 'bi-bag-check'],
     ['rota', 'A caminho do local', 'bi-signpost-split'],
     ['entregue', 'Entregue', 'bi-check2-circle'],
   ];
   const FRASE = {
     solicitado: 'Pedido recebido pela TI. Aguardando compra.',
     comprado: 'Comprado: está a caminho da ORCIM.',
-    chegou: 'Chegou na ORCIM. Logo sai para o seu local.',
+    chegou: 'Separado na ORCIM: vai na próxima rota para o seu local.',
     rota: 'Saiu para entrega no seu local. Confirme quando receber.',
     entregue: 'Entregue.',
     cancelado: 'Este item foi cancelado.',
@@ -608,7 +660,9 @@ Views.meusPedidos = async function meusPedidos(el) {
   // linha do tempo com a data embaixo de cada etapa (a de "Pedido" é quando o chamado foi aberto)
   const linhaTempo = (p, m) => {
     if (m.status === 'cancelado') return `<div class="mp-cancel"><i class="bi bi-x-circle"></i> Cancelado${m.status_at ? ` em ${diaCurto(m.status_at)}` : ''}</div>`;
-    const atual = Math.max(0, ETAPAS.findIndex(([k]) => k === (m.status || 'solicitado')));
+    // saiu do Estoque da ORCIM: não teve compra (4 passos, como no rastreio dos Correios)
+    const passos = m.origem_orcim ? ETAPAS.filter(([k]) => k !== 'comprado') : ETAPAS;
+    const atual = Math.max(0, passos.findIndex(([k]) => k === (m.status || 'solicitado')));
     const etapas = m.etapas || {};
     const quando = (k, i) => {
       const v = k === 'solicitado' ? p.created_at : etapas[k];
@@ -617,7 +671,7 @@ Views.meusPedidos = async function meusPedidos(el) {
       if (k === 'entregue' && m.previsao) return `<em class="prev">prev. ${diaCurto(`${String(m.previsao).slice(0, 10)}T12:00:00`)}</em>`;
       return '<em></em>';
     };
-    return `<ol class="mp-tempo" style="--n:${ETAPAS.length};--p:${(atual / (ETAPAS.length - 1)) * 100}%">${ETAPAS.map(([k, nome, ic], i) => `
+    return `<ol class="mp-tempo" style="--n:${passos.length};--p:${(atual / (passos.length - 1)) * 100}%">${passos.map(([k, nome, ic], i) => `
       <li class="${i < atual ? 'feito' : i === atual ? 'agora' : ''}"><span class="mp-bola"><i class="bi ${ic}"></i></span><small>${nome}</small>${quando(k, i)}</li>`).join('')}</ol>`;
   };
 

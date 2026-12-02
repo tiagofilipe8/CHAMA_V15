@@ -217,8 +217,8 @@ router.post('/:id(\\d+)/comecar', async (req, res) => {
 // Ao começar a rota: o gestor da empresa de cada parada fica sabendo o que NÃO vai nesta rota e por quê
 //   (pedido que ainda não chegou na ORCIM, item ainda em conserto, pedido ou manutenção desmarcados)
 const SIT_PEDIDO = {
-  solicitado: 'ainda está Pedido (a TI ainda não comprou)', comprado: 'ainda está aguardando chegar na ORCIM',
-  chegou: 'está na ORCIM, mas não vai nesta rota',
+  solicitado: 'ainda está Pedido (a TI ainda não separou nem comprou)', comprado: 'ainda está aguardando chegar na ORCIM',
+  chegou: 'está separado na ORCIM, mas não vai nesta rota',
 };
 const SIT_MANUT = {
   pedida: 'a TI ainda não vai buscar nesta rota', retirada: 'ainda está em manutenção (retirado pela TI)',

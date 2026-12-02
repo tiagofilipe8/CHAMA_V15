@@ -5,7 +5,7 @@
 //   - Movimentações: o log de tudo; Relatório: motivos e custos (gestores e admin mestre)
 // ---------------------------------------------------------------
 const Estoque = (() => {
-  const NO_ESTOQUE = { STOCK: 'Em estoque', READY: 'Na ORCIM (aguardando entrega)', ORDERED: 'Comprado - aguardando chegar' };
+  const NO_ESTOQUE = { STOCK: 'Em estoque', READY: 'Separado na ORCIM (aguardando a rota)', ORDERED: 'Comprado - aguardando chegar' };
   // só dá baixa no que já chegou ao posto (o que está na ORCIM ou comprado aparece em "A caminho para cá")
   const PODE_PEGAR = ['STOCK'];
   const TIPO_MOV = {

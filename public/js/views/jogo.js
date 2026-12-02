@@ -149,7 +149,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
   const podeMudar = Roles.can(user, 'inventory.manage') || Roles.can(user, 'ticket.work') || Roles.isMaster(user);
   const vePreco = Roles.can(user, 'inventory.secrets');
   const ETAPAS = [
-    ['solicitado', 'Pedido', 'bi-hourglass-split', 'sol'], ['comprado', 'Comprado', 'bi-cart-check', 'cmp'], ['chegou', 'Na ORCIM', 'bi-building-check', 'orc'],
+    ['solicitado', 'Pedido', 'bi-hourglass-split', 'sol'], ['comprado', 'Comprado', 'bi-cart-check', 'cmp'], ['chegou', 'Separado', 'bi-bag-check', 'orc'],
     ['rota', 'A caminho', 'bi-signpost-split', 'rot'], ['entregue', 'Entregue', 'bi-check2-circle', 'ok'],
   ];
   const RARO = Object.fromEntries(ETAPAS.map(([k, , , r]) => [k, r]));

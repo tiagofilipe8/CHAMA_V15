@@ -14,12 +14,12 @@ const INV_TYPES = {
 // Estados do equipamento (cada um com a sua cor: classe .est-<ESTADO> no CSS)
 const INV_STATUS = {
   OPERATING: 'Operando', REPAIR: 'Em conserto', BROKEN: 'Estragado', ORDERED: 'Comprado (a caminho da ORCIM)',
-  READY: 'Na ORCIM (aguardando entrega)', STOCK: 'Em estoque', DISPOSED: 'Descartado', LOST: 'Extraviado',
+  READY: 'Separado na ORCIM (aguardando a rota)', STOCK: 'Em estoque', DISPOSED: 'Descartado', LOST: 'Extraviado',
 };
 // Nome curto do estado, para o selo ao lado do título
 const INV_STATUS_CURTO = {
   OPERATING: 'Operando', REPAIR: 'Em conserto', BROKEN: 'Estragado', ORDERED: 'A caminho da ORCIM',
-  READY: 'Na ORCIM', STOCK: 'Em estoque', DISPOSED: 'Descartado', LOST: 'Extraviado',
+  READY: 'Separado', STOCK: 'Em estoque', DISPOSED: 'Descartado', LOST: 'Extraviado',
 };
 const INV_ESTADO_ICONE = {
   OPERATING: 'bi-check-circle', REPAIR: 'bi-tools', BROKEN: 'bi-x-octagon', ORDERED: 'bi-truck',
