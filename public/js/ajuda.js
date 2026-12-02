@@ -1,21 +1,20 @@
 // ---------------------------------------------------------------
 // Ajuda do menu: um "?" ao lado de cada item do menu lateral.
 //   O clique abre uma aba com os processos daquele menu (ex.: em Rotas, "Montar uma rota").
-//   Cada processo vai ter um tutorial guiado, que guia a pessoa passo a passo na própria tela.
-//   Enquanto o tutorial de um processo não existe, ele aparece como "em breve".
-//
-//   Para ligar um tutorial: Ajuda.registrar('rotas-montar', () => { ...guia a pessoa... })
-//   Os processos abaixo são um RASCUNHO para o Lucas revisar (nomes, ordem e o que entra).
+//   Cada processo tem um tutorial guiado (tutoriais.js), que mostra passo a passo na própria tela (tutorial.js).
+//   Processo sem tutorial aparece como "em breve".
+//   Para ligar um tutorial: Ajuda.registrar('rotas-montar', (nome) => Tutorial.rodar(nome, [...passos]))
+//   Revisados em 02/12/2026 com os fluxos de agora (Separar → Iniciar rota → Entregue; Estoque de T.I. no Inventário).
 // ---------------------------------------------------------------
 const Ajuda = (() => {
   // chave: o endereço do menu sem o "?..." (ou um nome especial: abrir-chamado, meus-chamados)
-  //   cada processo: [id, nome, o que é]
+  //   cada processo: [id, nome, o que é, permissão (opcional: só aparece para quem tem)]
   const PROCESSOS = {
     'abrir-chamado': [
       ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, contar o que aconteceu e enviar.'],
-      ['chamado-material', 'Pedir material', 'Pedir mouse, cabo, toner e outros itens para o seu local.'],
+      ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens: para o seu local, para você, para outra pessoa ou outro local.'],
       ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta e pedir o conserto.'],
-      ['chamado-anexos', 'Mandar foto ou áudio', 'Anexar uma foto do problema ou gravar um áudio explicando.'],
+      ['chamado-anexos', 'Mandar foto ou arquivo', 'Tirar a foto do problema ou anexar um arquivo.'],
     ],
     'meus-chamados': [
       ['meus-acompanhar', 'Acompanhar os meus chamados', 'Ver em que etapa cada chamado está e o que mudou.'],
@@ -23,18 +22,18 @@ const Ajuda = (() => {
       ['meus-avaliar', 'Avaliar o atendimento', 'Dar a nota quando o chamado for fechado.'],
     ],
     '#/meus-pedidos': [
-      ['pedidos-acompanhar', 'Acompanhar um pedido de material', 'Ver se já foi comprado, se chegou na ORCIM e quando vem.'],
-      ['pedidos-recebi', 'Confirmar que recebi', 'Avisar que o item chegou no local.'],
+      ['pedidos-acompanhar', 'Acompanhar um pedido de material', 'Ver se já foi separado, quando sai na rota e quando chega.'],
+      ['pedidos-recebi', 'Confirmar que recebi', 'Avisar que o item chegou (quando está a caminho do local).'],
       ['pedidos-manutencoes', 'Acompanhar uma manutenção', 'Ver em que etapa está o conserto do equipamento.'],
     ],
     '#/atendimento': [
-      ['atend-comecar', 'Atender um chamado', 'Começar o atendimento e registrar o que foi feito.'],
+      ['atend-comecar', 'Atender um chamado', 'Escolher o chamado que você está atendendo agora.'],
       ['atend-pausar', 'Pausar e voltar ao atendimento', 'Parar um chamado e continuar depois.'],
       ['atend-fechar', 'Fechar o chamado', 'Os 2 passos para fechar, com a avaliação de quem abriu.'],
     ],
     '#/tickets': [
       ['tickets-achar', 'Achar um chamado', 'Buscar e filtrar por posto, situação e urgência.'],
-      ['tickets-assumir', 'Pegar um chamado novo', 'Assumir os novos que ainda não têm técnico.'],
+      ['tickets-assumir', 'Pegar um chamado novo', 'Assumir os novos que ainda não têm técnico.', 'ticket.take'],
       ['tickets-vistas', 'Trocar a vista', 'Lista, quadro ou calendário de necessidade.'],
       ['tickets-calendario', 'Usar o calendário por posto', 'Filtrar o calendário e ver entregas e manutenções de cada posto.'],
     ],
@@ -52,32 +51,35 @@ const Ajuda = (() => {
     '#/rotas': [
       ['rotas-montar', 'Montar uma rota', 'Dia e técnico, locais e ordem, o que levar e agendar.'],
       ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.'],
-      ['rotas-levar', 'Conferir o que levar', 'Os itens de cada parada antes de sair.'],
-      ['rotas-concluir', 'Fazer e concluir a rota', 'Marcar cada parada e fechar a rota no fim do dia.'],
+      ['rotas-levar', 'Separar e conferir o que levar', 'Só vai o que está separado; dá para separar ali o que tem na ORCIM.'],
+      ['rotas-concluir', 'Iniciar, entregar e concluir a rota', 'Iniciar rota, Entregue ou Não entregue em cada parada e Concluir.'],
     ],
     '#/visitas': [
       ['visitas-ver', 'Ver quando a TI vem', 'As visitas marcadas para o seu local.'],
     ],
     '#/inventario-teste/inventario': [
       ['inv-achar', 'Achar um item', 'Buscar pelo nome, pela etiqueta da ORCIM ou pela da empresa.'],
-      ['inv-mover', 'Mover um item', 'Arrastar entre o Ativo e o Estoque de T.I. do local, outro local ou uma pessoa.'],
-      ['inv-baixa', 'Tirar um item do estoque', 'Dar baixa dizendo o motivo.'],
-      ['inv-etiqueta', 'Preencher a etiqueta da ORCIM', 'Quando o item ainda não tem a etiqueta colada.'],
+      ['inv-ficha', 'Ver a ficha de um item', 'Clicar no item abre a ficha ao lado: manutenção, fotos e histórico.'],
+      ['inv-mover', 'Mover um item', 'Arrastar entre o Ativo e o Estoque de T.I. do local, outro local ou uma pessoa.', 'inventory.manage'],
+      ['inv-baixa', 'Tirar um item do estoque', 'Arrastar para o Ativo ou dar baixa pela ficha, dizendo o motivo.', 'stock.withdraw'],
+      ['inv-etiqueta', 'Preencher a etiqueta da ORCIM', 'Quando o item ainda não tem a etiqueta colada.', 'inventory.manage'],
       ['inv-manutencao', 'Pedir manutenção de um item', 'Abrir o chamado de conserto a partir do item.'],
-      ['inv-novo', 'Cadastrar um item novo', 'O botão Novo item já vem com o local escolhido.'],
+      ['inv-novo', 'Cadastrar um item novo', 'O botão Novo item já vem com o local escolhido.', 'inventory.manage'],
     ],
     '#/pedidos': [
-      ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do posto, Estoque da ORCIM ou compra.'],
+      ['pedidos-lista', 'Ler a lista de pedidos', 'Cada chamado numa linha: abra para ver os itens.'],
+      ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do local, separar da ORCIM ou comprar.'],
       ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Preço, fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.'],
-      ['pedidos-entregar', 'Levar e entregar no posto', 'Pela rota ou direto, e quem pediu confirma.'],
+      ['pedidos-entregar', 'Levar na rota e entregar', 'O separado vai na rota do local; a entrega é na parada.'],
       ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.'],
     ],
     '#/inventario-teste/orcim': [
       ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo.'],
-      ['orcim-enviar2', 'Mandar um item para um posto', 'Arrastar o item para o local na lista à esquerda.'],
-      ['orcim-separado2', 'Ver o que está separado para chamados', 'As abas Separado, Em conserto e Chegando, com a rota de cada um.'],
+      ['orcim-enviar2', 'Mandar um item para um posto (sem chamado)', 'Arrastar para o local na lista. Para um chamado, Separar no pedido.'],
+      ['orcim-separado2', 'Ver o que está separado para chamados', 'Livre, Separado, Em conserto e Chegando, com a rota de cada um.'],
     ],
     '#/inventario-teste/manutencao': [
+      ['jmanut-pedir', 'Pedir manutenção', 'Escolher o item e contar o problema.'],
       ['jmanut-etapa', 'Mudar a etapa de uma manutenção', 'A buscar, retirado, em conserto, pronto, voltando e devolvido.'],
     ],
     '#/inventario-teste/relatorio': [
@@ -120,7 +122,9 @@ const Ajuda = (() => {
       ['sgo-chave', 'Ligar o SGO', 'Gerar a chave e passar para o pessoal do SGO.'],
     ],
   };
-  const tutoriais = {}; // id do processo -> função que guia a pessoa (os tutoriais vêm depois)
+  const tutoriais = {}; // id do processo -> função que guia a pessoa (tutoriais.js)
+  // os processos de um menu que esta pessoa pode fazer
+  const processos = (chave) => (PROCESSOS[chave] || []).filter(([, , , perm]) => !perm || Roles.can(API.user || {}, perm));
   let painel = null;
   let botaoAberto = null;
   const chaveDe = (a) => (a.classList.contains('nav-cta') ? 'abrir-chamado' : a.id === 'nav-mine' ? 'meus-chamados' : String(a.getAttribute('href') || '').split('?')[0]);
@@ -170,7 +174,8 @@ const Ajuda = (() => {
     const a = bt.parentElement.querySelector('a');
     const nome = nomeDe(a);
     const icone = (a.querySelector('i') || {}).className || 'bi bi-question-circle';
-    const lista = PROCESSOS[bt.dataset.ajuda] || [['tela-geral', `Como usar ${nome}`, 'O que dá para fazer nesta tela.']];
+    const lista = processos(bt.dataset.ajuda);
+    if (!lista.length) lista.push(['tela-geral', `Como usar ${nome}`, 'O que dá para fazer nesta tela.']);
     painel = document.createElement('div');
     painel.className = 'ajuda-painel';
     painel.setAttribute('role', 'dialog');
@@ -181,7 +186,7 @@ const Ajuda = (() => {
       <ol class="ajuda-lista">${lista.map(([id, proc, desc], i) => `<li><button type="button" class="ajuda-proc" data-proc="${esc(id)}">
           <span class="ajuda-n">${i + 1}</span><span class="ajuda-tx"><b>${esc(proc)}</b><small>${esc(desc)}</small></span>
           ${tutoriais[id] ? '<i class="bi bi-play-circle-fill ajuda-ir"></i>' : '<span class="ajuda-breve">em breve</span>'}</button></li>`).join('')}</ol>
-      <div class="ajuda-pe"><i class="bi bi-signpost-2"></i> Cada processo vai ter um tutorial guiado na própria tela.</div>`;
+      <div class="ajuda-pe"><i class="bi bi-play-circle"></i> Clique num processo: o passo a passo aparece na própria tela (Esc sai).</div>`;
     document.body.appendChild(painel);
     botaoAberto = bt;
     bt.setAttribute('aria-expanded', 'true');
@@ -203,7 +208,7 @@ const Ajuda = (() => {
 
   // começa o tutorial guiado do processo (enquanto não existe, avisa que está sendo preparado)
   function iniciar(id, nome) {
-    if (tutoriais[id]) { fechar(); tutoriais[id](); return; }
+    if (tutoriais[id]) { fechar(); tutoriais[id](nome); return; }
     toast(`O passo a passo de "${nome}" ainda está sendo preparado.`, 'info');
   }
   function registrar(id, fn) { tutoriais[id] = fn; }
@@ -216,6 +221,6 @@ const Ajuda = (() => {
   let largura = window.innerWidth;
   window.addEventListener('resize', () => { if (window.innerWidth !== largura) { largura = window.innerWidth; fechar(); } });
 
-  return { marcar, abrir, fechar, iniciar, registrar, PROCESSOS };
+  return { marcar, abrir, fechar, iniciar, registrar, processos, PROCESSOS };
 })();
 window.Ajuda = Ajuda;

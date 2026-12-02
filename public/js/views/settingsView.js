@@ -1743,9 +1743,11 @@ Views.adminSettings = async function adminSettings(el) {
 
   // ---------------- WhatsApp (conexao local) ----------------
   async function loadWhatsAppStatus(refreshQr = true) {
+    // saiu da tela de configurações: para de consultar (antes dava "line is not defined" a cada ciclo)
+    const line = document.getElementById('wa-status-line');
+    if (!line) { stopWaPolling(); return; }
     try {
       const st = await API.get('/whatsapp/status');
-      const line = document.getElementById('wa-status-line');
       const qrArea = document.getElementById('wa-qr-area');
       const info = document.getElementById('wa-info');
       const btnDisconnect = document.getElementById('btn-wa-disconnect');

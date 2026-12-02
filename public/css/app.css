@@ -4482,3 +4482,27 @@ body.ij-aberta { overflow: hidden; }
 /* ---------- Cortes (02/12): a aba Estoque da ORCIM separada das outras, no fim ---------- */
 .ig-modos a.ig-modo-orcim { margin-left: auto; }
 @media (max-width: 767px) { .ig-modos a.ig-modo-orcim { margin-left: 12px; } }
+
+/* ---------- Tutorial guiado (02/12): destaque na tela e o balão com o passo ---------- */
+.tut-fundo { position: fixed; inset: 0; z-index: 2000; background: rgba(15,23,42,.45); pointer-events: none; display: none; }
+.tut-furo { position: fixed; z-index: 2001; display: none; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(15,23,42,.45); outline: 3px solid #3fd1ae; outline-offset: 0; transition: left .2s, top .2s, width .2s, height .2s; }
+@media (prefers-reduced-motion: no-preference) { .tut-furo { animation: tutPulso 1.6s ease-in-out infinite; } }
+@keyframes tutPulso { 50% { outline-color: rgba(63,209,174,.35); } }
+.tut-balao { position: fixed; z-index: 2002; width: min(360px, calc(100vw - 24px)); background: var(--card); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 12px 14px 10px; font-size: .9rem; }
+.tut-balao.carregando { opacity: .6; }
+.tut-balao.tut-celular { left: 10px !important; right: 10px; top: auto !important; bottom: 84px; width: auto; }
+.tut-topo { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: .74rem; color: var(--muted); }
+.tut-nome { font-weight: 700; color: var(--primary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tut-conta { margin-left: auto; white-space: nowrap; }
+.tut-x { border: 0; background: transparent; color: var(--muted); padding: 2px 4px; border-radius: 6px; }
+.tut-x:hover { color: var(--ink); background: var(--surface-2); }
+.tut-tit { display: block; font-size: 1rem; margin-bottom: 4px; }
+.tut-tx { margin: 0 0 8px; line-height: 1.45; }
+.tut-falta { margin: 0 0 8px; font-size: .8rem; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 6px 8px; }
+.tut-bts { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.tut-pontos { display: inline-flex; gap: 4px; }
+.tut-pontos i { width: 7px; height: 7px; border-radius: 50%; background: var(--border); }
+.tut-pontos i.ok { background: #9fd6c8; } .tut-pontos i.on { background: var(--primary); }
+[data-bs-theme="dark"] .tut-falta { background: rgba(245,158,11,.15); color: #fbbf24; }
