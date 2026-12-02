@@ -50,7 +50,7 @@ const PedidoUI = (() => {
     rota: { nome: 'Entregue', cls: 'btn-outline-success', acao: 'entregar', dica: 'Próxima etapa: entregue no local' },
   };
   // linha de um item (Pedidos e chamado). locais = postos da empresa do chamado
-  function linhaItem(t, m, { podeMudar, vePreco, locais }) {
+  function linhaItem(t, m, { podeMudar, vePreco, locais, compacto = false }) {
     const st = m.status || 'solicitado';
     if (podeMudar) linhas.set(String(m.id), { t, m, op: { vePreco, locais } });
     // tipo do material (consumível, equipamento, periférico) e, se foi sugestão, o atalho para cadastrar
@@ -75,10 +75,11 @@ const PedidoUI = (() => {
     const prev = m.previsao ? String(m.previsao).slice(0, 10) : '';
     const resumo = [
       vePreco ? (m.price !== undefined && m.price !== null
-        ? `<span title="Preço de cada unidade">${invMoeda(m.price)}/un${Number(m.quantity) > 1 && total !== null ? ` · <b>${invMoeda(total)}</b>` : ''}</span>`
+        ? (compacto ? `<span title="${esc(invMoeda(m.price))} cada"><b>${invMoeda(total)}</b></span>`
+          : `<span title="Preço de cada unidade">${invMoeda(m.price)}/un${Number(m.quantity) > 1 && total !== null ? ` · <b>${invMoeda(total)}</b>` : ''}</span>`)
         : `<span class="pd-falta" title="Preço ainda não informado">sem preço</span>`) : '',
       m.fornecedor || m.nota_fiscal ? `<span title="Compra"><i class="bi bi-receipt"></i>${esc([m.fornecedor, m.nota_fiscal ? `NF ${m.nota_fiscal}` : ''].filter(Boolean).join(' · '))}</span>` : '',
-      grupo !== 'cons' ? `<span title="Tipo do equipamento no inventário"><i class="bi bi-tag"></i>${esc(INV_TYPES[m.asset_type || 'PERIPHERAL'] || '')}</span>` : '',
+      grupo !== 'cons' && !compacto ? `<span title="Tipo do equipamento no inventário"><i class="bi bi-tag"></i>${esc(INV_TYPES[m.asset_type || 'PERIPHERAL'] || '')}</span>` : '',
       bloqueado ? '' : prev
         ? `<span class="${prev < hoje ? 'pd-atraso' : ''}" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><i class="bi bi-calendar-event"></i>prev. ${prev.slice(8, 10)}/${prev.slice(5, 7)}${prev < hoje ? ' · atrasada' : ''}</span>`
         : '<span class="pd-falta" title="Entrega prevista no local"><i class="bi bi-calendar-event"></i>sem previsão</span>',
@@ -396,6 +397,10 @@ Views.pedidos = async function pedidos(el) {
   let prefs = { situacao: 'pendentes', posto: '', etapa: '', grupo: '', semPreco: false };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('pedidos_prefs') || '{}') }; } catch { /* padrão */ }
   const salvar = () => { try { localStorage.setItem('pedidos_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ } };
+  // chamados abertos no acordeão (lembrados enquanto a aba do navegador estiver aberta)
+  let abertos = new Set();
+  try { abertos = new Set(JSON.parse(sessionStorage.getItem('pd_abertos') || '[]').map(String)); } catch { /* nenhum */ }
+  const guardarAbertos = () => { try { sessionStorage.setItem('pd_abertos', JSON.stringify([...abertos])); } catch { /* sem armazenamento */ } };
   el.innerHTML = `
     ${typeof Jogo !== 'undefined' ? `<div class="pd-modos mb-3">${Jogo.abas('pedidos')}</div>` : ''}
     <div class="card panel-card mb-3"><div class="card-body py-2 iv-filtros">
@@ -406,9 +411,6 @@ Views.pedidos = async function pedidos(el) {
       <select class="form-select form-select-sm" id="pd-posto"><option value="">Todos os locais</option></select>
       <div class="iv-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="pd-q" placeholder="Buscar material ou chamado"></div>
     </div></div>
-    ${podeMudar ? `<div class="pd-dica small text-muted mb-2"><i class="bi bi-info-circle"></i> Clique no item (ou em <b>Atender</b>) e diga de onde ele sai:
-      <b>tem no estoque do local</b> (quem pediu pega lá), <b>tem na ORCIM</b> (separa) ou <b>comprar</b> (já entra no inventário com o preço).
-      Etapas: <b>Pedido → Comprado → Receber (Na ORCIM) → A caminho do local → Entregue</b>. Em <b>Receber</b>, confira o preço e, se for equipamento, a série e a etiqueta de cada unidade. Quem pediu acompanha em Meus pedidos.</div>` : ''}
     <div class="pd-resumo mb-2" id="pd-resumo"></div>
     <div id="pd-lista">${spinner()}</div>`;
   const selPosto = el.querySelector('#pd-posto');
@@ -446,11 +448,13 @@ Views.pedidos = async function pedidos(el) {
     el.querySelector('#pd-resumo').classList.toggle('filtrando', !!prefs.etapa);
     // as etapas e as cores viram filtro: clicar mostra só aquilo (clicar de novo tira)
     const GRUPOS = [['etq', 'Equipamentos'], ['sem', 'Periféricos'], ['cons', 'Consumíveis']];
-    el.querySelector('#pd-resumo').innerHTML = Object.keys(PEDIDO_STATUS).filter((k) => conta[k]).map((k) => `<button type="button" class="pd-fil ${prefs.etapa === k ? 'on' : ''}" data-etapa="${k}" aria-pressed="${prefs.etapa === k}" title="Mostrar só os itens em &quot;${esc(PEDIDO_STATUS[k][0])}&quot;">${pedidoTag(k)} <b>${conta[k]}</b></button>`).join('')
+    const CURTO = { solicitado: 'Pedido', comprado: 'Comprado', chegou: 'Na ORCIM', rota: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' };
+    el.querySelector('#pd-resumo').innerHTML = Object.keys(PEDIDO_STATUS).filter((k) => conta[k]).map((k) => `<button type="button" class="pd-fil ${prefs.etapa === k ? 'on' : ''}" data-etapa="${k}" aria-pressed="${prefs.etapa === k}" title="Mostrar só os itens em &quot;${esc(PEDIDO_STATUS[k][0])}&quot;"><span class="pd-tag pd-${k}"><i class="bi ${PEDIDO_STATUS[k][1]}"></i>${CURTO[k] || esc(PEDIDO_STATUS[k][0])}</span> <b>${conta[k]}</b></button>`).join('')
       + `<span class="it-legenda pd-leg" role="group" aria-label="Filtrar pelo tipo">${GRUPOS.map(([k, n]) => `<button type="button" class="lg-${k} ${prefs.grupo === k ? 'on' : ''}" data-grupo="${k}" aria-pressed="${prefs.grupo === k}" title="Mostrar só ${n.toLowerCase()}"><i></i>${n}${contaG[k] ? ` <b>${contaG[k]}</b>` : ''}</button>`).join('')}</span>`
       + (semPreco ? `<button type="button" class="pd-fil pd-fil-preco ${prefs.semPreco ? 'on' : ''}" data-sem-preco aria-pressed="${prefs.semPreco}" title="Itens que ainda não têm preço"><i class="bi bi-currency-dollar"></i> Sem preço <b>${semPreco}</b></button>` : '')
       + (prefs.etapa || prefs.grupo || prefs.semPreco ? '<button type="button" class="btn btn-sm btn-link pd-limpar" data-limpar><i class="bi bi-x-lg"></i> Tirar filtro</button>' : '')
-      + (vePreco && valor ? `<span class="ms-auto small">Total dos pedidos: <b>${invMoeda(valor)}</b></span>` : '');
+      + (vePreco && valor ? `<span class="ms-auto small">Total: <b>${invMoeda(valor)}</b></span>` : '<span class="ms-auto"></span>')
+      + '<button type="button" class="btn btn-sm btn-link pd-todos" data-abrir-todos="abrir" hidden></button>';
     if (!lista.length) {
       box.innerHTML = emptyState(prefs.situacao === 'pendentes' ? 'Nada para entregar' : 'Nenhum pedido', 'Os pedidos de material abertos nos chamados aparecem aqui.', 'bi-cart-check');
       return;
@@ -469,33 +473,47 @@ Views.pedidos = async function pedidos(el) {
       || Number(atrasado(b)) - Number(atrasado(a))
       || (dia(a) || '9999').localeCompare(dia(b) || '9999')
       || new Date(a.created_at) - new Date(b.created_at));
+    // acordeão: cada chamado é uma linha (local, quem pediu, os itens resumidos, as etapas em bolinhas e os alertas);
+    //   abre para mostrar os itens. Com filtro ou busca, abre todos.
+    const filtrando = !!(prefs.etapa || prefs.grupo || prefs.semPreco || el.querySelector('#pd-q').value.trim());
     const cards = ordem.map((t) => {
       const ms = (t.materiais || []).filter(passa);
       if (!ms.length) return '';
       const locaisDaEmpresa = locais.filter((l) => String(l.entity_id) === String(t.entity_id));
-      const linha = (m) => PedidoUI.linhaItem(t, m, { podeMudar, vePreco, locais: locaisDaEmpresa });
+      const linha = (m) => PedidoUI.linhaItem(t, m, { podeMudar, vePreco, locais: locaisDaEmpresa, compacto: true });
       // entregues e cancelados ficam recolhidos no fim do pedido (a não ser que o filtro seja por essa etapa)
       const recolher = !FEITO.includes(prefs.etapa);
-      const abertos = recolher ? ms.filter((m) => !FEITO.includes(m.status)) : ms;
+      const abertosM = recolher ? ms.filter((m) => !FEITO.includes(m.status)) : ms;
       const feitos = recolher ? ms.filter((m) => FEITO.includes(m.status)) : [];
       const nEnt = feitos.filter((m) => m.status === 'entregue').length; const nCan = feitos.length - nEnt;
-      const parada = Number(t.priority) === 4;
+      const parada = Number(t.priority) === 4 && falta(t);
       const ddmm = dia(t) ? dia(t).split('-').reverse().join('/') : '';
+      const todosM = t.materiais || [];
+      const entregues = todosM.filter((m) => m.status === 'entregue').length;
+      const validos = todosM.filter((m) => m.status !== 'cancelado').length;
+      const nomes = ms.map((m) => `${m.name}${Number(m.quantity) > 1 ? ` ×${m.quantity}` : ''}`).join(' · ');
+      const bolinhas = todosM.slice(0, 10).map((m) => `<i class="pd-dot pd-${esc(m.status || 'solicitado')}" title="${esc(`${m.name}: ${(PEDIDO_STATUS[m.status || 'solicitado'] || [m.status])[0]}`)}"></i>`).join('')
+        + (todosM.length > 10 ? `<small>+${todosM.length - 10}</small>` : '');
+      const aberto = filtrando || abertos.has(String(t.id)) || ordem.length === 1;
       return `
-      <div class="card panel-card mb-2 pd-card ${parada && falta(t) ? 'pd-parada' : ''}">
-        <div class="pd-cab">
-          <a class="pd-num" href="#/tickets/${t.id}">${ingresso(t.number)}</a>
-          <div class="pd-cab-tx"><a href="#/tickets/${t.id}"><b>${esc(t.title)}</b></a>
-            <small><span class="pd-posto" title="Posto que pediu (o item vai para lá)"><i class="bi bi-geo-alt-fill"></i> ${esc(t.location_name || 'sem local')}</span> · ${esc(t.requester_name || '—')} · ${esc(fmt.timeAgo(t.created_at))}
-              ${ddmm && !atrasado(t) ? ` · precisa até ${esc(ddmm)}` : ''}</small></div>
-          ${parada && falta(t) ? '<span class="tg tg-red pd-urg" title="Chamado de operação parada"><i class="bi bi-fire ur-fogo-brilha"></i> Operação parada</span>' : ''}
-          ${atrasado(t) ? `<span class="tg tg-red" title="Quem pediu precisava até ${esc(ddmm)}"><i class="bi bi-alarm"></i> Atrasado · era até ${esc(ddmm.slice(0, 5))}</span>` : ''}
-          ${badgeStatus(t.status)}
-        </div>
-        <div class="pd-itens">${abertos.map(linha).join('')}
+      <details class="pd-acc ${parada ? 'pd-parada' : ''} ${atrasado(t) ? 'pd-atrasado' : ''}" data-tid="${t.id}" ${aberto ? 'open' : ''}>
+        <summary class="pd-acc-cab">
+          <i class="bi bi-chevron-right pd-acc-seta" aria-hidden="true"></i>
+          <a class="pd-num" href="#/tickets/${t.id}" title="Abrir o chamado">${ingresso(t.number)}</a>
+          <span class="pd-acc-tx"><b><i class="bi bi-geo-alt-fill"></i> ${esc(t.location_name || 'sem local')}</b>
+            <small>${esc(t.requester_name || '—')} · ${esc(fmt.timeAgo(t.created_at))}${ddmm && !atrasado(t) ? ` · precisa até ${esc(ddmm.slice(0, 5))}` : ''}</small></span>
+          <span class="pd-acc-itens" title="${esc(nomes)}">${esc(nomes)}</span>
+          <span class="pd-acc-prog" title="${entregues} de ${validos} entregue${validos === 1 ? '' : 's'}">${bolinhas}<b>${entregues}/${validos}</b></span>
+          <span class="pd-acc-alerta">${parada ? '<span class="tg tg-red" title="Chamado de operação parada"><i class="bi bi-fire ur-fogo-brilha"></i> Parada</span>' : ''}${atrasado(t) ? `<span class="tg tg-red" title="Quem pediu precisava até ${esc(ddmm)}"><i class="bi bi-alarm"></i> ${esc(ddmm.slice(0, 5))}</span>` : ''}</span>
+        </summary>
+        <div class="pd-itens">${abertosM.map(linha).join('')}
           ${feitos.length ? `<details class="pd-feitos"><summary><i class="bi bi-check2-circle"></i> ${[nEnt ? `${nEnt} entregue${nEnt > 1 ? 's' : ''}` : '', nCan ? `${nCan} cancelado${nCan > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</summary>${feitos.map(linha).join('')}</details>` : ''}</div>
-      </div>`;
+      </details>`;
     }).join('');
+    const nCards = (cards.match(/class="pd-acc /g) || []).length;
+    const todosAbertos = filtrando || (nCards > 0 && ordem.every((t) => abertos.has(String(t.id)) || !(t.materiais || []).some(passa)));
+    const botaoTodos = el.querySelector('[data-abrir-todos]');
+    if (botaoTodos) { botaoTodos.hidden = filtrando || nCards < 2; botaoTodos.innerHTML = todosAbertos ? '<i class="bi bi-arrows-collapse"></i> Fechar todos' : '<i class="bi bi-arrows-expand"></i> Abrir todos'; botaoTodos.dataset.abrirTodos = todosAbertos ? 'fechar' : 'abrir'; }
     box.innerHTML = cards || emptyState('Nada com esse filtro', 'Clique de novo na etapa ou na cor para tirar o filtro.', 'bi-funnel');
     PedidoUI.ligar(box, carregar);
   }
@@ -506,8 +524,26 @@ Views.pedidos = async function pedidos(el) {
     if (et) prefs.etapa = prefs.etapa === et.dataset.etapa ? '' : et.dataset.etapa;
     else if (gr) prefs.grupo = prefs.grupo === gr.dataset.grupo ? '' : gr.dataset.grupo;
     else if (e.target.closest('[data-sem-preco]')) prefs.semPreco = !prefs.semPreco;
-    else if (e.target.closest('[data-limpar]')) { prefs.etapa = ''; prefs.grupo = ''; prefs.semPreco = false; } else return;
+    else if (e.target.closest('[data-limpar]')) { prefs.etapa = ''; prefs.grupo = ''; prefs.semPreco = false; }
+    else if (e.target.closest('[data-abrir-todos]')) {
+      if (e.target.closest('[data-abrir-todos]').dataset.abrirTodos === 'abrir') (ultima || []).forEach((t) => abertos.add(String(t.id))); else abertos.clear();
+      guardarAbertos();
+    } else return;
     salvar(); desenhar();
+  });
+  el.querySelector('#pd-lista').addEventListener('click', (e) => {
+    const s = e.target.closest('summary.pd-acc-cab');
+    if (!s || e.target.closest('a')) return;
+    const d = s.parentElement;
+    if (d.open) abertos.delete(d.dataset.tid); else abertos.add(d.dataset.tid);
+    guardarAbertos();
+    setTimeout(() => {
+      const b = el.querySelector('[data-abrir-todos]');
+      if (!b || b.hidden) return;
+      const todos = [...el.querySelectorAll('#pd-lista .pd-acc')].every((x) => x.open);
+      b.dataset.abrirTodos = todos ? 'fechar' : 'abrir';
+      b.innerHTML = todos ? '<i class="bi bi-arrows-collapse"></i> Fechar todos' : '<i class="bi bi-arrows-expand"></i> Abrir todos';
+    }, 0);
   });
   selPosto.addEventListener('change', () => { prefs.posto = selPosto.value; salvar(); carregar(); });
   let espera = null;

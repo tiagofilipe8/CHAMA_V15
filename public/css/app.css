@@ -3947,27 +3947,6 @@ label.ro-lv-item { cursor: pointer; }
 .tk-icos { display: inline-flex; align-items: flex-end; gap: 6px; margin-left: 6px; flex: none; }
 .tk-icos .ur-caixa > b { font-size: .72rem; }
 @media (prefers-reduced-motion: reduce) { .ur-fogo-brilha { animation: none; } }
-/* Estoque da ORCIM (Inventário teste): cara de caixa de papelão, para não confundir com o inventário dos postos.
-   Fundo kraft com as ondinhas do papelão ondulado e pontinhos de fibra; fita adesiva no título; quadrados cor de caixa */
-.ig-inv[data-tipo="orcim"] { --inv: #8a5a2b; --kraft: #d8b78a; --kraft-esc: #b98c58; --kraft-tx: #5b3818;
-  border-top: 4px solid var(--kraft-esc); background: var(--kraft);
-  background-image: repeating-linear-gradient(90deg, rgba(110,70,30,.10) 0 2px, transparent 2px 8px), radial-gradient(rgba(90,55,20,.13) .8px, transparent 1.1px);
-  background-size: auto, 6px 6px; }
-.ig-inv[data-tipo="orcim"] > .ig-tit { position: relative; background: rgba(255,244,225,.35); color: var(--kraft-tx); border-bottom: 2px dashed rgba(91,56,24,.35); }
-.ig-inv[data-tipo="orcim"] > .ig-tit > i:first-child { color: var(--kraft-tx); }
-.ig-inv[data-tipo="orcim"] > .ig-tit::after { content: ''; position: absolute; left: 50%; top: -4px; bottom: -2px; width: 74px; transform: translateX(-50%) rotate(-1.5deg);
-  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(250,236,200,.75) 12%, rgba(250,236,200,.75) 88%, rgba(255,255,255,0)); box-shadow: 0 1px 2px rgba(91,56,24,.18); pointer-events: none; }
-.ig-inv[data-tipo="orcim"] > .ig-grade { background: transparent; }
-.ig-inv[data-tipo="orcim"] .ig-abas { background: rgba(255,244,225,.45); }
-.ig-inv[data-tipo="orcim"] .ig-abas-l1 button.on { box-shadow: inset 0 -3px 0 var(--kraft-tx); color: var(--kraft-tx); }
-.ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: #f1dfbf; border-color: #b08454; box-shadow: 0 1px 0 rgba(91,56,24,.25); }
-.ig-inv[data-tipo="orcim"] .ig-slot.vazio { border-color: rgba(91,56,24,.35); background: rgba(255,244,225,.18); }
-.ig-inv[data-tipo="orcim"] .ig-rodape, .ig-inv[data-tipo="orcim"] .ig-conta { color: var(--kraft-tx); }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] { --kraft: #5c4429; --kraft-esc: #8a6538; --kraft-tx: #f3d9b1; --inv: #d6a76a;
-  background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.14) 0 2px, transparent 2px 8px), radial-gradient(rgba(255,230,190,.08) .8px, transparent 1.1px); }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: #6e5233; border-color: #a07a4a; }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit::after { background: linear-gradient(90deg, rgba(0,0,0,0), rgba(214,184,140,.35) 12%, rgba(214,184,140,.35) 88%, rgba(0,0,0,0)); }
-#side-nav .nav-item.cor-orcim > i { color: #e0b07a; }
 
 /* ---------- Número do chamado num ingresso de cinema vermelho (01/12) ----------
    meia-lua recortada dos dois lados (máscara) e o picote tracejado perto da ponta esquerda */
@@ -4129,24 +4108,25 @@ a:hover > .ingresso, a.ingresso:hover, .ingresso:hover { filter: none; backgroun
 
 /* Inventário teste: as abas de situação do Estoque da ORCIM (livre, separado p/ chamados, em conserto, chegando) */
 .ig-situ { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 8px 2px; }
-.ig-situ button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid rgba(91,56,24,.28);
-  background: rgba(255,244,225,.55); color: var(--kraft-tx, #5b3818); border-radius: 7px; padding: 4px 8px; font-size: .76rem; font-weight: 600; white-space: nowrap; }
-.ig-situ button small { background: rgba(91,56,24,.12); border-radius: 9px; padding: 0 6px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.ig-situ button:hover { background: rgba(255,244,225,.9); }
-.ig-situ button.on { background: var(--kraft-tx, #5b3818); color: #fff8ec; border-color: transparent; }
-.ig-situ button.on small { background: rgba(255,255,255,.22); }
-[data-bs-theme="dark"] .ig-situ button { background: rgba(0,0,0,.18); border-color: rgba(243,217,177,.25); }
-[data-bs-theme="dark"] .ig-situ button.on { color: #3a2610; }
+.ig-situ button { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--border);
+  background: var(--card); color: var(--muted); border-radius: 7px; padding: 4px 8px; font-size: .76rem; font-weight: 600; white-space: nowrap; }
+.ig-situ button small { background: var(--surface-2); color: var(--ink); border-radius: 9px; padding: 0 6px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ig-situ button:hover { background: var(--surface-2); color: var(--ink); }
+.ig-situ button.on { background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
+.ig-situ button.on small { background: #fff; }
+[data-bs-theme="dark"] .ig-situ button { background: transparent; }
+[data-bs-theme="dark"] .ig-situ button.on { background: rgba(167,139,250,.18); border-color: rgba(167,139,250,.45); color: #ddd6fe; }
+[data-bs-theme="dark"] .ig-situ button.on small { background: rgba(0,0,0,.25); color: #ddd6fe; }
 /* separado, em conserto e chegando: agrupado pelo posto de destino, com a rota que leva */
 .ig-grade-postos { justify-content: start; align-content: start; row-gap: 8px; }
 .ig-posto-cab { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 2px 3px; margin-top: 6px;
-  border-bottom: 1px dashed rgba(91,56,24,.35); color: var(--kraft-tx, var(--ink)); font-size: .78rem; }
+  border-bottom: 1px dashed var(--border); color: var(--ink); font-size: .78rem; }
 .ig-posto-cab:first-child { margin-top: 0; }
 .ig-posto-nome { font-weight: 800; }
 .ig-posto-cab small { opacity: .75; }
 .ig-posto-rota { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 600; }
 .ig-posto-semrota { margin-left: auto; font-size: .72rem; font-style: italic; opacity: .7; }
-.ig-posto-vazio { grid-column: 1 / -1; text-align: center; padding: 28px 8px; color: var(--kraft-tx, var(--muted)); opacity: .8; font-size: .85rem; }
+.ig-posto-vazio { grid-column: 1 / -1; text-align: center; padding: 28px 8px; color: var(--muted); opacity: .8; font-size: .85rem; }
 .ig-m-rota { color: #1d4ed8; }
 [data-bs-theme="dark"] .ig-m-rota { color: #93c5fd; }
 /* o posto só com o que está lá: o que ainda vem (ou está fora para conserto) numa faixa embaixo, que não arrasta */
@@ -4361,102 +4341,35 @@ body.ij-aberta { overflow: hidden; }
 .dp-meio-cal { min-width: 0; }
 @media (max-width: 991px) { .dp-meio { grid-template-columns: minmax(0, 1fr); } }
 
-/* Inventário: o Estoque da ORCIM é o primeiro "local" da lista (papelão, como o painel dele) */
-.ig-loc.ig-loc-orcim { margin: 2px 0 8px; background: #f1dfbf; border-color: #b08454; color: #5b3818; }
-.ig-loc.ig-loc-orcim > i { color: #8a5a2b; }
+/* Inventário: o Estoque da ORCIM é o primeiro "local" da lista (com a cor dele, roxo) */
+.ig-loc.ig-loc-orcim { margin: 2px 0 8px; background: #faf8ff; border-color: #ddd6fe; color: var(--ink); }
+.ig-loc.ig-loc-orcim > i { color: #7c3aed; }
 .ig-loc.ig-loc-orcim .ig-loc-nome { font-weight: 700; }
-.ig-loc.ig-loc-orcim .ig-loc-nome small { display: block; font-weight: 500; font-size: .72rem; color: #7a5228; }
-.ig-loc.ig-loc-orcim:hover { background: #ecd3a8; }
-.ig-loc.ig-loc-orcim.sel { background: #5b3818; border-color: #5b3818; color: #fff8ec; box-shadow: inset 3px 0 0 #d6a76a; }
-.ig-loc.ig-loc-orcim.sel > i, .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: #f3d9b1; }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim { background: #5c4429; border-color: #8a6538; color: #f3d9b1; }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim .ig-loc-nome small { color: #e6c592; }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel { background: #d6a76a; border-color: #d6a76a; color: #2b1a08; }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: #3a2610; }
+.ig-loc.ig-loc-orcim .ig-loc-nome small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); }
+.ig-loc.ig-loc-orcim:hover { background: #f5f3ff; }
+.ig-loc.ig-loc-orcim.sel { background: #ede9fe; border-color: #c4b5fd; color: var(--ink); box-shadow: inset 3px 0 0 #7c3aed; }
+.ig-loc.ig-loc-orcim.sel > i { color: #6d28d9; }
+.ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim { background: rgba(167,139,250,.07); border-color: rgba(167,139,250,.3); color: var(--ink); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel { background: rgba(167,139,250,.18); border-color: rgba(167,139,250,.5); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-orcim > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel > i { color: #c4b5fd; }
 /* com o Estoque da ORCIM escolhido, o centro é só ele (não tem "Ativo" na ORCIM) */
 .ig-dois.so-orcim { grid-template-columns: minmax(0, 1fr); }
 .ig-dois.so-orcim > #ig-ativo { display: none; }
 
-/* ---------- Estoque da ORCIM mais discreto (01/12): só um tom de papel e um fio marrom, sem fita nem fibras ---------- */
-.ig-inv[data-tipo="orcim"] { --kraft-tx: #6b4a26; --inv: #a77b4a; border-top: 3px solid #d8c09a;
-  background: #fbf8f2; background-image: repeating-linear-gradient(90deg, rgba(120,85,40,.035) 0 1px, transparent 1px 9px); background-size: auto; }
-.ig-inv[data-tipo="orcim"] > .ig-tit { background: transparent; color: var(--ink); border-bottom: 1px solid var(--border); }
-.ig-inv[data-tipo="orcim"] > .ig-tit > i:first-child { color: #a77b4a; }
-.ig-inv[data-tipo="orcim"] > .ig-tit::after { display: none; }
-.ig-inv[data-tipo="orcim"] .ig-abas { background: transparent; }
-.ig-inv[data-tipo="orcim"] .ig-abas-l1 button.on { box-shadow: inset 0 -3px 0 #a77b4a; color: var(--ink); }
-.ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: var(--card); border-color: #e2d3b9; box-shadow: none; }
-.ig-inv[data-tipo="orcim"] .ig-slot.vazio { border-color: #ece3d3; background: transparent; }
-.ig-inv[data-tipo="orcim"] .ig-rodape, .ig-inv[data-tipo="orcim"] .ig-conta { color: var(--muted); }
-.ig-situ button { border-color: var(--border); background: var(--card); color: var(--muted); }
-.ig-situ button small { background: var(--surface-2); color: var(--ink); }
-.ig-situ button:hover { background: var(--surface-2); color: var(--ink); }
-.ig-situ button.on { background: #f3eadb; border-color: #d8c09a; color: #5b3d1c; }
-.ig-situ button.on small { background: #fff; }
-.ig-posto-cab { border-bottom-color: var(--border); color: var(--ink); }
-.ig-posto-vazio { color: var(--muted); }
-.ig-loc.ig-loc-orcim { background: #fbf6ed; border-color: #e2d3b9; color: var(--ink); }
-.ig-loc.ig-loc-orcim > i { color: #a77b4a; }
-.ig-loc.ig-loc-orcim .ig-loc-nome small { color: var(--muted); }
-.ig-loc.ig-loc-orcim:hover { background: #f5ecdc; }
-.ig-loc.ig-loc-orcim.sel { background: #f3eadb; border-color: #d8c09a; color: var(--ink); box-shadow: inset 3px 0 0 #a77b4a; }
-.ig-loc.ig-loc-orcim.sel > i { color: #8a5a2b; }
-.ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] { --kraft-tx: #e6cfa8; --inv: #c9a06a; border-top-color: #6f5638;
-  background: #1f1b16; background-image: repeating-linear-gradient(90deg, rgba(255,235,200,.025) 0 1px, transparent 1px 9px); }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit > i:first-child { color: #c9a06a; }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-slot:not(.vazio) { background: var(--card); border-color: #4d3f2e; }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-slot.vazio { border-color: #3a3127; }
-[data-bs-theme="dark"] .ig-situ button { background: transparent; border-color: var(--border); color: var(--muted); }
-[data-bs-theme="dark"] .ig-situ button.on { background: rgba(201,160,106,.18); border-color: #6f5638; color: #f0dcbb; }
-[data-bs-theme="dark"] .ig-situ button.on small { background: rgba(0,0,0,.25); color: #f0dcbb; }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim { background: rgba(201,160,106,.08); border-color: #4d3f2e; color: var(--ink); }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel { background: rgba(201,160,106,.18); border-color: #6f5638; color: var(--ink); }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel > i { color: #c9a06a; }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim .ig-loc-nome small { color: var(--muted); }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
-[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"], [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] > .ig-tit, [data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] .ig-abas { background-image: none; }
-
-/* ---------- Inventário (01/12): o local numa grade só, com seções (Em uso · Guardado · A caminho e fora) ---------- */
+/* ---------- Inventário (01/12) ---------- */
 .ig-dois > [hidden] { display: none !important; }
-.ig-inv[data-tipo="local"] { --inv: #0e7c66; }
-[data-bs-theme="dark"] .ig-inv[data-tipo="local"] { --inv: #3fd1ae; }
-.ig-local > .ig-tit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ig-tit-conta { font-size: .76rem; font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; }
-.ig-mandar-bt { margin-left: auto; }
-.ig-chips { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.ig-chips button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--card); color: var(--muted);
-  border-radius: 999px; padding: 3px 10px; font-size: .76rem; font-weight: 600; }
-.ig-chips button small { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-.ig-chips button:hover { color: var(--ink); background: var(--surface-2); }
-.ig-chips button.on { background: #e6f4f1; border-color: #9fd6c8; color: #0b5d4c; }
-.ig-chips button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.ig-chips .ig-chip-prob { color: #b45309; }
-.ig-chips .ig-chip-prob.on { background: #fef3c7; border-color: #f5c26b; color: #92400e; }
-.ig-secoes { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 2px 0 10px; }
-.ig-sec + .ig-sec { border-top: 1px dashed var(--border); }
-.ig-sec-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px 0; font-size: .8rem; color: var(--ink); }
-.ig-sec-cab b { font-weight: 700; }
-.ig-sec-cab small { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ig-sec-dica { margin-left: auto; font-size: .72rem; color: var(--muted); }
-.ig-sec-uso .ig-sec-cab > i { color: #16a34a; }
-.ig-sec-guardado .ig-sec-cab > i { color: #2563eb; }
-.ig-sec-vem .ig-sec-cab > i { color: #64748b; }
-.ig .ig-secoes .ig-grade.so-linha { min-height: 0; background: transparent; justify-content: start; padding: 8px 14px 10px; }
-@media (max-width: 991px) { .ig-secoes { overflow: visible; } }
 /* mandando da ORCIM: o local de destino marcado na lista */
-.ig-loc.ig-destino { outline: 2px dashed #a77b4a; outline-offset: -2px; background: #fbf6ed; }
+.ig-loc.ig-destino { outline: 2px dashed #7c3aed; outline-offset: -2px; background: #f5f3ff; }
 @media (prefers-reduced-motion: no-preference) { .ig-loc.ig-destino { animation: igDestino 1.6s ease-in-out infinite; } }
-@keyframes igDestino { 50% { outline-color: rgba(167,123,74,.35); } }
+@keyframes igDestino { 50% { outline-color: rgba(124,58,237,.3); } }
 /* da ORCIM para um local: guardado ou já em uso */
 .ig-dest { display: grid; gap: 6px; margin-top: 10px; }
 .ig-dest label { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: .82rem; }
 .ig-dest label:has(input:checked) { border-color: var(--primary); background: #e6f4f1; }
 .ig-dest input { margin-top: 3px; }
 .ig-dest small { display: block; color: var(--muted); font-size: .72rem; }
-[data-bs-theme="dark"] .ig-chips button.on { background: rgba(63,209,174,.15); border-color: rgba(63,209,174,.45); color: #8ee6cf; }
-[data-bs-theme="dark"] .ig-chips .ig-chip-prob.on { background: rgba(245,158,11,.15); border-color: rgba(245,158,11,.45); color: #fbbf24; }
-[data-bs-theme="dark"] .ig-loc.ig-destino { background: rgba(201,160,106,.1); }
+[data-bs-theme="dark"] .ig-loc.ig-destino { background: rgba(167,139,250,.1); }
 [data-bs-theme="dark"] .ig-dest label:has(input:checked) { background: rgba(63,209,174,.12); }
 
 /* ---------- Inventário (01/12): Locais e Pessoas como duas abas de uma lista só ---------- */
@@ -4525,3 +4438,49 @@ body.ij-aberta { overflow: hidden; }
 [data-bs-theme="dark"] .nt-para-op.on { background: rgba(63,209,174,.12); }
 .pd-para { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: .74rem; font-weight: 600; }
 [data-bs-theme="dark"] .pd-para { background: rgba(129,140,248,.16); color: #c7d2fe; }
+
+/* ---------- Pedidos (02/12): lista em acordeão (cada chamado uma linha; abre para os itens) ---------- */
+.pd-acc { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 6px; overflow: hidden; }
+/* faixa à esquerda (por cima: não empurra as colunas) */
+.pd-acc.pd-parada::before, .pd-acc.pd-atrasado::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: #f59e0b; z-index: 1; }
+.pd-acc.pd-parada::before { background: #dc2626; }
+.pd-acc-cab { list-style: none; display: grid; grid-template-columns: 14px 64px minmax(150px, 230px) minmax(0, 1fr) 96px 78px; align-items: center; gap: 12px; padding: 8px 14px; cursor: pointer; user-select: none; }
+.pd-acc-cab::-webkit-details-marker { display: none; }
+.pd-acc-cab::marker { content: ''; }
+.pd-acc-cab:hover { background: var(--surface-2); }
+.pd-acc-cab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pd-acc-seta { color: var(--muted); font-size: .8rem; transition: transform .15s; }
+.pd-acc[open] > .pd-acc-cab .pd-acc-seta { transform: rotate(90deg); }
+.pd-acc[open] > .pd-acc-cab { border-bottom: 1px solid var(--border); }
+.pd-acc-tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.pd-acc-tx b { font-size: .86rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-acc-tx b i { color: var(--primary); font-size: .78rem; }
+.pd-acc-tx small { color: var(--muted); font-size: .73rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-acc-itens { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .83rem; color: var(--ink); }
+.pd-acc-prog { display: inline-flex; align-items: center; gap: 3px; }
+.pd-acc-prog b { margin-left: 5px; font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pd-acc-prog small { font-size: .68rem; color: var(--muted); }
+.pd-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; padding: 0; background: #cbd5e1; }
+.pd-dot.pd-solicitado { background: #94a3b8; } .pd-dot.pd-comprado { background: #8b5cf6; } .pd-dot.pd-chegou { background: #3b82f6; }
+.pd-dot.pd-rota { background: #0d9488; } .pd-dot.pd-entregue { background: #22c55e; } .pd-dot.pd-cancelado { background: transparent; box-shadow: inset 0 0 0 1.5px #cbd5e1; }
+.pd-acc-alerta { display: inline-flex; gap: 4px; justify-content: flex-end; }
+.pd-acc-cab .pd-num { justify-self: start; }
+.pd-acc > .pd-itens { padding: 2px 14px 6px; }
+.pd-todos { padding: 0 4px; font-size: .76rem; }
+@media (max-width: 767px) {
+  .pd-acc-alerta:empty { display: none; }
+  .pd-acc-cab { grid-template-columns: 12px auto minmax(0, 1fr) auto; grid-template-areas: "seta num tx alerta" "seta itens itens prog"; row-gap: 4px; gap: 8px; padding: 8px 10px; }
+  .pd-acc-seta { grid-area: seta; } .pd-acc-cab .pd-num { grid-area: num; } .pd-acc-tx { grid-area: tx; }
+  .pd-acc-itens { grid-area: itens; font-size: .76rem; color: var(--muted); } .pd-acc-prog { grid-area: prog; } .pd-acc-alerta { grid-area: alerta; }
+  .pd-acc > .pd-itens { padding: 2px 8px 6px; }
+}
+
+/* Inventário com a ficha aberta na direita (computador): os dois painéis continuam lado a lado; em tela menor que
+   1700px a lista de locais sai enquanto a ficha está aberta (volta ao fechar) */
+@media (min-width: 1200px) {
+  body.ij-lado-on .ig .ig-dois { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) and (max-width: 1699.98px) {
+  body.ij-lado-on .ig .ig-corpo { grid-template-columns: minmax(0, 1fr); }
+  body.ij-lado-on .ig .ig-lado { display: none; }
+}
