@@ -2079,7 +2079,8 @@ router.post('/:id/materials/:mid/do-local', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/:id/messages', async (req, res) => {
+// a integração do SGO usa o mesmo caminho: comenta em nome do usuário do local (publicoSgo.js)
+async function enviarMensagem(req, res) {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
@@ -2144,7 +2145,8 @@ router.post('/:id/messages', async (req, res) => {
   }
 
   res.status(201).json(message);
-});
+}
+router.post('/:id/messages', enviarMensagem);
 
 // ---------------------------------------------------------------------
 // Anexos
@@ -2239,4 +2241,5 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
 module.exports = router;
 module.exports.criarChamado = criarChamado;
 module.exports.encerrarPeloUsuario = encerrarPeloUsuario;
+module.exports.enviarMensagem = enviarMensagem;
 module.exports.MOTIVOS_USUARIO = MOTIVOS_USUARIO;

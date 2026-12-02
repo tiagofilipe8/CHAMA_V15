@@ -12,7 +12,7 @@ const bcrypt = require('bcryptjs');
 const { query } = require('../db');
 const { requireAuth, isMaster } = require('../middleware/auth');
 const settings = require('../services/settingsStore');
-const { ORIGENS, sha256, lerConfig } = require('./publicoSgo');
+const { ORIGENS, sha256, lerConfig, locaisSemUsuario } = require('./publicoSgo');
 
 const router = express.Router();
 const seguro = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -55,7 +55,9 @@ router.get('/', seguro(async (req, res) => {
   // chamados perdidos: vieram do SGO com um CNPJ (ou sem) que não bate com nenhum local
   const perdidos = (await query(`SELECT id, origem, sgo_cnpj, sgo_unidade, solicitante_nome, created_at FROM tickets
                                   WHERE origem IS NOT NULL AND location_id IS NULL AND status NOT IN (6, 7) ORDER BY id DESC LIMIT 50`)).rows;
-  res.json({ origens, config: await lerConfig(), urgencias, locais, perdidos });
+  // usuário do local: o pedido do SGO fica no nome dele (sem ele, no usuário da integração)
+  const usuarios = await locaisSemUsuario();
+  res.json({ origens, config: await lerConfig(), urgencias, locais, usuarios, perdidos });
 }));
 
 router.post('/:origem/chave', seguro(async (req, res) => {

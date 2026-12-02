@@ -31,13 +31,13 @@ async function enviar(url, chave, corpo) {
   } finally { clearTimeout(tempo); }
 }
 
-// chamado por notify.createInApp a cada aviso novo de um chamado: só segue se o aviso é do usuário de uma origem do SGO,
-//   o chamado veio daquela origem e ela tem endereço cadastrado
+// chamado por notify.createInApp a cada aviso novo de um chamado: só segue se o chamado veio de uma origem do SGO,
+//   o aviso é de quem abriu o chamado (o usuário do local; nos pedidos antigos, o da integração) e a origem tem endereço
 async function empurrar(row) {
   if (!row || !row.ticket_id) return;
   const k = (await query(
-    `SELECT k.origem, k.aviso_url, k.aviso_chave, t.id_externo FROM integracao_chaves k JOIN tickets t ON t.origem = k.origem
-      WHERE k.user_id = $1 AND t.id = $2 AND k.aviso_url IS NOT NULL AND k.chave_hash IS NOT NULL`, [row.user_id, row.ticket_id])).rows[0];
+    `SELECT k.origem, k.aviso_url, k.aviso_chave, t.id_externo FROM tickets t JOIN integracao_chaves k ON k.origem = t.origem
+      WHERE t.id = $2 AND t.requester_id = $1 AND k.aviso_url IS NOT NULL AND k.chave_hash IS NOT NULL`, [row.user_id, row.ticket_id])).rows[0];
   if (!k) return;
   const { formatarAvisos } = require('../routes/publicoSgo');
   const [aviso] = await formatarAvisos([{ ...row, id_externo: k.id_externo }]);

@@ -24,7 +24,9 @@ Views.integracao = async function integracao(el) {
     ['POST /chamados', 'Abre o chamado no local cujo CNPJ bate com o do gerente.'],
     ['GET /notificacoes?desde=', 'Os avisos dos chamados do SGO, com o número do chamado.'],
     ['POST /chamados/{id}/encerrar', 'O próprio gerente encerra, com o motivo e o texto.'],
-    ['GET /chamados?desde=', 'O andamento dos pedidos (situação, itens, manutenção).'],
+    ['GET /chamados?desde=', 'O andamento dos pedidos (situação, itens, manutenção, quantos comentários).'],
+    ['GET /chamados/{id}/comentarios', 'A conversa do chamado, para todos da unidade lerem.'],
+    ['POST /chamados/{id}/comentarios', 'Qualquer pessoa da unidade comenta (entra como o usuário do local).'],
   ];
   // chamados perdidos: o CNPJ do pedido não bateu com nenhum local (a TI escolhe o local dentro do chamado)
   function perdidosCard() {
@@ -46,6 +48,16 @@ Views.integracao = async function integracao(el) {
     const todos = l.com_cnpj === l.total;
     return `<div class="small mt-2 ${todos ? 'text-success' : 'text-warning-emphasis'}"><i class="bi ${todos ? 'bi-check-circle' : 'bi-exclamation-triangle'} me-1"></i>
       CNPJ cadastrado em <b>${l.com_cnpj} de ${l.total}</b> locais ativos.${todos ? '' : ` Faltam: ${esc(l.sem_cnpj || '')}. <a href="#/admin/locations">Cadastrar em Localizações</a>`}</div>`;
+  }
+  // usuário do local: o pedido do SGO fica no nome dele e todos da unidade no SGO acompanham por ele
+  function locaisUsuario() {
+    const u = dados.usuarios || {};
+    if (!u.total) return '';
+    const sem = u.sem || [];
+    const todos = !sem.length;
+    return `<div class="small mt-1 ${todos ? 'text-success' : 'text-warning-emphasis'}"><i class="bi ${todos ? 'bi-check-circle' : 'bi-person-exclamation'} me-1"></i>
+      Usuário do local em <b>${u.total - sem.length} de ${u.total}</b> locais ativos: os pedidos do SGO ficam no nome dele e todos da unidade acompanham.${todos ? ''
+        : ` Sem usuário (o pedido fica no nome da integração): ${esc(sem.join(', '))}. <a href="#/admin/locations">Criar em Localizações</a>, com o mesmo nome do local`}</div>`;
   }
   const SITUACOES = [
     ['RECEBIDO', 'chegou e está na fila'],
@@ -138,6 +150,7 @@ Views.integracao = async function integracao(el) {
               aqui fica guardada apenas uma impressão dela, então ninguém consegue ler a chave depois, nem pelo banco.
               Trocar a chave derruba a anterior na hora.</div>
             ${locaisCnpj()}
+            ${locaisUsuario()}
           </div>
         </div>
 

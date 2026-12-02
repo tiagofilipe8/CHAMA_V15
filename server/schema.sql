@@ -1321,3 +1321,10 @@ DO $marco$ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('perfis_orcim_empresa');
   END IF;
 END $marco$;
+
+-- SGO: os pedidos são da unidade, não da pessoa (02/12/2026). O chamado fica no nome do usuário do local
+--   (Localizações > usuário do posto, com o nome do local) e todos do SGO ligados àquela unidade comentam por ele.
+--   autor_externo = quem escreveu no SGO (o texto do comentário leva "(comentário de Fulano pelo sistema do Grupo Beija-flor)")
+ALTER TABLE ticket_messages ADD COLUMN IF NOT EXISTS autor_externo TEXT;
+--   id_externo = o id do comentário no SGO (mandar de novo o mesmo não duplica)
+ALTER TABLE ticket_messages ADD COLUMN IF NOT EXISTS id_externo TEXT;

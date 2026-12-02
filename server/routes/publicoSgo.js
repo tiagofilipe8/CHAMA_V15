@@ -5,6 +5,8 @@
 //     GET  /api/publico/sgo/chamados?desde= | ?ids=        andamento
 //     POST /api/publico/sgo/chamados/{idExterno}/encerrar  o próprio gerente encerra (motivos da Central)
 //     POST /api/publico/sgo/chamados/{idExterno}/avaliacao nota de 1 a 5 (nota baixa reabre)
+//     GET  /api/publico/sgo/chamados/{idExterno}/comentarios a conversa do chamado (as notas internas da TI nunca saem)
+//     POST /api/publico/sgo/chamados/{idExterno}/comentarios qualquer pessoa do SGO ligada à unidade comenta
 //     GET  /api/publico/sgo/catalogo                       categorias, prioridades, materiais e motivos de encerramento
 //     GET  /api/publico/sgo/locais                         locais ativos com CNPJ
 //     GET  /api/publico/sgo/locais/{cnpj}/equipamentos     equipamentos em uso no local (etiquetas)
@@ -13,7 +15,10 @@
 //   Cabeçalho x-sge-chave: uma chave por origem (Cadastros > Integração SGO); só o hash SHA-256 fica no banco.
 //   Erros sempre { "erro": "..." } em português. O pedido de TI pode trazer o bloco "ti" (categoria, equipamento,
 //   itens com metros e impressora, prazo e melhor horário). O chamado é criado pelo MESMO caminho da tela
-//   (POST /api/tickets), em nome do usuário da integração daquela origem; quem pediu fica em solicitante_nome.
+//   (POST /api/tickets), em nome do usuário do LOCAL (o pedido é da unidade, não da pessoa); quem pediu fica em
+//   solicitante_nome. Todos do SGO ligados àquela unidade acompanham, comentam, encerram e avaliam os pedidos dela:
+//   a Central age como o usuário do local e escreve "(comentário de Fulano pelo sistema do Grupo Beija-flor)". Sem usuário do
+//   local, o chamado fica no usuário da integração daquela origem (como era antes de 02/12/2026).
 // ---------------------------------------------------------------------
 const express = require('express');
 const crypto = require('crypto');
@@ -248,6 +253,36 @@ async function usuarioDaOrigem(userId, entityId) {
   return { ...u, entity_id: entityId, location_id: null };
 }
 
+// ---------------- a unidade: o usuário do local ----------------
+//   O usuário do local é o que se cria em Localizações junto com o local ("usuário do posto"): perfil Usuário, ligado ao
+//   local e com o mesmo nome dele (ex.: "Posto Jardim Teresópolis"). Todo pedido do SGO daquele local fica no nome dele.
+async function usuarioDoLocal(loc) {
+  if (!loc || !loc.id) return null;
+  const { rows } = await query(
+    `SELECT id, name FROM users WHERE active AND role = 'client' AND COALESCE(client_level, 1) = 1 AND location_id = $1 ORDER BY id`, [loc.id]);
+  const alvo = normal(loc.name);
+  const achou = rows.find((u) => normal(u.name) === alvo);
+  return achou ? (await query(`${USER_SELECT} WHERE u.id = $1`, [achou.id])).rows[0] || null : null;
+}
+// para a tela de Integração: os locais ativos que ainda não têm o usuário do local
+async function locaisSemUsuario() {
+  const locs = (await query('SELECT id, name FROM locations WHERE active ORDER BY name')).rows;
+  const us = (await query(`SELECT name, location_id FROM users WHERE active AND role = 'client' AND COALESCE(client_level, 1) = 1 AND location_id IS NOT NULL`)).rows;
+  const tem = new Set(us.map((u) => `${u.location_id}|${normal(u.name)}`));
+  return { total: locs.length, sem: locs.filter((l) => !tem.has(`${l.id}|${normal(l.name)}`)).map((l) => l.name) };
+}
+// quem age por um pedido já aberto (comentar, encerrar): quem abriu o chamado na Central, ou seja, o usuário do local
+//   (nos pedidos antigos, ou de local sem usuário, o usuário da integração)
+async function quemAgePeloPedido(t, o) {
+  if (String(t.requester_id) === String(o.userId)) return usuarioDaOrigem(o.userId, t.entity_id);
+  return (await query(`${USER_SELECT} WHERE u.id = $1`, [t.requester_id])).rows[0] || null;
+}
+// quem escreveu no SGO: { "autor": { "nome": "Mauro" } }
+const lerAutor = (b) => String((b && b.autor && typeof b.autor === 'object' && b.autor.nome) || '').trim().slice(0, 120);
+const nomeDaEmpresa = async (entityId) => ((await query('SELECT name FROM entities WHERE id = $1', [entityId])).rows[0] || {}).name || 'empresa';
+const assinatura = (autor, empresa) => `(comentário de ${autor} pelo sistema do ${empresa})`;
+const RE_ASSINATURA = /\s*\(comentário de [^\n]+ pelo sistema d[oa] [^\n]+\)\s*$/;
+
 // chama uma rota da Central pelo mesmo caminho da tela (as mesmas regras, avisos e histórico)
 function pelaTela(fn, user, corpo, params = {}, extra = {}) {
   return new Promise((resolve, reject) => {
@@ -327,6 +362,9 @@ const SQL_PEDIDOS = `
            t.avaliacao_nota, t.avaliacao_comentario, t.cancelamento_motivo, t.sgo_categoria, il.name AS urgencia,
            (SELECT min(h.created_at) FROM ticket_status_history h WHERE h.ticket_id = t.id AND h.new_status = 3) AS iniciado_em,
            (SELECT m.status FROM manutencoes m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) AS manut_status,
+           ur.name AS em_nome_de,
+           (SELECT count(*)::int FROM ticket_messages c WHERE c.ticket_id = t.id AND c.kind IN ('comment','note')
+               AND c.id > (SELECT min(c0.id) FROM ticket_messages c0 WHERE c0.ticket_id = t.id)) AS comentarios,
            (SELECT to_char(m.previsao, 'YYYY-MM-DD') FROM manutencoes m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) AS manut_previsao,
            (SELECT to_char(min(rp.data), 'YYYY-MM-DD') FROM route_plans rp JOIN route_plan_stops s ON s.plan_id = rp.id
               WHERE s.location_id = t.location_id AND rp.status IN ('agendada','em_andamento')
@@ -335,9 +373,11 @@ const SQL_PEDIDOS = `
              (SELECT max(h.created_at) FROM ticket_status_history h WHERE h.ticket_id = t.id),
              (SELECT max(h2.created_at) FROM ticket_history h2 WHERE h2.ticket_id = t.id),
              (SELECT max(tm.status_at) FROM ticket_materials tm WHERE tm.ticket_id = t.id),
-             (SELECT max(m2.status_at) FROM manutencoes m2 WHERE m2.ticket_id = t.id)) AS atualizado_em
+             (SELECT max(m2.status_at) FROM manutencoes m2 WHERE m2.ticket_id = t.id),
+             (SELECT max(c2.created_at) FROM ticket_messages c2 WHERE c2.ticket_id = t.id AND c2.kind <> 'internal')) AS atualizado_em
     FROM tickets t
     LEFT JOIN users ua ON ua.id = t.assigned_user_id
+    LEFT JOIN users ur ON ur.id = t.requester_id
     LEFT JOIN impact_levels il ON il.id = t.impact_id
     WHERE t.origem = $1
   ) x`;
@@ -368,6 +408,8 @@ async function pedidosSgo(origem, filtro, params) {
       atualizadoEm: new Date(t.atualizado_em).toISOString(),
       local: atual.local || null,
       cnpj: atual.cnpj || null,
+      emNomeDe: t.em_nome_de || null,
+      comentarios: t.comentarios || 0,
       ti: {
         categoria: atual.categoria || t.sgo_categoria || null,
         prioridade: atual.prioridade || null,
@@ -419,12 +461,15 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
     const cfg = await lerConfig();
     const m = await montarPayload(d, loc, cfg);
     if (m.erro) return erro(res, m.status || 400, m.erro);
-    const user = await usuarioDaOrigem(o.userId, loc.entity_id);
+    // o pedido é da unidade: abre como o usuário do local (sem ele, como o usuário da integração)
+    const doLocal = perdido ? null : await usuarioDoLocal(loc);
+    const user = doLocal || await usuarioDaOrigem(o.userId, loc.entity_id);
     if (!user) return erro(res, 500, 'Integração sem usuário configurado. Peça à TI para gerar a chave de novo.');
     const r = await criarPeloMesmoCaminho(user, m.corpo, perdido);
     if (r.status >= 400 || !r.body || !r.body.id) {
       const msg = (r.body && (r.body.error || r.body.erro)) || 'Não foi possível abrir o chamado.';
-      return erro(res, r.status === 409 ? 409 : r.status >= 500 ? 500 : 400, msg);
+      // 403: regra do local (ex.: manutenção de um equipamento que está cadastrado em outro local)
+      return erro(res, r.status === 409 ? 409 : r.status === 403 ? 422 : r.status >= 500 ? 500 : 400, msg);
     }
     const id = r.body.id;
     try {
@@ -433,7 +478,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       [id, o.origem, d.idExterno, d.nome, d.contato || null, d.local || null, d.ti.melhorHorario || null, d.semTi ? null : d.ti.categoria,
         d.cnpj || null, d.unidade || null]);
       await query(`INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value) VALUES ($1, $2, 'integracao', $3, $4)`,
-        [id, user.id, o.nome, `Criado pela API do ${o.nome} · pedido ${d.idExterno} · ${d.nome}${d.unidade ? ` · ${d.unidade}` : ''}${d.cnpj ? ` · CNPJ ${cnpjUtil.formatar(d.cnpj)}` : ''}`]);
+        [id, user.id, o.nome, `Criado pela API do ${o.nome} · pedido ${d.idExterno} · ${d.nome}${d.unidade ? ` · ${d.unidade}` : ''}${d.cnpj ? ` · CNPJ ${cnpjUtil.formatar(d.cnpj)}` : ''}${doLocal ? ` · em nome de ${doLocal.name}` : ''}`]);
       await guardarFotos(id, user.id, fotos);
     } catch (e) {
       // não fica chamado pela metade: desfaz e o SGO manda de novo
@@ -442,7 +487,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       throw e;
     }
     if (perdido) m.avisos.unshift(naoAchouLocal(d));
-    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, local: perdido ? null : { nome: loc.name, cnpj: loc.cnpj || null }, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
+    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, local: perdido ? null : { nome: loc.name, cnpj: loc.cnpj || null }, emNomeDe: user.name, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
   } finally {
     await trava.query('SELECT pg_advisory_unlock(hashtext($1))', [`sgo:${o.origem}:${d.idExterno}`]).catch(() => {});
     trava.release();
@@ -472,12 +517,15 @@ router.post('/chamados/:idExterno/avaliacao', seguro(async (req, res) => {
   const comentario = String(b.comentario || '').trim().slice(0, 2000);
   const cfg = await lerConfig();
   if (nota < cfg.notaMinima && !comentario) return erro(res, 400, `Com nota abaixo de ${cfg.notaMinima}, o comentário é obrigatório.`);
-  const t = (await query('SELECT id, status, assigned_user_id, avaliacao_nota, requester_id FROM tickets WHERE origem = $1 AND id_externo = $2',
+  const t = (await query('SELECT id, status, assigned_user_id, avaliacao_nota, requester_id, entity_id FROM tickets WHERE origem = $1 AND id_externo = $2',
     [o.origem, String(req.params.idExterno)])).rows[0];
   if (!t) return erro(res, 404, 'Pedido não encontrado para esta origem.');
   if (![5, 6].includes(t.status)) return erro(res, 409, 'O chamado ainda não foi finalizado pela TI.');
   if (t.avaliacao_nota) return erro(res, 409, 'Este chamado já foi avaliado.');
-  const texto = `Avaliação do ${o.nome}: nota ${nota}${comentario ? ` — "${comentario}"` : ''}`;
+  // qualquer pessoa da unidade avalia; "autor" diz quem foi (opcional)
+  const autor = lerAutor(b);
+  const quem = autor ? `Avaliação de ${autor} pelo sistema do ${await nomeDaEmpresa(t.entity_id)}` : `Avaliação do ${o.nome}`;
+  const texto = `${quem}: nota ${nota}${comentario ? ` — "${comentario}"` : ''}`;
   if (nota >= cfg.notaMinima) {
     await query(`UPDATE tickets SET avaliacao_nota = $2, avaliacao_comentario = $3, avaliado_em = now(),
                    status = 6, closed_at = COALESCE(closed_at, now()), updated_at = now() WHERE id = $1`, [t.id, nota, comentario || null]);
@@ -568,8 +616,8 @@ router.get('/calendario', seguro(async (req, res) => {
 }));
 
 // ---------------- notificações dos chamados desta origem ----------------
-//   O usuário da integração recebe os avisos de quem abriu (e, como gestor da empresa, de outros chamados):
-//   aqui saem só os dos chamados que vieram deste SGO, em ordem de id.
+//   Saem os avisos de quem abriu o chamado na Central (o usuário do local; nos pedidos antigos, o da integração),
+//   só dos chamados que vieram deste SGO, em ordem de id. Os de gestor que o usuário da integração recebe ficam de fora.
 const TIPOS_AVISO = ['aberto', 'tecnico', 'situacao', 'comentario', 'item', 'previsao', 'manutencao', 'visita', 'alteracao'];
 function tipoDoAviso(n) {
   if (TIPOS_AVISO.includes(n.tipo)) return n.tipo;
@@ -602,8 +650,8 @@ router.get('/notificacoes', seguro(async (req, res) => {
   const { rows } = await query(
     `SELECT n.id, n.title, n.message, n.tipo, n.dados, n.created_at, t.id AS ticket_id, t.id_externo
        FROM inapp_notifications n JOIN tickets t ON t.id = n.ticket_id
-      WHERE n.user_id = $1 AND t.origem = $2 AND n.id > $3
-      ORDER BY n.id LIMIT 500`, [o.userId, o.origem, desde]);
+      WHERE t.origem = $1 AND n.user_id = t.requester_id AND n.id > $2
+      ORDER BY n.id LIMIT 500`, [o.origem, desde]);
   const notificacoes = await formatarAvisos(rows);
   res.json({ ok: true, notificacoes, ultimoId: notificacoes.length ? notificacoes.at(-1).id : desde });
 }));
@@ -633,11 +681,18 @@ router.post('/chamados/:idExterno/encerrar', seguro(async (req, res) => {
     const porId = (await query('SELECT id FROM tickets WHERE origem = $1 AND id_externo = $2', [o.origem, ref])).rows[0];
     corpo.ref = porId ? `#${porId.id}` : ref;
   }
-  const base = await usuarioDaOrigem(o.userId, t.entity_id);
+  // qualquer pessoa da unidade encerra: a Central age como o usuário do local e diz quem foi
+  const base = await quemAgePeloPedido(t, o);
   if (!base) return erro(res, 500, 'Integração sem usuário configurado. Peça à TI para gerar a chave de novo.');
-  const autor = String((b.autor && b.autor.nome) || t.solicitante_nome || '').trim().slice(0, 120);
-  const user = { ...base, name: autor ? `${autor} (${o.nome})` : o.nome };
+  const autor = lerAutor(b) || String(t.solicitante_nome || '').trim().slice(0, 120);
+  const doLocal = String(t.requester_id) !== String(o.userId);
+  const user = { ...base, name: doLocal ? `${base.name}${autor ? ` (${autor} pelo sistema do ${await nomeDaEmpresa(t.entity_id)})` : ''}` : (autor ? `${autor} (${o.nome})` : o.nome) };
+  const antes = (await query('SELECT COALESCE(max(id), 0) AS id FROM ticket_messages WHERE ticket_id = $1', [t.id])).rows[0].id;
   const r = await pelaTela(tickets.encerrarPeloUsuario, user, corpo, { id: String(t.id) });
+  // a mensagem do encerramento também guarda quem foi no SGO (para a conversa que o SGO lê)
+  if (r.status < 400 && autor) {
+    await query('UPDATE ticket_messages SET autor_externo = $3 WHERE ticket_id = $1 AND user_id = $2 AND id > $4', [t.id, base.id, autor, antes]).catch(() => {});
+  }
   if (r.status === 409 && r.body && r.body.em_atendimento) {
     return res.status(409).json({ erro: r.body.error, emAtendimento: true, tecnico: r.body.tecnico || null });
   }
@@ -647,6 +702,75 @@ router.post('/chamados/:idExterno/encerrar', seguro(async (req, res) => {
   }
   const novo = Number(r.body && r.body.status);
   return res.json({ ok: true, numero: `#${t.id}`, situacao: novo === 5 ? 'AGUARDANDO_AVALIACAO' : 'ENCERRADO' });
+}));
+
+// ---------------- comentários: a conversa do chamado ----------------
+//   Qualquer pessoa do SGO ligada à unidade lê e comenta. O comentário entra como o usuário do local, com
+//   "(comentário de Fulano pelo sistema do Grupo Beija-flor)" no fim; a TI é avisada como em qualquer mensagem.
+const EQUIPE_TI = ['admin', 'moderator', 'technician'];
+const TIPO_MSG = { comment: 'comentario', note: 'instrucao', system: 'sistema', approval: 'sistema' };
+const RE_MENCAO = /@\[([^\]\n]{1,80})\]\(u(\d+)\)/g;
+function formatarComentario(m, t, primeiroId) {
+  const abertura = String(m.id) === String(primeiroId) && m.kind === 'comment';
+  const peloSgo = !!m.autor_externo || (abertura && !!t.origem && !!t.solicitante_nome);
+  const limpo = String(m.content || '').replace(RE_MENCAO, '@$1');
+  return {
+    id: Number(m.id),
+    tipo: TIPO_MSG[m.kind] || 'sistema',
+    abertura,
+    autor: m.autor_externo || (abertura && peloSgo ? t.solicitante_nome : m.autor_nome),
+    equipe: EQUIPE_TI.includes(m.autor_role) ? 'ti' : 'unidade',
+    peloSgo,
+    emNomeDe: peloSgo ? m.autor_nome : null,
+    texto: m.autor_externo ? limpo.replace(RE_ASSINATURA, '') : limpo,
+    criadoEm: new Date(m.created_at).toISOString(),
+  };
+}
+const pedidoPorId = async (o, idExterno) => (await query(
+  'SELECT id, status, requester_id, entity_id, origem, solicitante_nome FROM tickets WHERE origem = $1 AND id_externo = $2', [o.origem, String(idExterno)])).rows[0];
+async function conversa(t) {
+  const { rows } = await query(
+    `SELECT m.id, m.kind, m.content, m.autor_externo, m.created_at, u.name AS autor_nome, u.role AS autor_role
+       FROM ticket_messages m JOIN users u ON u.id = m.user_id
+      WHERE m.ticket_id = $1 AND m.kind <> 'internal' ORDER BY m.created_at, m.id`, [t.id]);
+  const primeiro = (await query('SELECT min(id) AS id FROM ticket_messages WHERE ticket_id = $1', [t.id])).rows[0].id;
+  return rows.map((m) => formatarComentario(m, t, primeiro));
+}
+router.get('/chamados/:idExterno/comentarios', seguro(async (req, res) => {
+  const t = await pedidoPorId(req.integ, req.params.idExterno);
+  if (!t) return erro(res, 404, 'Pedido não encontrado para esta origem.');
+  res.json({ ok: true, numero: `#${t.id}`, comentarios: await conversa(t) });
+}));
+router.post('/chamados/:idExterno/comentarios', seguro(async (req, res) => {
+  const o = req.integ;
+  const b = req.body || {};
+  const autor = lerAutor(b);
+  if (!autor) return erro(res, 400, 'Informe autor.nome: quem escreveu no SGO.');
+  const texto = String(b.texto || '').trim();
+  if (!texto) return erro(res, 400, 'Informe o texto do comentário.');
+  if (texto.length > 4000) return erro(res, 400, 'O comentário passa de 4000 caracteres.');
+  // idComentario (opcional): o id do comentário no SGO. Mandar de novo o mesmo não duplica
+  const idComentario = b.idComentario === undefined || b.idComentario === null ? '' : String(b.idComentario).trim().slice(0, 80);
+  const t = await pedidoPorId(o, req.params.idExterno);
+  if (!t) return erro(res, 404, 'Pedido não encontrado para esta origem.');
+  if (idComentario) {
+    const ja = (await query(
+      `SELECT m.id, m.kind, m.content, m.autor_externo, m.created_at, u.name AS autor_nome, u.role AS autor_role
+         FROM ticket_messages m JOIN users u ON u.id = m.user_id WHERE m.ticket_id = $1 AND m.id_externo = $2`, [t.id, idComentario])).rows[0];
+    if (ja) return res.status(200).json({ ok: true, criado: false, numero: `#${t.id}`, comentario: formatarComentario(ja, t, null) });
+  }
+  const user = await quemAgePeloPedido(t, o);
+  if (!user) return erro(res, 500, 'Integração sem usuário configurado. Peça à TI para gerar a chave de novo.');
+  // texto com @[...](u..) não vira citação de ninguém na Central
+  const conteudo = `${texto.replace(/@\[/g, '@ [')}\n\n${assinatura(autor, await nomeDaEmpresa(t.entity_id))}`;
+  const r = await pelaTela(tickets.enviarMensagem, user, { content: conteudo }, { id: String(t.id) });
+  if (r.status >= 400 || !r.body || !r.body.id) {
+    const msg = (r.body && (r.body.error || r.body.erro)) || 'Não foi possível comentar.';
+    return erro(res, r.status === 403 ? 403 : r.status >= 500 ? 500 : 422, msg);
+  }
+  await query('UPDATE ticket_messages SET autor_externo = $2, id_externo = $3 WHERE id = $1', [r.body.id, autor, idComentario || null]);
+  const m = { ...r.body, autor_externo: autor, autor_nome: user.name, autor_role: user.role };
+  return res.status(201).json({ ok: true, criado: true, numero: `#${t.id}`, comentario: formatarComentario(m, t, null) });
 }));
 
 // erros inesperados: resposta curta em português (sem detalhes internos)
@@ -659,3 +783,4 @@ module.exports.sha256 = sha256;
 module.exports.lerConfig = lerConfig;
 module.exports.PADRAO_CONFIG = PADRAO_CONFIG;
 module.exports.formatarAvisos = formatarAvisos;
+module.exports.locaisSemUsuario = locaisSemUsuario;
