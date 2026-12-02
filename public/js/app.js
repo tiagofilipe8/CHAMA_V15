@@ -41,7 +41,7 @@ function buildNav(u) {
   if (!listaJaEMinha) atendimento.push({ chamados: true, href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
   if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   if (can('dashboard.view')) atendimento.push({ href: '#/dashboard', icon: 'bi-speedometer2', label: 'Painel' });
-  if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-fire', label: 'Score de urgência' });
+  if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-thermometer-half', label: 'Score de urgência' });
   // Rotas: agenda (hoje e próximos dias), montar rota e a página de cada rota; o contador mostra as rotas de hoje
   if (can('dashboard.view')) atendimento.push({ rotas: true, href: '#/rotas', icon: 'bi-signpost-split', label: 'Rotas' });
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
@@ -223,6 +223,9 @@ function pintarAlertaUrgencia() {
   const a = document.querySelector('#side-nav a[href="#/urgencia"]');
   if (!a) return;
   a.classList.toggle('nav-em-chamas', alertaParada > 0);
+  // o fogo só aparece com chamado de operação parada em aberto; sem ele, o termômetro do score
+  const ic = a.querySelector('i.bi');
+  if (ic) { ic.classList.toggle('bi-fire', alertaParada > 0); ic.classList.toggle('bi-thermometer-half', !alertaParada); }
   a.title = alertaParada ? `${alertaParada} chamado(s) de operação parada em aberto` : '';
 }
 // Rotas: quantas rotas de hoje ainda não foram concluídas ("2 hoje" ao lado do item do menu)
@@ -248,6 +251,28 @@ function carregarAlertaUrgencia() {
     pintarAlertaUrgencia();
   }, 400);
 }
+
+// ---------------- Avisos do menu sempre em dia ----------------
+//   Chamados novos, fogo do Score de urgência, sininhos (Meus chamados, Meus pedidos, notificações), rotas de hoje,
+//   Em atendimento, chat e feedback são recarregados juntos, do servidor. Roda quando chega novidade em tempo real,
+//   quando a conexão volta (servidor reiniciado), quando a pessoa volta para a aba e, por garantia, a cada minuto:
+//   assim um aviso some quando o chamado deixa de existir ou de precisar de atenção, mesmo sem evento.
+let esperaSinc = null;
+let ultimaSinc = Date.now();
+function sincronizarAvisos(espera = 600) {
+  if (!API.token) return;
+  clearTimeout(esperaSinc);
+  esperaSinc = setTimeout(() => {
+    ultimaSinc = Date.now();
+    loadBell();
+    carregarAlertaUrgencia();
+    carregarRotasHoje();
+    Atendimento.carregar(true);
+    if (window.CHAT_LIGADO) Chat.carregarBolinha();
+    if (window.FeedbackNav) FeedbackNav.contar();
+  }, espera);
+}
+window.sincronizarAvisos = sincronizarAvisos;
 
 function renderNav() {
   const user = currentUser();
@@ -590,7 +615,9 @@ async function guardRole(...roles) {
 function connectSocket() {
   if (!API.token) return;
   socket = io({ auth: { token: API.token } });
-  socket.on('connect', () => console.log('Socket conectado'));
+  // a conexão voltou (servidor reiniciado, rede caiu): o que mudou nesse meio tempo não chegou como aviso
+  let jaConectou = false;
+  socket.on('connect', () => { if (jaConectou) sincronizarAvisos(0); jaConectou = true; });
 
   // várias mudanças seguidas = uma atualização só do painel
   let esperaPainel = null;
@@ -600,8 +627,8 @@ function connectSocket() {
       if (location.hash === '#/dashboard') Views.dashboard(document.getElementById('view'), { silent: true });
     }, 1500);
   };
-  socket.on('ticket:new', () => carregarAlertaUrgencia());
-  socket.on('ticket:update', () => carregarAlertaUrgencia());
+  socket.on('ticket:new', () => sincronizarAvisos());
+  socket.on('ticket:update', () => sincronizarAvisos());
   socket.on('ticket:new', (tk) => {
     if (location.hash === '#/dashboard') {
       Voice.announceNewTicket(tk);
@@ -901,6 +928,11 @@ async function boot() {
   if (window.CHAT_LIGADO) Chat.carregarBolinha();
   carregarAlertaUrgencia();
   carregarRotasHoje();
+  // os avisos do menu acompanham o servidor: ao voltar para a aba (se faz mais de 15 s) e a cada minuto com a aba à vista
+  const voltou = () => { if (!document.hidden && Date.now() - ultimaSinc > 15000) sincronizarAvisos(0); };
+  document.addEventListener('visibilitychange', voltou);
+  window.addEventListener('focus', voltou);
+  setInterval(() => { if (!document.hidden) sincronizarAvisos(0); }, 60000);
 
   // eventos do shell
   document.getElementById('btn-logout').onclick = logout;

@@ -117,7 +117,7 @@ Views.ticketDetail = function ticketDetail(id) {
             podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'}" data-bs-toggle="modal" data-bs-target="#modal-entity" title="Atribuir este chamado a uma empresa${empresaWaPadrao ? ' (obrigatório antes de resolver)' : ''}"><i class="bi bi-building-add"></i> ${empresaWaPadrao ? 'Atribuir' : 'Trocar'}</button>` : '',
             empresaWaPadrao ? 'resp-alerta' : 'multi-empresa')}
           ${respItem('bi-person-badge', 'Técnico',
-            t.assigned_name ? `${esc(t.assigned_name)}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>',
+            t.assigned_name ? `${esc(t.assigned_name)}${tagOnde({ role: t.assigned_role })}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>',
             tecAcoes.join(''), t.assigned_name ? (tecnicoNovo ? 'atencao pisca-3' : '') : `resp-alerta ${tecPiscando ? 'pisca-atencao' : ''}`)}
           ${respItem('bi-flag', 'Situação', badgeStatus(t.status),
             can.status ? '<button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-status"><i class="bi bi-arrow-repeat"></i> Alterar</button>' : '')}
@@ -179,7 +179,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <div class="tl-badge"><i class="bi bi-gear"></i></div>
           <div class="tl-body ${nova ? 'atencao pisca-3' : ''}">
             <div class="tl-content text-muted">${Mencoes.formatar(esc(m.content))}</div>
-            <small class="text-muted">${m.author_name} · ${fmt.dateTime(m.created_at)}</small>
+            <small class="text-muted">${esc(m.author_name)}${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })} · ${fmt.dateTime(m.created_at)}</small>
           </div>
         </li>`;
       }
@@ -194,7 +194,7 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="tl-badge ${tone}"><i class="bi ${icon}"></i></div>
         <div class="tl-body ${nova ? 'atencao pisca-3' : ''}">
           <div class="tl-head">
-            <strong>${esc(m.author_name)}</strong>
+            <strong>${esc(m.author_name)}</strong>${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })}
             <span class="badge ${badgeCls} ms-1">${kindLabel}</span>${nova ? '<span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}
             <span class="text-muted small ms-auto">${fmt.dateTime(m.created_at)}</span>
           </div>
@@ -298,7 +298,7 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="card-body p-0">
               <table class="table table-sm mb-0 info-table">
                 <tbody>
-                  <tr><th>Solicitante</th><td>${esc(t.requester_name || '—')}<br><small class="text-muted">${esc(t.requester_email || '')}</small>
+                  <tr><th>Solicitante</th><td>${esc(t.requester_name || '—')}${t.solicitante_nome ? '' : tagOnde({ role: t.requester_role, level: t.requester_level, entity: t.requester_entity })}<br><small class="text-muted">${esc(t.requester_email || '')}</small>
                     ${t.requester_rating_summary && t.requester_rating_summary.count ? `<br><small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}</td></tr>
                   <tr><th>Localização</th><td>${t.location_name ? esc(t.location_name) + (t.location_code ? ` <small class="text-muted">(${esc(t.location_code)})</small>` : '') : '<span class="text-muted">—</span>'}</td></tr>
                   <tr><th>Categoria</th><td>${esc(t.display_category || '—')}${triage && t.simple_category_name ? `<br><small class="text-muted">Na lista simples: ${esc(t.simple_category_icon || '')} ${esc(t.simple_category_name)}</small>` : ''}</td></tr>

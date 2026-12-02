@@ -142,7 +142,7 @@
     { alvo: ['.ur-loc', '.ur-linha', '#view'], titulo: 'Os postos', texto: 'Do mais urgente para o menos. O posto pega fogo quando passa do limite.' },
   ]);
   def('urgencia-parada', [
-    { ir: '#/urgencia', alvo: ['.ur-em-chamas', '.ur-fogo', '.ur-loc', '#view'], titulo: 'Operação parada', texto: 'Os postos em chamas têm chamado de operação parada: comece por eles.' },
+    { ir: '#/urgencia', alvo: ['.ur-em-chamas', '.ur-fogo', '.ur-loc', '#view'], titulo: 'Operação parada', texto: 'Os postos em chamas têm chamado de operação parada: comece por eles. Enquanto houver um aberto, o ícone do Score no menu vira fogo.' },
     { alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Dá para montar a rota direto daqui, já pelos mais urgentes.' },
   ]);
 

@@ -4571,3 +4571,12 @@ body.ij-aberta { overflow: hidden; }
 /* ---------- Rotas (02/12): pelas ruas (OSRM) ---------- */
 .ro-resumo.pelas-ruas .ro-resumo-nota { color: #15803d; font-weight: 600; }
 [data-bs-theme="dark"] .ro-resumo.pelas-ruas .ro-resumo-nota { color: #4ade80; }
+
+/* ---------- De onde a pessoa é (02/12): ORCIM (papelão) ou a empresa (azul), ao lado do nome ---------- */
+.tag-onde { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: .68rem; font-weight: 700;
+  line-height: 1.65; vertical-align: middle; white-space: nowrap; letter-spacing: .01em; }
+.tag-onde i { font-size: .68rem; }
+.tag-orcim { background: #f3e6cf; color: #6b4a26; box-shadow: inset 0 0 0 1px #e2cba4; }
+.tag-empresa { background: #e0f2fe; color: #075985; box-shadow: inset 0 0 0 1px #bae6fd; }
+[data-bs-theme="dark"] .tag-orcim { background: rgba(201,160,106,.18); color: #e6cfa8; box-shadow: inset 0 0 0 1px rgba(201,160,106,.35); }
+[data-bs-theme="dark"] .tag-empresa { background: rgba(56,189,248,.14); color: #7dd3fc; box-shadow: inset 0 0 0 1px rgba(56,189,248,.3); }

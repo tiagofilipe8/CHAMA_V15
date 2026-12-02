@@ -92,7 +92,8 @@ const attUpload = multer({
 const TICKET_SELECT = `
   SELECT t.*,
          COALESCE(t.solicitante_nome, u_req.name) AS requester_name, u_req.email AS requester_email,
-         u_asg.name AS assigned_name,
+         u_asg.name AS assigned_name, u_asg.role AS assigned_role,
+         u_req.role AS requester_role, u_req.client_level AS requester_level, (SELECT re.name FROM entities re WHERE re.id = u_req.entity_id) AS requester_entity,
          u_mod.name AS moderator_name,
          e.name AS entity_name, e.category_mode,
          c.name AS category_name, chama_category_path(t.category_id) AS category_path,
@@ -773,8 +774,8 @@ router.get('/:id', async (req, res) => {
   const team = canInternal(req.user);
   const seesRating = has(req.user, 'ticket.rating');
   const [messages, history, atts, events, watchers, mats] = await Promise.all([
-    query(`SELECT m.*, u.name AS author_name, u.role AS author_role
-           FROM ticket_messages m JOIN users u ON u.id = m.user_id
+    query(`SELECT m.*, u.name AS author_name, u.role AS author_role, u.client_level AS author_level, ae.name AS author_entity, al.name AS author_local
+           FROM ticket_messages m JOIN users u ON u.id = m.user_id LEFT JOIN entities ae ON ae.id = u.entity_id LEFT JOIN locations al ON al.id = u.location_id
            WHERE m.ticket_id = $1 ${team ? '' : "AND m.kind <> 'internal'"}
            ORDER BY m.created_at ASC`, [id]),
     query(`SELECT * FROM ticket_status_history WHERE ticket_id = $1 ORDER BY created_at ASC`, [id]),

@@ -253,6 +253,17 @@ function ingresso(n, extra = '') {
 }
 
 // Número da rota: o número dela no sistema (Rota 24). Não muda nunca, nem se a rota for reagendada ou outra for excluída.
+// De onde a pessoa é, ao lado do nome: ORCIM (cargos da equipe: administrador, moderador, técnico) ou a empresa onde
+//   trabalha (cliente: gestor, usuário). p: { role, level (client_level), entity (nome da empresa), local }
+const CARGO_ORCIM = { admin: 'Administrador', moderator: 'Moderador', technician: 'Técnico' };
+function tagOnde(p) {
+  if (!p || !p.role) return '';
+  if (CARGO_ORCIM[p.role]) return `<span class="tag-onde tag-orcim" title="ORCIM · ${CARGO_ORCIM[p.role]}"><i class="bi bi-boxes"></i>ORCIM</span>`;
+  if (!p.entity) return '';
+  const perfil = p.role === 'client' ? (Number(p.level) === 2 ? 'Gestor' : 'Usuário') : p.role === 'admin_local' ? 'Administrador local' : '';
+  return `<span class="tag-onde tag-empresa" title="${esc([p.entity, perfil, p.local].filter(Boolean).join(' · '))}"><i class="bi bi-building"></i>${esc(p.entity)}</span>`;
+}
+window.tagOnde = tagOnde;
 function codRota(r) {
   const o = r && typeof r === 'object' ? r : { id: r };
   return o.id !== null && o.id !== undefined && o.id !== '' ? String(o.id) : '';
