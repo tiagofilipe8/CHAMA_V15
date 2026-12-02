@@ -39,7 +39,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     livre: ['Livre', 'bi-box', 'Itens da ORCIM, livres para mandar para os postos'],
     separado: ['Separado p/ chamados', 'bi-ticket-detailed', 'Chegou ou saiu do estoque para um chamado e espera ir para o posto'],
     conserto: ['Em conserto', 'bi-tools', 'Equipamento dos postos na ORCIM para manutenção'],
-    chegando: ['Chegando', 'bi-truck', 'Comprado para um chamado, ainda a caminho da ORCIM'],
+    chegando: ['Chegando', 'bi-cart-check', 'Comprado para um chamado, ainda a caminho da ORCIM'],
   };
   const SITU_DE = { pedido: 'separado', separado: 'separado', manutencao: 'conserto', chegando: 'chegando' };
   // manutenção com o equipamento fora do posto (a TI levou, está em conserto, pronto na ORCIM ou voltando)
@@ -52,7 +52,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   const TAM = { p: 44, m: 56, g: 70 };
   const un = (a) => (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1);
 
-  let prefs = { sel: null, q: '', ent: '', estado: '', grupo: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', orcAba: 'livre', abertas: {}, pesAbertas: {} };
+  let prefs = { sel: null, q: '', ent: '', estado: '', grupo: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', orcAba: 'todos', abertas: {}, pesAbertas: {} };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('invgame_prefs') || '{}') }; } catch { /* padrão */ }
   prefs.fonte = 'local'; // o botão ORCIM do painel saiu: a ORCIM tem a aba dela
   // #/inventario-teste/inventario?local=ID (link do selo do local): abre naquele local
@@ -411,12 +411,15 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const etq = etqTx ? `<span class="ig-etq-tag${a.asset_tag ? '' : ' emp'}" style="--n:${etqTx.length}" title="${a.asset_tag ? 'Etiqueta da ORCIM' : 'Etiqueta da empresa (falta a da ORCIM)'} ${esc(etqTx)}">${esc(etqTx)}</span>` : '';
     // em manutenção: selo no canto de cima (laranja e piscando enquanto a TI ainda tem que ir buscar)
     const [manNome, manIco] = a.manut_status ? (MANUT_ETAPAS[a.manut_status] || ['Manutenção', 'bi-tools']) : [];
+    // Estoque da ORCIM: o selo da situação (livre, separado para chamado, chegando); em conserto, o selo da manutenção
+    const SELO = { livre: ['bi-box', 'Livre no Estoque da ORCIM'], separado: ['bi-ticket-detailed', `Separado para o chamado #${a.ticket_id}`], chegando: ['bi-cart-check', `Comprado para o chamado #${a.ticket_id}: chegando`] };
+    const selo = origem === 'orcim' && !a.manut_status && SELO[a._situ] ? `<span class="ig-situ-selo s-${a._situ}" title="${esc(SELO[a._situ][1])}"><i class="bi ${SELO[a._situ][0]}"></i></span>` : '';
     const manut = a.manut_status ? `<span class="ig-manut mt-${esc(a.manut_status)}" title="Manutenção: ${esc(manNome)}"><i class="bi ${a.manut_status === 'pedida' ? 'bi-tools' : manIco}"></i></span>` : '';
     return `<div class="ig-slot g-${grupo(a)} r-${a.manut_status ? 'cns' : RARO[a.status] || 'cz'}${fixo ? ' ig-fixo' : ''} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
       ${arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(a.name)}">
       <i class="bi ${INV_ICONES[a.type] || 'bi-box'} ig-cat-mini" aria-hidden="true"></i>
       <i class="bi ${grupo(a) === 'cons' ? GRUPOS.cons[1] : icone(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
-      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}${manut}${cham}
+      ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}${manut}${selo}${cham}
     </div>`;
   }
   // iniciais e uma cor fixa por pessoa (a bolinha do dono)
@@ -455,8 +458,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     let situ = '';
     if (daOrcim) {
       base.forEach((a) => { contaSitu[a._situ] = (contaSitu[a._situ] || 0) + un(a); });
-      situ = SITU[prefs.orcAba] ? prefs.orcAba : 'livre';
-      base = base.filter((a) => a._situ === situ);
+      // Todos (padrão): tudo junto, cada item com o selo da situação; ou uma situação só
+      situ = prefs.orcAba === 'todos' || SITU[prefs.orcAba] ? prefs.orcAba : 'todos';
+      if (situ !== 'todos') base = base.filter((a) => a._situ === situ);
     }
     // no posto só conta o que está lá: no Ativo, o equipamento que a TI levou para conserto fica à parte;
     //   no Estoque de T.I., o que ainda vem (separado na ORCIM ou comprado) fica em "A caminho para cá"
@@ -471,7 +475,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const conta = {}; daAba.forEach((a) => { const w = palavra(a.name); conta[w] = (conta[w] || 0) + un(a); });
     const subs = Object.entries(conta).sort((x, y) => y[1] - x[1]).map(([w]) => w);
     let sub = prefs.sub[lado]; if (sub && !subs.includes(sub)) sub = '';
-    const mostrar = daAba.filter((a) => !sub || palavra(a.name) === sub).sort((x, y) => pos(x.type) - pos(y.type) || String(x.name).localeCompare(String(y.name)));
+    const ORDEM_SITU = ['livre', 'separado', 'conserto', 'chegando'];
+    const mostrar = daAba.filter((a) => !sub || palavra(a.name) === sub).sort((x, y) => (daOrcim && situ === 'todos' ? ORDEM_SITU.indexOf(x._situ) - ORDEM_SITU.indexOf(y._situ) : 0)
+      || pos(x.type) - pos(y.type) || String(x.name).localeCompare(String(y.name)));
     const aqui = mostrar.filter((a) => !longe(a));
     const vem = mostrar.filter(longe);
     const total = aqui.reduce((s, a) => s + un(a), 0);
@@ -481,9 +487,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     box.dataset.tipo = lado === 'ativo' ? 'ativo' : daOrcim ? 'orcim' : 'estoque';
     const podeSoltar = lado === 'ativo' ? (podeMexer || podeRetirar) : podeMexer;
     const totalLado = base.filter((a) => !longe(a)).reduce((s2, a) => s2 + un(a), 0);
-    const abasSitu = daOrcim ? `<div class="ig-situ" role="tablist" aria-label="Situação no Estoque da ORCIM">${Object.entries(SITU).map(([k, [nome, ic, dica]]) => `<button type="button" role="tab" aria-selected="${situ === k}" data-orcaba="${k}" class="s-${k} ${situ === k ? 'on' : ''}" title="${esc(dica)}"><i class="bi ${ic}"></i> ${esc(nome)} <small>${contaSitu[k] || 0}</small></button>`).join('')}</div>` : '';
+    const abasSitu = daOrcim ? `<div class="ig-situ" role="tablist" aria-label="Situação no Estoque da ORCIM">${[['todos', ['Todos', 'bi-grid-3x3-gap-fill', 'Tudo o que está no Estoque da ORCIM, com o selo da situação em cada item']], ...Object.entries(SITU)].map(([k, [nome, ic, dica]]) => `<button type="button" role="tab" aria-selected="${situ === k}" data-orcaba="${k}" class="s-${k} ${situ === k ? 'on' : ''}" title="${esc(dica)}"><i class="bi ${ic}"></i> ${esc(nome)} <small>${k === 'todos' ? Object.values(contaSitu).reduce((s, n) => s + n, 0) : contaSitu[k] || 0}</small></button>`).join('')}</div>` : '';
     // a grade: livre e o posto como sempre; separado, conserto e chegando agrupados pelo posto de destino
-    const grade = daOrcim && situ !== 'livre'
+    const grade = daOrcim && !['livre', 'todos'].includes(situ)
       ? `<div class="ig-grade ig-grade-postos sem-encher" data-drop="${lado}" data-nao-solta="1">${porPosto(aqui, situ) || `<div class="ig-posto-vazio"><i class="bi ${SITU[situ][1]}"></i> Nada ${{ separado: 'separado para chamado', conserto: 'em conserto', chegando: 'chegando' }[situ]} agora.</div>`}</div>`
       : `<div class="ig-grade" data-drop="${lado}" ${podeSoltar ? '' : 'data-nao-solta="1"'}>${aqui.map((a) => slot(a, daOrcim ? 'orcim' : lado)).join('')}</div>`;
     const faixa = vem.length ? `<section class="ig-faixa ig-faixa-${lado}">

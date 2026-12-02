@@ -236,7 +236,8 @@
     { alvo: ['#ig-lado', '#ig-locais'], titulo: 'Arraste para o local', texto: 'Solte o item no local da lista: pergunta se fica guardado no Estoque de T.I. ou já em uso. Para um chamado, use <b>Separar</b> no pedido.' },
   ]);
   def('orcim-separado2', [
-    { ir: ORC, alvo: '.ig-situ', titulo: 'As situações', texto: '<b>Livre</b>, <b>Separado p/ chamados</b> (reservado, esperando a rota), <b>Em conserto</b> e <b>Chegando</b> (comprado).' },
+    { ir: ORC, alvo: '.ig-situ', titulo: 'As situações', texto: '<b>Todos</b>, <b>Livre</b>, <b>Separado p/ chamados</b> (reservado, esperando a rota), <b>Em conserto</b> e <b>Chegando</b> (comprado).' },
+    { antes: clicar('[data-orcaba="todos"]'), alvo: ['#ig-estoque .ig-situ-selo', '#ig-estoque .ig-grade'], titulo: 'O selo no item', texto: 'Em <b>Todos</b>, o selo no canto do item diz a situação, na mesma cor da aba: caixa verde (livre), ingresso azul (separado), carrinho roxo (chegando) e a chave (em conserto).' },
     { antes: clicar('[data-orcaba="separado"]'), alvo: ['#ig-estoque .ig-grade', '#ig-estoque'], titulo: 'Separado', texto: 'Agrupado pelo posto de destino, com a rota que vai levar.' },
   ]);
 

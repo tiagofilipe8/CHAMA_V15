@@ -4555,3 +4555,15 @@ body.ij-aberta { overflow: hidden; }
   box-shadow: 0 1px 0 rgba(0,0,0,.45); }
 [data-bs-theme="dark"] .ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 30%, #111a24); border-color: var(--g); box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 30%, transparent); }
 [data-bs-theme="dark"] .ig .ig-slot.vazio { border: 1px solid rgba(148,163,184,.42); background: rgba(255,255,255,.055); box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+
+/* ---------- Estoque da ORCIM (02/12): selo da situação no item; os ícones das abas na mesma cor (a legenda) ---------- */
+.ig { --s-livre: #16a34a; --s-separado: #2563eb; --s-conserto: #ea580c; --s-chegando: #7c3aed; }
+[data-bs-theme="dark"] .ig { --s-livre: #4ade80; --s-separado: #60a5fa; --s-conserto: #fb923c; --s-chegando: #a78bfa; }
+.ig-situ-selo { position: absolute; right: -6px; top: -6px; z-index: 2; width: max(18px, calc(var(--slot) * .34)); height: max(18px, calc(var(--slot) * .34));
+  border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: max(10px, calc(var(--slot) * .19));
+  border: 2px solid var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.ig-situ-selo.s-livre { background: var(--s-livre); } .ig-situ-selo.s-separado { background: var(--s-separado); } .ig-situ-selo.s-chegando { background: var(--s-chegando); }
+[data-bs-theme="dark"] .ig-situ-selo { color: #0b131c; }
+.ig-slot:has(.ig-situ-selo) .ig-marcas { right: calc(max(18px, var(--slot) * .34) - 2px); }
+.ig-situ button.s-livre > i { color: var(--s-livre); } .ig-situ button.s-separado > i { color: var(--s-separado); }
+.ig-situ button.s-conserto > i { color: var(--s-conserto); } .ig-situ button.s-chegando > i { color: var(--s-chegando); }

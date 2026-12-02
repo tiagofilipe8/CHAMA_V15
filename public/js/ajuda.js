@@ -80,7 +80,7 @@ const Ajuda = (() => {
     '#/inventario-teste/orcim': [
       ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo.'],
       ['orcim-enviar2', 'Mandar um item para um posto (sem chamado)', 'Arrastar para o local na lista. Para um chamado, Separar no pedido.'],
-      ['orcim-separado2', 'Ver o que está separado para chamados', 'Livre, Separado, Em conserto e Chegando, com a rota de cada um.'],
+      ['orcim-separado2', 'Ver a situação de cada item', 'Todos, Livre, Separado, Em conserto e Chegando; o selo no item diz a situação.'],
     ],
     '#/inventario-teste/manutencao': [
       ['jmanut-pedir', 'Pedir manutenção', 'Escolher o item e contar o problema.'],
