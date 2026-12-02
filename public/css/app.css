@@ -4587,3 +4587,19 @@ body.ij-aberta { overflow: hidden; }
 /* ---------- Pedidos: quem não é da equipe vê em qual rota o item vai, sem abrir nem montar (02/12) ---------- */
 .pd-rota-info { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border: 1px dashed var(--bs-border-color); border-radius: 6px;
   font-size: .78rem; color: var(--bs-secondary-color); cursor: pointer; }
+
+/* ---------- Chamado: abas Conversa / Alterações (02/12) ---------- */
+.conversa-card .td-abas-cab { padding: 0 6px; }
+.td-abas { display: flex; gap: 2px; }
+.td-aba { border: 0; background: none; padding: 9px 10px 7px; font-size: .84rem; font-weight: 600; color: var(--muted);
+  border-bottom: 2px solid transparent; display: inline-flex; align-items: center; gap: 6px; }
+.td-aba:hover { color: var(--ink); }
+.td-aba b { font-size: .68rem; font-weight: 700; background: var(--surface-2); color: var(--muted); border-radius: 999px; padding: 0 6px; line-height: 1.5; }
+.td-aba.on { color: var(--ink); border-bottom-color: var(--primary); }
+.td-aba.on b { background: var(--primary-soft); color: var(--primary); }
+.td-aba-ponto { width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; }
+.alt-lista { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; }
+.alt-item { display: flex; flex-direction: column; gap: 1px; padding: 5px 2px; border-bottom: 1px solid var(--border); font-size: .8rem; line-height: 1.35; }
+.alt-item:last-child { border-bottom: 0; }
+.alt-item small { color: var(--muted); font-size: .7rem; }
+.alt-item .tag-onde { font-size: .62rem; padding: 0 5px; }

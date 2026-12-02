@@ -171,8 +171,11 @@ Views.ticketDetail = function ticketDetail(id) {
     }
     const avisosHtml = avisos.join('');
 
-    // ---------------- Timeline ----------------
-    const timeline = (t.messages || []).map((m) => {
+    // ---------------- Conversa (mensagens) e Alterações (linhas automáticas + histórico dos campos) ----------------
+    const msgsConversa = (t.messages || []).filter((m) => m.kind !== 'system');
+    const VISIVEIS = 6; // as mais antigas ficam atrás do "Mostrar anteriores": a conversa não fica comprida
+    const timeline = msgsConversa.map((m, i) => {
+      const antiga = i < msgsConversa.length - VISIVEIS;
       if (m.kind === 'system') {
         const nova = depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id);
         return `<li class="timeline-item system ${nova ? 'tl-nova' : ''}">
@@ -190,18 +193,35 @@ Views.ticketDetail = function ticketDetail(id) {
       const badgeCls = { 'tl-warning': 'text-bg-warning', 'tl-primary': 'text-bg-primary', 'tl-info': 'text-bg-info' }[tone] || 'text-bg-secondary';
       const kindLabel = { note: 'Instrução', approval: 'Aprovação', internal: 'Nota interna (só equipe)' }[m.kind] || 'Mensagem';
       const nova = depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id);
-      return `<li class="timeline-item ${m.kind === 'internal' ? 'tl-internal' : ''} ${nova ? 'tl-nova' : ''}">
+      return `<li class="timeline-item ${m.kind === 'internal' ? 'tl-internal' : ''} ${nova ? 'tl-nova' : ''} ${antiga && !nova ? 'tl-antiga d-none' : ''}">
         <div class="tl-badge ${tone}"><i class="bi ${icon}"></i></div>
         <div class="tl-body ${nova ? 'atencao pisca-3' : ''}">
           <div class="tl-head">
             <strong>${esc(m.author_name)}</strong>${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })}
-            <span class="badge ${badgeCls} ms-1">${kindLabel}</span>${nova ? '<span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}
+            ${m.kind === 'comment' ? '' : `<span class="badge ${badgeCls} ms-1">${kindLabel}</span>`}${nova ? '<span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}
             <span class="text-muted small ms-auto">${fmt.dateTime(m.created_at)}</span>
           </div>
           <div class="tl-content">${Mencoes.formatar(esc(m.content)).replace(/\n/g, '<br>')}</div>
         </div>
       </li>`;
     }).join('');
+    const nAntigas = Math.max(0, msgsConversa.length - VISIVEIS);
+    const linhaHist = (h) => `<b>${esc(LABELS.history[h.action] || h.action)}</b>${
+      h.action === 'description' || h.action === 'solution' ? ''
+        : ['integracao', 'avaliacao_sgo', 'reaberto_sgo'].includes(h.action) ? (h.new_value ? `: ${esc(h.new_value)}` : '')
+        : (h.old_value || h.new_value) ? `: ${h.old_value ? `<span class="text-muted text-decoration-line-through">${esc(fmtHistValue(h.action, h.old_value))}</span> → ` : ''}${esc(fmtHistValue(h.action, h.new_value) || '—')}` : ''}`;
+    const alteracoes = [
+      ...(t.messages || []).filter((m) => m.kind === 'system' && !/atualizou os dados do chamado\.$/.test(m.content || ''))
+        .map((m) => ({ quando: m.created_at, quem: m.author_name, tag: tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local }),
+          html: Mencoes.formatar(esc(m.content)), nova: depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id) })),
+      ...(t.history || []).map((h) => ({ quando: h.created_at, quem: h.user_name || 'Sistema', tag: '', html: linhaHist(h), nova: false })),
+    ].sort((a, b) => new Date(b.quando) - new Date(a.quando));
+    const altNova = alteracoes.some((x) => x.nova);
+    const listaAlt = alteracoes.map((x) => `<li class="alt-item ${x.nova ? 'tl-nova' : ''}"><span class="alt-tx">${x.html}</span>
+        <small>${esc(x.quem || 'Sistema')}${x.tag} · ${fmt.dateTime(x.quando)}${x.nova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</small></li>`).join('')
+      || '<li class="alt-item text-muted">Nenhuma alteração ainda.</li>';
+    let abaInicial = 'conversa';
+    try { abaInicial = sessionStorage.getItem('td_aba') === 'alteracoes' ? 'alteracoes' : 'conversa'; } catch { /* padrão */ }
 
     el.innerHTML = `
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
@@ -209,6 +229,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <h4 class="mb-0">${ingresso(t.number, 'grande')}</h4>
             ${badgeStatus(t.status)}
+            ${t.origem ? seloSgo(t) : ''}
             ${badgeImpact(t)}
             ${t.approval_status !== 'none' ? `<span class="badge bd-approval-${t.approval_status}">${LABELS.approval[t.approval_status]}</span>` : ''}
           </div>
@@ -272,9 +293,13 @@ Views.ticketDetail = function ticketDetail(id) {
           </div>
 
           <div class="card panel-card conversa-card">
-            <div class="card-header"><i class="bi bi-chat-dots me-1"></i> Conversa</div>
-            <div class="card-body">
-              <ul class="timeline mb-0">${timeline}</ul>
+            <div class="card-header td-abas-cab"><div class="td-abas" role="tablist" aria-label="Conversa e alterações do chamado">
+              <button type="button" class="td-aba ${abaInicial === 'conversa' ? 'on' : ''}" data-aba="conversa" role="tab"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b></button>
+              <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="O que mudou no chamado: situação, campos, técnico, itens"><i class="bi bi-clock-history"></i> Alterações <b>${alteracoes.length}</b>${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
+            </div></div>
+            <div class="card-body td-painel ${abaInicial === 'conversa' ? '' : 'd-none'}" data-painel="conversa">
+              ${nAntigas ? `<button type="button" class="btn btn-link btn-sm p-0 mb-2 td-ver-antigas"><i class="bi bi-chevron-up"></i> Mostrar ${nAntigas} ${nAntigas === 1 ? 'mensagem anterior' : 'mensagens anteriores'}</button>` : ''}
+              ${msgsConversa.length ? `<ul class="timeline mb-0">${timeline}</ul>` : '<div class="text-muted small">Nenhuma mensagem ainda.</div>'}
               <div class="d-flex gap-2 mt-3">
                 <input class="form-control" id="msg-content" placeholder="${isManager ? 'Escreva uma instrução para a equipe...' : 'Escreva uma mensagem... (@ cita uma pessoa, # cita um chamado)'}" maxlength="2000" autocomplete="off">
                 <button class="btn btn-primary ${isManager ? 'btn-warning text-dark' : ''}" id="btn-send-msg">
@@ -286,6 +311,9 @@ Views.ticketDetail = function ticketDetail(id) {
                 <input class="form-check-input" type="checkbox" id="msg-internal">
                 <label class="form-check-label small" for="msg-internal"><i class="bi bi-lock me-1"></i>Nota interna (só a equipe vê; o cliente não vê)</label>
               </div>` : ''}
+            </div>
+            <div class="card-body td-painel ${abaInicial === 'alteracoes' ? '' : 'd-none'}" data-painel="alteracoes">
+              <ul class="alt-lista">${listaAlt}</ul>
             </div>
           </div>
         </div>
@@ -322,19 +350,6 @@ Views.ticketDetail = function ticketDetail(id) {
                 </tbody>
               </table>
             </div>
-          </div>
-
-          <div class="card panel-card mb-3">
-            <div class="card-header"><i class="bi bi-list-check me-1"></i> Histórico</div>
-            <ul class="list-group list-group-flush small" style="max-height:360px;overflow:auto">
-              ${(t.history || []).slice().reverse().map((h) => `
-                <li class="list-group-item">
-                  <div><b>${esc(LABELS.history[h.action] || h.action)}</b>${
-                    h.action === 'description' || h.action === 'solution' ? ''
-                    : (h.old_value || h.new_value) ? `: ${h.old_value ? `<span class="text-muted text-decoration-line-through">${esc(fmtHistValue(h.action, h.old_value))}</span> → ` : ''}${esc(fmtHistValue(h.action, h.new_value) || '—')}` : ''}</div>
-                  <small class="text-muted">${esc(h.user_name || 'Sistema')} · ${fmt.dateTime(h.created_at)}</small>
-                </li>`).join('') || '<li class="list-group-item text-muted">Sem registros.</li>'}
-            </ul>
           </div>
 
           ${t.approval_status === 'pending' && !canClientApprove ? `
@@ -462,6 +477,19 @@ Views.ticketDetail = function ticketDetail(id) {
       el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { onDone: () => afterReload() }));
 
       el.querySelector('#act-note-focus')?.addEventListener('click', () => el.querySelector('#msg-content').focus());
+
+      // abas Conversa / Alterações (a escolhida fica lembrada nesta aba do navegador)
+      el.querySelectorAll('.td-aba').forEach((b) => b.addEventListener('click', () => {
+        const aba = b.dataset.aba;
+        el.querySelectorAll('.td-aba').forEach((x) => x.classList.toggle('on', x === b));
+        el.querySelectorAll('.td-painel').forEach((p) => p.classList.toggle('d-none', p.dataset.painel !== aba));
+        b.querySelector('.td-aba-ponto')?.remove();
+        try { sessionStorage.setItem('td_aba', aba); } catch { /* ok */ }
+      }));
+      el.querySelector('.td-ver-antigas')?.addEventListener('click', (ev) => {
+        el.querySelectorAll('.tl-antiga').forEach((li) => li.classList.remove('d-none'));
+        ev.currentTarget.remove();
+      });
 
       const sendBtn = el.querySelector('#btn-send-msg');
       const content = el.querySelector('#msg-content');

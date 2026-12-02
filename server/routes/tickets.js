@@ -1004,6 +1004,19 @@ router.patch('/:id', async (req, res) => {
   if (changes.some((c) => c[0] === 'estimated_at')) {
     await notify.estimateChanged(updated, user);
   }
+  // pedido do SGO: o que mudou aqui e também existe lá volta como aviso "alteracao" (a API manda os campos e o estado atual)
+  const CAMPO_SGO = { category: 'categoria', impact: 'urgencia', priority: 'urgencia', location: 'local', needed_by: 'precisaAte', asset: 'equipamento', title: 'titulo', description: 'descricao' };
+  const NOME_CAMPO = { categoria: 'categoria', urgencia: 'urgência', local: 'local', precisaAte: 'precisa até', equipamento: 'equipamento', titulo: 'título', descricao: 'descrição' };
+  const paraSgo = changes.filter((c) => CAMPO_SGO[c[0]]);
+  if (updated.origem && updated.requester_id && paraSgo.length && String(updated.requester_id) !== String(user.id)) {
+    const valor = (a, v) => (a === 'description' || v === null || v === undefined || v === '' ? null : a === 'needed_by' ? dataBR(v) : String(v));
+    const campos = paraSgo.map(([a, de, para]) => ({ campo: CAMPO_SGO[a], de: valor(a, de), para: valor(a, para) }));
+    const nomes = [...new Set(campos.map((c) => NOME_CAMPO[c.campo]))];
+    const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0];
+    await notify.createInApp(updated.requester_id, `Chamado #${updated.id} alterado: ${lista}`,
+      campos.map((c) => (c.campo === 'descricao' ? 'Descrição alterada' : `${NOME_CAMPO[c.campo][0].toUpperCase()}${NOME_CAMPO[c.campo].slice(1)}: ${c.de || '—'} → ${c.para || '—'}`)).join(' · '),
+      updated.id, null, 'alteracao', { campos }).catch(() => {});
+  }
   emitUpdate(updated, await notify.summary(updated));
   res.json(decorate(updated, user));
 });

@@ -1292,3 +1292,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_locations_cnpj_ativo ON locations (cnpj) WH
 --   tipo de cada notificação (aberto, tecnico, situacao, comentario, item, previsao, manutencao, visita): o SGO repassa ao gerente
 ALTER TABLE inapp_notifications ADD COLUMN IF NOT EXISTS tipo TEXT;
 CREATE INDEX IF NOT EXISTS idx_inapp_ticket ON inapp_notifications (ticket_id);
+--   dados do aviso (ex.: os campos alterados num pedido do SGO), para a integração repassar
+ALTER TABLE inapp_notifications ADD COLUMN IF NOT EXISTS dados JSONB;

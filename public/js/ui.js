@@ -44,6 +44,7 @@ const LABELS = {
   history: {
     created: 'Chamado criado', status: 'Status alterado', reopened: 'Chamado reaberto',
     marked_resolved: 'Usuário avisou que resolveu', closed_by_requester: 'Encerrado pelo usuário',
+    integracao: 'Veio do SGO', avaliacao_sgo: 'Avaliação do SGO', reaberto_sgo: 'Reaberto pelo SGO',
     technician: 'Técnico', moderator: 'Moderador', category: 'Categoria', impact: 'Urgência',
     entity: 'Empresa',
     priority: 'Urgência', location: 'Localização', needed_by: 'Data de necessidade',

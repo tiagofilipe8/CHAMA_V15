@@ -118,13 +118,13 @@ async function summary(ticket) {
   };
 }
 
-async function createInApp(userId, title, message, ticketId = null, link = null, tipo = null) {
+async function createInApp(userId, title, message, ticketId = null, link = null, tipo = null, dados = null) {
   // todo aviso de um chamado leva o número dele no título (no sininho e, pela integração, no SGO, o chamado é achado por ele)
   let ttl = String(title || '');
   if (ticketId && !new RegExp(`#${ticketId}(?!\\d)`).test(ttl)) ttl = `#${ticketId} · ${ttl}`;
   const { rows } = await query(
-    `INSERT INTO inapp_notifications (user_id, ticket_id, title, message, link, tipo)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`, [userId, ticketId, ttl, message, link, tipo]);
+    `INSERT INTO inapp_notifications (user_id, ticket_id, title, message, link, tipo, dados)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`, [userId, ticketId, ttl, message, link, tipo, dados ? JSON.stringify(dados) : null]);
   realtime.emitToUsers([userId], 'notification:new', rows[0]);
   return rows[0];
 }

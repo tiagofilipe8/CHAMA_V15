@@ -276,6 +276,34 @@ async function guardarFotos(ticketId, userId, fotos) {
   }
 }
 
+// ---------------- estado atual dos campos que o SGO também tem (para ele atualizar a cópia dele) ----------------
+const diaIso = (d) => (!d ? null : d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d).slice(0, 10));
+async function estadoAtual(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const { rows } = await query(
+    `SELECT t.id, t.title, t.description, t.priority, t.needed_by, t.entity_id, COALESCE(t.simple_category_id, t.category_id) AS cat_id,
+            il.name AS urgencia, l.name AS local, l.cnpj, a.name AS asset_name, a.asset_tag, a.etiqueta_empresa
+       FROM tickets t LEFT JOIN impact_levels il ON il.id = t.impact_id LEFT JOIN locations l ON l.id = t.location_id
+       LEFT JOIN assets a ON a.id = t.asset_id
+      WHERE t.id = ANY($1::bigint[])`, [ids.map(String)]);
+  const cfg = await lerConfig();
+  const porPerfil = new Map();
+  for (const t of rows) {
+    const perfil = await perfilDaEmpresa(t.entity_id);
+    if (!porPerfil.has(String(perfil))) porPerfil.set(String(perfil), await categoriasDoPerfil(perfil));
+    const cats = porPerfil.get(String(perfil));
+    const categoria = CATEGORIAS.find((cod) => { const c = acharCategoria(cats, cod); return c && String(c.id) === String(t.cat_id); }) || null;
+    const prioridade = (Object.entries(cfg.prioridades).find(([, p]) => Number(p) === Number(t.priority)) || [null])[0];
+    out.set(String(t.id), {
+      titulo: t.title, descricao: t.description || '', categoria, prioridade, urgencia: t.urgencia || null,
+      local: t.local || null, cnpj: t.cnpj || null, precisaAte: diaIso(t.needed_by),
+      equipamento: t.asset_name ? { nome: t.asset_name, etiquetaOrcim: t.asset_tag || null, etiquetaEmpresa: t.etiqueta_empresa || null } : null,
+    });
+  }
+  return out;
+}
+
 // ---------------- andamento (situação no formato do SGO) ----------------
 const ITEM_SITUACAO = { solicitado: 'PEDIDO', comprado: 'COMPRADO', chegou: 'NA_ORCIM', rota: 'A_CAMINHO', entregue: 'ENTREGUE', cancelado: 'CANCELADO' };
 const MANUT_ETAPA = { pedida: 'PEDIDA', retirada: 'RETIRADA', em_conserto: 'EM_CONSERTO', pronta: 'PRONTA', rota: 'A_CAMINHO', devolvida: 'DEVOLVIDA', sem_conserto: 'SEM_CONSERTO', cancelada: 'CANCELADA' };
@@ -320,9 +348,11 @@ async function pedidosSgo(origem, filtro, params) {
   (await query(`SELECT ticket_id, name, quantity, metragem, status, to_char(previsao, 'YYYY-MM-DD') AS previsao FROM ticket_materials
                 WHERE ticket_id = ANY($1::bigint[]) ORDER BY id`, [rows.map((r) => r.id)])).rows
     .forEach((m) => { const k = String(m.ticket_id); if (!itensPor.has(k)) itensPor.set(k, []); itensPor.get(k).push(m); });
+  const estados = await estadoAtual(rows.map((r) => String(r.id)));
   return rows.map((t) => {
     const itens = itensPor.get(String(t.id)) || [];
     const fim = [5, 6].includes(t.status);
+    const atual = estados.get(String(t.id)) || {};
     return {
       idExterno: t.id_externo,
       numero: `#${t.id}`,
@@ -336,9 +366,14 @@ async function pedidosSgo(origem, filtro, params) {
       comentario: t.avaliacao_nota ? (t.avaliacao_comentario || null) : null,
       motivoCancelamento: t.status === 7 ? (t.cancelamento_motivo || 'Cancelado pela TI.') : null,
       atualizadoEm: new Date(t.atualizado_em).toISOString(),
+      local: atual.local || null,
+      cnpj: atual.cnpj || null,
       ti: {
-        categoria: t.sgo_categoria || null,
+        categoria: atual.categoria || t.sgo_categoria || null,
+        prioridade: atual.prioridade || null,
         urgencia: t.urgencia || null,
+        precisaAte: atual.precisaAte || null,
+        equipamento: atual.equipamento || null,
         visitaPrevista: t.visita || null,
         itens: itens.map((m) => ({ material: m.name, quantidade: m.quantity, ...(m.metragem ? { metros: Number(m.metragem) } : {}),
           situacao: ITEM_SITUACAO[m.status] || 'PEDIDO', previsao: m.previsao || null })),
@@ -528,7 +563,7 @@ router.get('/calendario', seguro(async (req, res) => {
 // ---------------- notificações dos chamados desta origem ----------------
 //   O usuário da integração recebe os avisos de quem abriu (e, como gestor da empresa, de outros chamados):
 //   aqui saem só os dos chamados que vieram deste SGO, em ordem de id.
-const TIPOS_AVISO = ['aberto', 'tecnico', 'situacao', 'comentario', 'item', 'previsao', 'manutencao', 'visita'];
+const TIPOS_AVISO = ['aberto', 'tecnico', 'situacao', 'comentario', 'item', 'previsao', 'manutencao', 'visita', 'alteracao'];
 function tipoDoAviso(n) {
   if (TIPOS_AVISO.includes(n.tipo)) return n.tipo;
   const s = normal(n.title);
@@ -546,13 +581,18 @@ router.get('/notificacoes', seguro(async (req, res) => {
   const desde = req.query.desde === undefined || req.query.desde === '' ? 0 : Number(req.query.desde);
   if (!Number.isInteger(desde) || desde < 0) return erro(res, 400, 'desde precisa ser o id da última notificação recebida (0 na primeira vez).');
   const { rows } = await query(
-    `SELECT n.id, n.title, n.message, n.tipo, n.created_at, t.id AS ticket_id, t.id_externo
+    `SELECT n.id, n.title, n.message, n.tipo, n.dados, n.created_at, t.id AS ticket_id, t.id_externo
        FROM inapp_notifications n JOIN tickets t ON t.id = n.ticket_id
       WHERE n.user_id = $1 AND t.origem = $2 AND n.id > $3
       ORDER BY n.id LIMIT 500`, [o.userId, o.origem, desde]);
-  const notificacoes = rows.map((n) => ({
-    id: Number(n.id), numero: `#${n.ticket_id}`, idExterno: n.id_externo, tipo: tipoDoAviso(n),
-    titulo: n.title, texto: n.message || '', criadoEm: new Date(n.created_at).toISOString() }));
+  const comAlteracao = [...new Set(rows.filter((n) => tipoDoAviso(n) === 'alteracao').map((n) => String(n.ticket_id)))];
+  const estados = await estadoAtual(comAlteracao);
+  const notificacoes = rows.map((n) => {
+    const tipo = tipoDoAviso(n);
+    return { id: Number(n.id), numero: `#${n.ticket_id}`, idExterno: n.id_externo, tipo,
+      titulo: n.title, texto: n.message || '', criadoEm: new Date(n.created_at).toISOString(),
+      ...(tipo === 'alteracao' ? { campos: (n.dados && n.dados.campos) || [], atual: estados.get(String(n.ticket_id)) || null } : {}) };
+  });
   res.json({ ok: true, notificacoes, ultimoId: notificacoes.length ? notificacoes.at(-1).id : desde });
 }));
 
