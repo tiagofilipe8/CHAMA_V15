@@ -35,7 +35,7 @@ async function garantirUsuario(origem) {
 }
 
 router.get('/', seguro(async (req, res) => {
-  const linhas = (await query(`SELECT k.origem, k.chave_hash IS NOT NULL AS ativa, k.gerada_em, k.ultimo_uso, u.name AS gerada_por_nome
+  const linhas = (await query(`SELECT k.origem, k.chave_hash IS NOT NULL AS ativa, k.gerada_em, k.ultimo_uso, u.name AS gerada_por_nome, k.aviso_url, k.aviso_chave IS NOT NULL AS aviso_com_chave
                                FROM integracao_chaves k LEFT JOIN users u ON u.id = k.gerada_por`)).rows;
   const contas = (await query(`SELECT origem, count(*)::int AS pedidos, count(*) FILTER (WHERE status NOT IN (5, 6, 7))::int AS abertos,
                                       count(*) FILTER (WHERE avaliacao_nota IS NOT NULL)::int AS avaliados, max(created_at) AS ultimo_pedido
@@ -44,14 +44,18 @@ router.get('/', seguro(async (req, res) => {
     const l = linhas.find((x) => x.origem === origem) || {};
     const c = contas.find((x) => x.origem === origem) || {};
     return { origem, nome, ativa: !!l.ativa, gerada_em: l.gerada_em || null, gerada_por_nome: l.gerada_por_nome || null, ultimo_uso: l.ultimo_uso || null,
-      pedidos: c.pedidos || 0, abertos: c.abertos || 0, avaliados: c.avaliados || 0, ultimo_pedido: c.ultimo_pedido || null };
+      pedidos: c.pedidos || 0, abertos: c.abertos || 0, avaliados: c.avaliados || 0, ultimo_pedido: c.ultimo_pedido || null,
+      aviso: l.aviso_url ? { url: l.aviso_url, comChave: !!l.aviso_com_chave } : null };
   });
   const urgencias = (await query(`SELECT DISTINCT ON (priority) priority, name FROM impact_levels WHERE active AND profile_id IS NULL ORDER BY priority, sort_order, id`)).rows;
   // CNPJ: o SGO acha o local do gerente por ele
   const locais = (await query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE cnpj IS NOT NULL)::int AS com_cnpj,
                                        string_agg(name, ', ' ORDER BY name) FILTER (WHERE cnpj IS NULL) AS sem_cnpj
                                 FROM locations WHERE active`)).rows[0];
-  res.json({ origens, config: await lerConfig(), urgencias, locais });
+  // chamados perdidos: vieram do SGO com um CNPJ (ou sem) que não bate com nenhum local
+  const perdidos = (await query(`SELECT id, origem, sgo_cnpj, sgo_unidade, solicitante_nome, created_at FROM tickets
+                                  WHERE origem IS NOT NULL AND location_id IS NULL AND status NOT IN (6, 7) ORDER BY id DESC LIMIT 50`)).rows;
+  res.json({ origens, config: await lerConfig(), urgencias, locais, perdidos });
 }));
 
 router.post('/:origem/chave', seguro(async (req, res) => {
@@ -73,6 +77,32 @@ router.post('/:origem/chave', seguro(async (req, res) => {
                                          gerada_por = EXCLUDED.gerada_por, ultimo_uso = NULL`, [origem, hash, userId, req.user.id]);
   // a chave gerada aparece só nesta resposta; a colada não volta (quem colou já tem)
   res.json({ ok: true, ...(colada ? {} : { chave }) });
+}));
+
+// aviso na hora (opcional): o endereço do SGO que recebe cada aviso e a chave que a Central manda junto
+const sgoAvisos = require('../services/sgoAvisos');
+router.put('/:origem/aviso', seguro(async (req, res) => {
+  const { origem } = req.params;
+  if (!ORIGENS[origem]) return res.status(404).json({ error: 'Origem desconhecida.' });
+  const url = String(req.body?.url || '').trim();
+  if (!url || url.length > 300 || !sgoAvisos.enderecoValido(url)) return res.status(422).json({ error: 'Informe o endereço do SGO com https:// (até 300 caracteres).' });
+  const chave = req.body?.chave === undefined || req.body?.chave === '' ? undefined : String(req.body.chave).trim();
+  if (chave !== undefined && (chave.length < 8 || chave.length > 200 || /\s/.test(chave))) return res.status(422).json({ error: 'A chave do SGO precisa ter de 8 a 200 caracteres, sem espaços.' });
+  await query(`INSERT INTO integracao_chaves (origem, aviso_url, aviso_chave) VALUES ($1, $2, $3)
+               ON CONFLICT (origem) DO UPDATE SET aviso_url = EXCLUDED.aviso_url,
+                 aviso_chave = CASE WHEN $4 THEN EXCLUDED.aviso_chave ELSE integracao_chaves.aviso_chave END`, [origem, url, chave || null, chave !== undefined]);
+  res.json({ ok: true });
+}));
+router.post('/:origem/aviso/teste', seguro(async (req, res) => {
+  const { origem } = req.params;
+  const k = (await query('SELECT aviso_url, aviso_chave FROM integracao_chaves WHERE origem = $1', [origem])).rows[0];
+  if (!k || !k.aviso_url) return res.status(422).json({ error: 'Cadastre o endereço primeiro.' });
+  const r = await sgoAvisos.enviar(k.aviso_url, k.aviso_chave, { evento: 'teste', mensagem: 'Teste do aviso na hora da Central de Serviços', criadoEm: new Date().toISOString() });
+  res.json({ ok: r.ok, erro: r.erro || null });
+}));
+router.delete('/:origem/aviso', seguro(async (req, res) => {
+  await query('UPDATE integracao_chaves SET aviso_url = NULL, aviso_chave = NULL WHERE origem = $1', [req.params.origem]);
+  res.json({ ok: true });
 }));
 
 router.delete('/:origem/chave', seguro(async (req, res) => {

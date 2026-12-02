@@ -612,7 +612,7 @@ async function criarChamado(req, res) {
   if (locId) {
     const loc = await resolveLocation(locId, entId);
     if (loc.error) return res.status(422).json({ error: loc.error });
-  } else {
+  } else if (!req.semLocalOk) { // a integração do SGO abre o "chamado perdido" sem local (o CNPJ não bateu): a TI escolhe depois
     const { rows } = await query('SELECT 1 FROM locations WHERE entity_id = $1 AND active LIMIT 1', [entId]);
     if (rows.length) return res.status(422).json({ error: 'Informe onde está acontecendo (localização).' });
   }
@@ -1335,6 +1335,39 @@ async function encerrarPeloUsuario(req, res) {
   }
   res.json(decorate(updated, user));
 }
+
+// Excluir o chamado (só o administrador mestre; ex.: um chamado de teste). Só chamado simples: sem pedido de material
+//   e sem manutenção (esses mexem no inventário: cancele). Apaga tudo dele (conversa, alterações, anexos, avisos);
+//   se era o último chamado, o número volta a ficar livre para o próximo.
+router.delete('/:id', async (req, res) => {
+  if (!isMaster(req.user)) return res.status(403).json({ error: 'Só o administrador mestre exclui chamados.' });
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (String(req.body?.confirmar || '') !== String(ticket.id)) return res.status(422).json({ error: `Para excluir, confirme o número do chamado (${ticket.id}).` });
+  const extra = (await query(`SELECT (SELECT count(*) FROM ticket_materials WHERE ticket_id = $1)::int AS mats,
+                                      (SELECT count(*) FROM manutencoes WHERE ticket_id = $1)::int AS mans`, [ticket.id])).rows[0];
+  if (extra.mats || extra.mans) {
+    return res.status(409).json({ error: 'Este chamado tem pedido de material ou manutenção (mexem no inventário): cancele em vez de excluir.' });
+  }
+  let liberou = false;
+  await withTransaction(async (q) => {
+    await q('UPDATE users SET working_ticket_id = NULL WHERE working_ticket_id = $1', [ticket.id]);
+    await q('DELETE FROM inapp_notifications WHERE ticket_id = $1', [ticket.id]);
+    await q('DELETE FROM notification_log WHERE ticket_id = $1', [ticket.id]);
+    await q('DELETE FROM tickets WHERE id = $1', [ticket.id]);
+    // era o último: o próximo chamado usa este número de novo
+    const seq = (await q('SELECT last_value FROM tickets_id_seq')).rows[0];
+    if (String(seq.last_value) === String(ticket.id)) {
+      const max = (await q('SELECT max(id) AS m FROM tickets')).rows[0].m;
+      if (max) await q("SELECT setval('tickets_id_seq', $1, true)", [max]);
+      else await q("SELECT setval('tickets_id_seq', 1, false)");
+      liberou = true;
+    }
+  });
+  try { fs.rmSync(path.join(config.uploadsDir, 'tickets', String(ticket.id)), { recursive: true, force: true }); } catch { /* sem anexos */ }
+  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:update', { id: ticket.id, excluido: true });
+  res.json({ ok: true, numeroLiberado: liberou });
+});
 
 // Sugestões para o checklist da nota (o que dá para saber pelo próprio chamado)
 router.get('/:id/avaliacao-sugestoes', async (req, res) => {

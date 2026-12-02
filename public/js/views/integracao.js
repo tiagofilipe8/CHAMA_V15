@@ -26,6 +26,19 @@ Views.integracao = async function integracao(el) {
     ['POST /chamados/{id}/encerrar', 'O próprio gerente encerra, com o motivo e o texto.'],
     ['GET /chamados?desde=', 'O andamento dos pedidos (situação, itens, manutenção).'],
   ];
+  // chamados perdidos: o CNPJ do pedido não bateu com nenhum local (a TI escolhe o local dentro do chamado)
+  function perdidosCard() {
+    const p = dados.perdidos || [];
+    if (!p.length) return '';
+    return `<div class="card panel-card mb-3 border-warning">
+      <div class="card-header"><i class="bi bi-geo-alt me-1"></i> Chamados perdidos <span class="tg tg-amber">${p.length}</span>
+        <small class="text-muted ms-1">vieram do SGO com um CNPJ que não está em nenhum local: abra e escolha o local</small></div>
+      <div class="card-body p-0"><table class="table table-sm mb-0 align-middle">
+        <tbody>${p.map((t) => `<tr><td><a href="#/tickets/${t.id}">${ingresso(t.id)}</a></td><td>${esc(ORIGEM_SGO[t.origem] || t.origem)}</td>
+          <td>${t.sgo_cnpj ? `CNPJ ${esc(fmtCnpj(t.sgo_cnpj))}` : '<span class="text-muted">sem CNPJ</span>'}${t.sgo_unidade ? ` · ${esc(t.sgo_unidade)}` : ''}</td>
+          <td>${esc(t.solicitante_nome || '')}</td><td class="text-muted small">${fmt.dateTime(t.created_at)}</td></tr>`).join('')}</tbody>
+      </table></div></div>`;
+  }
   // quantos locais já têm CNPJ (sem CNPJ, o pedido do SGO daquele local não acha onde abrir)
   function locaisCnpj() {
     const l = dados.locais || {};
@@ -90,10 +103,12 @@ Views.integracao = async function integracao(el) {
                 <tr><th>Chave</th><td>${o.gerada_em ? `${o.ativa ? 'criada' : 'desligada; a última foi criada'} em ${fmt.dateTime(o.gerada_em)}${o.gerada_por_nome ? ` por ${esc(o.gerada_por_nome)}` : ''}` : '<span class="text-muted">nenhuma ainda</span>'}</td></tr>
                 <tr><th>Último contato</th><td>${o.ultimo_uso ? `${fmt.timeAgo(o.ultimo_uso)} <small class="text-muted">(${fmt.dateTime(o.ultimo_uso)})</small>` : '<span class="text-muted">nunca</span>'}</td></tr>
                 <tr><th>Último pedido</th><td>${o.ultimo_pedido ? fmt.dateTime(o.ultimo_pedido) : '<span class="text-muted">—</span>'}${o.pedidos ? ` · <a href="#/tickets?busca=${encodeURIComponent(ORIGEM_SGO[o.origem] || o.nome)}">ver chamados</a>` : ''}</td></tr>
+                <tr><th>Aviso na hora</th><td>${o.aviso ? `<span class="tg tg-green"><i class="bi bi-broadcast"></i> ligado</span> <small class="text-muted">${esc(o.aviso.url)}</small>` : '<span class="text-muted">desligado: o SGO busca os avisos a cada 2 minutos</span>'}</td></tr>
               </tbody>
             </table>
             <div class="d-flex flex-wrap gap-2">
               <button class="btn btn-primary btn-sm" data-acao="gerar"><i class="bi bi-key"></i> ${o.ativa ? 'Trocar a chave' : 'Gerar chave'}</button>
+              <button class="btn btn-outline-secondary btn-sm" data-acao="aviso" title="Opcional: a Central avisa o SGO na hora, além da busca a cada 2 minutos"><i class="bi bi-broadcast"></i> Aviso na hora</button>
               <button class="btn btn-outline-secondary btn-sm" data-acao="colar"><i class="bi bi-clipboard-plus"></i> Colar uma chave</button>
               ${o.ativa ? '<button class="btn btn-outline-danger btn-sm ms-auto" data-acao="desligar"><i class="bi bi-plug"></i> Desligar</button>' : ''}
             </div>
@@ -127,6 +142,7 @@ Views.integracao = async function integracao(el) {
         </div>
 
         <div class="row g-3 mb-3">${origens.map(cartao).join('')}</div>
+        ${perdidosCard()}
 
         <div class="row g-3">
           <div class="col-lg-6">
@@ -269,6 +285,35 @@ Views.integracao = async function integracao(el) {
           await recarregar();
         } catch (e) { erroEl.textContent = e.message; ev.currentTarget.disabled = false; }
       };
+    },
+    async aviso(o) {
+      const a = o.aviso || {};
+      const { m, fechar } = abrirModal(`Aviso na hora · ${o.nome}`, `
+        <p class="small mb-2">Opcional. Sem isto, o SGO busca os avisos a cada 2 minutos. Com o endereço, a Central também manda cada aviso
+          para o SGO assim que ele acontece (POST com <code>{ evento, notificacao }</code>), com a chave do SGO no cabeçalho <code>x-central-chave</code>.</p>
+        <label class="form-label small mb-1">Endereço do SGO que recebe os avisos</label>
+        <input class="form-control form-control-sm mb-2" id="ig-av-url" placeholder="https://sgo.exemplo.com.br/api/avisos-ti" value="${esc(a.url || '')}">
+        <label class="form-label small mb-1">Chave do SGO ${a.comChave ? '<span class="text-muted">(já tem uma; deixe vazio para manter)</span>' : ''}</label>
+        <input class="form-control form-control-sm" id="ig-av-chave" autocomplete="off" placeholder="a chave que o SGO passar">
+        <div class="small text-danger mt-2" id="ig-av-erro"></div>`,
+      `${a.url ? '<button class="btn btn-outline-danger btn-sm me-auto" id="ig-av-desligar">Desligar</button><button class="btn btn-outline-secondary btn-sm" id="ig-av-teste">Mandar um teste</button>' : ''}
+        <button class="btn btn-primary btn-sm" id="ig-av-ok">Salvar</button>`);
+      const erroEl = m.querySelector('#ig-av-erro');
+      m.querySelector('#ig-av-ok').onclick = async (ev) => {
+        ev.currentTarget.disabled = true;
+        try {
+          await API.request('PUT', `/integracao/${o.origem}/aviso`, { url: m.querySelector('#ig-av-url').value.trim(), chave: m.querySelector('#ig-av-chave').value.trim() });
+          fechar(); toast('Aviso na hora salvo', 'success'); await recarregar();
+        } catch (e) { erroEl.textContent = e.message; ev.currentTarget.disabled = false; }
+      };
+      m.querySelector('#ig-av-teste')?.addEventListener('click', async (ev) => {
+        ev.currentTarget.disabled = true;
+        try { const r = await API.post(`/integracao/${o.origem}/aviso/teste`, {}); if (r.ok) toast('O SGO recebeu o teste', 'success'); else erroEl.textContent = r.erro || 'O SGO não recebeu.'; } catch (e) { erroEl.textContent = e.message; }
+        ev.currentTarget.disabled = false;
+      });
+      m.querySelector('#ig-av-desligar')?.addEventListener('click', async () => {
+        try { await API.del(`/integracao/${o.origem}/aviso`); fechar(); toast('Aviso na hora desligado', 'success'); await recarregar(); } catch (e) { erroEl.textContent = e.message; }
+      });
     },
     async desligar(o) {
       const ok = await confirmDialog({

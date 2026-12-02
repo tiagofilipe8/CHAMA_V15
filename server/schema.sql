@@ -1294,3 +1294,9 @@ ALTER TABLE inapp_notifications ADD COLUMN IF NOT EXISTS tipo TEXT;
 CREATE INDEX IF NOT EXISTS idx_inapp_ticket ON inapp_notifications (ticket_id);
 --   dados do aviso (ex.: os campos alterados num pedido do SGO), para a integração repassar
 ALTER TABLE inapp_notifications ADD COLUMN IF NOT EXISTS dados JSONB;
+--   pedido do SGO cujo CNPJ não bateu com nenhum local ("chamado perdido": a TI escolhe o local): o CNPJ e a unidade que vieram
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sgo_cnpj TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS sgo_unidade TEXT;
+--   aviso na hora (opcional): o endereço do SGO e a chave que a Central manda no cabeçalho x-central-chave
+ALTER TABLE integracao_chaves ADD COLUMN IF NOT EXISTS aviso_url TEXT;
+ALTER TABLE integracao_chaves ADD COLUMN IF NOT EXISTS aviso_chave TEXT;

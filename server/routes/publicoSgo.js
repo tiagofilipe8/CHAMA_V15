@@ -83,10 +83,10 @@ function validar(b) {
   const idExterno = b.idExterno === undefined || b.idExterno === null ? '' : String(b.idExterno).trim();
   if (!idExterno) return { erro: 'Informe o idExterno.' };
   if (idExterno.length > 80) return { erro: 'idExterno com mais de 80 caracteres.' };
+  // o local sai do CNPJ (ou, na transição, do nome da unidade). Sem os dois, ou sem local com esse CNPJ, o pedido entra
+  //   mesmo assim, sem local ("chamado perdido"): a TI escolhe o local na Central
   const unidade = String(b.unidade || '').trim().slice(0, 200);
-  const cnpj = b.cnpj === undefined || b.cnpj === null || b.cnpj === '' ? '' : cnpjUtil.normalizar(b.cnpj);
-  if (cnpj && !cnpjUtil.valido(cnpj)) return { erro: `cnpj inválido (${String(b.cnpj).slice(0, 30)}): confira os 14 caracteres.` };
-  if (!cnpj && !unidade) return { erro: 'Informe o cnpj do local do gerente.' };
+  const cnpj = b.cnpj === undefined || b.cnpj === null || b.cnpj === '' ? '' : cnpjUtil.normalizar(b.cnpj).slice(0, 20);
   const sol = b.solicitante && typeof b.solicitante === 'object' ? b.solicitante : {};
   const nome = String(sol.nome || '').trim();
   if (!nome) return { erro: 'Informe o solicitante.nome.' };
@@ -149,8 +149,8 @@ async function acharLocal(d) {
   if (d.cnpj) return (await query('SELECT id, name, entity_id, cnpj FROM locations WHERE active AND cnpj = $1', [d.cnpj])).rows[0] || null;
   return acharUnidade(d.unidade);
 }
-const naoAchouLocal = (d) => (d.cnpj ? `CNPJ ${cnpjUtil.formatar(d.cnpj)} não está cadastrado na Central de Serviços. Avise a TI.`
-  : `Unidade "${d.unidade}" não encontrada no sistema de TI.`);
+const naoAchouLocal = (d) => (d.cnpj ? `CNPJ ${cnpjUtil.formatar(d.cnpj)} não está em nenhum local da Central: o chamado entrou sem local e a TI escolhe o local.`
+  : `Pedido sem CNPJ${d.unidade ? ` (unidade "${d.unidade}" não encontrada)` : ''}: o chamado entrou sem local e a TI escolhe o local.`);
 // a categoria da Central para cada código do SGO (a mesma regra da abertura e do catálogo)
 function acharCategoria(cats, cod) {
   let cat = null;
@@ -198,7 +198,7 @@ async function montarPayload(d, loc, cfg) {
   // equipamento pela etiqueta (da ORCIM ou da empresa)
   const eq = d.ti.etiqueta ? await acharEquipamento(loc.entity_id, d.ti.etiqueta, loc.id, d.ti.etiquetaDe) : null;
   if (cod === 'manutencao') {
-    if (!eq) return { status: 422, erro: `Equipamento ${d.ti.etiqueta} não encontrado no ${loc.name}. Confira a etiqueta ou peça como Computador com problema.` };
+    if (!eq) return { status: 422, erro: `Equipamento ${d.ti.etiqueta} não encontrado ${loc.name ? `no ${loc.name}` : 'na empresa'}. Confira a etiqueta ou peça como Computador com problema.` };
     corpo.asset_id = eq.id;
   } else if (eq) {
     corpo.asset_id = eq.id;
@@ -249,7 +249,7 @@ async function usuarioDaOrigem(userId, entityId) {
 }
 
 // chama uma rota da Central pelo mesmo caminho da tela (as mesmas regras, avisos e histórico)
-function pelaTela(fn, user, corpo, params = {}) {
+function pelaTela(fn, user, corpo, params = {}, extra = {}) {
   return new Promise((resolve, reject) => {
     const res = {
       statusCode: 200,
@@ -257,11 +257,11 @@ function pelaTela(fn, user, corpo, params = {}) {
       json(b) { resolve({ status: this.statusCode, body: b }); return this; },
       setHeader() {}, set() { return this; },
     };
-    Promise.resolve(fn({ user, body: corpo, params, query: {}, headers: {}, get: () => undefined, is: () => false, ip: '' }, res)).catch(reject);
+    Promise.resolve(fn({ user, body: corpo, params, query: {}, headers: {}, get: () => undefined, is: () => false, ip: '', ...extra }, res)).catch(reject);
   });
 }
 // cria pelo mesmo caminho da tela (POST /api/tickets)
-const criarPeloMesmoCaminho = (user, corpo) => pelaTela(tickets.criarChamado, user, corpo);
+const criarPeloMesmoCaminho = (user, corpo, semLocal = false) => pelaTela(tickets.criarChamado, user, corpo, {}, { semLocalOk: semLocal });
 
 async function guardarFotos(ticketId, userId, fotos) {
   if (!fotos.length) return;
@@ -407,8 +407,13 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       const [p] = await pedidosSgo(o.origem, 'id = $2', [ja.id]);
       return res.status(200).json({ ok: true, criado: false, numero: `#${ja.id}`, situacao: p ? p.situacao : 'RECEBIDO', acompanhamento: null });
     }
-    const loc = await acharLocal(d);
-    if (!loc) return erro(res, 422, naoAchouLocal(d));
+    let loc = await acharLocal(d);
+    const perdido = !loc;
+    if (perdido) {
+      const ent = (await query('SELECT entity_id FROM users WHERE id = $1', [o.userId])).rows[0];
+      if (!ent || !ent.entity_id) return erro(res, 500, 'Integração sem empresa configurada. Avise a TI.');
+      loc = { id: null, name: null, entity_id: ent.entity_id, cnpj: null };
+    }
     let fotos;
     try { fotos = await lerFotos(d.fotos, arquivos); } catch (e) { if (e instanceof ErroFoto) return erro(res, 400, e.message); throw e; }
     const cfg = await lerConfig();
@@ -416,7 +421,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
     if (m.erro) return erro(res, m.status || 400, m.erro);
     const user = await usuarioDaOrigem(o.userId, loc.entity_id);
     if (!user) return erro(res, 500, 'Integração sem usuário configurado. Peça à TI para gerar a chave de novo.');
-    const r = await criarPeloMesmoCaminho(user, m.corpo);
+    const r = await criarPeloMesmoCaminho(user, m.corpo, perdido);
     if (r.status >= 400 || !r.body || !r.body.id) {
       const msg = (r.body && (r.body.error || r.body.erro)) || 'Não foi possível abrir o chamado.';
       return erro(res, r.status === 409 ? 409 : r.status >= 500 ? 500 : 400, msg);
@@ -424,8 +429,9 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
     const id = r.body.id;
     try {
       await query(`UPDATE tickets SET origem = $2, id_externo = $3, solicitante_nome = $4, solicitante_contato = $5, local_detalhe = $6,
-                     melhor_horario = $7, sgo_categoria = $8 WHERE id = $1`,
-      [id, o.origem, d.idExterno, d.nome, d.contato || null, d.local || null, d.ti.melhorHorario || null, d.semTi ? null : d.ti.categoria]);
+                     melhor_horario = $7, sgo_categoria = $8, sgo_cnpj = $9, sgo_unidade = $10 WHERE id = $1`,
+      [id, o.origem, d.idExterno, d.nome, d.contato || null, d.local || null, d.ti.melhorHorario || null, d.semTi ? null : d.ti.categoria,
+        d.cnpj || null, d.unidade || null]);
       await query(`INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value) VALUES ($1, $2, 'integracao', $3, $4)`,
         [id, user.id, o.nome, `Criado pela API do ${o.nome} · pedido ${d.idExterno} · ${d.nome}${d.unidade ? ` · ${d.unidade}` : ''}${d.cnpj ? ` · CNPJ ${cnpjUtil.formatar(d.cnpj)}` : ''}`]);
       await guardarFotos(id, user.id, fotos);
@@ -435,7 +441,8 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
       try { fs.rmSync(path.join(config.uploadsDir, 'tickets', String(id)), { recursive: true, force: true }); } catch { /* ok */ }
       throw e;
     }
-    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, local: { nome: loc.name, cnpj: loc.cnpj || null }, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
+    if (perdido) m.avisos.unshift(naoAchouLocal(d));
+    return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, local: perdido ? null : { nome: loc.name, cnpj: loc.cnpj || null }, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
   } finally {
     await trava.query('SELECT pg_advisory_unlock(hashtext($1))', [`sgo:${o.origem}:${d.idExterno}`]).catch(() => {});
     trava.release();
@@ -576,6 +583,18 @@ function tipoDoAviso(n) {
   if (/atribuido/.test(s)) return 'tecnico';
   return 'situacao';
 }
+// o formato de cada aviso (a consulta e o aviso na hora usam o mesmo): rows com id, title, message, tipo, dados,
+//   created_at, ticket_id e id_externo
+async function formatarAvisos(rows) {
+  const comAlteracao = [...new Set(rows.filter((n) => tipoDoAviso(n) === 'alteracao').map((n) => String(n.ticket_id)))];
+  const estados = await estadoAtual(comAlteracao);
+  return rows.map((n) => {
+    const tipo = tipoDoAviso(n);
+    return { id: Number(n.id), numero: `#${n.ticket_id}`, idExterno: n.id_externo, tipo,
+      titulo: n.title, texto: n.message || '', criadoEm: new Date(n.created_at).toISOString(),
+      ...(tipo === 'alteracao' ? { campos: (n.dados && n.dados.campos) || [], atual: estados.get(String(n.ticket_id)) || null } : {}) };
+  });
+}
 router.get('/notificacoes', seguro(async (req, res) => {
   const o = req.integ;
   const desde = req.query.desde === undefined || req.query.desde === '' ? 0 : Number(req.query.desde);
@@ -585,14 +604,7 @@ router.get('/notificacoes', seguro(async (req, res) => {
        FROM inapp_notifications n JOIN tickets t ON t.id = n.ticket_id
       WHERE n.user_id = $1 AND t.origem = $2 AND n.id > $3
       ORDER BY n.id LIMIT 500`, [o.userId, o.origem, desde]);
-  const comAlteracao = [...new Set(rows.filter((n) => tipoDoAviso(n) === 'alteracao').map((n) => String(n.ticket_id)))];
-  const estados = await estadoAtual(comAlteracao);
-  const notificacoes = rows.map((n) => {
-    const tipo = tipoDoAviso(n);
-    return { id: Number(n.id), numero: `#${n.ticket_id}`, idExterno: n.id_externo, tipo,
-      titulo: n.title, texto: n.message || '', criadoEm: new Date(n.created_at).toISOString(),
-      ...(tipo === 'alteracao' ? { campos: (n.dados && n.dados.campos) || [], atual: estados.get(String(n.ticket_id)) || null } : {}) };
-  });
+  const notificacoes = await formatarAvisos(rows);
   res.json({ ok: true, notificacoes, ultimoId: notificacoes.length ? notificacoes.at(-1).id : desde });
 }));
 
@@ -646,3 +658,4 @@ module.exports.ORIGENS = ORIGENS;
 module.exports.sha256 = sha256;
 module.exports.lerConfig = lerConfig;
 module.exports.PADRAO_CONFIG = PADRAO_CONFIG;
+module.exports.formatarAvisos = formatarAvisos;

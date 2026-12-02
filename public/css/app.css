@@ -4603,3 +4603,14 @@ body.ij-aberta { overflow: hidden; }
 .alt-item:last-child { border-bottom: 0; }
 .alt-item small { color: var(--muted); font-size: .7rem; }
 .alt-item .tag-onde { font-size: .62rem; padding: 0 5px; }
+
+/* ---------- Chamado do SGO: contato pelo sistema da empresa, num aviso padrão (02/12) ---------- */
+.td-contato { border: 1px solid #b9e3dc; background: #f1faf8; border-radius: 10px; padding: 8px 12px; }
+.td-contato-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .85rem; margin-bottom: 4px; }
+.td-contato-cab > i { color: #0f766e; }
+.td-contato-cab .tg { margin-left: auto; font-size: .68rem; }
+.td-contato-campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 14px; margin: 0; }
+.td-contato-campos dt { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 0; }
+.td-contato-campos dd { font-size: .84rem; margin: 0; overflow-wrap: anywhere; }
+[data-bs-theme="dark"] .td-contato { border-color: rgba(45,212,191,.3); background: rgba(45,212,191,.07); }
+[data-bs-theme="dark"] .td-contato-cab > i { color: #5eead4; }

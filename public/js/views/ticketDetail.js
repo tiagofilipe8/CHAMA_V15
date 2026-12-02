@@ -93,20 +93,22 @@ Views.ticketDetail = function ticketDetail(id) {
       </div>`;
     // pedido que veio do SGO: quem pediu de verdade, onde, quando dá para ir e a avaliação do gerente
     const telSgo = t.solicitante_contato ? String(t.solicitante_contato).replace(/[^\d+]/g, '') : '';
-    const sgoCard = !t.origem ? '' : `
-      <div class="card panel-card mb-3 sgo-card">
-        <div class="card-header"><i class="bi bi-box-arrow-in-down-right me-1"></i> Veio do ${esc(ORIGEM_SGO_NOME[t.origem] || 'SGO')}</div>
-        <div class="card-body p-0">
-          <table class="table table-sm mb-0 info-table"><tbody>
-            <tr><th>Pedido no SGO</th><td><code>${esc(t.id_externo || '—')}</code></td></tr>
-            ${t.solicitante_nome ? `<tr><th>Quem pediu</th><td>${esc(t.solicitante_nome)}${t.solicitante_contato ? `<br><a href="tel:${esc(telSgo)}"><i class="bi bi-telephone"></i> ${esc(t.solicitante_contato)}</a>` : ''}</td></tr>` : ''}
-            ${t.local_detalhe ? `<tr><th>Onde</th><td>${esc(t.local_detalhe)}</td></tr>` : ''}
-            ${t.melhor_horario ? `<tr><th>Melhor horário</th><td>${esc(t.melhor_horario)}</td></tr>` : ''}
-            ${t.avaliacao_nota ? `<tr><th>Avaliação</th><td>${starsHtml(t.avaliacao_nota)} <b>${t.avaliacao_nota}</b>${t.avaliacao_comentario ? `<br><small>“${esc(t.avaliacao_comentario)}”</small>` : ''}${t.avaliado_em ? `<br><small class="text-muted">em ${fmt.dateTime(t.avaliado_em)}</small>` : ''}</td></tr>`
-              : [5, 6].includes(Number(t.status)) ? '<tr><th>Avaliação</th><td><span class="tg tg-amber"><i class="bi bi-hourglass-split"></i> esperando o gerente avaliar no SGO</span></td></tr>' : ''}
-            ${Number(t.status) === 7 && t.cancelamento_motivo ? `<tr><th>Cancelado</th><td>${esc(t.cancelamento_motivo)}</td></tr>` : ''}
-          </tbody></table>
-        </div>
+    // pedido que veio do SGO: o contato que o sistema do cliente mandou pela API, num aviso padrão no corpo do chamado
+    const sgoCard = '';
+    const contatoApi = !t.origem ? '' : `
+      <div class="td-contato mb-3">
+        <div class="td-contato-cab"><i class="bi bi-person-lines-fill"></i><b>Contato pelo sistema do ${esc(t.entity_name || 'cliente')}</b>
+          <span class="tg tg-teal">${esc(ORIGEM_SGO_NOME[t.origem] || 'SGO')} · detalhes pela API</span></div>
+        <dl class="td-contato-campos">
+          <div><dt>Gerente</dt><dd>${esc(t.solicitante_nome || '—')}</dd></div>
+          <div><dt>Telefone</dt><dd>${t.solicitante_contato ? `<a href="tel:${esc(telSgo)}"><i class="bi bi-telephone"></i> ${esc(t.solicitante_contato)}</a>` : '—'}</dd></div>
+          <div><dt>Pedido no SGO</dt><dd><code>${esc(t.id_externo || '—')}</code></dd></div>
+          <div><dt>Local no SGO</dt><dd>${esc(t.sgo_unidade || t.location_name || '—')}${t.sgo_cnpj ? ` <small class="text-muted">CNPJ ${esc(fmtCnpj(t.sgo_cnpj))}</small>` : ''}</dd></div>
+          ${t.local_detalhe ? `<div><dt>Onde</dt><dd>${esc(t.local_detalhe)}</dd></div>` : ''}
+          ${t.melhor_horario ? `<div><dt>Melhor horário</dt><dd>${esc(t.melhor_horario)}</dd></div>` : ''}
+          ${t.avaliacao_nota ? `<div><dt>Avaliação</dt><dd>${starsHtml(t.avaliacao_nota)} <b>${t.avaliacao_nota}</b>${t.avaliacao_comentario ? ` · “${esc(t.avaliacao_comentario)}”` : ''}</dd></div>` : ''}
+          ${Number(t.status) === 7 && t.cancelamento_motivo ? `<div><dt>Cancelado</dt><dd>${esc(t.cancelamento_motivo)}</dd></div>` : ''}
+        </dl>
       </div>`;
     const respCard = `
       <div class="card panel-card mb-3 resp-card">
@@ -168,6 +170,17 @@ Views.ticketDetail = function ticketDetail(id) {
             <select class="form-select form-select-sm" id="eq-pend" style="max-width:320px"><option value="">Carregando...</option></select>
             <button class="btn btn-sm btn-warning" id="eq-pend-ok">Marcar</button></div>`
         : '<div class="small text-muted mb-3"><i class="bi bi-upc-scan me-1"></i>Você não encontrou a etiqueta do equipamento: a TI vai identificar qual é.</div>');
+    }
+    // chamado perdido: veio do SGO com um CNPJ (ou sem) que não bate com nenhum local: a TI escolhe o local aqui
+    const perdido = t.origem && !t.location_id && [1, 2, 3, 4].includes(Number(t.status));
+    const escolheLocal = perdido && (triage || Roles.isMaster(user));
+    if (perdido) {
+      avisos.push(`<div class="alert alert-warning small d-flex flex-wrap align-items-center gap-2 td-perdido">
+        <i class="bi bi-geo-alt"></i><div class="flex-grow-1"><b>Chamado perdido:</b> o SGO mandou ${t.sgo_cnpj ? `o CNPJ ${esc(fmtCnpj(t.sgo_cnpj))}` : 'o pedido sem CNPJ'}${t.sgo_unidade ? ` (${esc(t.sgo_unidade)})` : ''}, que não está em nenhum local.${escolheLocal ? ' Escolha o local:' : ' A TI vai escolher o local.'}</div>
+        ${escolheLocal ? `<select class="form-select form-select-sm" id="td-perdido-loc" style="max-width:240px"><option value="">— local —</option></select>
+          ${t.sgo_cnpj && (Roles.isMaster(user) || Roles.can(user, 'locations.manage')) ? '<label class="small d-flex align-items-center gap-1 mb-0"><input type="checkbox" id="td-perdido-cnpj" checked> gravar o CNPJ nesse local</label>' : ''}
+          <button class="btn btn-sm btn-warning" id="td-perdido-ok">Marcar</button>` : ''}
+      </div>`);
     }
     const avisosHtml = avisos.join('');
 
@@ -254,6 +267,7 @@ Views.ticketDetail = function ticketDetail(id) {
               <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
             </div>
           </div>
+          ${contatoApi}
           ${(t.manutencoes || []).length ? `
           <div class="card panel-card mb-3 td-manut ${manutNovo ? 'atencao pisca-3' : ''}">
             <div class="card-header d-flex align-items-center flex-wrap gap-2"><span><i class="bi bi-tools me-1"></i> Manutenção do item${manutNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
@@ -352,6 +366,7 @@ Views.ticketDetail = function ticketDetail(id) {
             </div>
           </div>
 
+          ${Roles.isMaster(user) ? '<div class="text-end mb-3"><button type="button" class="btn btn-sm btn-link text-danger p-0" id="act-excluir"><i class="bi bi-trash"></i> Excluir chamado</button></div>' : ''}
           ${t.approval_status === 'pending' && !canClientApprove ? `
           <div class="alert alert-secondary small"><i class="bi bi-hourglass-split me-1"></i>
             Solução proposta aguardando aprovação do cliente.</div>` : ''}
@@ -478,6 +493,40 @@ Views.ticketDetail = function ticketDetail(id) {
 
       el.querySelector('#act-note-focus')?.addEventListener('click', () => el.querySelector('#msg-content').focus());
 
+      // chamado perdido: escolher o local (e, se quiser, gravar o CNPJ nele para os próximos pedidos)
+      const selPerdido = el.querySelector('#td-perdido-loc');
+      if (selPerdido) {
+        API.get(`/locations?entity_id=${t.entity_id}&active=true`).then((ls) => {
+          selPerdido.insertAdjacentHTML('beforeend', ls.map((l) => `<option value="${l.id}">${esc(l.name)}${l.cnpj ? ' (já tem CNPJ)' : ''}</option>`).join(''));
+        }).catch(() => {});
+        el.querySelector('#td-perdido-ok').addEventListener('click', async (ev) => {
+          const lid = selPerdido.value;
+          if (!lid) { toast('Escolha o local.', 'warning'); return; }
+          ev.currentTarget.disabled = true;
+          try {
+            await API.request('PATCH', `/tickets/${t.id}`, { location_id: lid });
+            if (el.querySelector('#td-perdido-cnpj')?.checked) {
+              try { await API.request('PATCH', `/locations/${lid}`, { cnpj: t.sgo_cnpj }); toast('Local marcado e CNPJ gravado: os próximos pedidos desse CNPJ já caem nele', 'success'); }
+              catch (e) { toast(`Local marcado, mas o CNPJ não foi gravado: ${e.message}`, 'warning'); }
+            } else toast('Local marcado', 'success');
+            afterReload();
+          } catch (e) { ev.currentTarget.disabled = false; showError(e); }
+        });
+      }
+      // excluir o chamado (só o administrador mestre)
+      el.querySelector('#act-excluir')?.addEventListener('click', async () => {
+        const ok = await confirmDialog({
+          title: `Excluir o chamado #${t.id}?`,
+          body: '<p>Some tudo dele: conversa, alterações, anexos e avisos. <b>Não dá para desfazer.</b></p><p class="mb-0 small text-muted">Só chamados sem pedido de material e sem manutenção. Se for o último chamado aberto no sistema, o número volta a ficar livre para o próximo.</p>',
+          confirmText: 'Excluir', danger: true,
+        });
+        if (!ok) return;
+        try {
+          const r = await API.request('DELETE', `/tickets/${t.id}`, { confirmar: String(t.id) });
+          toast(r.numeroLiberado ? `Chamado #${t.id} excluído; o número volta a ser usado` : `Chamado #${t.id} excluído`, 'success');
+          location.hash = '#/tickets';
+        } catch (e) { showError(e); }
+      });
       // abas Conversa / Alterações (a escolhida fica lembrada nesta aba do navegador)
       el.querySelectorAll('.td-aba').forEach((b) => b.addEventListener('click', () => {
         const aba = b.dataset.aba;

@@ -23,11 +23,6 @@ function tagPerfil(u) {
   return `<span class="tg ${cor}"><i class="bi ${icone}"></i>${esc(posto ? 'Posto' : Roles.label(u))}</span>`;
 }
 
-// CNPJ com pontuação: 11.222.333/0001-81 (vai pondo conforme digita)
-function fmtCnpj(v) {
-  const c = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
-  return [[0, 2, ''], [2, 5, '.'], [5, 8, '.'], [8, 12, '/'], [12, 14, '-']].map(([a, z, sep]) => (c.length > a ? sep + c.slice(a, z) : '')).join('');
-}
 
 Views.adminUsers = async function adminUsers(el) {
   const _u = currentUser();
@@ -1221,7 +1216,7 @@ Views.adminLocations = async function adminLocations(el) {
             <input class="form-control" id="lm-name" value="${esc((l && l.name) || '')}" placeholder="Ex.: Posto X"></div>
         </div>
         <div class="row">
-          <div class="col-12 mb-2"><label class="form-label small">CNPJ <span class="text-muted fw-normal">(a integração do SGO acha o local por ele)</span></label>
+          <div class="col-12 mb-2"><label class="form-label small">CNPJ <span class="text-muted fw-normal">(obrigatório para o local receber chamados do SGO; um CNPJ só pode estar em um local)</span></label>
             <input class="form-control" id="lm-cnpj" maxlength="18" placeholder="00.000.000/0000-00" value="${esc(fmtCnpj((l && l.cnpj) || ''))}" autocomplete="off"></div>
         </div>
         <div class="row">

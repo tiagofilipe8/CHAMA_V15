@@ -126,6 +126,8 @@ async function createInApp(userId, title, message, ticketId = null, link = null,
     `INSERT INTO inapp_notifications (user_id, ticket_id, title, message, link, tipo, dados)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`, [userId, ticketId, ttl, message, link, tipo, dados ? JSON.stringify(dados) : null]);
   realtime.emitToUsers([userId], 'notification:new', rows[0]);
+  // pedido do SGO com "aviso na hora" ligado: manda também para o endereço do SGO (sem segurar quem criou o aviso)
+  if (rows[0].ticket_id) setImmediate(() => { require('./sgoAvisos').empurrar(rows[0]).catch(() => {}); });
   return rows[0];
 }
 

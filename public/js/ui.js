@@ -240,11 +240,17 @@ function fmtHistValue(action, v) {
 // Pedido que veio do SGO (integração): selo curto na lista e no quadro
 const ORIGEM_SGO = { sgo_postos: 'SGO Postos', sgo_restaurantes: 'SGO Restaurantes' };
 const ORIGEM_SGO_NOME = { sgo_postos: 'SGO Operação Postos', sgo_restaurantes: 'SGO Restaurantes' };
+// CNPJ com pontuação: 11.222.333/0001-81 (vai pondo conforme digita; aceita o CNPJ com letras)
+function fmtCnpj(v) {
+  const c = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
+  return [[0, 2, ''], [2, 5, '.'], [5, 8, '.'], [8, 12, '/'], [12, 14, '-']].map(([a, z, sep]) => (c.length > a ? sep + c.slice(a, z) : '')).join('');
+}
 function seloSgo(t) {
   if (!t || !t.origem) return '';
   const espera = [5, 6].includes(Number(t.status)) && !t.avaliacao_nota;
   const dica = `Pedido ${t.id_externo || ''} do ${ORIGEM_SGO_NOME[t.origem] || t.origem}${t.avaliacao_nota ? ` · avaliado com nota ${t.avaliacao_nota}` : espera ? ' · esperando a avaliação do gerente' : ''}`;
-  return `<span class="tg tg-teal tg-sgo" title="${esc(dica)}"><i class="bi bi-box-arrow-in-down-right"></i>${esc(ORIGEM_SGO[t.origem] || 'SGO')}${t.avaliacao_nota ? ` <i class="bi bi-star-fill"></i>${t.avaliacao_nota}` : ''}</span>`;
+  const semLocal = !t.location_id && ![6, 7].includes(Number(t.status)) ? '<span class="tg tg-amber" title="O CNPJ do pedido não bateu com nenhum local: escolha o local no chamado"><i class="bi bi-geo-alt"></i>sem local</span>' : '';
+  return `${semLocal}<span class="tg tg-teal tg-sgo" title="${esc(dica)}"><i class="bi bi-box-arrow-in-down-right"></i>${esc(ORIGEM_SGO[t.origem] || 'SGO')}${t.avaliacao_nota ? ` <i class="bi bi-star-fill"></i>${t.avaliacao_nota}` : ''}</span>`;
 }
 
 // Número do chamado num ingresso de cinema vermelho (picote e meia-lua dos lados). extra: classes a mais (ex.: 'grande')
