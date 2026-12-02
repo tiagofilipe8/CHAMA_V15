@@ -4341,18 +4341,6 @@ body.ij-aberta { overflow: hidden; }
 .dp-meio-cal { min-width: 0; }
 @media (max-width: 991px) { .dp-meio { grid-template-columns: minmax(0, 1fr); } }
 
-/* Inventário: o Estoque da ORCIM é o primeiro "local" da lista (com a cor dele, roxo) */
-.ig-loc.ig-loc-orcim { margin: 2px 0 8px; background: #faf8ff; border-color: #ddd6fe; color: var(--ink); }
-.ig-loc.ig-loc-orcim > i { color: #7c3aed; }
-.ig-loc.ig-loc-orcim .ig-loc-nome { font-weight: 700; }
-.ig-loc.ig-loc-orcim .ig-loc-nome small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); }
-.ig-loc.ig-loc-orcim:hover { background: #f5f3ff; }
-.ig-loc.ig-loc-orcim.sel { background: #ede9fe; border-color: #c4b5fd; color: var(--ink); box-shadow: inset 3px 0 0 #7c3aed; }
-.ig-loc.ig-loc-orcim.sel > i { color: #6d28d9; }
-.ig-loc.ig-loc-orcim.sel .ig-loc-nome small { color: var(--muted); }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim { background: rgba(167,139,250,.07); border-color: rgba(167,139,250,.3); color: var(--ink); }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel { background: rgba(167,139,250,.18); border-color: rgba(167,139,250,.5); }
-[data-bs-theme="dark"] .ig-loc.ig-loc-orcim > i, [data-bs-theme="dark"] .ig-loc.ig-loc-orcim.sel > i { color: #c4b5fd; }
 /* com o Estoque da ORCIM escolhido, o centro é só ele (não tem "Ativo" na ORCIM) */
 .ig-dois.so-orcim { grid-template-columns: minmax(0, 1fr); }
 .ig-dois.so-orcim > #ig-ativo { display: none; }
@@ -4490,3 +4478,7 @@ body.ij-aberta { overflow: hidden; }
 .pd-motivos label { display: flex; align-items: center; gap: 8px; font-size: .86rem; }
 .pd-motivos label .form-control { flex: 1 1 auto; max-width: 260px; }
 .ro-separar { margin-left: auto; white-space: nowrap; }
+
+/* ---------- Cortes (02/12): a aba Estoque da ORCIM separada das outras, no fim ---------- */
+.ig-modos a.ig-modo-orcim { margin-left: auto; }
+@media (max-width: 767px) { .ig-modos a.ig-modo-orcim { margin-left: 12px; } }

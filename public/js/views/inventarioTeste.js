@@ -28,7 +28,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   //   (#/inventario-teste/orcim) abre o Inventário com ele escolhido. Com um local escolhido, o botão ORCIM do
   //   Estoque de T.I. continua mostrando o Estoque da ORCIM ao lado do Ativo do local.
   const selOrcim = () => veOrcim && prefs.sel?.tipo === 'orcim' && !prefs.q;
-  const fonteDe = () => (selOrcim() ? 'orcim' : prefs.fonte);
+  const fonteDe = () => (selOrcim() ? 'orcim' : 'local');
+  // estoque (painel Estoque de T.I.): só quem dá baixa ou cuida do inventário; o usuário comum vê só o que está em uso
+  const veEstoque = podeMexer || podeRetirar;
   const ATIVO = ['OPERATING', 'REPAIR', 'BROKEN'];
   const ESTOQUE = ['STOCK', 'READY', 'ORDERED'];
   const FORA = ['DISPOSED', 'LOST'];
@@ -52,7 +54,10 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
 
   let prefs = { sel: null, q: '', ent: '', estado: '', grupo: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', orcAba: 'livre', abertas: {}, pesAbertas: {} };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('invgame_prefs') || '{}') }; } catch { /* padrão */ }
-  if (!veOrcim) prefs.fonte = 'local';
+  prefs.fonte = 'local'; // o botão ORCIM do painel saiu: a ORCIM tem a aba dela
+  // #/inventario-teste/inventario?local=ID (link do selo do local): abre naquele local
+  const localDoLink = new URLSearchParams(location.hash.split('?')[1] || '').get('local');
+  if (localDoLink && /^\d+$/.test(localDoLink) && op.modo !== 'orcim') { prefs.sel = { tipo: 'local', id: localDoLink }; prefs.q = ''; }
   // aba Estoque da ORCIM (#/inventario-teste/orcim): o Inventário com o Estoque da ORCIM escolhido.
   //   Na aba Inventário, se a ORCIM estava escolhida, volta para o local de antes.
   const rotaOrcim = op.modo === 'orcim' && veOrcim;
@@ -230,10 +235,10 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
           const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !prefs.q;
           return `<button type="button" class="ig-loc ${sel ? 'sel' : ''} ${selOrcim() && String(prefs.destino || '') === String(l.id) ? 'ig-destino' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}">
             <i class="bi bi-geo-alt-fill"></i><span class="ig-loc-nome">${esc(l.name)}</span>
-            <span class="ig-loc-n">${c.ativo ? `<span data-legenda="Em uso" aria-label="${c.ativo} em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque ? `<span data-legenda="No estoque" aria-label="${c.estoque} no estoque"><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
+            <span class="ig-loc-n">${c.ativo ? `<span data-legenda="Em uso" aria-label="${c.ativo} em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque && veEstoque ? `<span data-legenda="No estoque" aria-label="${c.estoque} no estoque"><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
         }).join('')}</div></div>`;
     }).join('');
-    box.innerHTML = linhaOrcim(busca) + (html || '<div class="ig-vazio-tx">Nada encontrado.</div>');
+    box.innerHTML = html || '<div class="ig-vazio-tx">Nada encontrado.</div>';
   }
   // itens da empresa sem local e sem pessoa: uma linha destacada no topo dos locais dela (para arrumar)
   function linhaSemLocal(eid, busca) {
@@ -243,18 +248,6 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     return `<button type="button" class="ig-loc ig-loc-semlocal ${sel ? 'sel' : ''}" data-semlocal="${eid}" title="Itens desta empresa que não estão em nenhum local nem com ninguém: abra cada um e diga onde fica">
         <i class="bi bi-exclamation-triangle-fill"></i><span class="ig-loc-nome">Sem local nem pessoa<small>diga onde cada um fica</small></span><span class="ig-loc-n"><span>${n}</span></span></button>`;
   }
-  // Estoque da ORCIM: o primeiro "local" (o que é da ORCIM e o que é dos postos e está lá)
-  function linhaOrcim(busca) {
-    if (!veOrcim || doLocal || prefs.ent) return '';
-    if (busca && !'estoque da orcim'.includes(busca)) return '';
-    const lista = listaOrcim();
-    const livre = lista.filter((a) => a._situ === 'livre').reduce((s, a) => s + un(a), 0);
-    const dosPostos = lista.filter((a) => a._situ !== 'livre').length;
-    const sel = selOrcim();
-    return `<button type="button" class="ig-loc ig-loc-orcim ${sel ? 'sel' : ''}" data-orcim-loc aria-pressed="${sel}" title="Itens da ORCIM e o que é dos postos e está lá (separado para chamados, em conserto, chegando)">
-        <i class="bi bi-boxes"></i><span class="ig-loc-nome">Estoque da ORCIM<small>${nf(livre)} livres${dosPostos ? ` · ${dosPostos} dos postos` : ''}</small></span></button>`;
-  }
-
   // quantos itens ficam com a pessoa (usuário cadastrado ou só o nome)
   const itensDaPessoa = (eid, uid, nome) => cont.pessoas.filter((p) => String(p.entity_id) === String(eid)
     && (uid ? String(p.responsible_user_id) === String(uid) : !p.responsible_user_id && p.dono_nome === nome)).reduce((s, p) => s + p.n, 0);
@@ -509,8 +502,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
           ${cats.map((c) => `<button type="button" role="tab" aria-selected="${aba === c}" data-aba="${c}" class="${aba === c ? 'on' : ''}" title="${esc(CAT[c] || c)}" aria-label="${esc(CAT[c] || c)}"><i class="bi ${INV_ICONES[c] || 'bi-box'}"></i></button>`).join('')}
         </div>
         <div class="ig-aba-nome">${esc(nomeAba)}</div>
-        <div class="ig-abas-l2">${subs.slice(0, 8).map((w) => `<button type="button" data-sub="${esc(w)}" class="${sub === w ? 'on' : ''}">${esc(titulo(w))} <small>${conta[w]}</small></button>`).join('')}${subs.length > 8 ? `<span class="ig-mais">+${subs.length - 8}</span>` : ''}
-          ${lado === 'estoque' && veOrcim && !selOrcim() ? `<button type="button" class="ig-orcim ${daOrcim ? 'on' : ''}" data-fonte="${daOrcim ? 'local' : 'orcim'}" title="${daOrcim ? 'Voltar para o Estoque de T.I. do local' : 'Ver o Estoque da ORCIM'}"><i class="bi bi-boxes"></i> ORCIM</button>` : ''}</div>
+        <div class="ig-abas-l2">${subs.slice(0, 8).map((w) => `<button type="button" data-sub="${esc(w)}" class="${sub === w ? 'on' : ''}">${esc(titulo(w))} <small>${conta[w]}</small></button>`).join('')}${subs.length > 8 ? `<span class="ig-mais">+${subs.length - 8}</span>` : ''}</div>
       </div>
       ${grade}${faixa}
       <div class="ig-rodape"><i class="bi bi-box-seam"></i> <b>${total}</b> / ${totalLado} ${totalLado === 1 ? 'item' : 'itens'}${totalVem ? ` <span class="ig-rodape-vem">+ ${totalVem} ${lado === 'ativo' ? 'fora do posto' : 'a caminho'}</span>` : ''}</div>`;
@@ -552,7 +544,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     // o local lado a lado: Ativo | Estoque de T.I. (o botão ORCIM troca o da direita pelo Estoque da ORCIM);
     //   com a ORCIM escolhida na lista, só ela
     if (!so) painel('ativo');
-    painel('estoque');
+    el.querySelector('#ig-estoque').hidden = !so && !veEstoque;
+    if (so || veEstoque) painel('estoque');
     completar();
   }
 
@@ -688,7 +681,6 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (t.closest('[data-voltar-destino]')) { prefs.sel = { tipo: 'local', id: String(prefs.destino) }; prefs.destino = ''; selecionado = null; salvar(); if (irAba(false)) return; recarregar({ contagem: false, log: false }); return; }
     const semL = t.closest('[data-semlocal]');
     if (semL) { prefs.destino = ''; prefs.sel = { tipo: 'semlocal', ent: semL.dataset.semlocal }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
-    if (t.closest('[data-orcim-loc]')) { if (prefs.sel?.tipo !== 'orcim') prefs.selAntes = prefs.sel; prefs.sel = { tipo: 'orcim' }; salvar(); if (irAba(true)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const loc = t.closest('.ig-loc');
     if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const pes = t.closest('.ig-pessoa');
@@ -699,8 +691,6 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (orcAba) { prefs.orcAba = orcAba.dataset.orcaba; prefs.aba.estoque = 'todos'; prefs.sub.estoque = ''; selecionado = null; salvar(); painel('estoque'); completar(); desenharDetalhe(); return; }
     const sub = t.closest('[data-sub]');
     if (sub) { const lado = sub.closest('.ig-inv').id.replace('ig-', ''); prefs.sub[lado] = prefs.sub[lado] === sub.dataset.sub ? '' : sub.dataset.sub; salvar(); painel(lado); completar(); return; }
-    const fonte = t.closest('[data-fonte]');
-    if (fonte) { prefs.fonte = fonte.dataset.fonte; prefs.aba.estoque = 'todos'; prefs.sub.estoque = ''; salvar(); carregarItens().then(() => { painel('estoque'); completar(); }); return; }
     const tam = t.closest('[data-tam]');
     if (tam) { prefs.tam = tam.dataset.tam; salvar(); raiz.style.setProperty('--slot', `${TAM[prefs.tam]}px`); el.querySelectorAll('[data-tam]').forEach((b) => b.classList.toggle('on', b === tam)); completar(); return; }
     const s = t.closest('.ig-slot:not(.vazio)');

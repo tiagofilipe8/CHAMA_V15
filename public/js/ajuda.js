@@ -60,25 +60,17 @@ const Ajuda = (() => {
     ],
     '#/inventario-teste/inventario': [
       ['inv-achar', 'Achar um item', 'Buscar pelo nome, pela etiqueta da ORCIM ou pela da empresa.'],
-      ['inv-mover', 'Mover um item', 'Arrastar entre o Ativo, o Estoque de T.I., outro local ou uma pessoa.'],
+      ['inv-mover', 'Mover um item', 'Arrastar entre o Ativo e o Estoque de T.I. do local, outro local ou uma pessoa.'],
       ['inv-baixa', 'Tirar um item do estoque', 'Dar baixa dizendo o motivo.'],
       ['inv-etiqueta', 'Preencher a etiqueta da ORCIM', 'Quando o item ainda não tem a etiqueta colada.'],
       ['inv-manutencao', 'Pedir manutenção de um item', 'Abrir o chamado de conserto a partir do item.'],
       ['inv-novo', 'Cadastrar um item novo', 'O botão Novo item já vem com o local escolhido.'],
-      ['orcim-registrar', 'Registrar um item no Estoque da ORCIM', 'Escolha Estoque da ORCIM no topo da lista e use Registrar item.'],
-      ['orcim-enviar', 'Mandar um item da ORCIM para um posto', 'Arrastar do Estoque da ORCIM para o local na lista.'],
-      ['orcim-separado', 'Ver o que está separado para chamados', 'As abas Separado, Em conserto e Chegando, com a rota de cada um.'],
     ],
     '#/pedidos': [
       ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do posto, Estoque da ORCIM ou compra.'],
       ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Preço, fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.'],
       ['pedidos-entregar', 'Levar e entregar no posto', 'Pela rota ou direto, e quem pediu confirma.'],
       ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.'],
-    ],
-    '#/estoque': [
-      ['estoque-baixa', 'Tirar um item do estoque', 'Quem pega um item do Estoque de T.I. dá baixa dizendo o motivo.'],
-      ['estoque-caminho', 'Ver o que está a caminho do posto', 'O que está separado na ORCIM ou foi comprado para o posto.'],
-      ['estoque-transferir', 'Transferir para outro posto', 'Mandar um item guardado para outro local.'],
     ],
     '#/inventario-teste/orcim': [
       ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo.'],

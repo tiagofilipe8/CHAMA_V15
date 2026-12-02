@@ -48,7 +48,7 @@ const PedidoUI = (() => {
     solicitado: { nome: 'Atender', ic: 'bi-hand-index-thumb', cls: 'btn-primary', acao: 'atender', dica: 'Dizer de onde sai: estoque do local, ORCIM ou compra' },
     comprado: { nome: 'Receber', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', dica: 'Chegou na ORCIM: confira o preço e, se for equipamento, a série e a etiqueta de cada unidade' },
     chegou: { nome: 'Montar rota', ic: 'bi-signpost-split', cls: 'btn-outline-primary', acao: 'montar', dica: 'Separado, mas nenhuma rota marcada passa no local: montar uma' },
-    rota: { nome: 'Entregue', cls: 'btn-outline-success', acao: 'entregar', dica: 'Próxima etapa: entregue no local' },
+    rota: { nome: 'Resolver entrega', ic: 'bi-truck', cls: 'btn-outline-secondary', acao: 'atender', dica: 'A rota deste item já fechou: diga se foi entregue ou não' },
   };
   // linha de um item (Pedidos e chamado). locais = postos da empresa do chamado
   function linhaItem(t, m, { podeMudar, vePreco, locais, compacto = false }) {
@@ -96,8 +96,8 @@ const PedidoUI = (() => {
     // o botão diz qual é a próxima etapa (Atender abre a janela; Entregue já faz a mudança).
     //   Separado: se já tem rota marcada que passa no local, o botão leva a ela (ao iniciar a rota, fica a caminho do local)
     const ddmm = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}` : '');
-    const px = st === 'chegou' && m.rota
-      ? { nome: `Rota ${m.rota.id} · ${ddmm(m.rota.data)}`, ic: 'bi-truck', cls: 'btn-outline-primary', acao: 'verrota', dica: `Vai na rota ${m.rota.id} de ${ddmm(m.rota.data)}: ao iniciar a rota, fica a caminho do local` }
+    const px = ['chegou', 'rota'].includes(st) && m.rota
+      ? { nome: `Rota ${m.rota.id} · ${ddmm(m.rota.data)}`, ic: 'bi-truck', cls: 'btn-outline-primary', acao: 'verrota', dica: st === 'rota' ? `A caminho na rota ${m.rota.id}: a entrega se confirma na parada` : `Vai na rota ${m.rota.id} de ${ddmm(m.rota.data)}: ao iniciar a rota, fica a caminho do local` }
       : PROXIMA[st];
     const botao = bloqueado || !px ? '' : `<button type="button" class="btn btn-sm ${px.cls} pd-prox" data-prox="${px.acao}" title="${esc(px.dica)}">
         <i class="bi ${px.ic || 'bi-arrow-right'}"></i> ${esc(px.nome)}</button>`;

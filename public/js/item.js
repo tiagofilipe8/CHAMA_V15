@@ -120,14 +120,11 @@ const Item = {
     const u = API.user || {};
     const can = (p) => Roles.can(u, p);
     if (a.entity_id === null && !a.location_id) {
-      return (can('inventory.manage') && (Roles.isMaster(u) || can('ticket.view_all'))) ? '#/orcim' : null;
+      return (can('inventory.manage') && (Roles.isMaster(u) || can('ticket.view_all'))) ? '#/inventario-teste/orcim' : null;
     }
     const loc = Item.campo(a, 'location_id', 'asset_location_id');
     if (!loc) return null;
-    const estoque = ['STOCK', 'READY', 'ORDERED'].includes(Item.campo(a, 'status', 'asset_status'));
-    if (estoque && can('stock.withdraw')) return `#/estoque?local=${loc}`;
-    if (can('inventory.view')) return `#/inventory?local=${loc}`;
-    if (can('stock.withdraw')) return `#/estoque?local=${loc}`;
+    if (can('inventory.view') || can('stock.withdraw')) return `#/inventario-teste/inventario?local=${loc}`;
     return null;
   },
 

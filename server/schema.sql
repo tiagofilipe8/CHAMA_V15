@@ -842,6 +842,13 @@ CREATE TABLE IF NOT EXISTS schema_marcos (
     nome     TEXT PRIMARY KEY,
     feito_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- o usuário comum (perfil Usuário) não vê o estoque (02/12/2026): sai "Ver o estoque e dar baixa nos itens"
+DO $marco$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'usuario_sem_estoque') THEN
+    UPDATE role_permissions SET allowed = FALSE, updated_at = now() WHERE role_key = 'user' AND permission = 'stock.withdraw';
+    INSERT INTO schema_marcos (nome) VALUES ('usuario_sem_estoque');
+  END IF;
+END $marco$;
 -- o técnico passa a poder fechar o chamado direto (o usuário ainda pode reabrir em até 3 dias)
 DO $marco$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'tecnico_fecha_direto') THEN

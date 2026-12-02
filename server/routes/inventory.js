@@ -184,7 +184,8 @@ router.get('/contagem', requireInv, async (req, res) => {
     `SELECT a.entity_id, count(*)::int AS n FROM assets a
       WHERE ${where} AND a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL AND a.status NOT IN ('DISPOSED','LOST')
       GROUP BY 1`, params);
-  res.json({ locais: locais.rows, pessoas: pessoas.rows, sem_local: semLocal.rows });
+  const veEstoque = has(user, 'stock.withdraw') || has(user, 'inventory.manage');
+  res.json({ locais: veEstoque ? locais.rows : locais.rows.map((l) => ({ ...l, estoque: 0 })), pessoas: pessoas.rows, sem_local: semLocal.rows });
 });
 
 // Dono do item: usuário cadastrado OU só o nome (um ou outro). Devolve { uid, nome } ou { erro }
@@ -223,6 +224,8 @@ router.get('/assets', requireInv, async (req, res) => {
     conds.push(`(a.location_id = $${params.length - 1} OR a.responsible_user_id = $${params.length})`);
   }
   if (type) add('a.type = ?', type);
+  // usuário comum (sem dar baixa nem cuidar do inventário) não vê o estoque: só o que está em uso
+  if (!has(user, 'stock.withdraw') && !has(user, 'inventory.manage')) conds.push("a.status NOT IN ('STOCK','READY','ORDERED')");
   if (status) add('a.status = ?', status);
   if (req.query.location_id && /^\d+$/.test(req.query.location_id)) add('a.location_id = ?', req.query.location_id);
   // itens que ficam com uma pessoa (usuário cadastrado ou só o nome)

@@ -57,12 +57,13 @@ function buildNav(u) {
   if (can('inventory.view') || can('stock.withdraw')) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário' });
-    equip.push({ g: 'cor-estoque', href: '#/estoque', icon: 'bi-box-seam', label: 'Estoque de T.I.', sub: true });
-    if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
     if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
     equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });
   }
+  // Estoque da ORCIM: item próprio (não é subcategoria do Inventário), só para a equipe da ORCIM. O Estoque de T.I. de cada
+  //   local fica no Inventário (painel ao lado do Ativo); a página dele saiu.
+  if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ g: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM' });
   grupo('Equipamentos', 'g-equip', equip);
 
   // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
@@ -183,7 +184,7 @@ function pageDescFromPath() {
     '/inventory/agents': 'Programas instalados nos computadores que enviam o inventário sozinhos.',
     '/inventario-teste': 'O inventário em estilo videogame: escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico.',
     '/inventario-teste/inventario': 'O inventário em estilo videogame: escolha o local ou a pessoa e arraste os itens para mover. Tudo fica no histórico.',
-    '/inventario-teste/orcim': 'O Estoque da ORCIM no mesmo layout do inventário: arraste um item para um local (ou para o Ativo do local escolhido) para enviar.',
+    '/inventario-teste/orcim': 'O Estoque da ORCIM no estilo do inventário: arraste um item para um local na lista para mandar para lá. Item para um chamado: separe pelo pedido.',
     '/inventario-teste/pedidos': 'Os pedidos de material como missões de entrega: arraste cada item para a próxima etapa. Os itens de operação parada pegam fogo.',
     '/inventario-teste/manutencao': 'A oficina: cada item em manutenção numa coluna da etapa do conserto. Arraste para mudar a etapa; quem pediu é avisado.',
     '/inventario-teste/relatorio': 'Tela de status do inventário: placar dos postos, retiradas por motivo e por mês, e a coleção por categoria.',
@@ -500,14 +501,14 @@ const routes = [
   { re: /^#\/visitas$/, view: () => Views.visitas },
   { re: /^#\/chat$/, view: () => Views.chat },
   { re: /^#\/chat\/(\d+)$/, view: (m) => Views.chatConversa(m[1]) },
-  { re: /^#\/estoque(\?.*)?$/, view: () => Views.estoque },
+  { re: /^#\/estoque(\?.*)?$/, view: () => () => { const loc = new URLSearchParams(location.hash.split('?')[1] || '').get('local'); location.replace(loc ? `#/inventario-teste/inventario?local=${loc}` : '#/inventario-teste/inventario'); } }, // a página saiu: o estoque do local fica no Inventário
   { re: /^#\/pedidos$/, view: () => Views.pedidos },
   { re: /^#\/manutencao$/, view: () => Views.manutencao },
   { re: /^#\/meus-pedidos(\?.*)?$/, view: () => Views.meusPedidos },
-  { re: /^#\/orcim$/, view: () => Views.orcim },
+  { re: /^#\/orcim$/, view: () => () => { location.replace('#/inventario-teste/orcim'); } }, // a página antiga saiu: a aba Estoque da ORCIM
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },
-  { re: /^#\/inventario-teste\/inventario$/, view: () => Views.inventarioTeste },
+  { re: /^#\/inventario-teste\/inventario(\?.*)?$/, view: () => Views.inventarioTeste },
   { re: /^#\/inventario-teste\/pedidos$/, view: () => () => { location.replace('#/pedidos'); } }, // o quadro saiu: Pedidos é a lista
   { re: /^#\/inventario-teste\/orcim$/, view: () => (el) => Views.inventarioTeste(el, { modo: 'orcim' }) },
   { re: /^#\/inventario-teste\/manutencao$/, view: () => Views.jogoManutencao },
