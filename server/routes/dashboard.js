@@ -138,14 +138,14 @@ router.get('/noc', async (req, res) => {
         `SELECT u.id, u.name, count(t.id)::int AS open_count
          FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
                                          AND t.entity_id::text = ANY($1::text[])
-         WHERE u.role='technician' AND u.active=true
+         WHERE u.role IN ('technician','moderator') AND u.active=true
          GROUP BY u.id ORDER BY open_count DESC`, [entityIdsOf(user)]);
       workload = w2.rows;
     } else {
       const w = await query(
         `SELECT u.id, u.name, count(t.id)::int AS open_count
          FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
-         WHERE u.role='technician' AND u.active=true
+         WHERE u.role IN ('technician','moderator') AND u.active=true
          GROUP BY u.id, u.name ORDER BY open_count DESC`, []);
       workload = w.rows;
     }
@@ -177,9 +177,9 @@ router.get('/noc', async (req, res) => {
     const qAnalystStatus = await query(
       `SELECT u.id, u.name, count(t.id) FILTER (WHERE t.status NOT IN (6,7))::int AS open_count, max(t.updated_at) AS last_activity
        FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
-       WHERE u.role='technician' AND u.active=true
+       WHERE u.role IN ('technician','moderator') AND u.active=true
        GROUP BY u.id ORDER BY open_count DESC`, []);
-    // Equipe: quem atende (técnicos e Administrador Mestre com chamados), quantos chamados de cada
+    // Equipe: quem atende (técnicos, moderadores e Administrador Mestre com chamados), quantos chamados de cada
     // urgência tem em aberto, o que está atendendo agora e o mais urgente da fila dele.
     const qEquipe = await query(
       `SELECT u.id, u.name, u.role, u.working_since,
@@ -196,7 +196,7 @@ router.get('/noc', async (req, res) => {
                  ORDER BY p.priority DESC, p.needed_by NULLS LAST, p.created_at LIMIT 1) AS prioritario
        FROM users u
        LEFT JOIN tickets t ON t.assigned_user_id = u.id AND t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
-       WHERE u.active AND (u.role = 'technician'
+       WHERE u.active AND (u.role IN ('technician', 'moderator')
              OR (u.role = 'admin' AND EXISTS (SELECT 1 FROM tickets x WHERE x.assigned_user_id = u.id AND x.status NOT IN (5,6,7))))
        GROUP BY u.id
        ORDER BY (u.working_ticket_id IS NOT NULL) DESC, count(t.id) FILTER (WHERE t.priority = 4) DESC, count(t.id) DESC, u.name`,

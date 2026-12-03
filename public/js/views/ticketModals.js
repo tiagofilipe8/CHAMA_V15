@@ -56,7 +56,7 @@ const TicketModals = (() => {
             <span class="dp-avatar">${esc((u.name || '?').trim().charAt(0).toUpperCase())}</span>
             <span class="at-op-tx">
               <b>${esc(u.name)}${String(u.id) === String(eu.id) ? ' <span class="tg tg-teal">você</span>' : ''}${String(u.id) === atual ? ' <span class="tg tg-gray">atual</span>' : ''}</b>
-              <small>${u.role === 'admin' ? 'Administrador Mestre' : 'Técnico'} · ${u.total ? `${u.total} chamado(s) em aberto` : 'sem chamados'}${u.atendendo ? ` · <span class="dp-ativo"><i class="dp-pulso"></i>atendendo #${u.atendendo.id}</span>` : ''}</small>
+              <small>${u.role === 'admin' ? 'Administrador Mestre' : u.role === 'moderator' ? 'Moderador' : 'Técnico'} · ${u.total ? `${u.total} chamado(s) em aberto` : 'sem chamados'}${u.atendendo ? ` · <span class="dp-ativo"><i class="dp-pulso"></i>atendendo #${u.atendendo.id}</span>` : ''}</small>
             </span>
             <span class="dp-pills">${pill(1, u.p1)}${pill(2, u.p2)}${pill(3, u.p3)}${pill(4, u.p4)}</span>
           </label>`).join('')

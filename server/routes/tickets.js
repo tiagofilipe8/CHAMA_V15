@@ -745,7 +745,7 @@ async function criarChamado(req, res) {
       manutencaoId = mt.rows[0].id;
       await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'Maintenance','manutencao',$3)`,
         [manutAsset.id, user.id, `Manutenção pedida (chamado #${ticketId}): ${problema.slice(0, 200)}`]);
-      const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','technician') AND id <> $1`, [user.id]);
+      const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
       for (const r of equipe.rows) {
         await notify.createInApp(r.id, `Pedido de manutenção: ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''}`,
           problema.slice(0, 200), ticketId, '#/manutencao').catch(() => {});
@@ -1047,10 +1047,11 @@ router.post('/:id/assign', async (req, res) => {
   }
   let techName = null;
   if (techId) {
-    // quem pode ficar com chamados: Técnico e Administrador Mestre
+    // quem pode ficar com chamados: a equipe da ORCIM (Técnico, Moderador e Administrador Mestre). O Moderador também
+    //   atende desde 02/12/2026 (marco perfis_orcim_empresa): pode assumir e receber chamados (03/12/2026)
     const { rows } = await query(
-      `SELECT name FROM users WHERE id = $1 AND role IN ('technician', 'admin') AND active = TRUE`, [techId]);
-    if (!rows.length) return res.status(422).json({ error: 'Só um Técnico ou o Administrador Mestre pode ficar com o chamado.' });
+      `SELECT name FROM users WHERE id = $1 AND role IN ('technician', 'moderator', 'admin') AND active = TRUE`, [techId]);
+    if (!rows.length) return res.status(422).json({ error: 'Só a equipe da ORCIM (Técnico, Moderador ou Administrador Mestre) pode ficar com o chamado.' });
     techName = rows[0].name;
   }
   if (String(techId || '') === String(ticket.assigned_user_id || '')) {
@@ -1088,7 +1089,7 @@ router.post('/:id/assign', async (req, res) => {
   res.json(decorate(updated, user));
 });
 
-// Quem pode ficar com este chamado (Técnicos e Administrador Mestre), com a carga de cada um:
+// Quem pode ficar com este chamado (Técnicos, Moderadores e Administrador Mestre), com a carga de cada um:
 // chamados em aberto por urgência e o que está atendendo agora. Usado na janela "Atribuir técnico".
 // Para quem abriu o chamado escolher "qual técnico resolveu" (só nomes)
 router.get('/:id/quem-pode-ter-resolvido', async (req, res) => {
@@ -1116,9 +1117,9 @@ router.get('/:id/tecnicos', async (req, res) => {
               WHERE w.id = u.working_ticket_id AND w.status NOT IN (5,6,7)) AS atendendo
      FROM users u
      LEFT JOIN tickets t ON t.assigned_user_id = u.id AND t.status NOT IN (5,6,7)
-     WHERE u.active AND u.role IN ('technician', 'admin')
+     WHERE u.active AND u.role IN ('technician', 'moderator', 'admin')
      GROUP BY u.id
-     ORDER BY (u.role = 'technician') DESC, count(t.id), u.name`);
+     ORDER BY CASE u.role WHEN 'technician' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END, count(t.id), u.name`);
   res.json(rows);
 });
 

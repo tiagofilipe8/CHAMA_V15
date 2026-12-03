@@ -99,7 +99,7 @@ router.post('/', async (req, res) => {
   await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'Maintenance','manutencao',$3)`,
     [a.id, user.id, `Manutenção pedida: ${problema.slice(0, 200)}`]);
   // avisa a equipe da TI
-  const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','technician') AND id <> $1`, [user.id]);
+  const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
   const loc = a.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [a.location_id])).rows[0]?.name : null;
   for (const r of equipe.rows) {
     await notify.createInApp(r.id, `Pedido de manutenção: ${a.name}${a.asset_tag ? ` (${a.asset_tag})` : ''}`,
