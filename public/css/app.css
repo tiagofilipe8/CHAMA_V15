@@ -870,7 +870,7 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
 .nt-simple.btn-primary { box-shadow: 0 0 0 3px var(--primary-soft); }
 
 /* Botões contornados legíveis no escuro (categorias, foto, arquivo) */
-[data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: #cbd5e1; --bs-btn-border-color: var(--border); --bs-btn-hover-bg: var(--surface-3); --bs-btn-hover-color: #fff; --bs-btn-hover-border-color: var(--border); }
+[data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: #cbd5e1; --bs-btn-border-color: var(--border); --bs-btn-disabled-color: #94a3b8; --bs-btn-disabled-border-color: var(--border); --bs-btn-hover-bg: var(--surface-3); --bs-btn-hover-color: #fff; --bs-btn-hover-border-color: var(--border); }
 .nt-simple .fw-semibold { color: var(--ink); }
 .nt-simple.btn-primary .fw-semibold { color: #fff; }
 
@@ -1435,7 +1435,7 @@ a.dp-ind:hover { background: var(--surface-2); }
 .mencao-tk { font-weight: 700; text-decoration: none; background: rgba(37,99,235,.1); border-radius: 6px; padding: 0 4px; }
 
 /* ---------- Score de urgência e Sugerir rotas ---------- */
-.ur-regras { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 10px; font-size: .84rem; }
+.ur-regras { background: var(--card, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 10px; font-size: .84rem; }
 .ur-regras > summary { cursor: pointer; padding: 9px 14px; font-weight: 600; list-style: none; }
 .ur-regras > summary::-webkit-details-marker { display: none; }
 .ur-regras-corpo { padding: 0 14px 12px; }
@@ -2739,7 +2739,7 @@ label.ro-lv-item { cursor: pointer; }
 .pd-at-sub select { font-size: .76rem; padding-top: 1px; padding-bottom: 1px; }
 .pd-at-tit { font-weight: 800; font-size: .82rem; margin-bottom: 6px; }
 .pd-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-.pd-opc { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--surface, #fff); }
+.pd-opc { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--card, #fff); }
 .pd-opc.tem { border-color: #86efac; background: #f0fdf4; }
 .pd-opc-cab { display: flex; align-items: center; gap: 8px; }
 .pd-opc-cab > i { font-size: 1.2rem; color: var(--primary); flex: none; }
@@ -4866,3 +4866,136 @@ body.tut-mostra-ajuda .nav-ajuda { opacity: 1 !important; }
 .av-kpis span { color: var(--muted); font-size: .8rem; }
 .av-kpis .bom b { color: #16a34a; }
 .av-kpis .ruim b { color: #dc2626; }
+/* (03/12/2026) a busca que ficou de quando a pessoa saiu de Chamados: vira uma tag ao lado de Filtros */
+.tb-ativo.tb-ativo-busca { font-style: normal; }
+.tb-ativo.tb-ativo-busca .bi-search { font-size: .72em; }
+
+/* =====================================================================
+   Modo escuro: contraste (03/12/2026). Fundos claros que tinham ficado no escuro (sábado e domingo do
+   calendário, regras do score, tabela de permissões) e textos de cor escura em fundo escuro (etiquetas de
+   situação dos pedidos, manutenção, movimentações, causas). Cada família de cor usa o par fundo/texto do tema.
+   ===================================================================== */
+[data-bs-theme="dark"] { --c-cyan-bg: rgba(6,182,212,.18); --c-cyan-tx: #67e8f9; --c-orange-bg: rgba(249,115,22,.18); --c-orange-tx: #fdba74; }
+/* calendário de datas (Novo chamado, prazo do chamado): sábado e domingo e a contagem por dia */
+[data-bs-theme="dark"] .cal-day.weekend { background: var(--surface-2); }
+[data-bs-theme="dark"] .cal-day.weekend.sel { background: var(--primary-soft); }
+[data-bs-theme="dark"] .cal-day.lv1 .cal-count, [data-bs-theme="dark"] .cal-legend .lv1 { background: rgba(43,184,148,.2); color: #6ee7c8; }
+[data-bs-theme="dark"] .cal-legend-num { background: var(--c-orange-bg); color: var(--c-orange-tx); }
+[data-bs-theme="dark"] .cal-li-urg { color: color-mix(in srgb, var(--u) 55%, #fff); }
+[data-bs-theme="dark"] .cal-list li > a:hover { border-color: var(--primary); }
+/* Perfis e permissões: cabeçalho, coluna do Mestre, grupos e linha sob o mouse */
+[data-bs-theme="dark"] .perm-table thead th { background: var(--surface-2); color: var(--text); }
+[data-bs-theme="dark"] .perm-table .perm-col.master { background: var(--surface-3); }
+[data-bs-theme="dark"] .perm-table tr.perm-group td { background: rgba(43,184,148,.12); color: #6ee7c8; }
+[data-bs-theme="dark"] .perm-table tbody tr:not(.perm-group):hover td { background: rgba(255,255,255,.04); }
+[data-bs-theme="dark"] .perm-table tbody tr:not(.perm-group):hover td.changed { background: rgba(245,158,11,.22); }
+/* score de urgência: a linha sob o mouse e a tag "parada" */
+[data-bs-theme="dark"] .ur-ch.u-stop:hover { background: rgba(220,38,38,.2); }
+[data-bs-theme="dark"] .ur-ch.u-soon:hover { background: rgba(234,88,12,.2); }
+[data-bs-theme="dark"] .ur-ch.u-slow:hover { background: rgba(217,119,6,.2); }
+[data-bs-theme="dark"] .ur-ch.u-req:hover { background: rgba(37,99,235,.2); }
+[data-bs-theme="dark"] .ur-ch.u-stop .ur-tag-urg.u-stop { background: rgba(220,38,38,.28) !important; }
+/* etiquetas e ícones coloridos: verde */
+[data-bs-theme="dark"] .stat-card.tone-green .stat-icon, [data-bs-theme="dark"] .mp-conta.ok, [data-bs-theme="dark"] .mp-prev.hoje,
+[data-bs-theme="dark"] .mt-devolvida, [data-bs-theme="dark"] .pd-entregue, [data-bs-theme="dark"] .ro-passo-bt.feito .ro-pn,
+[data-bs-theme="dark"] .cz-falha.baixa, [data-bs-theme="dark"] .btn-atendendo:hover { background: var(--c-green-bg); color: var(--c-green-tx); }
+/* âmbar */
+[data-bs-theme="dark"] .stat-card.tone-amber .stat-icon, [data-bs-theme="dark"] .cz-falha.media, [data-bs-theme="dark"] .mt-acao.buscar,
+[data-bs-theme="dark"] .mt-pedida, [data-bs-theme="dark"] .mv-saida, [data-bs-theme="dark"] .pd-tag.lv-orcim.pouco { background: var(--c-amber-bg); color: var(--c-amber-tx); }
+[data-bs-theme="dark"] .pd-tag.lv-orcim.pouco { border-color: rgba(245,158,11,.45); }
+[data-bs-theme="dark"] .ig-loc.ig-loc-semlocal:hover { background: var(--c-amber-bg); }
+[data-bs-theme="dark"] .pd-fil-preco { color: #fbbf24; }
+/* vermelho */
+[data-bs-theme="dark"] .stat-card.tone-red .stat-icon, [data-bs-theme="dark"] .cz-falha.alta, [data-bs-theme="dark"] .mp-prev.atraso,
+[data-bs-theme="dark"] .mt-sem_conserto { background: var(--c-red-bg); color: var(--c-red-tx); }
+/* azul */
+[data-bs-theme="dark"] .mt-acao.devolver, [data-bs-theme="dark"] .mt-pronta, [data-bs-theme="dark"] .mv-volta, [data-bs-theme="dark"] .mv-entrada,
+[data-bs-theme="dark"] .pd-chegou, [data-bs-theme="dark"] .fbr-sit-novo, [data-bs-theme="dark"] .tech-chip,
+[data-bs-theme="dark"] .ch-av.grp, [data-bs-theme="dark"] .iv-emp:not(.principal) .iv-emp-ico { background: var(--c-blue-bg); color: var(--c-blue-tx); }
+[data-bs-theme="dark"] .fbr-sit-novo { border-color: rgba(59,130,246,.4); }
+/* violeta */
+[data-bs-theme="dark"] .mv-transf, [data-bs-theme="dark"] .pd-comprado { background: var(--c-violet-bg); color: var(--c-violet-tx); }
+/* ciano e verde-água */
+[data-bs-theme="dark"] .mp-conta.rota, [data-bs-theme="dark"] .mt-rota { background: var(--c-cyan-bg); color: var(--c-cyan-tx); }
+[data-bs-theme="dark"] .pd-posto { background: var(--c-teal-bg); color: var(--c-teal-tx); }
+/* laranja */
+[data-bs-theme="dark"] .mt-retirada, [data-bs-theme="dark"] .mt-em_conserto { background: var(--c-orange-bg); color: var(--c-orange-tx); }
+/* cinza */
+[data-bs-theme="dark"] .mt-cancelada, [data-bs-theme="dark"] .pd-solicitado, [data-bs-theme="dark"] .fbr-sit-lido { background: var(--c-gray-bg); color: var(--c-gray-tx); }
+[data-bs-theme="dark"] .pd-cancelado { background: var(--c-gray-bg); color: #94a3b8; }
+[data-bs-theme="dark"] .rs-passos span b { background: var(--surface-3); color: var(--muted); }
+[data-bs-theme="dark"] .pd-dot { background: #64748b; }
+/* ícones que já ficam com fundo cinza no escuro: só a cor do ícone acompanha */
+[data-bs-theme="dark"] .er-ico.verde, [data-bs-theme="dark"] .cz-card-ico.verde, [data-bs-theme="dark"] .er-emp.principal .er-emp-ico { color: var(--c-green-tx) !important; }
+[data-bs-theme="dark"] .er-ico.ambar { color: var(--c-amber-tx) !important; }
+[data-bs-theme="dark"] .er-ico.vermelho, [data-bs-theme="dark"] .cz-card-ico.vermelho { color: var(--c-red-tx) !important; }
+[data-bs-theme="dark"] .er-ico.azul, [data-bs-theme="dark"] .cz-card-ico.azul { color: var(--c-blue-tx) !important; }
+[data-bs-theme="dark"] .er-ico.violeta, [data-bs-theme="dark"] .cz-card-ico.violeta { color: var(--c-violet-tx) !important; }
+/* cores de texto do Bootstrap que ficavam apagadas no fundo escuro */
+[data-bs-theme="dark"] .text-success { color: #4ade80 !important; }
+[data-bs-theme="dark"] .text-danger { color: #f87171 !important; }
+[data-bs-theme="dark"] .text-secondary { color: var(--muted) !important; }
+[data-bs-theme="dark"] .btn-outline-danger { --bs-btn-color: #f87171; --bs-btn-border-color: rgba(248,113,113,.6); }
+[data-bs-theme="dark"] .btn-outline-success { --bs-btn-color: #4ade80; --bs-btn-border-color: rgba(74,222,128,.55); }
+/* a folha do relatório (PDF) continua papel branco no escuro: as cores de dentro voltam às do tema claro */
+[data-bs-theme="dark"] .rl-doc {
+  color-scheme: light;
+  --ink: #1b2a3a; --text: #1f2937; --muted: #6b7280; --border: #e5e7eb; --card: #fff; --surface-2: #f8fafc; --surface-3: #f1f5f9;
+  --primary: #0e7c66; --primary-soft: #e3f4ef;
+  --bs-body-color: #1f2937; --bs-emphasis-color: #000; --bs-secondary-color: rgba(31,41,55,.75); --bs-border-color: #e5e7eb;
+  --bs-link-color: #0e7c66; --bs-link-color-rgb: 14, 124, 102;
+  --c-blue-bg: #dbeafe; --c-blue-tx: #1d4ed8; --c-violet-bg: #ede9fe; --c-violet-tx: #6d28d9; --c-teal-bg: #ccf1e6; --c-teal-tx: #0a6655;
+  --c-amber-bg: #fef3c7; --c-amber-tx: #b45309; --c-green-bg: #dcfce7; --c-green-tx: #15803d; --c-gray-bg: #e2e8f0; --c-gray-tx: #475569;
+  --c-red-bg: #fee2e2; --c-red-tx: #b91c1c;
+}
+[data-bs-theme="dark"] .rl-doc .table { --bs-table-color: #1f2937; --bs-table-bg: transparent; --bs-table-hover-color: #1f2937; }
+[data-bs-theme="dark"] .rl-doc .text-success { color: #15803d !important; }
+[data-bs-theme="dark"] .rl-doc .text-danger { color: #b91c1c !important; }
+[data-bs-theme="dark"] .rl-doc .text-secondary, [data-bs-theme="dark"] .rl-doc .text-muted { color: #6b7280 !important; }
+[data-bs-theme="dark"] .rl-doc .fbr-sit-novo { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+[data-bs-theme="dark"] .rl-doc .fbr-sit-lido { background: #f1f5f9; color: #475569; }
+
+/* =====================================================================
+   Celular (03/12/2026): textos que quebravam uma palavra (ou letra) por linha
+   ===================================================================== */
+/* palavra comprida sem espaço (link, erro, código) quebra em vez de empurrar a tela para o lado */
+.main-content, .modal-content { overflow-wrap: break-word; }
+/* pop-up de aviso: título e a etiqueta "teste" num bloco; no celular a etiqueta desce para baixo do título */
+.aviso-cab-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.nt-lgpd a { white-space: nowrap; }
+/* títulos dos painéis do inventário: a explicação à direita desce de linha em vez de espremer o título */
+.ig-tit { flex-wrap: wrap; row-gap: 4px; }
+/* modelos de mensagem (Configurações): o nome e a chave num bloco só, que quebra inteiro */
+.accordion-button .tpl-tit { flex: 1 1 auto; min-width: 0; margin-right: 8px; }
+.ur-tag-urg { white-space: nowrap; }
+@media (max-width: 575px) {
+  /* Score de urgência: o nome do local ganha a largura toda; chamados e ícones vão para a linha de baixo */
+  .ur-loc > summary { display: grid; grid-template-columns: 12px auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; padding: 8px 10px; }
+  .ur-loc > summary .ur-seta { grid-column: 1; grid-row: 1 / span 3; }
+  .ur-loc > summary .ur-pos { grid-column: 2; grid-row: 1 / span 3; }
+  .ur-loc-tx { grid-column: 3; grid-row: 1; }
+  .ur-loc-tx b { white-space: normal; }
+  .ur-loc-n { grid-column: 3; grid-row: 2; }
+  .ur-loc-caixa { grid-column: 3; grid-row: 3; justify-content: flex-start; min-width: 0; }
+  .ur-loc-caixa:empty { display: none; }
+  .ur-loc-score { grid-column: 4; grid-row: 1 / span 3; }
+  .ur-chs { padding: 4px 8px 10px; }
+  /* cada chamado: número e prazo em cima, o título e os detalhes embaixo na largura toda, o score à direita */
+  .ur-ch { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-items: center; }
+  .ur-ch-num { grid-column: 1; grid-row: 1; }
+  .ur-ch-prazo { grid-column: 2; grid-row: 1; min-width: 0; }
+  .ur-ch-tx { grid-column: 1 / span 2; grid-row: 2; }
+  .ur-ch-tx b { white-space: normal; }
+  .ur-ch-score { grid-column: 3; grid-row: 1 / span 2; }
+  /* Painel: a tabela rola de lado, mas o título do chamado não espreme */
+  .dashboard-table td.ticket-title { min-width: 210px; }
+  /* relatório em PDF na tela do celular: margem menor e as tabelas rolam de lado em vez de espremer as colunas */
+  .rl-doc { padding: 20px 14px; }
+  .rl-doc .rl-tab { display: block; max-width: 100%; overflow-x: auto; }
+  .rl-doc .rl-tab th, .rl-doc .rl-tab td { white-space: nowrap; }
+  /* tabelas de cadastro (Materiais, Usuários, Locais...): o nome não espreme; a tabela rola de lado */
+  .mat-nome-cel { min-width: 220px; }
+  .table-responsive td > strong, .table-responsive td > a { white-space: nowrap; }
+  .table-responsive td > small { display: inline-block; min-width: 110px; }
+}
+@media print { .rl-doc .rl-tab { display: table; } .rl-doc .rl-tab th, .rl-doc .rl-tab td { white-space: normal; } }

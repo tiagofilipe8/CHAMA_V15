@@ -133,8 +133,8 @@ const AvisoPopup = (() => {
       m.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header">
           <span class="aviso-ic" aria-hidden="true"><i class="bi bi-megaphone-fill"></i></span>
-          <h5 class="modal-title" id="aviso-tit">${esc(a.titulo || 'Aviso')}</h5>
-          ${teste ? '<span class="tg tg-violet ms-2">teste: nada é registrado</span>' : ''}
+          <div class="aviso-cab-tx"><h5 class="modal-title" id="aviso-tit">${esc(a.titulo || 'Aviso')}</h5>
+            ${teste ? '<span class="tg tg-violet">teste: nada é registrado</span>' : ''}</div>
           <button type="button" class="btn-close ${trava ? 'd-none' : ''}" data-fechar aria-label="Fechar"></button>
         </div>
         <div class="modal-body">

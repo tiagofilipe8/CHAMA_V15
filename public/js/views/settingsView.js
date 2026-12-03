@@ -1622,7 +1622,7 @@ Views.adminSettings = async function adminSettings(el) {
       const cur = customTpl[k] || DEFAULT_TPL[k];
       const isCustom = !!customTpl[k];
       return `<div class="accordion-item">
-        <h2 class="accordion-header"><button class="accordion-button ${idx? 'collapsed':''}" type="button" data-bs-toggle="collapse" data-bs-target="#tpl-${idx}">${esc(DEFAULT_TPL[k].label)} <small class="text-muted ms-2">${esc(k)}</small>${isCustom ? ' <span class="badge text-bg-warning ms-2">personalizado</span>' : ''}</button></h2>
+        <h2 class="accordion-header"><button class="accordion-button ${idx? 'collapsed':''}" type="button" data-bs-toggle="collapse" data-bs-target="#tpl-${idx}"><span class="tpl-tit">${esc(DEFAULT_TPL[k].label)} <small class="text-muted ms-1">${esc(k)}</small>${isCustom ? ' <span class="badge text-bg-warning ms-1">personalizado</span>' : ''}</span></button></h2>
         <div id="tpl-${idx}" class="accordion-collapse collapse ${idx===0?'show':''}" data-bs-parent="#tpl-accordion">
           <div class="accordion-body">
             <div class="mb-2"><label class="form-label small">Título (WhatsApp/In-app)</label><input class="form-control form-control-sm" data-k="${esc(k)}" data-f="title" value="${esc(cur.title)}"></div>

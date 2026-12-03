@@ -50,14 +50,19 @@ Views.tickets = async function tickets(el, opts = {}) {
 
   const prefKey = opts.watching ? 'watching' : opts.team ? 'team' : opts.mine ? 'mine' : 'main';
   const prefs = Object.assign({
-    view: 'board', group: 'status', sort: 'urgency', q: '',
+    view: 'board', group: 'status', sort: 'urgency', q: '', qTag: '',
     locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false,
   }, loadBoardPrefs(prefKey));
   if (!Array.isArray(prefs.entities)) prefs.entities = [];
   // link com busca pronta (ex.: #/tickets?busca=SGO Postos, vindo da tela da integração)
   const paramsLink = new URLSearchParams(location.hash.split('?')[1] || '');
   const buscaLink = paramsLink.get('busca');
-  if (buscaLink !== null) prefs.q = buscaLink;
+  // (03/12/2026) Trocou de menu com algo escrito na lupa: ao voltar, a lupa vem vazia e a busca vira uma tag de filtro
+  //   ao lado do botão Filtros (continua filtrando; o × tira). Escrever uma busca nova substitui a tag.
+  if (typeof prefs.qTag !== 'string') prefs.qTag = '';
+  if (prefs.q) { prefs.qTag = prefs.q; prefs.q = ''; saveBoardPrefs(prefKey, prefs); }
+  // link com busca pronta: a busca do link vai na lupa e substitui a tag antiga
+  if (buscaLink !== null) { prefs.q = buscaLink; prefs.qTag = ''; }
   // link que já abre numa vista (ex.: o atalho do calendário no Painel: #/tickets?vista=calendario)
   const vistaLink = { calendario: 'calendar', lista: 'list', quadro: 'board' }[paramsLink.get('vista')];
   if (vistaLink) prefs.view = vistaLink;
@@ -128,8 +133,20 @@ Views.tickets = async function tickets(el, opts = {}) {
     $('#tb-toggle').setAttribute('aria-expanded', String(prefs.filtrosAbertos));
     save();
   });
-  const paintView = () => el.querySelectorAll('.seg button').forEach((b) =>
-    b.classList.toggle('active', b.dataset.view === prefs.view));
+  // (03/12/2026) Os filtros acompanham a vista: só aparece o que muda a vista escolhida.
+  //   Colunas (situação, urgência, localização): só no Quadro. Ordenar: Quadro e Lista (o calendário põe cada chamado
+  //   no dia dele). Técnico, Encerrados, Urgência, Empresa e Localização valem nas três.
+  const SO_NA_VISTA = { 'f-group': ['board'], 'f-sort': ['board', 'list'] };
+  const filtrosDaVista = () => {
+    Object.entries(SO_NA_VISTA).forEach(([id, vistas]) => {
+      const c = $(`#${id}`);
+      if (c) c.classList.toggle('d-none', !vistas.includes(prefs.view));
+    });
+  };
+  const paintView = () => {
+    el.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('active', b.dataset.view === prefs.view));
+    filtrosDaVista();
+  };
   paintView();
   el.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
     prefs.view = b.dataset.view; save(); paintView(); render();
@@ -141,7 +158,13 @@ Views.tickets = async function tickets(el, opts = {}) {
   let qTimer;
   $('#f-q').addEventListener('input', (e) => {
     clearTimeout(qTimer);
-    qTimer = setTimeout(() => { prefs.q = e.target.value.trim(); save(); render(); }, 200);
+    qTimer = setTimeout(() => {
+      prefs.q = e.target.value.trim();
+      const tinhaTag = !!prefs.qTag;
+      if (prefs.q && tinhaTag) prefs.qTag = '';   // uma busca de cada vez: a nova substitui a tag
+      save(); render();
+      if (prefs.q && tinhaTag) pintarAtivos();
+    }, 200);
   });
 
   function chip(active, label, attrs, tone) {
@@ -204,6 +227,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     const nomeEnt = (id) => ((all.find((t) => String(t.entity_id) === id) || {}).entity_name
       || (locs.find((l) => String(l.entity_id) === id) || {}).entity_name || 'Empresa');
     const ativos = [
+      ...(prefs.qTag ? [{ tipo: 'busca', id: '', txt: `“${prefs.qTag}”`, icone: 'bi-search' }] : []),
       ...prefs.impacts.map((id) => ({ tipo: 'impact', id, txt: nomeLv(id) })),
       ...prefs.entities.map((id) => ({ tipo: 'ent', id, txt: nomeEnt(id) })),
       ...prefs.locations.map((id) => ({ tipo: 'loc', id, txt: nomeLoc(id) })),
@@ -211,10 +235,11 @@ Views.tickets = async function tickets(el, opts = {}) {
       ...(prefs.showClosed ? [{ tipo: 'closed', id: '', txt: 'Com encerrados' }] : []),
     ];
     $('#tb-n').textContent = ativos.length ? String(ativos.length) : '';
-    $('#tb-ativos').innerHTML = ativos.map((a) => `<button type="button" class="tb-ativo" data-tipo="${a.tipo}" data-id="${esc(a.id)}" title="Tirar este filtro">${esc(a.txt)} <i class="bi bi-x"></i></button>`).join('')
+    $('#tb-ativos').innerHTML = ativos.map((a) => `<button type="button" class="tb-ativo${a.tipo === 'busca' ? ' tb-ativo-busca' : ''}" data-tipo="${a.tipo}" data-id="${esc(a.id)}" title="${a.tipo === 'busca' ? 'Busca: tirar' : 'Tirar este filtro'}">${a.icone ? `<i class="bi ${a.icone}"></i> ` : ''}${esc(a.txt)} <i class="bi bi-x"></i></button>`).join('')
       + (ativos.length > 1 ? '<button type="button" class="tb-limpar" id="tb-limpar">limpar</button>' : '');
     el.querySelectorAll('.tb-ativo').forEach((b) => b.addEventListener('click', () => {
       const { tipo, id } = b.dataset;
+      if (tipo === 'busca') prefs.qTag = '';
       if (tipo === 'impact') toggle(prefs.impacts, id);
       if (tipo === 'ent') toggle(prefs.entities, id);
       if (tipo === 'loc') toggle(prefs.locations, id);
@@ -224,7 +249,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     }));
     $('#tb-limpar')?.addEventListener('click', () => {
       const recarrega = !!prefs.assigned || prefs.showClosed;
-      prefs.impacts = []; prefs.entities = []; prefs.locations = []; prefs.assigned = ''; prefs.showClosed = false;
+      prefs.impacts = []; prefs.entities = []; prefs.locations = []; prefs.assigned = ''; prefs.showClosed = false; prefs.qTag = '';
       if ($('#f-assigned')) $('#f-assigned').value = '';
       $('#f-closed').checked = false;
       save();
@@ -253,8 +278,10 @@ Views.tickets = async function tickets(el, opts = {}) {
 
   function filtered() {
     const q = prefs.q.toLowerCase();
+    const qTag = String(prefs.qTag || '').toLowerCase();
+    const texto = (t) => `${t.number} ${t.numero_antigo || ''} ${t.title} ${t.requester_name || ''} ${t.origem ? ORIGEM_SGO[t.origem] || '' : ''} ${t.id_externo || ''}`.toLowerCase();
     return all.filter((t) =>
-      (!q || `${t.number} ${t.numero_antigo || ''} ${t.title} ${t.requester_name || ''} ${t.origem ? ORIGEM_SGO[t.origem] || '' : ''} ${t.id_externo || ''}`.toLowerCase().includes(q))
+      (!q || texto(t).includes(q)) && (!qTag || texto(t).includes(qTag))
       && (!prefs.impacts.length || prefs.impacts.includes(String(t.impact_id)))
       && (!prefs.entities.length || prefs.entities.includes(String(t.entity_id)))
       && (!prefs.locations.length || prefs.locations.includes(t.location_id ? String(t.location_id) : 'none')))
