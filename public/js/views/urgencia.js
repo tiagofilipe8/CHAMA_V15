@@ -151,10 +151,17 @@ const Urgencia = (() => {
   const podeMontarRota = () => { const x = API.user || {}; return Roles.isMaster(x) || (Roles.can(x, 'dashboard.view') && ['admin', 'moderator', 'technician'].includes(x.role) && (Roles.can(x, 'ticket.work') || Roles.can(x, 'ticket.assign'))); };
 
   // ---------------- Score de urgência ----------------
-  async function pagina(el) {
-    el.innerHTML = spinner();
+  // opts.silent: recarga pelo aviso em tempo real (sem o "carregando" e sem perder a rolagem)
+  async function pagina(el, opts = {}) {
+    const rolagem = [document.scrollingElement, el].map((x) => (x ? x.scrollTop : 0));
+    if (!opts.silent) el.innerHTML = spinner();
     let d;
-    try { d = await API.get('/dashboard/urgencia'); } catch (e) { el.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
+    try { d = await API.get('/dashboard/urgencia'); } catch (e) {
+      if (!opts.silent) el.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle');
+      return; // na recarga silenciosa, sem rede: fica o que já estava na tela
+    }
+    if (opts.silent && location.hash !== '#/urgencia') return; // a pessoa já saiu da tela
+    if (opts.silent) requestAnimationFrame(() => { if (document.scrollingElement) document.scrollingElement.scrollTop = rolagem[0]; el.scrollTop = rolagem[1]; });
     const max = Math.max(1, ...d.locais.map((l) => l.score));
     el.innerHTML = `
       ${regrasHtml(d.regras)}

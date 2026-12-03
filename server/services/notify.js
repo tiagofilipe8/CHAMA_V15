@@ -280,6 +280,11 @@ async function resolveTemplate(eventKey, vars, statusOverride) {
 
 async function ticketCreated(ticket, socketTicket) {
   const s = socketTicket || await summary(ticket);
+  // tempo real primeiro: a equipe vê o chamado novo na hora, sem esperar os e-mails e WhatsApps abaixo
+  //   (são enviados um a um; com o e-mail lento, o aviso chegava atrasado ou nem chegava) (03/12/2026)
+  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:new', s);
+  realtime.emitToUsers([ticket.requester_id], 'ticket:new', s);
+  if (ticket.entity_id) realtime.emitToEntities([ticket.entity_id], 'ticket:new', s);
   const templates = await loadTemplates();
   const support = (await getAdminsAndTechs()).filter((u) => String(u.id) !== String(ticket.requester_id));
   const vars = buildVars(s);
@@ -303,9 +308,6 @@ async function ticketCreated(ticket, socketTicket) {
       ticketMsg: s,
     });
   }
-  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:new', s);
-  realtime.emitToUsers([ticket.requester_id], 'ticket:new', s);
-  if (ticket.entity_id) realtime.emitToEntities([ticket.entity_id], 'ticket:new', s);
 }
 
 async function statusChanged(ticket, actor, newStatus) {

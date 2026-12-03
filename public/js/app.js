@@ -629,25 +629,32 @@ function connectSocket() {
       if (location.hash === '#/dashboard') Views.dashboard(document.getElementById('view'), { silent: true });
     }, 1500);
   };
-  socket.on('ticket:new', () => sincronizarAvisos());
-  socket.on('ticket:update', () => sincronizarAvisos());
+  // o Score de urgência aberto: recarrega sem piscar (várias mudanças seguidas = uma recarga só)
+  let esperaUrgencia = null;
+  const atualizarUrgencia = () => {
+    clearTimeout(esperaUrgencia);
+    esperaUrgencia = setTimeout(() => {
+      if (location.hash === '#/urgencia' && !document.querySelector('.modal.show')) Views.urgencia(document.getElementById('view'), { silent: true });
+    }, 1500);
+  };
+  // chamado novo ou alterado: a tela aberta se atualiza sozinha (Painel, o próprio chamado, as listas de
+  //   chamados com ou sem busca no endereço, e o Score de urgência). Antes, o chamado NOVO só avisava e
+  //   atualizava o menu: na lista de Chamados da equipe ele só aparecia ao recarregar a página (03/12/2026).
+  const atualizarTela = (tk) => {
+    if (location.hash === '#/dashboard') atualizarPainel();
+    else if (tk && tk.id && location.hash === `#/tickets/${tk.id}`) atualizarChamadoAberto(tk.id);
+    else if (/^#\/(tickets|team-tickets|mine)(\?.*)?$/.test(location.hash) && Views.tickets.refresh) Views.tickets.refresh();
+    else if (location.hash === '#/urgencia') atualizarUrgencia();
+  };
   socket.on('ticket:new', (tk) => {
-    if (location.hash === '#/dashboard') {
-      Voice.announceNewTicket(tk);
-      atualizarPainel();
-    } else {
-      toast(`Novo chamado ${tk.number} — ${tk.title}`, 'success');
-    }
+    sincronizarAvisos();
+    if (location.hash === '#/dashboard') Voice.announceNewTicket(tk);
+    else toast(`Novo chamado ${tk.number} — ${tk.title}`, 'success');
+    atualizarTela(tk);
   });
-
   socket.on('ticket:update', (tk) => {
-    if (location.hash === '#/dashboard') {
-      atualizarPainel();
-    } else if (location.hash === `#/tickets/${tk.id}`) {
-      atualizarChamadoAberto(tk.id);
-    } else if (/^#\/(tickets|team-tickets|watching|mine)$/.test(location.hash) && Views.tickets.refresh) {
-      Views.tickets.refresh();
-    }
+    sincronizarAvisos();
+    atualizarTela(tk);
   });
 
   socket.on('chat:message', (m) => Chat.chegou(m));
