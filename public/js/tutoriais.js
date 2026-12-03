@@ -3,6 +3,8 @@
 //   Só apontam e explicam: não salvam nada. Seguem os fluxos de 02/12/2026 (Separar → Iniciar rota → Entregue,
 //   Estoque de T.I. no Inventário, Estoque da ORCIM na aba dela). Quando a parte não está na tela (ex.: ainda não
 //   tem chamado), o balão explica do mesmo jeito.
+// (03/12/2026) Mais passos e mais processos. Quando o tutorial precisa de um chamado (ou de uma rota) e a pessoa não
+//   tem nenhum que sirva, entra um exemplo de mentira só na tela dela (exemplo.js); nada é salvo e ele some ao sair.
 // ---------------------------------------------------------------
 (() => {
   const def = (id, passos) => Ajuda.registrar(id, (nome) => Tutorial.rodar(nome, passos));
@@ -10,15 +12,26 @@
   const clicar = (sel) => () => { const e = document.querySelector(sel); if (e) e.click(); };
   // clica só se a parte ainda não estiver aberta
   const abrirSe = (aberto, sel) => () => { if (!vis(document.querySelector(aberto))) clicar(sel)(); };
-  const link = (sel) => () => document.querySelector(sel)?.getAttribute('href') || null;
   const meus = () => document.getElementById('nav-mine')?.getAttribute('href') || '#/mine';
-  // a linha da lista (ou o cartão do quadro) leva o número do chamado em data-id
-  const primeiroChamado = () => { const r = document.querySelector('#tickets-body [data-id]'); return r ? `#/tickets/${r.dataset.id}` : null; };
-  const primeiraRota = link('#ro-corpo a[href^="#/rotas/"]:not([href="#/rotas/nova"])');
   // a ficha aberta (de um tutorial anterior) esconde a lista de locais em telas menores
   const fecharFicha = () => { if (window.ItemJanela && ItemJanela.aberta && ItemJanela.aberta()) ItemJanela.fechar(); };
   const abrirFicha = () => { if (!document.querySelector('.ij.ij-lado')) document.querySelector('#ig-dois .ig-slot:not(.vazio)')?.click(); };
   const abrirPedidos = () => { const b = document.querySelector('[data-abrir-todos="abrir"]'); if (b && !b.hidden) b.click(); else if (!document.querySelector('.pd-acc[open]')) document.querySelector('.pd-acc > summary')?.click(); };
+  // um chamado de verdade que sirva para o passo (filtro) ou, se não tiver, o de exemplo naquele estado
+  const chamadoEx = (filtro, qual = 'novo') => () => Exemplo.chamado(filtro, qual);
+  const eu = () => (API.user || {}).id;
+  const aberto = (t) => [1, 2, 3, 4].includes(Number(t.status));
+  const comigo = (t) => String(t.assigned_user_id || '') === String(eu()) && [2, 3].includes(Number(t.status));
+  const meu = (t) => String(t.requester_id || '') === String(eu());
+  // a lista com o exemplo, se a pessoa ainda não tiver nenhum chamado nela
+  //   (se a pessoa já está nessa tela, ela é refeita para o exemplo entrar)
+  const listaEx = (dest, qual = 'novo') => async () => {
+    await Exemplo.ligar(qual);
+    const d = typeof dest === 'function' ? dest() : dest;
+    if (String(location.hash).split('?')[0] === String(d).split('?')[0] && typeof router === 'function') await router();
+    return d;
+  };
+  const rotaEx = () => Exemplo.rota();
   const INV = '#/inventario-teste/inventario';
   const ORC = '#/inventario-teste/orcim';
 
@@ -31,29 +44,43 @@
     { alvo: '#fb-enviar', titulo: 'Enviar', texto: 'Pode mandar quantos quiser.' },
   ]);
   def('feedback-ler', [
-    { ir: '#/feedback', alvo: '.fb-lista-card', titulo: 'Os feedbacks', texto: 'Tudo o que mandaram, do mais novo para o mais velho, com quem mandou e a tela. Cada um novo também chega no sininho.' },
-    { alvo: '[data-fb-sit]', titulo: 'Não lidos ou todos', texto: 'Marque como lido o que você já viu; o número no menu mostra os não lidos.' },
+    { ir: '#/feedback', alvo: '.fb-lista-card', titulo: 'Os feedbacks', texto: 'Tudo o que mandaram, do mais novo para o mais velho, com quem mandou, o perfil, o local e a tela em que estava. Cada um novo também chega no sininho.' },
+    { alvo: ['.fb-filtro', '[data-fb-sit]'], titulo: 'Filtrar pela situação', texto: '<b>Novos</b> (o número no menu), <b>Em análise</b>, <b>Implementados</b>, <b>Recusados</b>, <b>Lidos</b> e <b>Todos</b>, com quantos tem em cada.' },
+    { alvo: ['.fb-versao', '.fb-lista-card'], titulo: 'A versão do sistema', texto: 'Cada feedback guarda a versão e a data da atualização em que foi escrito: dá para saber se já era a versão com a correção.', falta: 'A versão aparece em cada feedback recebido.' },
+  ]);
+  def('feedback-situacao', [
+    { ir: '#/feedback', alvo: ['.fb-marcar', '.fb-lista-card'], titulo: 'Marcar a situação', texto: '<b>Lido</b> (vi), <b>Em análise</b> (vamos ver), <b>Implementado</b> (já está no sistema) ou <b>Recusado</b> (não vai ser feito). Clicar de novo na situação marcada volta para Novo.', falta: 'Os botões aparecem em cada feedback recebido.' },
+    { alvo: ['.fb-item .tg:last-of-type', '.fb-lista-card'], titulo: 'Quem marcou e quando', texto: 'Passe o mouse na situação para ver quem marcou e quando. Quem mandou não recebe resposta: é só para organizar a equipe.' },
+    { ir: '#/admin/settings', alvo: '#s-feedback', titulo: 'Ligar e desligar o menu', texto: 'Em <b>Configurações</b>, o menu de feedback liga e desliga. Desligado, some para todos e fica só para você ler o que já chegou: nada é apagado.' },
   ]);
 
   // ---------- Abrir chamado ----------
   def('chamado-abrir', [
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
-    { alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece com o problema: computador, internet, impressora, acesso...' },
-    { alvo: '#nt-desc', titulo: 'Conte o que aconteceu', texto: 'Com as suas palavras: o que aconteceu, desde quando e o que você já tentou.' },
-    { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b>. A TI atende primeiro o que está parado.' },
-    { alvo: '#nt-step-4', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe.' },
-    { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A equipe de TI recebe na hora. Você acompanha em <b>Meus chamados</b>.' },
+    { alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
+    { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
+    { alvo: ['#nt-pick-photo', '#nt-pick-files'], titulo: 'Foto ajuda muito', texto: 'Uma foto da tela com erro ou do equipamento já adianta o atendimento.' },
+    { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b> (não dá para trabalhar ou vender). A TI atende primeiro o que está parado: use Operação parada só quando for mesmo.' },
+    { alvo: '#nt-step-4', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe. O calendário mostra os dias mais cheios da TI.' },
+    { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A equipe de TI recebe na hora e você recebe o número do chamado. Acompanhe em <b>Meus chamados</b>: cada novidade acende o sininho.' },
+  ]);
+  def('chamado-depois', [
+    { ir: listaEx(meus), alvo: ['#tickets-body [data-id]', '#tickets-body'], titulo: 'O seu chamado', texto: 'Depois de enviar, ele aparece aqui como <b>Novo</b>. Clique para abrir.' },
+    { ir: chamadoEx((t) => meu(t) && aberto(t), 'comigo'), alvo: '.resp-card', titulo: 'Quem está cuidando', texto: 'A empresa, o técnico e a situação. <b>Novo</b> → <b>Atribuído</b> (um técnico pegou) → <b>Em andamento</b> → <b>Resolvido</b> → <b>Fechado</b>.' },
+    { alvo: '.conversa-card', titulo: 'A conversa', texto: 'Tudo o que a TI escreveu e o que você respondeu. A aba <b>Alterações</b> mostra o que mudou no chamado.' },
+    { alvo: ['#act-encerrar-usuario', '.conversa-card'], titulo: 'Resolveu sozinho?', texto: '<b>Resolvi / não preciso mais</b> encerra o chamado dizendo o motivo, para a TI não ir à toa.' },
   ]);
   def('chamado-material', [
     { ir: '#/new', alvo: '.nt-cat-mat', titulo: 'Requisição de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Requisição de materiais</b>.' },
-    { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Não achou? <b>Sugerir um item</b>.' },
+    { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>: a TI avalia.' },
+    { alvo: '#nt-desc', titulo: 'Observação', texto: 'Opcional: modelo, cor, para quem é... O texto vai junto do pedido.' },
     { alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
   ]);
   def('chamado-manutencao', [
     { ir: '#/new', alvo: '.nt-cat-manut', titulo: 'Solicitar manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Solicitar manutenção</b>.' },
     { antes: abrirSe('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em Requisição de materiais.' },
-    { alvo: '#nt-desc', titulo: 'O que está acontecendo', texto: 'Tela quebrada, não liga, precisa de revisão...' },
-    { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A TI busca o equipamento numa rota, conserta e devolve. Você acompanha em <b>Meus pedidos › Pedidos de manutenção</b>.' },
+    { alvo: '#nt-desc', titulo: 'O que está acontecendo', texto: 'Tela quebrada, não liga, precisa de revisão... Se puder, mande uma foto.' },
+    { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A TI busca o equipamento numa rota, conserta e devolve. Você acompanha em <b>Meus pedidos › Pedidos de manutenção</b>: a buscar, retirado, em conserto, pronto, voltando e devolvido.' },
   ]);
   def('chamado-anexos', [
     { ir: '#/new', alvo: '#nt-pick-photo', titulo: 'Tirar foto', texto: 'No celular, tira a foto do problema na hora (a tela com erro, o cabo solto...).' },
@@ -62,19 +89,30 @@
 
   // ---------- Meus chamados ----------
   def('meus-acompanhar', [
-    { ir: meus, alvo: '#tickets-body', titulo: 'Os seus chamados', texto: 'Cada um com a situação: Novo, Atribuído, Em andamento, Em pausa, Resolvido ou Fechado.' },
+    { ir: listaEx(meus), alvo: '#tickets-body', titulo: 'Os seus chamados', texto: 'Cada um com a situação: Novo, Atribuído, Em andamento, Em pausa, Resolvido ou Fechado. O sininho no menu acende quando algum muda.' },
     { alvo: '[data-view="calendar"]', titulo: 'Calendário', texto: 'Os chamados pelo dia em que você precisa. O sininho marca o que mudou desde a última vez.' },
     { alvo: '#tb-toggle', titulo: 'Filtros', texto: 'Por situação, urgência e local.' },
   ]);
   def('meus-conversa', [
-    { ir: meus, alvo: '#tickets-body', titulo: 'Abra o chamado', texto: 'Clique no chamado para ver a conversa com a TI.' },
-    { ir: primeiroChamado, alvo: '#msg-content', titulo: 'Escreva aqui', texto: 'Responda o que a TI perguntou ou conte uma novidade.', falta: 'Abra um chamado seu para ver a conversa.' },
-    { alvo: ['#td-add-photo', '#td-add-att'], titulo: 'Foto e arquivo', texto: 'Mande a foto ou o arquivo que a TI pediu.' },
+    { ir: listaEx(meus, 'comigo'), alvo: '#tickets-body', titulo: 'Abra o chamado', texto: 'Clique no chamado para ver a conversa com a TI.' },
+    { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: '.conversa-card', titulo: 'A conversa', texto: 'As mensagens da TI e as suas, da mais antiga para a mais nova. As novas piscam de amarelo.' },
+    { alvo: '#msg-content', titulo: 'Escreva aqui', texto: 'Responda o que a TI perguntou ou conte uma novidade. <b>@</b> cita uma pessoa; <b>#</b> cita outro chamado.' },
+    { alvo: ['#td-add-photo', '#td-add-att'], titulo: 'Foto e arquivo', texto: 'Mande a foto ou o arquivo que a TI pediu (até 15 MB cada).' },
     { alvo: '#btn-send-msg', titulo: 'Enviar', texto: 'O técnico é avisado na hora.' },
+    { alvo: ['[data-aba="alteracoes"]', '.td-abas'], titulo: 'Alterações', texto: 'Aqui fica o que mudou no chamado: situação, técnico, previsão, itens.' },
   ]);
   def('meus-avaliar', [
-    { ir: meus, alvo: '#tickets-body', titulo: 'Chamado resolvido', texto: 'Quando a TI resolve, o chamado fica <b>Resolvido</b> esperando você.' },
-    { ir: primeiroChamado, alvo: ['#act-approve', '#act-reopen'], titulo: 'Aprovar e fechar', texto: 'Resolveu? <b>Aprovar e fechar</b>, com a nota do atendimento. Não resolveu? <b>Reprovar</b>. Já fechado e o problema voltou? <b>Reabrir</b> (até 3 dias).', falta: 'Os botões aparecem quando um chamado seu está Resolvido.' },
+    { ir: chamadoEx((t) => meu(t) && Number(t.status) === 5 && t.approval_status === 'pending', 'aprovar'), alvo: ['.pending-box', '#act-approve'], titulo: 'A TI resolveu', texto: 'Quando a TI resolve, o chamado fica <b>Resolvido</b> esperando você conferir, com o que foi feito.' },
+    { alvo: ['#act-approve', '.pending-box'], titulo: 'Aprovar e fechar', texto: 'Resolveu? <b>Aprovar e fechar</b>, com a nota do atendimento. Dá para escrever um complemento antes.' },
+    { alvo: ['#act-reject', '.pending-box'], titulo: 'Não resolveu', texto: '<b>Reprovar</b> devolve para o técnico, com o que ainda está errado.' },
+  ]);
+  def('meus-encerrar', [
+    { ir: chamadoEx((t) => meu(t) && aberto(t), 'novo'), alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'Resolvi / não preciso mais', texto: 'Se o problema sumiu, você resolveu sozinho, abriu por engano ou é repetido, encerre aqui: a TI não vai à toa.', falta: 'O botão aparece nos chamados abertos por você.' },
+    { alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'O motivo', texto: 'Escolha o motivo (resolvi sozinho, já foi resolvido, aberto por engano, repetido, não preciso mais) e, se for o caso, conte como resolveu.' },
+  ]);
+  def('meus-reabrir', [
+    { ir: chamadoEx((t) => meu(t) && Number(t.status) === 6 && !t.closed_by_requester && t.reopen_until && new Date(t.reopen_until) > new Date(), 'fechado'), alvo: ['#act-reopen', '.resp-card'], titulo: 'O problema voltou?', texto: 'Até 3 dias depois de fechado, <b>Não resolveu? Reabrir</b> devolve o chamado para a TI, com o que aconteceu.', falta: 'O botão aparece em chamados seus fechados há menos de 3 dias.' },
+    { alvo: '.conversa-card', titulo: 'Depois do prazo', texto: 'Passou dos 3 dias: abra um chamado novo e cite o número do antigo (com <b>#</b>) na descrição.' },
   ]);
 
   // ---------- Meus pedidos ----------
@@ -93,15 +131,17 @@
 
   // ---------- Em atendimento ----------
   def('atend-comecar', [
-    { ir: '#/atendimento', alvo: '.at-atual', titulo: 'O que você está atendendo', texto: 'O chamado que você está atendendo agora. A equipe vê no Painel o que cada um está fazendo.' },
-    { alvo: ['.at-atender', '.at-pagina > .card:nth-child(2)'], titulo: 'Atender agora', texto: 'Escolha o próximo na lista (do mais urgente para o menos) e clique em <b>Atender agora</b>. Novo ou Atribuído passa para Em andamento.' },
+    { ir: listaEx('#/atendimento', 'comigo'), alvo: '.at-atual', titulo: 'O que você está atendendo', texto: 'O chamado que você está atendendo agora. A equipe vê no Painel o que cada um está fazendo.' },
+    { alvo: ['.at-atender', '.at-pagina > .card:nth-child(2)'], titulo: 'Os seus chamados', texto: 'Os que estão com você, do mais urgente (Operação parada) para o menos, com o prazo de cada um.' },
+    { alvo: ['.at-atender', '.at-pagina > .card:nth-child(2)'], titulo: 'Atender agora', texto: 'Clique em <b>Atender agora</b> no próximo. Novo ou Atribuído passa para <b>Em andamento</b> e o menu mostra o número que você está atendendo.' },
   ]);
   def('atend-pausar', [
     { ir: '#/atendimento', alvo: ['#at-parar', '.at-atual'], titulo: 'Pausar', texto: '<b>Pausar</b> para de contar o atendimento. Para voltar, <b>Atender agora</b> no mesmo chamado.', falta: 'O botão aparece quando você está atendendo um chamado.' },
   ]);
   def('atend-fechar', [
-    { ir: '#/atendimento', alvo: ['.at-atual a.btn', '.at-atual'], titulo: 'Abra o chamado', texto: 'Abra o chamado que você está atendendo.' },
-    { ir: link('.at-atual a[href^="#/tickets/"]'), alvo: '#act-resolve', titulo: 'Resolver ou fechar', texto: 'Conte o que foi feito e avalie quem abriu (perguntas rápidas). Quem abriu confirma e dá a nota; se não resolveu, reabre em até 3 dias.', falta: 'Abra o chamado que você está atendendo para ver o botão.' },
+    { ir: chamadoEx(comigo, 'comigo'), alvo: '#act-resolve', titulo: 'Resolver ou fechar', texto: 'No chamado que está com você, <b>Fechar chamado</b> (ou <b>Resolver chamado</b>, se o seu perfil pede a aprovação de quem abriu).' },
+    { alvo: ['#act-resolve', '.resp-card'], titulo: 'O que vai junto', texto: 'O que foi feito (quem abriu lê), a causa do problema (vai para o relatório de Causas) e a nota de quem abriu, em perguntas rápidas.' },
+    { alvo: '.resp-card', titulo: 'Depois de fechar', texto: 'Quem abriu é avisado e ainda pode reabrir em até 3 dias. Se pediu aprovação, o chamado fica <b>Resolvido</b> até a pessoa aprovar.' },
   ]);
 
   // ---------- Chamados ----------
@@ -110,13 +150,35 @@
     { alvo: '#tb-toggle', titulo: 'Filtros', texto: 'Situação, urgência, local e técnico.' },
   ]);
   def('tickets-assumir', [
-    { ir: '#/tickets', alvo: '#tickets-body', titulo: 'Os novos', texto: 'Os chamados <b>Novos</b> ainda não têm técnico.' },
-    { ir: primeiroChamado, alvo: ['#act-take', '#act-assign'], titulo: 'Assumir ou passar', texto: '<b>Assumir</b> fica com você; <b>Escolher</b> passa para outro técnico.', falta: 'Abra um chamado novo para ver os botões.' },
+    { ir: listaEx('#/tickets'), alvo: ['#nav-chamados .nav-novos', '#tickets-body'], titulo: 'Os novos', texto: 'O número no menu (<b>N novos</b>) mostra os chamados que ainda não têm técnico. Eles aparecem sozinhos na lista quando alguém abre.' },
+    { ir: chamadoEx((t) => Number(t.status) === 1 && !t.assigned_user_id, 'novo'), alvo: ['#act-take', '#act-assign', '.resp-card'], titulo: 'Assumir ou passar', texto: '<b>Assumir</b> fica com você; <b>Escolher</b> passa para outro técnico, que é avisado.', falta: 'Os botões aparecem para quem pode pegar ou distribuir chamados.' },
+    { alvo: ['[data-bs-target="#modal-edit"]', '.resp-card'], titulo: 'Triagem', texto: 'Antes de começar, confira a categoria, a urgência, o local e o equipamento em <b>Triagem / editar</b>.' },
+  ]);
+  def('tickets-triagem', [
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['[data-bs-target="#modal-edit"]', '.resp-card'], titulo: 'Triagem / editar', texto: 'Corrija o que veio errado: categoria, urgência, local, previsão, equipamento, título e descrição.', falta: 'O botão aparece para quem faz a triagem.' },
+    { alvo: '.resp-card', titulo: 'A urgência manda na fila', texto: 'Operação parada passa na frente de tudo e acende o fogo do Score de urgência. Requisição vai por último.' },
+    { alvo: ['.td-abas', '.conversa-card'], titulo: 'Fica registrado', texto: 'Toda mudança entra em <b>Alterações</b>, com quem mudou e quando. Pedido do SGO avisa o SGO do que mudou.' },
+  ]);
+  def('tickets-conversa', [
+    { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: '#msg-content', titulo: 'Falar com quem abriu', texto: 'Pergunte o que precisa: quem abriu é avisado e responde no próprio chamado. <b>@</b> cita alguém da equipe.' },
+    { alvo: ['#msg-internal', '#msg-content'], titulo: 'Nota interna', texto: 'Marque <b>Nota interna</b> para escrever só para a equipe: quem abriu (e o SGO) nunca vê.', falta: 'A nota interna aparece para quem é da equipe.' },
+    { alvo: ['.tl-internal', '.conversa-card'], titulo: 'Como aparece', texto: 'A nota interna fica com o cadeado e o fundo cinza na conversa.' },
+  ]);
+  def('tickets-situacao', [
+    { ir: chamadoEx(comigo, 'comigo'), alvo: ['[data-bs-target="#modal-status"]', '.resp-card'], titulo: 'Mudar a situação', texto: 'Em <b>Responsáveis</b>, <b>Alterar</b> muda a situação (Atribuído, Em andamento...) com um comentário.' },
+    { alvo: ['#act-pause', '.resp-card'], titulo: 'Pausar', texto: '<b>Pausar</b> quando depende de peça, fornecedor, de quem abriu ou de uma visita: diga o motivo e até quando. Em pausa não conta no Score de urgência.' },
+    { alvo: ['#act-resolve', '.resp-card'], titulo: 'Fechar', texto: 'Quando terminar, <b>Fechar chamado</b> com o que foi feito e a causa.' },
   ]);
   def('tickets-vistas', [
-    { ir: '#/tickets', alvo: '[data-view="list"]', titulo: 'Lista', texto: 'Uma linha por chamado, para achar rápido.' },
-    { alvo: '[data-view="board"]', titulo: 'Quadro', texto: 'Uma coluna por situação.' },
-    { alvo: '[data-view="calendar"]', titulo: 'Calendário', texto: 'Os chamados pelo dia em que precisam ficar prontos.' },
+    { ir: listaEx('#/tickets'), alvo: '[data-view="list"]', titulo: 'Lista', texto: 'Uma linha por chamado, para achar rápido.' },
+    { alvo: '[data-view="board"]', titulo: 'Quadro', texto: 'Uma coluna por situação. Arraste o cartão para outra coluna para mudar o chamado (no celular, segure antes de arrastar).' },
+    { alvo: '[data-view="calendar"]', titulo: 'Calendário', texto: 'Os chamados pelo dia em que precisam ficar prontos, com a cor da urgência.' },
+    { alvo: '#tb-toggle', titulo: 'Filtros e ordem', texto: 'Por urgência, empresa, local, técnico e os fechados. A tela lembra a vista e os filtros da última vez.' },
+  ]);
+  def('tickets-sgo', [
+    { ir: '#/tickets?busca=SGO', alvo: ['#tickets-body', '#f-q'], titulo: 'Pedidos que vêm do SGO', texto: 'Os gerentes pedem TI pelo SGO e o chamado chega aqui com o selo <b>SGO Postos</b> ou <b>SGO Restaurantes</b>, no nome do usuário do local.' },
+    { alvo: ['#tickets-body [data-id]', '#tickets-body'], titulo: 'Quem pediu', texto: 'No chamado, o aviso no topo traz o gerente, o telefone, o pedido, o local e o CNPJ que o SGO mandou.', falta: 'Ainda não chegou pedido do SGO.' },
+    { alvo: ['#tickets-body', '#view'], titulo: 'Chamado perdido', texto: 'Se o CNPJ não bate com nenhum local, o chamado entra <b>sem local</b> (com o selo): a TI escolhe o local dentro dele e pode gravar o CNPJ para os próximos pedidos caírem direto.' },
   ]);
   def('tickets-calendario', [
     { ir: '#/tickets', antes: clicar('[data-view="calendar"]'), alvo: '#tickets-body', titulo: 'Calendário', texto: 'Cada dia com as bolinhas da urgência dos chamados.' },
@@ -148,9 +210,16 @@
   // ---------- Rotas ----------
   def('rotas-montar', [
     { ir: '#/rotas', alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Começa aqui.' },
-    { ir: '#/rotas/nova', alvo: ['.ro-passo-bt[data-ir="1"]', '#ro-dia'], titulo: '1. Dia e técnico', texto: 'Escolha o dia (hoje, amanhã ou outro) e o técnico.' },
-    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: '2. Locais e ordem', texto: 'Os locais (pelo mapa ou pela lista) e a ordem de visita; o sistema sugere a ordem pela urgência.' },
-    { alvo: '.ro-passo-bt[data-ir="3"]', titulo: '3. O que levar e agendar', texto: 'Confira o que vai em cada parada e clique em <b>Agendar rota</b>. Quem é dos locais é avisado.' },
+    { ir: '#/rotas/nova', alvo: ['.ro-passo-bt[data-ir="1"]', '#ro-dia'], titulo: '1. Dia e técnico', texto: 'Escolha o dia (hoje, amanhã ou outro) e o técnico. O dia mostra as rotas que já estão marcadas.' },
+    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: '2. Locais e ordem', texto: 'Os locais (pelo mapa ou pela lista, do mais urgente para o menos) e a ordem de visita. <b>Sugerir rota</b> escolhe pelos mais urgentes; <b>Mais curto</b> calcula a ordem.' },
+    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: 'Os chamados de cada parada', texto: 'Em cada parada da sua rota aparece a lista dos chamados abertos do local, todos marcados. <b>Desmarque</b> os que não vai atender nesta rota: os itens deles ficam fora do que levar.' },
+    { alvo: '.ro-passo-bt[data-ir="3"]', titulo: '3. O que levar e agendar', texto: 'Confira o que vai em cada parada e clique em <b>Agendar rota</b>. Quem é dos locais é avisado, e quem abriu chamado marcado também.' },
+  ]);
+  def('rotas-chamados', [
+    { ir: rotaEx, alvo: ['.ro-chk', '.ro-parada'], titulo: 'Os chamados da parada', texto: 'Cada parada tem a lista dos chamados abertos do local, com a urgência, o prazo e o score. Marcado = vai ser atendido nesta rota.', falta: 'Monte uma rota para ver os chamados de cada parada.' },
+    { alvo: ['.ro-chk-item', '.ro-chk'], titulo: 'Desmarcar', texto: 'Desmarque o que fica para outra visita: ele fica riscado, os itens de pedido dele saem do <b>O que levar</b> e quem abriu não recebe o aviso desta rota.' },
+    { alvo: ['.ro-chk-cab', '.ro-chk'], titulo: 'Quantos vão', texto: 'O topo diz quantos chamados vão (ex.: 2 de 3) e tem <b>Marcar todos</b> / <b>Desmarcar todos</b>. Muda até iniciar a rota e salva sozinho.' },
+    { alvo: ['.ro-chk-abrir', '.ro-chk'], titulo: 'Abrir o chamado', texto: 'A setinha abre o chamado numa aba nova, sem perder a rota.' },
   ]);
   def('rotas-mapa', [
     { ir: '#/rotas/nova', antes: () => { clicar('[data-dia]')(); clicar('.ro-passo-bt[data-ir="2"]')(); }, alvo: ['#ro-mapa', '#ro-tela'], titulo: 'O mapa', texto: 'Clique num local do mapa para pôr ou tirar da rota. A cor é a urgência do local.' },
@@ -158,14 +227,18 @@
   ]);
   def('rotas-levar', [
     { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
-    { ir: primeiraRota, alvo: ['.ro-levar-parada', '.ro-parada'], titulo: 'O que levar', texto: 'Em cada parada, o que vai: só o que está <b>Separado para rota</b>. Desmarque o que fica para outra rota.', falta: 'Abra uma rota para ver o que levar.' },
+    { ir: rotaEx, alvo: ['.ro-levar-parada', '.ro-parada'], titulo: 'O que levar', texto: 'Em cada parada, o que vai: só o que está <b>Separado para rota</b> e é de um chamado marcado. Desmarque o que fica para outra rota.', falta: 'Abra uma rota para ver o que levar.' },
     { alvo: ['.ro-separar', '.ro-lv-item.indisp', '.ro-levar-parada'], titulo: 'Separar ali mesmo', texto: 'Item ainda como Pedido que tem no Estoque da ORCIM mostra <b>Separar</b>: ele sai da ORCIM e já entra na rota.' },
   ]);
   def('rotas-concluir', [
     { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
-    { ir: primeiraRota, alvo: ['#ro-comecar', '.ro-cab'], titulo: 'Iniciar rota', texto: 'No dia, ao sair: os itens separados e marcados ficam <b>A caminho do local</b> e quem pediu é avisado.', falta: 'Abra uma rota para ver o botão.' },
+    { ir: rotaEx, alvo: ['#ro-comecar', '.ro-cab'], titulo: 'Iniciar rota', texto: 'No dia, ao sair: os itens separados e marcados ficam <b>A caminho do local</b> e quem pediu é avisado. O gestor de cada local fica sabendo o que não vai hoje (inclusive os chamados desmarcados).', falta: 'Abra uma rota para ver o botão.' },
     { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregue</b> (em uso ou no Estoque de T.I.) ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.' },
-    { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha e dá para reagendar.' },
+    { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha como <b>não concluída</b> e dá para reagendar.' },
+  ]);
+  def('rotas-reagendar', [
+    { ir: '#/rotas', alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'Rota não concluída', texto: 'A rota que passou do dia sem concluir aparece como <b>Não concluída</b> e fica fechada.' },
+    { alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Reagendar', texto: 'Abra a rota e use <b>Reagendar para outro dia</b>: ela volta a ser agendada, quem é dos locais é avisado e fica no histórico da rota.' },
   ]);
   def('rotas-agenda', [
     { ir: '#/rotas', alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'A agenda das rotas', texto: 'Em <b>Próximas</b>, as rotas de hoje e dos próximos dias; em <b>Mês</b>, o calendário. Cada rota mostra o dia, os locais e o técnico. Quem monta as rotas é a ORCIM.' },
@@ -283,15 +356,22 @@
     { alvo: '[data-aba-ent]', titulo: 'Base da ORCIM', texto: 'Na aba <b>Base da ORCIM</b>, o endereço de onde as rotas saem.' },
   ]);
   def('loc-cadastrar', [
-    { ir: '#/admin/locations', alvo: '#btn-new-loc', titulo: 'Nova localização', texto: 'Posto, restaurante ou escritório, com o endereço.' },
-    { alvo: '#l-body', titulo: 'A lista', texto: 'O lápis edita; o outro botão desativa o local.' },
+    { ir: '#/admin/locations', alvo: '#btn-new-loc', titulo: 'Nova localização', texto: 'Posto, restaurante ou escritório, com o endereço, o CNPJ (para os pedidos do SGO) e as coordenadas (para as rotas).' },
+    { alvo: '#l-body', titulo: 'A lista', texto: 'O lápis edita; o outro botão desativa o local. O selo <b>@usuário</b> mostra o acesso do posto.' },
+    { alvo: ['#l-busca', '#l-body'], titulo: 'Achar', texto: 'Busque pelo nome; <b>inativas</b> mostra as desativadas.' },
+  ]);
+  def('loc-cnpj', [
+    { ir: '#/admin/locations', alvo: ['.l-edit', '#l-body'], titulo: 'CNPJ do local', texto: 'Ao editar o local, o CNPJ (14 dígitos). O pedido do SGO cai no local cujo CNPJ bate; um CNPJ só pode estar em um local.' },
+    { alvo: ['.l-edit', '#l-body'], titulo: 'Usuário do local', texto: 'No mesmo lugar, crie o <b>usuário do posto</b>: os chamados do SGO daquele local ficam no nome dele e todos do SGO ligados ao local acompanham.' },
+    { ir: '#/admin/integracao', alvo: ['#ig-url', '#view'], titulo: 'Conferir', texto: 'Em <b>Integração SGO</b>, quantos locais têm CNPJ e quais ainda não têm o usuário do local.' },
   ]);
   def('loc-mapa', [
     { ir: '#/admin/locations', alvo: ['.l-edit', '#l-body'], titulo: 'Pôr no mapa', texto: 'Ao editar o local, ponha a latitude e a longitude: é o que as rotas usam no mapa e na distância.' },
   ]);
   def('usu-cadastrar', [
-    { ir: '#/admin/users', alvo: '#btn-new-user', titulo: 'Novo usuário', texto: 'Nome, usuário, perfil (Técnico, Gestor, Usuário...), empresa e local.' },
-    { alvo: ['#u-q', '#u-role'], titulo: 'Achar', texto: 'Busque pelo nome ou filtre pelo perfil.' },
+    { ir: '#/admin/users', alvo: ['#u-q', '#u-role'], titulo: 'Achar', texto: 'Busque pelo nome ou filtre pelo perfil e por onde trabalha (ORCIM ou empresas).' },
+    { alvo: '#u-body', titulo: 'Onde trabalha', texto: 'A coluna mostra <b>ORCIM</b> (a equipe de TI) ou o nome da empresa cliente de cada pessoa.' },
+    { alvo: '#btn-new-user', titulo: 'Novo usuário', texto: 'Primeiro, onde a pessoa trabalha: <b>ORCIM</b> (Moderador ou Técnico, sem empresa) ou <b>Empresa cliente</b> (Gestor ou Usuário, com a empresa e o local). Depois, nome, usuário e senha.' },
   ]);
   def('usu-perfil', [
     { ir: '#/admin/users', alvo: ['.u-edit', '#u-body'], titulo: 'Mudar o perfil', texto: 'No lápis, escolha o perfil da pessoa.' },
@@ -314,7 +394,14 @@
   def('config-mudar', [
     { ir: '#/admin/settings', alvo: '#s-appname', titulo: 'Nome e visual', texto: 'O nome, a logo e o fundo da tela de entrar.' },
     { alvo: '#s-notify-email', titulo: 'Avisos', texto: 'E-mail e WhatsApp para a equipe e para quem abriu o chamado.' },
-    { alvo: '#btn-save-settings', titulo: 'Salvar', texto: 'Grava as configurações.' },
+    { alvo: '#s-chat', titulo: 'Chat interno', texto: 'Liga e desliga o chat entre as pessoas do sistema.' },
+    { alvo: '#s-feedback', titulo: 'Menu de feedback', texto: 'Liga e desliga o menu das semanas de teste. Desligado, os feedbacks continuam guardados para o administrador mestre.' },
+    { alvo: '#btn-save-settings', titulo: 'Salvar', texto: 'Grava as configurações. O menu muda na hora.' },
+  ]);
+  def('sgo-locais', [
+    { ir: '#/admin/integracao', alvo: ['#ig-url', '#view'], titulo: 'Os locais do SGO', texto: 'Quantos locais têm CNPJ cadastrado: o pedido do SGO cai no local pelo CNPJ.' },
+    { alvo: ['#ig-url', '#view'], titulo: 'Usuário do local', texto: 'Logo abaixo, em quantos locais já existe o usuário do local e quais faltam (com o link para Localizações). Sem ele, o pedido fica no nome da integração.' },
+    { alvo: ['.ig-perdidos', '#view'], titulo: 'Chamados perdidos', texto: 'Os pedidos que chegaram com um CNPJ que não bate com nenhum local: abra e escolha o local.', falta: 'Aparece quando tiver chamado perdido.' },
   ]);
   def('sgo-chave', [
     { ir: '#/admin/integracao', alvo: '#ig-url', titulo: 'O endereço', texto: 'O endereço que o SGO usa para abrir chamados aqui.' },

@@ -4,6 +4,8 @@
 //   Só aponta e explica: não clica em nada que mude o sistema. Próximo / Voltar / Sair (Esc e as setas).
 //   passo: { ir: '#/rotas' | () => '#/rotas/12', alvo: '#ro-corpo' | ['#a', '.b'] (o primeiro que estiver na tela),
 //            titulo, texto (pode ter <b>), antes: () => {...} (abrir uma aba, um acordeão), falta: 'texto se o alvo não estiver na tela' }
+//   (03/12/2026) ir pode ser assíncrono (ex.: procura um chamado de verdade e, se não tiver, liga o exemplo de mentira
+//   do exemplo.js); o balão avisa quando a tela mostra o exemplo. Ao sair, dispara "tutorial:fim" (o exemplo some).
 // ---------------------------------------------------------------
 const Tutorial = (() => {
   let st = null; // { nome, passos, i, ver, fundo, furo, balao, alvo, faltou }
@@ -50,7 +52,8 @@ const Tutorial = (() => {
     const p = st.passos[i];
     st.balao.classList.add('carregando');
     let destino = null;
-    try { destino = typeof p.ir === 'function' ? p.ir() : p.ir; } catch { destino = null; }
+    try { destino = typeof p.ir === 'function' ? await p.ir() : p.ir; } catch { destino = null; }
+    if (!st || st.ver !== ver) return;
     if (destino && semQuery(location.hash) !== semQuery(destino)) { location.hash = destino; await dorme(600); }
     if (!st || st.ver !== ver) return;
     if (p.antes) { try { await p.antes(); } catch { /* segue sem */ } await dorme(300); }
@@ -66,6 +69,7 @@ const Tutorial = (() => {
         <button type="button" class="tut-x" data-tut="sair" aria-label="Sair do tutorial"><i class="bi bi-x-lg"></i></button></div>
       <b class="tut-tit">${esc(p.titulo || '')}</b>
       ${p.texto ? `<p class="tut-tx">${p.texto}</p>` : ''}
+      ${window.Exemplo && Exemplo.ativo() && /900000001|900000002|EXEMPLO/.test(`${location.hash} ${(document.getElementById('view') || {}).textContent || ''}`) ? '<p class="tut-exemplo"><i class="bi bi-magic"></i> Exemplo de mentira, só na sua tela: nada do que aparece aqui é salvo.</p>' : ''}
       ${st.faltou ? `<p class="tut-falta"><i class="bi bi-info-circle"></i> ${esc(p.falta || 'Essa parte aparece quando tiver o que mostrar (por exemplo, um chamado ou um item).')}</p>` : ''}
       <div class="tut-bts">${i > 0 ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-tut="voltar"><i class="bi bi-arrow-left"></i> Voltar</button>' : '<span></span>'}
         <span class="tut-pontos" aria-hidden="true">${st.passos.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'ok' : ''}"></i>`).join('')}</span>
@@ -113,6 +117,7 @@ const Tutorial = (() => {
     window.removeEventListener('resize', posicionar);
     window.removeEventListener('scroll', posicionar, true);
     st = null;
+    window.dispatchEvent(new Event('tutorial:fim'));
     if (concluiu) toast(`Pronto: ${nome}.`, 'success');
   }
   function rodar(nome, passos) {

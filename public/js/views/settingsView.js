@@ -1463,6 +1463,13 @@ Views.adminSettings = async function adminSettings(el) {
           </div>
         </div>
         <div class="card panel-card mb-3">
+          <div class="card-header"><i class="bi bi-megaphone me-1"></i> Menu de feedback</div>
+          <div class="card-body">
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-feedback" ${s['feedback.enabled'] !== false ? 'checked' : ''}><label class="form-check-label" for="s-feedback">Ligar o menu de feedback (semanas de teste)</label></div>
+            <div class="form-text">Todo mundo manda dúvidas, problemas e sugestões; cada um leva a versão do sistema e a data dessa atualização. Desligado, o menu some para todos e fica só para você ler o que já chegou: nada é apagado.</div>
+          </div>
+        </div>
+        <div class="card panel-card mb-3">
           <div class="card-header"><i class="bi bi-volume-up me-1"></i> Painel em tempo real</div>
           <div class="card-body">
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-voice" ${s['app.voice_enabled'] ? 'checked' : ''}><label class="form-check-label">Notificação por voz no navegador (novos chamados)</label></div>
@@ -1556,10 +1563,13 @@ Views.adminSettings = async function adminSettings(el) {
       'backup.auto_enabled': document.getElementById('s-backup-auto').checked,
       'backup.auto_hour': parseInt(document.getElementById('s-backup-hour').value, 10) || 3,
       'chat.enabled': document.getElementById('s-chat').checked,
+      'feedback.enabled': document.getElementById('s-feedback').checked,
     };
     try {
       await API.post('/settings', payload);
-      if (window.CHAT_LIGADO !== payload['chat.enabled']) { window.CHAT_LIGADO = payload['chat.enabled']; renderNav(); activeNav(); }
+      const mudouMenu = window.CHAT_LIGADO !== payload['chat.enabled'] || window.FEEDBACK_LIGADO !== payload['feedback.enabled'];
+      window.CHAT_LIGADO = payload['chat.enabled']; window.FEEDBACK_LIGADO = payload['feedback.enabled'];
+      if (mudouMenu) { renderNav(); activeNav(); }
       toast('Configurações salvas.', 'success');
     } catch (e) { showError(e); }
   };

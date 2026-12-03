@@ -19,7 +19,9 @@ router.get('/public', async (req, res) => {
     'app.voice_enabled': s['app.voice_enabled'],
     'app.voice_new_ticket': s['app.voice_new_ticket'],
     chat_enabled: !!s['chat.enabled'],
-    versao: require('../versao'),
+    feedback_enabled: s['feedback.enabled'] !== false,
+    versao: require('../versao').texto,
+    versao_data: require('../versao').data,
   });
 });
 

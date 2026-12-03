@@ -992,6 +992,9 @@ DO $marco$ BEGIN
   END IF;
 END $marco$;
 ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS itens_fora BIGINT[] NOT NULL DEFAULT '{}';
+-- (03/12/2026) quais chamados a pessoa vai atender na rota: todos os chamados abertos das paradas entram marcados;
+--   aqui ficam os que ela desmarcou (os itens de pedido deles também não vão nesta rota)
+ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS chamados_fora BIGINT[] NOT NULL DEFAULT '{}';
 
 -- Pedido ligado ao inventário: preço unitário, posto de destino, categoria e os equipamentos criados (2026-11-26)
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS price NUMERIC(12,2);
@@ -1272,6 +1275,18 @@ CREATE TABLE IF NOT EXISTS feedbacks (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_feedbacks_data ON feedbacks (created_at DESC);
+-- (03/12/2026) situação do feedback (o mestre marca; quem mandou não recebe resposta), a versão do sistema e a data
+--   dessa atualização em cada feedback, e o menu que o mestre liga e desliga em Configurações (começa ligado)
+ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS situacao TEXT NOT NULL DEFAULT 'novo';
+ALTER TABLE feedbacks DROP CONSTRAINT IF EXISTS feedbacks_situacao_check;
+ALTER TABLE feedbacks ADD CONSTRAINT feedbacks_situacao_check CHECK (situacao IN ('novo','lido','em_analise','implementado','recusado'));
+ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS situacao_em TIMESTAMPTZ;
+ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS situacao_por BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS versao TEXT;
+ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS versao_data TIMESTAMPTZ;
+UPDATE feedbacks SET situacao = 'lido', situacao_em = lido_em WHERE lido AND situacao = 'novo';
+CREATE INDEX IF NOT EXISTS idx_feedbacks_situacao ON feedbacks (situacao);
+INSERT INTO settings (key, value) VALUES ('feedback.enabled', 'true') ON CONFLICT (key) DO NOTHING;
 
 -- Traçado das rotas pelas ruas (OSRM), guardado por sequência de pontos: a mesma sequência não é pedida de novo (02/12/2026)
 CREATE TABLE IF NOT EXISTS rota_tracados (
@@ -1328,3 +1343,13 @@ END $marco$;
 ALTER TABLE ticket_messages ADD COLUMN IF NOT EXISTS autor_externo TEXT;
 --   id_externo = o id do comentário no SGO (mandar de novo o mesmo não duplica)
 ALTER TABLE ticket_messages ADD COLUMN IF NOT EXISTS id_externo TEXT;
+
+-- (03/12/2026) Sai da tela de abrir chamado a categoria "Equipamentos ou periféricos": mouse ou teclado com defeito se
+--   pede outro em Requisição de materiais; monitor, leitor ou outro equipamento com etiqueta vai em Solicitar manutenção.
+--   Uma vez só (o admin pode ligar de novo em Categorias); os chamados antigos continuam com ela.
+DO $marco$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'sem_categoria_perifericos') THEN
+    UPDATE categories SET active = FALSE WHERE kind = 'simple' AND lower(name) = lower('Equipamentos ou periféricos');
+    INSERT INTO schema_marcos (nome) VALUES ('sem_categoria_perifericos');
+  END IF;
+END $marco$;

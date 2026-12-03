@@ -143,6 +143,8 @@ Views.ticketDetail = function ticketDetail(id) {
     const dataBR = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
     const motivoUsuario = LABELS.encerraUsuario[t.requester_close_reason] || '';
     const avisos = [];
+    // chamado de mentira do tutorial (exemplo.js): só na tela de quem faz o tutorial, nada é salvo
+    if (t.exemplo) avisos.push('<div class="alert alert-info small d-flex gap-2 align-items-center"><i class="bi bi-magic"></i><span><b>Chamado de exemplo do tutorial.</b> Só aparece na sua tela enquanto o tutorial está aberto; nada do que você fizer nele é salvo.</span></div>');
     if (t.status === 4 && t.pause_reason) {
       avisos.push(`<div class="alert alert-warning small d-flex gap-2 align-items-start"><i class="bi bi-pause-circle-fill"></i><div>
         <b>Em pausa: ${esc(LABELS.pausa[t.pause_reason] || t.pause_reason)}</b>${t.pause_until ? ` · volta para a fila em <b>${esc(String(t.pause_until).slice(0, 10).split('-').reverse().join('/'))}</b>` : ''}</div></div>`);

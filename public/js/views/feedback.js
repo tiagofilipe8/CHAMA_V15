@@ -2,6 +2,9 @@
 // Menu de feedback (semanas de teste): qualquer pessoa escreve uma dúvida, reclamação, sugestão ou algo que
 //   não funcionou. Vai junto a tela em que ela estava. Só o administrador mestre lê: a lista fica embaixo,
 //   só para ele, com "Não lidos / Todos" e o número de não lidos no menu.
+// (03/12/2026) O mestre marca a situação de cada um (lido, em análise, implementado, recusado; quem mandou não recebe
+//   resposta), vê a versão do sistema e a data da atualização em que cada feedback foi escrito, e liga ou desliga
+//   o menu em Configurações. Desligado, o menu some para os outros; para ele continua, para ler o que chegou.
 // ---------------------------------------------------------------
 const FB_TIPOS = {
   duvida: ['Dúvida', 'bi-question-circle', 'tg-blue'],
@@ -9,6 +12,14 @@ const FB_TIPOS = {
   sugestao: ['Sugestão', 'bi-lightbulb', 'tg-amber'],
   problema: ['Algo não funcionou', 'bi-bug', 'tg-violet'],
   outro: ['Outro', 'bi-chat-left-text', 'tg-gray'],
+};
+// situação de cada feedback (só o mestre vê e marca): [nome, ícone, cor]
+const FB_SIT = {
+  novo: ['Novo', 'bi-envelope', 'tg-blue'],
+  lido: ['Lido', 'bi-envelope-open', 'tg-gray'],
+  em_analise: ['Em análise', 'bi-hourglass-split', 'tg-amber'],
+  implementado: ['Implementado', 'bi-check2-circle', 'tg-green'],
+  recusado: ['Recusado', 'bi-x-circle', 'tg-red'],
 };
 // a tela em que a pessoa estava antes de abrir o feedback (endereço e o título da página)
 window.addEventListener('hashchange', (e) => {
@@ -32,9 +43,17 @@ window.FeedbackNav = {
 Views.feedback = async function feedback(el) {
   const u = API.user || {};
   const mestre = Roles.isMaster(u);
+  // desligado em Configurações: some para todos, menos para o mestre (que ainda lê o que chegou)
+  if (window.FEEDBACK_LIGADO === false && !mestre) {
+    el.innerHTML = emptyState('O menu de feedback está desligado', 'As semanas de teste acabaram. Obrigado por ajudar!', 'bi-megaphone');
+    return;
+  }
   let tela = window.feedbackTela || null;
   let tipo = 'duvida';
   el.innerHTML = `
+    ${mestre && window.FEEDBACK_LIGADO === false ? `<div class="alert alert-warning d-flex align-items-center gap-2 mb-3"><i class="bi bi-eye-slash"></i>
+      <span>O menu de feedback está <b>desligado</b>: ninguém mais vê nem manda. Os feedbacks recebidos continuam aqui.
+      <a href="#/admin/settings">Ligar em Configurações</a></span></div>` : ''}
     <div class="card panel-card fb-intro mb-3"><i class="bi bi-megaphone"></i>
       <div><b>Semanas de teste da Central de Serviços</b>
         <p class="mb-0">Escreva aqui qualquer coisa sobre o sistema: uma dúvida, um menu confuso, algo que não funcionou, uma ideia para melhorar.
@@ -52,7 +71,7 @@ Views.feedback = async function feedback(el) {
     </form>
     ${mestre ? `<div class="card panel-card fb-lista-card">
       <div class="fb-lista-cab"><b><i class="bi bi-inbox"></i> Feedbacks recebidos</b><small class="text-muted" id="fb-conta"></small>
-        <div class="seg ms-auto" role="group" aria-label="Mostrar"><button type="button" data-fb-sit="nao_lidos" class="active">Não lidos</button><button type="button" data-fb-sit="todos">Todos</button></div></div>
+        <div class="seg ms-auto fb-filtro" role="group" aria-label="Mostrar"></div></div>
       <div id="fb-lista">${spinner()}</div></div>` : ''}`;
   const pintarTela = () => {
     const box = el.querySelector('#fb-tela');
@@ -81,22 +100,36 @@ Views.feedback = async function feedback(el) {
   });
 
   if (!mestre) return;
-  let sit = 'nao_lidos';
+  // filtro: Novos (padrão), cada situação e Todos, com quantos tem em cada
+  let sit = 'novo';
+  const FILTROS = [['novo', 'Novos'], ['em_analise', 'Em análise'], ['implementado', 'Implementados'], ['recusado', 'Recusados'], ['lido', 'Lidos'], ['todos', 'Todos']];
+  const versaoTx = (f) => (f.versao ? `<span class="fb-versao" title="Versão do sistema quando o feedback foi escrito">
+      <i class="bi bi-git"></i> ${esc(f.versao)}${f.versao_data ? ` · atualização de ${esc(fmt.dateTime(f.versao_data))}` : ''}</span>` : '<span class="fb-versao text-muted"><i class="bi bi-git"></i> versão não registrada</span>');
   async function carregar() {
     const box = el.querySelector('#fb-lista');
     let d;
     try { d = await API.get(`/feedback?situacao=${sit}`); } catch (e) { box.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
-    el.querySelector('#fb-conta').textContent = `${d.nao_lidos} não lido${d.nao_lidos === 1 ? '' : 's'} · ${d.todos} no total`;
-    if (!d.itens.length) { box.innerHTML = emptyState(sit === 'nao_lidos' ? 'Nada novo por aqui' : 'Nenhum feedback ainda', 'Quando alguém mandar, aparece aqui e você recebe um aviso no sininho.', 'bi-inbox'); return; }
+    const ps = d.por_situacao || {};
+    el.querySelector('#fb-conta').textContent = `${d.nao_lidos} novo${d.nao_lidos === 1 ? '' : 's'} · ${d.todos} no total${d.versao_atual ? ` · versão atual ${d.versao_atual.texto}` : ''}`;
+    el.querySelector('.fb-filtro').innerHTML = FILTROS.map(([k, n]) => `<button type="button" data-fb-sit="${k}" class="${k === sit ? 'active' : ''}">${n}${k === 'todos' ? '' : ` <small>${ps[k] || 0}</small>`}</button>`).join('');
+    if (!d.itens.length) {
+      box.innerHTML = emptyState(sit === 'novo' ? 'Nada novo por aqui' : sit === 'todos' ? 'Nenhum feedback ainda' : 'Nenhum feedback nesta situação',
+        'Quando alguém mandar, aparece em Novos e você recebe um aviso no sininho.', 'bi-inbox');
+      return;
+    }
     box.innerHTML = d.itens.map((f) => {
       const [n, ic, cor] = FB_TIPOS[f.tipo] || FB_TIPOS.outro;
-      return `<div class="fb-item ${f.lido ? 'lido' : ''}" data-id="${f.id}">
+      const situ = FB_SIT[f.situacao] ? f.situacao : 'novo';
+      const [sn, sic, scor] = FB_SIT[situ];
+      return `<div class="fb-item fb-sit-${situ} ${situ !== 'novo' ? 'lido' : ''}" data-id="${f.id}">
         <div class="fb-item-cab"><span class="tg ${cor}"><i class="bi ${ic}"></i> ${esc(n)}</span>
           <b>${esc(f.user_nome || '—')}</b><small>${esc([f.perfil, f.local_nome].filter(Boolean).join(' · '))}</small>
-          <small class="ms-auto" title="${esc(fmt.dateTime(f.created_at))}">${esc(fmt.timeAgo(f.created_at))}</small></div>
+          <span class="tg ${scor} ms-auto" title="${f.situacao_em ? esc(`${sn} em ${fmt.dateTime(f.situacao_em)}${f.situacao_por_nome ? ` por ${f.situacao_por_nome}` : ''}`) : ''}"><i class="bi ${sic}"></i> ${sn}</span>
+          <small title="${esc(fmt.dateTime(f.created_at))}">${esc(fmt.timeAgo(f.created_at))}</small></div>
         <div class="fb-item-tx">${esc(f.texto)}</div>
         <div class="fb-item-pe">${f.tela ? `<a href="${esc(f.tela)}"><i class="bi bi-window"></i> ${esc(f.tela_nome || f.tela)}</a>` : '<span class="text-muted"><i class="bi bi-window"></i> sistema em geral</span>'}
-          <button type="button" class="btn btn-sm ${f.lido ? 'btn-link' : 'btn-outline-success'} ms-auto" data-lido="${f.lido ? '0' : '1'}">${f.lido ? 'Marcar como não lido' : '<i class="bi bi-check2"></i> Marcar como lido'}</button></div>
+          ${versaoTx(f)}
+          <span class="fb-marcar ms-auto" role="group" aria-label="Situação do feedback">${Object.entries(FB_SIT).filter(([k]) => k !== 'novo').map(([k, [nome, icone]]) => `<button type="button" class="btn btn-sm ${k === situ ? 'btn-secondary' : 'btn-outline-secondary'}" data-situ="${k === situ ? 'novo' : k}" title="${k === situ ? 'Voltar para Novo' : `Marcar como ${nome.toLowerCase()}`}" aria-pressed="${k === situ}"><i class="bi ${icone}"></i> ${nome}</button>`).join('')}</span></div>
       </div>`;
     }).join('');
   }
@@ -104,14 +137,17 @@ Views.feedback = async function feedback(el) {
     const s = e.target.closest('[data-fb-sit]');
     if (!s) return;
     sit = s.dataset.fbSit;
-    el.querySelectorAll('[data-fb-sit]').forEach((x) => x.classList.toggle('active', x === s));
     carregar();
   });
   el.querySelector('#fb-lista').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-lido]');
+    const b = e.target.closest('[data-situ]');
     if (!b) return;
     b.disabled = true;
-    try { await API.request('PATCH', `/feedback/${b.closest('.fb-item').dataset.id}`, { lido: b.dataset.lido === '1' }); await carregar(); window.FeedbackNav.contar(); } catch (err) { b.disabled = false; showError(err); }
+    try {
+      await API.request('PATCH', `/feedback/${b.closest('.fb-item').dataset.id}`, { situacao: b.dataset.situ });
+      toast(b.dataset.situ === 'novo' ? 'Voltou para Novo.' : `Marcado como ${FB_SIT[b.dataset.situ][0].toLowerCase()}.`, 'success');
+      await carregar(); window.FeedbackNav.contar();
+    } catch (err) { b.disabled = false; showError(err); }
   });
   carregar();
 };

@@ -4630,3 +4630,47 @@ body.ij-aberta { overflow: hidden; }
 [data-bs-theme="dark"] .onde-ico.orcim { background: rgba(201,160,106,.18); color: #e6cfa8; }
 [data-bs-theme="dark"] .onde-ico.empresa { background: rgba(56,189,248,.14); color: #7dd3fc; }
 @media (max-width: 575px) { .onde-escolha { grid-template-columns: 1fr; } }
+
+/* Rota: checklist dos chamados de cada parada (03/12/2026): marcado = vai atender nesta rota */
+.ro-chk { margin: 4px 14px 6px 50px; border: 1px solid var(--line, rgba(127,127,127,.22)); border-radius: 10px; padding: 6px 8px 8px; background: rgba(127,127,127,.03); }
+.ro-ordem .ro-chk { margin-left: 76px; }
+.ro-col-rota .ro-ordem .ro-chk { margin-left: 64px; }
+.ro-chk-cab { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; color: var(--ink); padding: 0 2px 4px; }
+.ro-chk-cab > i { color: var(--primary, #2563eb); }
+.ro-chk-cab small { font-weight: 500; color: var(--muted); }
+.ro-chk-cab .btn-link { font-size: .74rem; padding: 0 4px; text-decoration: none; }
+.ro-chk-item { display: flex; align-items: center; gap: 9px; padding: 6px 8px; margin: 3px 0 0; border-radius: 8px; background: rgba(127,127,127,.06);
+  border-left: 3px solid #3b82f6; font-size: .8rem; cursor: pointer; transition: background .15s, opacity .15s; }
+.ro-chk-item:hover { background: rgba(127,127,127,.12); }
+.ro-chk-item.ro-ch-p4 { border-left-color: #dc2626; } .ro-chk-item.ro-ch-p3 { border-left-color: #f97316; } .ro-chk-item.ro-ch-p2 { border-left-color: #eab308; }
+.ro-chk-item .ro-ch-num { min-width: 48px; }
+.ro-chk-item .form-check-input { flex: none; margin: 0; width: 1.05rem; height: 1.05rem; cursor: pointer; }
+.ro-chk-item .form-check-input:disabled { cursor: default; opacity: .8; }
+.ro-chk-item.fora { opacity: .55; border-left-style: dashed; }
+.ro-chk-item.fora .ro-ch-tx b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.ro-chk-abrir { flex: none; color: var(--muted); padding: 2px 4px; border-radius: 6px; }
+.ro-chk-abrir:hover { color: var(--primary, #2563eb); background: rgba(127,127,127,.12); }
+.ro-chk-abrir:focus-visible, .ro-chk-item .form-check-input:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 2px; }
+.ro-paradas-pag .ro-chk { margin-left: 50px; }
+@media (max-width: 767.98px) {
+  .ro-chk, .ro-ordem .ro-chk, .ro-col-rota .ro-ordem .ro-chk, .ro-paradas-pag .ro-chk { margin-left: 8px; margin-right: 8px; }
+  .ro-chk-item { flex-wrap: wrap; }
+  .ro-chk-item .ro-ch-tx { flex-basis: calc(100% - 80px); }
+}
+@media print { .ro-chk-abrir { display: none; } .ro-chk-item.fora { display: none; } }
+
+/* Feedback (03/12/2026): situação de cada um, versão do sistema e os botões para marcar */
+.fb-item.lido:not(.fb-sit-lido) { opacity: 1; }
+.fb-item.fb-sit-implementado { border-left: 3px solid #16a34a; }
+.fb-item.fb-sit-recusado { border-left: 3px solid #dc2626; }
+.fb-item.fb-sit-em_analise { border-left: 3px solid #f59e0b; }
+.fb-item-pe { flex-wrap: wrap; }
+.fb-versao { color: var(--muted); font-size: .75rem; }
+.fb-marcar { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.fb-marcar .btn { font-size: .74rem; padding: 2px 8px; }
+.fb-filtro button small { color: var(--muted); font-weight: 600; margin-left: 2px; }
+.fb-filtro button.active small { color: inherit; }
+
+/* Tutorial: aviso de que a tela mostra o exemplo de mentira (exemplo.js) */
+.tut-exemplo { margin: 6px 0 0; padding: 6px 8px; border-radius: 8px; background: rgba(124,58,237,.1); color: #6d28d9; font-size: .78rem; }
+[data-bs-theme="dark"] .tut-exemplo { background: rgba(167,139,250,.16); color: #c4b5fd; }

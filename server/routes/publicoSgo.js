@@ -163,6 +163,8 @@ function acharCategoria(cats, cod) {
   else if (cod === 'manutencao') cat = cats.find((c) => c.is_manutencao && c.kind === 'simple');
   else cat = cats.find((c) => !c.is_material && !c.is_manutencao && normal(c.name).startsWith(NOME_CATEGORIA[cod]));
   if (!cat && cod === 'outro') cat = cats.find((c) => c.kind === 'simple' && normal(c.name).startsWith('sistema ou programa'));
+  // "Equipamentos ou periféricos" saiu da tela (03/12/2026): o SGO que ainda mandar "periferico" entra em Computador com problema
+  if (!cat && cod === 'periferico') cat = acharCategoria(cats, 'computador');
   return cat || null;
 }
 const categoriasDoPerfil = async (perfil) => (await query(
@@ -367,7 +369,7 @@ const SQL_PEDIDOS = `
                AND c.id > (SELECT min(c0.id) FROM ticket_messages c0 WHERE c0.ticket_id = t.id)) AS comentarios,
            (SELECT to_char(m.previsao, 'YYYY-MM-DD') FROM manutencoes m WHERE m.ticket_id = t.id ORDER BY m.id DESC LIMIT 1) AS manut_previsao,
            (SELECT to_char(min(rp.data), 'YYYY-MM-DD') FROM route_plans rp JOIN route_plan_stops s ON s.plan_id = rp.id
-              WHERE s.location_id = t.location_id AND rp.status IN ('agendada','em_andamento')
+              WHERE s.location_id = t.location_id AND rp.status IN ('agendada','em_andamento') AND NOT (t.id = ANY(rp.chamados_fora))
                 AND rp.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date) AS visita,
            GREATEST(t.created_at, t.updated_at, t.avaliado_em, t.resolved_at, t.closed_at,
              (SELECT max(h.created_at) FROM ticket_status_history h WHERE h.ticket_id = t.id),
@@ -559,7 +561,8 @@ const PEDE_TEXTO = { outro: 'obrigatorio', sozinho: 'recomendado' };
 router.get('/catalogo', seguro(async (req, res) => {
   const cats = await categoriasDoPerfil(null);
   const categorias = CATEGORIAS.map((cod) => {
-    const c = acharCategoria(cats, cod);
+    // a categoria desligada não aparece no catálogo (mesmo que o código ainda seja aceito)
+    const c = cod === 'periferico' && !cats.some((x) => normal(x.name).startsWith(NOME_CATEGORIA.periferico)) ? null : acharCategoria(cats, cod);
     return c ? { codigo: cod, nome: cod === 'outro' ? NOME_TELA.outro : c.name, pedeEquipamento: cod === 'manutencao' ? 'obrigatorio' : PEDE_EQUIP.includes(cod) ? 'sim' : 'nao' } : null;
   }).filter(Boolean);
   const cfg = await lerConfig();

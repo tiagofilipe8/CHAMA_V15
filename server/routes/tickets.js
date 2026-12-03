@@ -799,7 +799,7 @@ router.get('/:id', async (req, res) => {
                      FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
                     WHERE s.location_id = COALESCE(m.location_id, (SELECT tk.location_id FROM tickets tk WHERE tk.id = m.ticket_id))
                       AND r.status IN ('agendada','em_andamento') AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date
-                      AND NOT (m.id = ANY(r.itens_fora)) ORDER BY r.data, r.id LIMIT 1) AS rota
+                      AND NOT (m.id = ANY(r.itens_fora)) AND NOT (m.ticket_id = ANY(r.chamados_fora)) ORDER BY r.data, r.id LIMIT 1) AS rota
            FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id
            WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);

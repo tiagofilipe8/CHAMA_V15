@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
                      'rota', (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
                                 FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
                                WHERE s.location_id = COALESCE(m.location_id, t.location_id) AND r.status IN ('agendada','em_andamento')
-                                 AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date AND NOT (m.id = ANY(r.itens_fora))
+                                 AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date AND NOT (m.id = ANY(r.itens_fora)) AND NOT (t.id = ANY(r.chamados_fora))
                                ORDER BY r.data, r.id LIMIT 1), 'previsao', m.previsao, 'origem_orcim', m.origem_orcim, 'origem_local', m.origem_local, 'tipo', m.tipo, 'sugestao', m.sugestao AND m.material_id IS NULL) ORDER BY m.id)
                FROM ticket_materials m LEFT JOIN locations lm ON lm.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id WHERE m.ticket_id = t.id) AS materiais
      FROM tickets t

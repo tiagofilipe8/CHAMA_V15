@@ -63,7 +63,7 @@ Views.newTicket = async function newTicket(el) {
               ${step(1, 'Do que você precisa?', 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
                 `<div id="nt-cat-box"><div class="text-muted small">Carregando categorias...</div></div>`)}
 
-              ${step(2, '<span id="nt-step2-tit">O que está acontecendo?</span>', '',
+              ${step(2, '<span id="nt-step2-tit">Descreva o que você precisa</span>', '',
                 `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
                    <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
                    <input type="hidden" id="nt-manut-equip" value="">
@@ -74,7 +74,7 @@ Views.newTicket = async function newTicket(el) {
                  <div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
                  <div id="nt-para-box" class="nt-para mb-2" style="display:none"></div>
                  <textarea class="form-control" id="nt-desc" rows="3"
-                           placeholder="Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou."></textarea>
+                           placeholder="Descreva com as suas palavras o que você precisa: o que está acontecendo, desde quando e o que você já tentou."></textarea>
                  <div class="d-flex flex-wrap gap-2 mt-2">
                    <button type="button" class="btn btn-outline-secondary btn-sm btn-anexo" id="nt-pick-files">
                      <i class="bi bi-paperclip me-1"></i> Anexar arquivo
@@ -165,10 +165,10 @@ Views.newTicket = async function newTicket(el) {
   const GRUPO_TIPO = { consumivel: 'g-cons', periferico: 'g-sem', equipamento: 'g-etq' };
   function textosPasso2() {
     document.getElementById('nt-step2-tit').textContent = ehMaterial ? 'Quais materiais você precisa?'
-      : ehManut ? 'Qual equipamento e o que está acontecendo?' : 'O que está acontecendo?';
+      : ehManut ? 'Qual equipamento e o que está acontecendo?' : 'Descreva o que você precisa';
     document.getElementById('nt-desc').placeholder = ehMaterial ? 'Observações (opcional): modelo, cor, tamanho...'
       : ehManut ? 'Conte o que está acontecendo com o equipamento (ex.: tela quebrada, não liga, precisa de revisão).'
-        : 'Conte com suas palavras: o que aconteceu, desde quando e o que você já tentou.';
+        : 'Descreva com as suas palavras o que você precisa: o que está acontecendo, desde quando e o que você já tentou.';
   }
   // Requisição: para quem é o pedido — o local do chamado, a própria pessoa (inventário pessoal), outra pessoa ou
   //   outro local. Na entrega, o que é para uma pessoa fica com ela (sai do local).
@@ -1064,7 +1064,7 @@ Views.newTicket = async function newTicket(el) {
     if (ehMaterial && paraQuem.tipo === 'pessoa' && !paraQuem.user_id && !String(paraQuem.nome || '').trim()) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Diga para quem é o pedido.'); return; }
     const manutSel = document.getElementById('nt-manut-equip');
     if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
-    if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-2'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Conte o que está acontecendo.'); return; }
+    if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-2'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Descreva o que você precisa.'); return; }
     if (!pickedImpact) { erroNo(document.getElementById('nt-step-3'), 'Diga se isso está afetando a operação.'); return; }
     const pedeEquip = categoriaPedeEquipamento();
     const equipSel = document.getElementById('nt-equip');

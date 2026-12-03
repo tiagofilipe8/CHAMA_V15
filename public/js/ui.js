@@ -255,7 +255,8 @@ function seloSgo(t) {
 
 // Número do chamado num ingresso de cinema vermelho (picote e meia-lua dos lados). extra: classes a mais (ex.: 'grande')
 function ingresso(n, extra = '') {
-  const s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
+  let s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
+  if (s === '900000001') s = 'EXEMPLO'; // o chamado de mentira do tutorial (exemplo.js)
   return s ? `<span class="ingresso ${extra}" title="Chamado #${esc(s)}">#${esc(s)}</span>` : '';
 }
 
@@ -273,6 +274,7 @@ function tagOnde(p) {
 window.tagOnde = tagOnde;
 function codRota(r) {
   const o = r && typeof r === 'object' ? r : { id: r };
+  if (String(o.id) === '900000002') return 'de exemplo'; // a rota de mentira do tutorial (exemplo.js)
   return o.id !== null && o.id !== undefined && o.id !== '' ? String(o.id) : '';
 }
 function numRota(r, extra = '') {

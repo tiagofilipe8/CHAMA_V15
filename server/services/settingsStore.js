@@ -15,6 +15,7 @@ const ALLOWED_KEYS = {
   'app.approval_on_solve': 'boolean',
   'backup.auto_enabled': 'boolean',
   'chat.enabled': 'boolean', // chat interno: começa desligado; só o admin mestre liga (Configurações)
+  'feedback.enabled': 'boolean', // menu de feedback (semanas de teste): começa ligado; o admin mestre desliga (Configurações)
   'backup.auto_hour': null,
   'notify.templates': 'json',
   'integracao.sgo': 'json', // Integração SGO: { notaMinima (1-5, padrão 3), prioridades: { critica, alta, normal, baixa } -> prioridade da urgência }

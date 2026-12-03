@@ -11,6 +11,8 @@ const crypto = require('crypto');
 //     e é avisado quando agendam ou mudam a rota
 //   Situação: agendada -> em andamento (Começar rota) -> concluída (Concluir rota).
 //   Rota de um dia que já passou e não foi concluída aparece como "não concluída" (calculado na tela).
+//   Chamados da rota: todos os chamados abertos das paradas entram marcados; os que a pessoa desmarca na checklist
+//   ficam em chamados_fora (não são atendidos nesta rota, nem os itens de pedido deles vão).
 // ---------------------------------------------------------------------
 const router = express.Router();
 router.use(requireAuth);
@@ -23,7 +25,7 @@ const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America
 const dataBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 
 // campos de uma rota (com as paradas); $1.. vêm de quem chama
-const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.manut_fora,
+const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.manut_fora, p.chamados_fora,
             p.started_at, p.concluded_at, p.fechada_em, t.name AS technician_name, c.name AS created_by_name,
             si.name AS started_by_name, co.name AS concluded_by_name,
             (SELECT json_agg(json_build_object('location_id', s.location_id, 'location_name', l.name, 'city', l.city, 'address', l.address,
@@ -37,10 +39,11 @@ const JUNTA = `FROM route_plans p
 // chamados abertos e itens de pedido que ainda não chegaram nos locais da rota (para o cartão da agenda)
 const CONTAS = `,
             (SELECT count(*)::int FROM tickets tk JOIN route_plan_stops s ON s.location_id = tk.location_id
-               WHERE s.plan_id = p.id AND tk.status IN (1,2,3,4)) AS n_chamados,
+               WHERE s.plan_id = p.id AND tk.status IN (1,2,3,4) AND NOT (tk.id = ANY(p.chamados_fora))) AS n_chamados,
             (SELECT COALESCE(sum(tm.quantity), 0)::int FROM ticket_materials tm JOIN tickets tk ON tk.id = tm.ticket_id
                JOIN route_plan_stops s ON s.location_id = COALESCE(tm.location_id, tk.location_id)
-               WHERE s.plan_id = p.id AND tk.status IN (1,2,3) AND tm.status NOT IN ('entregue','cancelado')) AS n_itens`;
+               WHERE s.plan_id = p.id AND tk.status IN (1,2,3) AND tm.status NOT IN ('entregue','cancelado')
+                 AND NOT (tk.id = ANY(p.chamados_fora))) AS n_itens`;
 
 async function carregar(id) {
   const { rows } = await query(`SELECT ${CAMPOS} ${JUNTA} WHERE p.id = $1`, [id]);
@@ -125,7 +128,8 @@ async function lerPlano(b, { dataAntiga } = {}) {
     if (!tecnico) return { error: 'Técnico inválido.' };
   }
   const nomes = locais.map((id) => achados.find((l) => String(l.id) === id).name);
-  return { data: b.data, locais, nomes, tecnico, nota: String(b.nota || '').trim().slice(0, 500) || null, itensFora: lerItensFora(b.itens_fora), manutFora: lerItensFora(b.manut_fora) };
+  return { data: b.data, locais, nomes, tecnico, nota: String(b.nota || '').trim().slice(0, 500) || null, itensFora: lerItensFora(b.itens_fora),
+    manutFora: lerItensFora(b.manut_fora), chamadosFora: lerItensFora(b.chamados_fora) };
 }
 
 // grava as paradas e põe a previsão dos pedidos desses locais no dia da rota
@@ -142,6 +146,7 @@ async function gravarParadas(q, planoId, v) {
 
 // avisa quem é dos locais (e o técnico escolhido)
 async function avisar(req, planoId, v, locais, titulo) {
+  const chamadosFora = (v.chamadosFora || []).map(String);
   const pessoas = await query(
     `SELECT DISTINCT u.id, l.name AS local FROM users u JOIN locations l ON l.id = u.location_id
      WHERE u.active AND u.location_id::text = ANY($1::text[]) AND u.id <> $2`, [locais, req.user.id]);
@@ -158,6 +163,7 @@ async function avisar(req, planoId, v, locais, titulo) {
      ORDER BY t.id`, [locais, req.user.id]);
   for (const c of chamados.rows) {
     if (jaAvisados.has(String(c.requester_id))) continue;
+    if (chamadosFora.includes(String(c.id))) continue; // chamado que não vai ser atendido nesta rota
     await notify.createInApp(c.requester_id, `${titulo.replace('o seu local', 'o local do chamado')}: ${dataBR(v.data)}`,
       `${c.local}${v.tecnico ? ` · técnico: ${v.tecnico.name}` : ''}${v.nota ? ` · ${v.nota}` : ''}`, c.id, `#/tickets/${c.id}`, 'visita').catch(() => {});
   }
@@ -169,8 +175,9 @@ router.post('/', async (req, res) => {
   const v = await lerPlano(req.body || {});
   if (v.error) return res.status(422).json({ error: v.error });
   const plano = await withTransaction(async (q) => {
-    const { rows } = await q(`INSERT INTO route_plans (data, technician_id, nota, created_by, itens_fora, manut_fora) VALUES ($1, $2, $3, $4, $5::bigint[], $6::bigint[]) RETURNING id`,
-      [v.data, v.tecnico ? v.tecnico.id : null, v.nota, req.user.id, v.itensFora, v.manutFora]);
+    const { rows } = await q(`INSERT INTO route_plans (data, technician_id, nota, created_by, itens_fora, manut_fora, chamados_fora)
+       VALUES ($1, $2, $3, $4, $5::bigint[], $6::bigint[], $7::bigint[]) RETURNING id`,
+      [v.data, v.tecnico ? v.tecnico.id : null, v.nota, req.user.id, v.itensFora, v.manutFora, v.chamadosFora]);
     await gravarParadas(q, rows[0].id, v);
     return rows[0];
   });
@@ -191,7 +198,8 @@ router.put('/:id(\\d+)', async (req, res) => {
   const v = await lerPlano(req.body || {}, { dataAntiga: p.data });
   if (v.error) return res.status(422).json({ error: v.error });
   await withTransaction(async (q) => {
-    await q('UPDATE route_plans SET data = $2, technician_id = $3, nota = $4, itens_fora = $5::bigint[], manut_fora = $6::bigint[] WHERE id = $1', [p.id, v.data, v.tecnico ? v.tecnico.id : null, v.nota, v.itensFora, v.manutFora]);
+    await q('UPDATE route_plans SET data = $2, technician_id = $3, nota = $4, itens_fora = $5::bigint[], manut_fora = $6::bigint[], chamados_fora = $7::bigint[] WHERE id = $1',
+      [p.id, v.data, v.tecnico ? v.tecnico.id : null, v.nota, v.itensFora, v.manutFora, v.chamadosFora]);
     await gravarParadas(q, p.id, v);
   });
   // avisa: todos os locais se o dia mudou; senão, só os locais que entraram agora
@@ -204,14 +212,16 @@ router.put('/:id(\\d+)', async (req, res) => {
   res.json({ ok: true });
 });
 
-// Só o "O que levar" (marcar/desmarcar na página da rota): { itens_fora: [ids] }
+// Só o "O que levar" e a checklist de chamados (marcar/desmarcar na página da rota): { itens_fora, manut_fora, chamados_fora }
 router.put('/:id(\\d+)/itens', async (req, res) => {
   if (!podeAgendar(req.user)) return res.status(403).json({ error: 'Seu perfil não mexe nas rotas.' });
   const p = await carregar(req.params.id);
   if (!p) return res.status(404).json({ error: 'Rota não encontrada.' });
   if (p.status === 'concluida') return res.status(422).json({ error: 'Essa rota já foi concluída.' });
-  await query('UPDATE route_plans SET itens_fora = $2::bigint[], manut_fora = $3::bigint[] WHERE id = $1',
-    [p.id, lerItensFora(req.body?.itens_fora), req.body?.manut_fora !== undefined ? lerItensFora(req.body.manut_fora) : (p.manut_fora || []).map(String)]);
+  const b = req.body || {};
+  await query('UPDATE route_plans SET itens_fora = $2::bigint[], manut_fora = $3::bigint[], chamados_fora = $4::bigint[] WHERE id = $1',
+    [p.id, lerItensFora(b.itens_fora), b.manut_fora !== undefined ? lerItensFora(b.manut_fora) : (p.manut_fora || []).map(String),
+      b.chamados_fora !== undefined ? lerItensFora(b.chamados_fora) : (p.chamados_fora || []).map(String)]);
   res.json({ ok: true });
 });
 
@@ -228,7 +238,7 @@ router.post('/:id(\\d+)/comecar', async (req, res) => {
 });
 
 // Ao começar a rota: o gestor da empresa de cada parada fica sabendo o que NÃO vai nesta rota e por quê
-//   (pedido que ainda não chegou na ORCIM, item ainda em conserto, pedido ou manutenção desmarcados)
+//   (pedido que ainda não chegou na ORCIM, item ainda em conserto, pedido ou manutenção desmarcados, chamado desmarcado)
 const SIT_PEDIDO = {
   solicitado: 'ainda está Pedido (a TI ainda não separou nem comprou)', comprado: 'ainda está aguardando chegar na ORCIM',
   chegou: 'está separado na ORCIM, mas não vai nesta rota',
@@ -248,14 +258,19 @@ async function avisarOQueNaoVai(p, user) {
        AND tm.status IN ('solicitado','comprado','chegou')`, [locais])).rows;
   // manutenções abertas das paradas: as que ainda estão no conserto e as desmarcadas (buscar ou devolver)
   const fora = (p.manut_fora || []).map(String);
+  // chamados abertos das paradas que a pessoa desmarcou na checklist: ficam para outra visita
+  const chsFora = (p.chamados_fora || []).length ? (await query(
+    `SELECT id, title, location_id FROM tickets WHERE id = ANY($1::bigint[]) AND status NOT IN (5,6,7) AND location_id::text = ANY($2::text[])`,
+    [p.chamados_fora, locais])).rows : [];
   const mans = (await query(
     `SELECT m.id, m.status, m.location_id, a.name, a.asset_tag FROM manutencoes m JOIN assets a ON a.id = m.asset_id
      WHERE m.location_id::text = ANY($1::text[]) AND m.status IN ('pedida','retirada','em_conserto','pronta')`, [locais])).rows
     .filter((m) => ['retirada', 'em_conserto'].includes(m.status) || fora.includes(String(m.id)));
-  if (!mats.length && !mans.length) return;
+  if (!mats.length && !mans.length && !chsFora.length) return;
   const nomes = new Map((p.paradas || []).map((s) => [String(s.location_id), s]));
   for (const loc of locais) {
     const linhas = [
+      ...chsFora.filter((x) => String(x.location_id) === loc).map((x) => `Chamado #${x.id} (${x.title}): fica para outra visita`),
       ...mats.filter((x) => String(x.location_id) === loc).map((x) => `${x.quantity} ${x.unit || 'un'} ${x.name} (#${x.ticket_id}): ${SIT_PEDIDO[x.status]}`),
       ...mans.filter((x) => String(x.location_id) === loc).map((x) => `${x.name}${x.asset_tag ? ` (${x.asset_tag})` : ''}: ${SIT_MANUT[x.status]}`),
     ];

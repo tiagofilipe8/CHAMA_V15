@@ -5,6 +5,9 @@
 //   Processo sem tutorial aparece como "em breve".
 //   Para ligar um tutorial: Ajuda.registrar('rotas-montar', (nome) => Tutorial.rodar(nome, [...passos]))
 //   Revisados em 02/12/2026 com os fluxos de agora (Separar → Iniciar rota → Entregue; Estoque de T.I. no Inventário).
+//   (03/12/2026) Mais processos: depois de abrir, encerrar e reabrir; triagem, conversa e nota interna, situação e
+//   pausa, pedidos do SGO; os chamados de cada parada da rota e reagendar; situação dos feedbacks; CNPJ e usuário do
+//   local; conferir o SGO. Sem um chamado ou uma rota para mostrar, o tutorial usa um exemplo só na tela da pessoa.
 // ---------------------------------------------------------------
 const Ajuda = (() => {
   // chave: o endereço do menu sem o "?..." (ou um nome especial: abrir-chamado, meus-chamados)
@@ -12,10 +15,12 @@ const Ajuda = (() => {
   const PROCESSOS = {
     '#/feedback': [
       ['feedback-mandar', 'Mandar um feedback', 'Dúvida, reclamação, sugestão ou algo que não funcionou.'],
-      ['feedback-ler', 'Ler os feedbacks', 'Tudo o que mandaram (só o administrador mestre).', 'mestre'],
+      ['feedback-ler', 'Ler os feedbacks', 'Tudo o que mandaram, com a versão do sistema (só o administrador mestre).', 'mestre'],
+      ['feedback-situacao', 'Marcar lido, em análise, implementado ou recusado', 'Organizar os feedbacks e ligar ou desligar o menu.', 'mestre'],
     ],
     'abrir-chamado': [
-      ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, contar o que aconteceu e enviar.'],
+      ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, descrever o que você precisa e enviar.'],
+      ['chamado-depois', 'O que acontece depois de enviar', 'As etapas do chamado, a conversa e o encerrar.'],
       ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens para o local do chamado.'],
       ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta e pedir o conserto.'],
       ['chamado-anexos', 'Mandar foto ou arquivo', 'Tirar a foto do problema ou anexar um arquivo.'],
@@ -23,7 +28,9 @@ const Ajuda = (() => {
     'meus-chamados': [
       ['meus-acompanhar', 'Acompanhar os meus chamados', 'Ver em que etapa cada chamado está e o que mudou.'],
       ['meus-conversa', 'Conversar com o técnico', 'Responder no chamado e mandar o que a TI pediu.'],
-      ['meus-avaliar', 'Avaliar o atendimento', 'Dar a nota quando o chamado for fechado.'],
+      ['meus-avaliar', 'Aprovar a solução', 'Conferir o que a TI fez e aprovar ou reprovar.'],
+      ['meus-encerrar', 'Encerrar: resolvi ou não preciso mais', 'Avisar a TI para não ir à toa, com o motivo.'],
+      ['meus-reabrir', 'Reabrir um chamado', 'O problema voltou depois de fechado (até 3 dias).'],
     ],
     '#/meus-pedidos': [
       ['pedidos-acompanhar', 'Acompanhar um pedido de material', 'Ver se já foi separado, quando sai na rota e quando chega.'],
@@ -38,6 +45,10 @@ const Ajuda = (() => {
     '#/tickets': [
       ['tickets-achar', 'Achar um chamado', 'Buscar e filtrar por posto, situação e urgência.'],
       ['tickets-assumir', 'Pegar um chamado novo', 'Assumir os novos que ainda não têm técnico.', 'ticket.take'],
+      ['tickets-triagem', 'Fazer a triagem', 'Corrigir categoria, urgência, local e equipamento.', 'ticket.triage'],
+      ['tickets-conversa', 'Conversar e escrever nota interna', 'Falar com quem abriu ou só com a equipe.', 'equipe'],
+      ['tickets-situacao', 'Mudar a situação e pausar', 'Em andamento, em pausa com motivo e fechar.', 'ticket.work'],
+      ['tickets-sgo', 'Pedidos que vêm do SGO', 'O selo, quem pediu e o chamado perdido (sem local).', 'equipe'],
       ['tickets-vistas', 'Trocar a vista', 'Lista, quadro ou calendário de necessidade.'],
       ['tickets-calendario', 'Usar o calendário por posto', 'Filtrar o calendário e ver entregas e manutenções de cada posto.'],
     ],
@@ -55,8 +66,10 @@ const Ajuda = (() => {
     '#/rotas': [
       ['rotas-montar', 'Montar uma rota', 'Dia e técnico, locais e ordem, o que levar e agendar.', 'equipe'],
       ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.', 'equipe'],
+      ['rotas-chamados', 'Escolher os chamados de cada parada', 'A lista de chamados do local: desmarque o que fica para outra visita.', 'equipe'],
       ['rotas-levar', 'Separar e conferir o que levar', 'Só vai o que está separado; dá para separar ali o que tem na ORCIM.', 'equipe'],
       ['rotas-concluir', 'Iniciar, entregar e concluir a rota', 'Iniciar rota, Entregue ou Não entregue em cada parada e Concluir.', 'equipe'],
+      ['rotas-reagendar', 'Reagendar uma rota não concluída', 'A rota que passou do dia sem concluir.', 'equipe'],
       ['rotas-agenda', 'Ver a agenda das rotas', 'Quando a ORCIM passa nos locais da empresa (só para ver).', 'fora_equipe'],
     ],
     '#/visitas': [
@@ -106,9 +119,10 @@ const Ajuda = (() => {
     '#/admin/locations': [
       ['loc-cadastrar', 'Cadastrar um local', 'Novo posto, restaurante ou escritório.'],
       ['loc-mapa', 'Pôr o local no mapa', 'As coordenadas usadas nas rotas.'],
+      ['loc-cnpj', 'CNPJ e usuário do local', 'Para os pedidos do SGO caírem no local certo.'],
     ],
     '#/admin/users': [
-      ['usu-cadastrar', 'Cadastrar uma pessoa', 'Criar o acesso e escolher o perfil e o local.'],
+      ['usu-cadastrar', 'Cadastrar uma pessoa', 'ORCIM ou empresa, o perfil, o local e o acesso.'],
       ['usu-perfil', 'Mudar o perfil de alguém', 'O que a pessoa pode ver e fazer.'],
     ],
     '#/admin/materials': [
@@ -121,10 +135,11 @@ const Ajuda = (() => {
       ['perfis-ajustar', 'Ajustar as permissões de um perfil', 'O que cada perfil pode ver e fazer.'],
     ],
     '#/admin/settings': [
-      ['config-mudar', 'Mudar as configurações', 'Avisos, horários e outras opções do sistema.'],
+      ['config-mudar', 'Mudar as configurações', 'Avisos, chat, menu de feedback e outras opções.'],
     ],
     '#/admin/integracao': [
       ['sgo-chave', 'Ligar o SGO', 'Gerar a chave e passar para o pessoal do SGO.'],
+      ['sgo-locais', 'Conferir os locais do SGO', 'CNPJ, usuário do local e chamados perdidos.'],
     ],
   };
   const tutoriais = {}; // id do processo -> função que guia a pessoa (tutoriais.js)

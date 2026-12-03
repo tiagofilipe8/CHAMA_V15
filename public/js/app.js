@@ -19,8 +19,12 @@ function buildNav(u) {
     if (lista.length) items.push({ group: titulo, g }, ...lista.map((i) => ({ ...i, g })));
   };
 
-  // Menu de feedback (semanas de teste): bem no topo, para todo mundo; só o administrador mestre lê os feedbacks
-  items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback', desc: 'Semanas de teste: conte dúvidas, problemas e sugestões' });
+  // Menu de feedback (semanas de teste): bem no topo, para todo mundo; só o administrador mestre lê os feedbacks.
+  //   O mestre liga e desliga em Configurações; desligado, some para todos e fica só para ele (para ler o que chegou)
+  if (window.FEEDBACK_LIGADO !== false || Roles.isMaster(u)) {
+    items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback',
+      desc: window.FEEDBACK_LIGADO === false ? 'Desligado para os outros (Configurações)' : 'Semanas de teste: conte dúvidas, problemas e sugestões' });
+  }
   // Abrir chamado: a acao principal do sistema, sempre no topo do menu e em destaque
   if (can('ticket.create')) items.push({ cta: true, href: '#/new', icon: 'bi-plus-lg', label: 'Abrir chamado' });
   // Meus chamados (os que abri e os que estao comigo), logo abaixo, com sininho de novidade.
@@ -907,6 +911,7 @@ async function boot() {
     const s = await (await fetch('/api/settings/public')).json();
     document.title = s.app_name || 'Central de Serviços';
     window.CHAT_LIGADO = !!s.chat_enabled;
+    window.FEEDBACK_LIGADO = s.feedback_enabled !== false;
     document.getElementById('side-title').textContent = s.app_name || 'Central de Serviços';
     if (s.versao) document.getElementById('side-versao').textContent = `Versão ${s.versao}`;
     const logoBox = document.getElementById('side-logo');

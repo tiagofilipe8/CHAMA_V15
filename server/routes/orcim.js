@@ -83,7 +83,7 @@ router.get('/', async (req, res) => {
                FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id LEFT JOIN users ut ON ut.id = r.technician_id
                WHERE s.location_id = COALESCE(x.loc_linha, t.location_id, a.location_id) AND r.status IN ('agendada','em_andamento')
                  AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date
-                 AND (x.linha_id IS NULL OR NOT (x.linha_id = ANY(r.itens_fora)))
+                 AND (x.linha_id IS NULL OR (NOT (x.linha_id = ANY(r.itens_fora)) AND NOT (COALESCE(t.id, 0) = ANY(r.chamados_fora))))
                  AND (x.manut_id IS NULL OR NOT (x.manut_id = ANY(r.manut_fora)))
                ORDER BY r.data, r.id LIMIT 1) AS rota
      FROM x
