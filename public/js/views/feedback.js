@@ -58,6 +58,13 @@ Views.feedback = async function feedback(el) {
       <div><b>Semanas de teste da Central de Serviços</b>
         <p class="mb-0">Escreva aqui qualquer coisa sobre o sistema: uma dúvida, um menu confuso, algo que não funcionou, uma ideia para melhorar.
           Vale tudo, do jeito que vier. ${mestre ? 'Os feedbacks de todo mundo aparecem embaixo (só você vê).' : 'Só o administrador do sistema lê.'}</p></div></div>
+    ${(window.TESTE_ATUAL || {}).atual ? `<div class="fb-teste mb-3"><i class="bi bi-clipboard-check"></i>
+      <div><b>Teste de hoje: ${esc(TESTE_ATUAL.atual.nome)}</b><small>${esc(TesteDoDia.rotulo(TESTE_ATUAL.atual, TESTE_ATUAL.hoje))}</small>
+        ${TESTE_ATUAL.atual.descricao ? `<p class="mb-0">${esc(TESTE_ATUAL.atual.descricao)}</p>` : ''}</div></div>` : ''}
+    ${mestre ? `<div class="card panel-card mb-3 fb-testes-card">
+      <div class="fb-lista-cab"><b><i class="bi bi-clipboard-check"></i> Testes</b><small class="text-muted">o teste do dia aparece no menu e num aviso por aparelho, uma vez por dia</small>
+        <button type="button" class="btn btn-sm btn-primary ms-auto" id="fb-teste-novo"><i class="bi bi-plus-lg"></i> Novo teste</button></div>
+      <div id="fb-testes">${spinner()}</div></div>` : ''}
     <form class="card panel-card fb-form mb-3" id="fb-form" onsubmit="return false">
       <div class="fb-tit">O que você quer contar?</div>
       <div class="fb-tipos" role="radiogroup" aria-label="Tipo do feedback">${Object.entries(FB_TIPOS).map(([k, [n, ic]]) => `<label class="${k === tipo ? 'on' : ''}">
@@ -130,12 +137,77 @@ Views.feedback = async function feedback(el) {
           <small title="${esc(fmt.dateTime(f.created_at))}">${esc(fmt.timeAgo(f.created_at))}</small></div>
         <div class="fb-item-tx">${esc(f.texto)}</div>
         <div class="fb-item-pe">${f.tela ? `<a href="${esc(f.tela)}"><i class="bi bi-window"></i> ${esc(f.tela_nome || f.tela)}</a>` : '<span class="text-muted"><i class="bi bi-window"></i> sistema em geral</span>'}
-          ${versaoTx(f)}
+          ${versaoTx(f)}${f.teste_nome ? `<span class="fb-versao"><i class="bi bi-clipboard-check"></i> ${esc(f.teste_nome)}</span>` : ''}
           <span class="fb-marcar ms-auto" role="group" aria-label="Situação do feedback">${Object.entries(FB_SIT).filter(([k]) => k !== 'novo').map(([k, [nome, icone]]) => `<button type="button" class="btn btn-sm ${k === situ ? 'btn-secondary' : 'btn-outline-secondary'}" data-situ="${k === situ ? 'novo' : k}" title="${k === situ ? 'Voltar para Novo' : `Marcar como ${nome.toLowerCase()}`}" aria-pressed="${k === situ}"><i class="bi ${icone}"></i> ${nome}</button>`).join('')}</span></div>
       </div>`;
     }).join('');
   }
-  el.querySelector('.fb-lista-cab').addEventListener('click', (e) => {
+  // ---- Testes: o mestre cria cada teste com nome e datas ----
+  const diaBR = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+  async function carregarTestes() {
+    const box = el.querySelector('#fb-testes');
+    let d;
+    try { d = await API.get('/feedback/testes'); } catch (e) { box.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
+    if (!d.itens.length) { box.innerHTML = '<p class="text-muted small px-3 py-2 mb-0">Nenhum teste ainda. Crie um com o nome e os dias em que vai acontecer.</p>'; return; }
+    box.innerHTML = `<ul class="list-group list-group-flush">${d.itens.map((t) => {
+      const sit = d.hoje < t.inicio ? ['Próximo', 'tg-blue'] : d.hoje > t.fim ? ['Encerrado', 'tg-gray'] : ['Acontecendo hoje', 'tg-green'];
+      return `<li class="list-group-item fb-teste-linha" data-id="${t.id}">
+        <span class="tg ${sit[1]}">${sit[0]}</span>
+        <div class="flex-grow-1"><b>${esc(t.nome)}</b> <small class="text-muted">${t.inicio === t.fim ? diaBR(t.inicio) : `${diaBR(t.inicio)} a ${diaBR(t.fim)}`} · ${t.feedbacks} feedback${t.feedbacks === 1 ? '' : 's'}</small>
+          ${t.descricao ? `<small class="d-block text-muted">${esc(t.descricao)}</small>` : ''}</div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-teste="editar"><i class="bi bi-pencil"></i></button>
+        <button type="button" class="btn btn-sm btn-link text-danger" data-teste="apagar" title="Apagar (os feedbacks ficam)"><i class="bi bi-trash"></i></button></li>`;
+    }).join('')}</ul>`;
+    box.querySelectorAll('[data-teste]').forEach((b) => b.addEventListener('click', async () => {
+      const t = d.itens.find((x) => String(x.id) === b.closest('[data-id]').dataset.id);
+      if (b.dataset.teste === 'editar') { formTeste(t); return; }
+      if (!(await confirmDialog({ title: 'Apagar o teste?', body: `"${t.nome}" sai da lista. Os feedbacks dele ficam, sem o teste.`, confirmText: 'Apagar' }))) return;
+      try { await API.request('DELETE', `/feedback/testes/${t.id}`); toast('Teste apagado.', 'success'); depoisDeMudarTeste(); } catch (e) { showError(e); }
+    }));
+  }
+  // o menu lateral e o aviso do dia acompanham na hora
+  async function depoisDeMudarTeste() {
+    carregarTestes();
+    await TesteDoDia.carregar(true);
+    renderNav(); activeNav();
+  }
+  function formTeste(t) {
+    const hoje = new Date().toLocaleDateString('sv-SE');
+    const m = document.createElement('div');
+    m.className = 'modal fade';
+    m.tabIndex = -1;
+    m.innerHTML = `<div class="modal-dialog"><form class="modal-content" onsubmit="return false">
+      <div class="modal-header"><h5 class="modal-title">${t ? 'Editar teste' : 'Novo teste'}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <label class="form-label small mb-0" for="ft-nome">Nome do teste</label>
+        <input class="form-control mb-2" id="ft-nome" maxlength="120" value="${esc(t ? t.nome : '')}" placeholder="Ex.: Rotas e pedidos de material">
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label small mb-0" for="ft-ini">Começa em</label><input type="date" class="form-control" id="ft-ini" value="${t ? t.inicio : hoje}"></div>
+          <div class="col-6"><label class="form-label small mb-0" for="ft-fim">Termina em</label><input type="date" class="form-control" id="ft-fim" value="${t ? t.fim : hoje}"></div>
+        </div>
+        <label class="form-label small mb-0" for="ft-desc">O que testar <span class="text-muted">(opcional, aparece no aviso do dia)</span></label>
+        <textarea class="form-control" id="ft-desc" rows="3" maxlength="1000" placeholder="Ex.: abram chamados de material e confiram o aviso quando a rota sair.">${esc(t ? t.descricao || '' : '')}</textarea>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="ft-salvar"><i class="bi bi-check2"></i> Salvar</button></div></form></div>`;
+    document.body.appendChild(m);
+    const modal = new bootstrap.Modal(m);
+    m.addEventListener('hidden.bs.modal', () => m.remove());
+    m.querySelector('#ft-ini').addEventListener('change', (e) => { const f = m.querySelector('#ft-fim'); if (f.value < e.target.value) f.value = e.target.value; });
+    m.querySelector('form').addEventListener('submit', async () => {
+      const corpo = { nome: m.querySelector('#ft-nome').value, inicio: m.querySelector('#ft-ini').value, fim: m.querySelector('#ft-fim').value, descricao: m.querySelector('#ft-desc').value };
+      try {
+        if (t) await API.request('PUT', `/feedback/testes/${t.id}`, corpo); else await API.post('/feedback/testes', corpo);
+        modal.hide(); toast(t ? 'Teste salvo.' : 'Teste criado.', 'success'); depoisDeMudarTeste();
+      } catch (e) { showError(e); }
+    });
+    m.addEventListener('shown.bs.modal', () => m.querySelector('#ft-nome').focus());
+    modal.show();
+  }
+  el.querySelector('#fb-teste-novo').addEventListener('click', () => formTeste(null));
+  carregarTestes();
+
+  el.querySelector('.fb-lista-card .fb-lista-cab').addEventListener('click', (e) => {
     const s = e.target.closest('[data-fb-sit]');
     if (!s) return;
     sit = s.dataset.fbSit;
@@ -216,6 +288,13 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
           ${op.versoes.length ? op.versoes.map((v) => caixa('fbr-v', chaveV(v), `<span class="fbr-v-rot"><span>${esc(nomeV(chaveV(v)))}</span>
             <small>${v.versao_data ? `atualização de ${esc(dataBR(v.versao_data))} · ` : ''}${v.n} feedback${v.n === 1 ? '' : 's'}</small></span>`, true)).join('')
     : '<span class="small text-muted ps-4">Nenhum feedback ainda.</span>'}</div>
+        <div class="rl-grupo"><span class="rl-grupo-tit"><i class="bi bi-clipboard-check"></i> Teste</span>
+          <select class="form-select form-select-sm" id="fbr-teste" aria-label="Teste">
+            <option value="">Todos os feedbacks</option>
+            ${(op.testes || []).map((t) => `<option value="${t.id}">${esc(t.nome)} · ${esc(dataBR(t.inicio))}${t.fim !== t.inicio ? ` a ${esc(dataBR(t.fim))}` : ''} · ${t.n}</option>`).join('')}
+            ${op.testes && op.testes.length ? `<option value="sem">Fora de teste · ${op.sem_teste}</option>` : ''}
+          </select>
+          <small class="text-muted">Escolher um teste já põe o período dele.</small></div>
         <div class="rl-grupo"><span class="rl-grupo-tit"><i class="bi bi-flag"></i> Situação</span>
           ${FB_ORDEM_SIT.map((k) => caixa('fbr-s', k, `<i class="bi ${FB_SIT[k][1]}"></i> ${FB_SIT[k][0]}`, true)).join('')}</div>
         <div class="rl-grupo"><span class="rl-grupo-tit"><i class="bi bi-tags"></i> Categoria</span>
@@ -247,6 +326,7 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
     f.tipos = new Set([...el.querySelectorAll('input[name="fbr-t"]:checked')].map((i) => i.value));
     f.por = (el.querySelector('input[name="fbr-por"]:checked') || {}).value || 'situacao';
     f.nomes = el.querySelector('#fbr-nomes').checked;
+    f.teste = el.querySelector('#fbr-teste').value;
   }
 
   async function carregar() {
@@ -257,6 +337,7 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
     if (f.versoes.size < op.versoes.length) f.versoes.forEach((v) => p.append('versao', v));
     if (f.sits.size < FB_ORDEM_SIT.length) p.set('situacoes', [...f.sits].join(','));
     if (f.tipos.size < FB_ORDEM_TIPOS.length) p.set('tipos', [...f.tipos].join(','));
+    if (f.teste) p.set('teste', f.teste);
     const meu = ++seq;
     let d;
     try { d = await API.get(`/feedback/relatorio?${p}`); } catch (e) { if (meu === seq) box.innerHTML = emptyState('Não foi possível montar o relatório', e.message, 'bi-exclamation-triangle'); return; }
@@ -277,6 +358,7 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
     const conta = (lista, b) => lista.filter((x) => blocoDe(x).id === b.id).length;
     const pct = (a, total) => (total ? Math.round((a / total) * 100) : 0);
     const todasV = !op.versoes.length || f.versoes.size === op.versoes.length;
+    const testeSel = (op.testes || []).find((t) => String(t.id) === String(f.teste));
     const versoesTx = todasV ? 'Todas as versões do sistema' : `Versão: ${[...f.versoes].map(nomeV).join(', ')}`;
     const filtrosTx = [
       f.sits.size < FB_ORDEM_SIT.length ? `situação: ${FB_ORDEM_SIT.filter((s) => f.sits.has(s)).map((s) => FB_SIT[s][0].toLowerCase()).join(', ')}` : '',
@@ -296,7 +378,7 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
           ${quem}<span class="fbr-data">${esc(fmt.dateTime(x.created_at))}</span></div>
         <div class="fbr-tx">${esc(x.texto)}</div>
         <div class="fbr-pe"><i class="bi bi-window"></i> ${esc(x.tela_nome || x.tela || 'sistema em geral')}
-          · <i class="bi bi-tag"></i> ${esc(x.versao || 'versão não registrada')}${x.versao_data ? ` (atualização de ${esc(dataBR(x.versao_data))})` : ''}${marcado}</div>
+          · <i class="bi bi-tag"></i> ${esc(x.versao || 'versão não registrada')}${x.versao_data ? ` (atualização de ${esc(dataBR(x.versao_data))})` : ''}${x.teste_nome && !testeSel ? ` · <i class="bi bi-clipboard-check"></i> ${esc(x.teste_nome)}` : ''}${marcado}</div>
       </div>`;
     };
 
@@ -305,6 +387,8 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
         <div class="rl-capa-marca">${marca.logo ? `<img src="${esc(marca.logo)}" alt="">` : '<i class="bi bi-megaphone"></i>'}<span>${esc(marca.app_name || 'Central de Serviços')}</span></div>
         <h1>Relatório de feedback</h1>
         <div class="rl-capa-per"><i class="bi bi-calendar3"></i> ${esc(dataBR(f.de))} a ${esc(dataBR(f.ate))} <span>· ${n} feedback${n === 1 ? '' : 's'}</span></div>
+        ${testeSel ? `<div class="rl-capa-onde"><i class="bi bi-clipboard-check"></i> Teste: <b>${esc(testeSel.nome)}</b> (${esc(dataBR(testeSel.inicio))}${testeSel.fim !== testeSel.inicio ? ` a ${esc(dataBR(testeSel.fim))}` : ''})</div>`
+    : f.teste === 'sem' ? '<div class="rl-capa-onde"><i class="bi bi-clipboard-check"></i> Só os feedbacks fora de teste</div>' : ''}
         <div class="rl-capa-onde"><i class="bi bi-tag"></i> ${esc(versoesTx)}${filtrosTx ? ` <span>· ${esc(filtrosTx)}</span>` : ''}</div>
         <div class="rl-capa-indice">${blocos.map((b) => `<span class="fbr-chip fbr-b-${b.id}"><i class="bi ${b.icone}"></i> ${esc(b.titulo)}: ${conta(itens, b)}</span>`).join('')}</div>
         <div class="rl-capa-gerado">Gerado em ${esc(fmt.dateTime(d.gerado_em))} por ${esc(d.gerado_por || '')}${d.versao_atual ? ` · versão atual do sistema: ${esc(d.versao_atual.texto)}` : ''}</div>
@@ -333,12 +417,18 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
           const vd = daV.find((x) => x.versao_data);
           return `<tr><td>${esc(nomeV(k))}</td><td>${vd ? esc(dataBR(vd.versao_data)) : '—'}</td>${blocos.map((b) => `<td class="rl-num">${conta(daV, b) || '—'}</td>`).join('')}<td class="rl-num"><b>${daV.length}</b></td></tr>`;
         }).join('')}</tbody></table>`;
+    const testesNoDoc = [...new Set(itens.map((x) => x.teste_nome || ''))];
+    const tabTestes = testeSel || testesNoDoc.length < 2 ? '' : `<h3>Por teste</h3><table class="rl-tab"><thead><tr><th>Teste</th>${cabSit}<th class="rl-num">Total</th></tr></thead><tbody>
+        ${testesNoDoc.map((k) => {
+          const doT = itens.filter((x) => (x.teste_nome || '') === k);
+          return `<tr><td>${esc(k || 'Fora de teste')}</td>${blocos.map((b) => `<td class="rl-num">${conta(doT, b) || '—'}</td>`).join('')}<td class="rl-num"><b>${doT.length}</b></td></tr>`;
+        }).join('')}</tbody></table>`;
     let num = 1;
     const resumo = `<section class="rl-sec"><h2><span class="rl-n">${num}</span><i class="bi bi-clipboard-data"></i> Resumo</h2>
         <p class="rl-sub">O que chegou no período e o que foi feito com cada feedback.</p>
         ${kpis}${barra}
         <h3>Por categoria</h3>${tabTipos}
-        <h3>Por versão do sistema</h3>${tabVersoes}</section>`;
+        <h3>Por versão do sistema</h3>${tabVersoes}${tabTestes}</section>`;
 
     // os feedbacks, separados. No PDF, o título fica junto do primeiro feedback dele (nunca sozinho no pé da página):
     //   cada grupo = { junto: título + 1º item, resto: os outros }; a seção junta o seu título ao 1º grupo
@@ -411,6 +501,11 @@ Views.feedbackRelatorio = async function feedbackRelatorio(el) {
     const todas = caixas.every((c) => c.checked);
     caixas.forEach((c) => { c.checked = !todas; });
     depois();
+  });
+  // escolheu um teste: o período vira o do teste
+  el.querySelector('#fbr-teste').addEventListener('change', (e) => {
+    const t = (op.testes || []).find((x) => String(x.id) === e.target.value);
+    if (t) { el.querySelector('#fbr-de').value = t.inicio; el.querySelector('#fbr-ate').value = t.fim; }
   });
   el.querySelector('#fbr-pdf').addEventListener('click', imprimir);
   carregar();

@@ -18,9 +18,10 @@ const Ajuda = (() => {
       ['feedback-ler', 'Ler os feedbacks', 'Tudo o que mandaram, com a versão do sistema (só o administrador mestre).', 'mestre'],
       ['feedback-situacao', 'Marcar lido, em análise, implementado ou recusado', 'Organizar os feedbacks e ligar ou desligar o menu.', 'mestre'],
       ['feedback-relatorio', 'Exportar o relatório em PDF', 'Por período e versão, separado pelo que foi implementado, está em análise, ainda não foi e foi recusado.', 'mestre'],
+      ['feedback-teste', 'Criar um teste', 'O nome e os dias do teste: aparece no menu e num aviso por dia.', 'mestre'],
     ],
     'abrir-chamado': [
-      ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, descrever o que você precisa e enviar.'],
+      ['chamado-abrir', 'Abrir um chamado', 'O local, seu nome e WhatsApp (opcionais), o assunto, descrever o que você precisa e enviar.'],
       ['chamado-depois', 'O que acontece depois de enviar', 'As etapas do chamado, a conversa e o encerrar.'],
       ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens para o local do chamado.'],
       ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta e pedir o conserto.'],
@@ -47,7 +48,7 @@ const Ajuda = (() => {
       ['tickets-achar', 'Achar um chamado', 'Buscar e filtrar por posto, situação e urgência.'],
       ['tickets-assumir', 'Pegar um chamado novo', 'Assumir os novos que ainda não têm técnico.', 'ticket.take'],
       ['tickets-triagem', 'Fazer a triagem', 'Corrigir categoria, urgência, local e equipamento.', 'ticket.triage'],
-      ['tickets-conversa', 'Conversar e escrever nota interna', 'Falar com quem abriu ou só com a equipe.', 'equipe'],
+      ['tickets-conversa', 'Conversar, chamar no WhatsApp e nota interna', 'Falar com quem abriu (no chamado ou no WhatsApp que ela deixou) ou só com a equipe.', 'equipe'],
       ['tickets-situacao', 'Mudar a situação e pausar', 'Em andamento, em pausa com motivo e fechar.', 'ticket.work'],
       ['tickets-sgo', 'Pedidos que vêm do SGO', 'O selo, quem pediu e o chamado perdido (sem local).', 'equipe'],
       ['tickets-vistas', 'Trocar a vista', 'Lista, quadro ou calendário de necessidade.'],
@@ -87,10 +88,10 @@ const Ajuda = (() => {
     ],
     '#/pedidos': [
       ['pedidos-lista', 'Ler a lista de pedidos', 'Cada chamado numa linha: abra para ver os itens.'],
-      ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do local, separar da ORCIM ou comprar.'],
-      ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Preço, fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.'],
+      ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do local, separar da ORCIM ou comprar.', 'equipe'],
+      ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Preço, fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.', 'equipe'],
       ['pedidos-entregar', 'Levar na rota e entregar', 'O separado vai na rota do local; a entrega é na parada.'],
-      ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.'],
+      ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.', 'equipe'],
     ],
     '#/inventario-teste/orcim': [
       ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo.'],
@@ -137,6 +138,12 @@ const Ajuda = (() => {
     ],
     '#/admin/settings': [
       ['config-mudar', 'Mudar as configurações', 'Avisos, chat, menu de feedback e outras opções.'],
+    ],
+    '#/avisos': [
+      ['avisos-criar', 'Criar e publicar um pop-up', 'Quando aparece, tempo na tela, votação, fotos e PDF, testar e publicar.'],
+    ],
+    '#/avisos/relatorio': [
+      ['avisos-relatorio', 'Ler o relatório de votos', 'Quem viu, votou, baixou e quanto tempo ficou aberto.'],
     ],
     '#/admin/integracao': [
       ['sgo-chave', 'Ligar o SGO', 'Gerar a chave e passar para o pessoal do SGO.'],

@@ -1,5 +1,7 @@
 // ---------------------------------------------------------------
 // Views.newTicket — Abertura de novo chamado (formulario guiado)
+//   (03/12/2026) Passo 1 = o local do chamado e, logo abaixo, o nome e o WhatsApp com DDD de quem está pedindo
+//   (os dois opcionais: a conta do local é usada por várias pessoas). O técnico chama no WhatsApp pelo botão do chamado.
 //   Problemas (cada categoria com a explicação embaixo) e, separado, os pedidos à TI:
 //   Requisição de materiais (catálogo com busca, grade/lista e sugestão de item) e Solicitar manutenção.
 //   Todos veem a lista de categorias simples (com icones); o chamado fica
@@ -42,7 +44,8 @@ Views.newTicket = async function newTicket(el) {
         <div class="card panel-card nt-card">
           <div class="card-body">
             <form id="new-ticket-form" onsubmit="return false">
-              <div class="nt-local mb-4">
+              ${step(1, 'Onde é o chamado?', 'O local já vem com o seu. Se for em outro lugar, use <b>Alterar</b>.',
+                `<div class="nt-local">
                 <div class="d-flex align-items-center gap-2">
                   <i class="bi bi-geo-alt-fill text-primary"></i>
                   <div class="flex-grow-1 small">
@@ -59,11 +62,24 @@ Views.newTicket = async function newTicket(el) {
                     <select class="form-select form-select-sm" id="nt-location"><option value="">Carregando...</option></select></div>
                 </div>
               </div>
+              <div class="row g-2 mt-2 nt-contato" id="nt-contato">
+                <div class="col-sm-7">
+                  <label class="form-label small mb-1" for="nt-contato-nome"><i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(opcional)</span></label>
+                  <input class="form-control" id="nt-contato-nome" maxlength="120" autocomplete="name" placeholder="Quem está pedindo">
+                </div>
+                <div class="col-sm-5">
+                  <label class="form-label small mb-1" for="nt-contato-zap"><i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-muted">(opcional)</span></label>
+                  <input class="form-control" id="nt-contato-zap" type="tel" inputmode="numeric" maxlength="16" autocomplete="tel-national" placeholder="(31) 98765-4321">
+                </div>
+                <div class="col-12 form-text mt-1">Com o WhatsApp (DDD e celular), o técnico fala com você direto, sem precisar ligar para o local.
+                  <span class="nt-contato-salvo d-none" id="nt-contato-salvo">Preenchido com o que ficou salvo neste aparelho ·
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="nt-contato-limpar">não sou eu, limpar</button></span></div>
+              </div>`)}
 
-              ${step(1, 'Do que você precisa?', 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
+              ${step(2, 'Do que você precisa?', 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
                 `<div id="nt-cat-box"><div class="text-muted small">Carregando categorias...</div></div>`)}
 
-              ${step(2, '<span id="nt-step2-tit">Descreva o que você precisa</span>', '',
+              ${step(3, '<span id="nt-step2-tit">Descreva o que você precisa</span>', '',
                 `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
                    <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
                    <input type="hidden" id="nt-manut-equip" value="">
@@ -88,10 +104,10 @@ Views.newTicket = async function newTicket(el) {
                  <input type="file" id="nt-photo" accept="image/*" capture="environment" hidden>
                  <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>`)}
 
-              ${step(3, 'Isso está afetando a operação?', 'Clique no termômetro ou no cartão do nível.',
+              ${step(4, 'Isso está afetando a operação?', 'Clique no termômetro ou no cartão do nível.',
                 `<div class="nt-urg" id="nt-impact-box"><div class="text-muted small">Carregando...</div></div>`)}
 
-              ${step(4, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Arraste no termômetro e veja quantos chamados já estão marcados para o dia.',
+              ${step(5, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Arraste no termômetro e veja quantos chamados já estão marcados para o dia.',
                 `<div class="nt-prazo">
                    <div class="nt-urg nt-prazo-t" id="nt-prazo-t">
                      <div class="nt-prazo-mostra" id="nt-prazo-mostra"></div>
@@ -127,6 +143,8 @@ Views.newTicket = async function newTicket(el) {
                 <i class="bi bi-send me-1"></i> Enviar chamado
               </button>
               <div class="form-text text-center mt-2">Você recebe o número do chamado e acompanha tudo na página dele.</div>
+              <p class="nt-lgpd" id="nt-lgpd">Ao enviar, você concorda que a equipe de TI use os dados deste chamado para atender você e, se deixou o
+                WhatsApp, fale com você por ele sobre este chamado. <a href="#/privacidade">Política de privacidade</a></p>
             </form>
           </div>
         </div>
@@ -832,6 +850,33 @@ Views.newTicket = async function newTicket(el) {
   } catch (e) { showError(e); }
   }
 
+  // ---------- Nome e WhatsApp: ficam salvos neste aparelho (no navegador, sem cookie) e voltam preenchidos ----------
+  //   Só se guarda o que a pessoa enviou. "não sou eu, limpar" apaga (aparelho usado por mais de uma pessoa).
+  const CHAVE_CONTATO = 'chamado_contato';
+  const lerContato = () => { try { return JSON.parse(localStorage.getItem(CHAVE_CONTATO) || 'null'); } catch { return null; } };
+  const guardarContato = (nome, zap) => {
+    try { if (nome || zap) localStorage.setItem(CHAVE_CONTATO, JSON.stringify({ nome, zap })); else localStorage.removeItem(CHAVE_CONTATO); } catch { /* sem guardar */ }
+  };
+  const salvo = lerContato();
+  if (salvo && (salvo.nome || salvo.zap)) {
+    document.getElementById('nt-contato-nome').value = salvo.nome || '';
+    document.getElementById('nt-contato-zap').value = salvo.zap ? fmtWhatsapp(salvo.zap) : '';
+    document.getElementById('nt-contato-salvo').classList.remove('d-none');
+  }
+  document.getElementById('nt-contato-limpar').addEventListener('click', () => {
+    guardarContato('', '');
+    document.getElementById('nt-contato-nome').value = '';
+    document.getElementById('nt-contato-zap').value = '';
+    document.getElementById('nt-contato-salvo').classList.add('d-none');
+    document.getElementById('nt-contato-nome').focus();
+  });
+
+  // ---------- WhatsApp: (31) 98765-4321 enquanto digita ----------
+  const zapCampo = document.getElementById('nt-contato-zap');
+  // apagando, não remonta (senão o "-" e os parênteses voltam e o cursor pula); ao sair do campo, arruma
+  zapCampo.addEventListener('input', (e) => { if (!/^delete/.test(e.inputType || '')) zapCampo.value = fmtWhatsapp(zapCampo.value); });
+  zapCampo.addEventListener('blur', () => { zapCampo.value = fmtWhatsapp(zapCampo.value); });
+
   // ---------- dependentes da empresa ----------
   const currentEntity = () => (chooseEntity ? document.getElementById('nt-entity').value : String(user.entity_id || ''));
   const whereBox = document.getElementById('nt-where-box');
@@ -1055,17 +1100,21 @@ Views.newTicket = async function newTicket(el) {
     const locSel = document.getElementById('nt-location');
     if (chooseEntity && !entityId) { needWhere(); return; }
     if (!locSel.disabled && !locSel.value) { needWhere(); return; }
-    if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-1'), 'Escolha o que você precisa.'); return; }
+    // nome e WhatsApp de quem pede (opcionais); o WhatsApp, se vier, precisa do DDD
+    const contatoNome = document.getElementById('nt-contato-nome').value.trim();
+    const contatoZap = zapDigitos(document.getElementById('nt-contato-zap').value);
+    if (contatoZap === false) { erroNo(document.getElementById('nt-contato'), 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.'); return; }
+    if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-2'), 'Escolha o que você precisa.'); return; }
     const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([id, q]) => ({ material_id: Number(id), quantity: q }))
       .concat(Object.entries(detalhes).flatMap(([id, ls]) => ls.filter((l) => l.quantity > 0).map((l) => ({ material_id: Number(id), quantity: l.quantity,
         ...(l.metragem ? { metragem: l.metragem } : {}), ...(l.para_asset_id ? { para_asset_id: l.para_asset_id } : {}) }))));
-    if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-2'), 'Escolha pelo menos um material (ou sugira um item).'); return; }
+    if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-3'), 'Escolha pelo menos um material (ou sugira um item).'); return; }
     if (ehMaterial && paraQuem.tipo === 'outro_local' && !paraQuem.location_id) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Escolha para qual local vai o pedido.'); return; }
     if (ehMaterial && paraQuem.tipo === 'pessoa' && !paraQuem.user_id && !String(paraQuem.nome || '').trim()) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Diga para quem é o pedido.'); return; }
     const manutSel = document.getElementById('nt-manut-equip');
     if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
-    if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-2'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Descreva o que você precisa.'); return; }
-    if (!pickedImpact) { erroNo(document.getElementById('nt-step-3'), 'Diga se isso está afetando a operação.'); return; }
+    if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-3'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Descreva o que você precisa.'); return; }
+    if (!pickedImpact) { erroNo(document.getElementById('nt-step-4'), 'Diga se isso está afetando a operação.'); return; }
     const pedeEquip = categoriaPedeEquipamento();
     const equipSel = document.getElementById('nt-equip');
     if (pedeEquip && !equipSel.value) { erroNo(document.getElementById('nt-equip-box'), 'Escolha qual é o equipamento (ou "Não se aplica" / "Não encontrei a etiqueta").'); return; }
@@ -1076,6 +1125,8 @@ Views.newTicket = async function newTicket(el) {
       impact_id: parseInt(pickedImpact, 10),
     };
     if (neededCal.value) payload.needed_by = neededCal.value;
+    if (contatoNome) payload.contato_nome = contatoNome;
+    if (contatoZap) payload.contato_whatsapp = contatoZap;
     if (ehMaterial) payload.materials = itens;
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
@@ -1095,6 +1146,7 @@ Views.newTicket = async function newTicket(el) {
     try {
       const t = await API.post('/tickets', payload);
       gravarUltimoPosto(entityId, locSel.value);
+      guardarContato(contatoNome, contatoZap || '');
       if (picked.length) {
         const fd = new FormData();
         picked.forEach((f) => fd.append('files', f));

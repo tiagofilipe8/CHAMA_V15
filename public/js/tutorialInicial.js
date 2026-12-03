@@ -55,6 +55,8 @@ const TutorialInicial = (() => {
     '#/admin/roles': () => 'o que cada perfil pode fazer, e ver o sistema como outro perfil',
     '#/admin/settings': () => 'e-mail, WhatsApp, backup e o menu de feedback',
     '#/admin/integracao': () => 'a ligação com o SGO (pedidos que vêm das unidades)',
+    '#/avisos': () => 'os pop-ups que aparecem na tela de todos: na hora, todo dia, toda semana ou todo mês',
+    '#/avisos/relatorio': () => 'quem viu, votou e baixou cada pop-up',
   };
 
   // os itens de um grupo do menu, em lista: o item principal e, entre parênteses, os que ficam logo abaixo dele
@@ -128,8 +130,9 @@ const TutorialInicial = (() => {
     if (adm.length) {
       const lista = adm.map((sec) => listaDoGrupo(sec, c)).join('');
       const ultimo = adm[adm.length - 1].dataset.sec;
-      doMenu({ alvo: `${NAV} .nav-sec[data-sec="${ultimo}"]`, titulo: c.master ? 'Cadastros e sistema' : 'Cadastros',
-        texto: `${c.master ? 'Só você (Administrador Mestre) vê estes:' : 'Os cadastros que o seu perfil pode fazer:'}${lista}` });
+      const soSistema = adm.length === 1 && ultimo === 'g-sis';
+      doMenu({ alvo: `${NAV} .nav-sec[data-sec="${ultimo}"]`, titulo: c.master ? 'Cadastros e sistema' : soSistema ? 'Sistema' : 'Cadastros e sistema',
+        texto: `${c.master ? 'Só você (Administrador Mestre) vê os cadastros e as configurações. Os pop-ups, toda a equipe da ORCIM:' : soSistema ? 'Para a equipe da ORCIM:' : 'O que o seu perfil pode cadastrar e configurar:'}${lista}` });
     }
     if (ach('#nav-feedback')) {
       doMenu({ alvo: '#nav-feedback', titulo: 'Menu de feedback',
@@ -169,49 +172,54 @@ const TutorialInicial = (() => {
     toast('Tudo bem. Se quiser ver depois, o tutorial inicial fica no ? lá em cima, ao lado do modo escuro.', 'info');
   }
 
-  // a pergunta da primeira vez neste computador
+  // a pergunta da primeira vez neste computador (termina quando a pessoa responde; com "sim", quando o passeio acaba)
   function perguntar(u) {
-    const m = document.createElement('div');
-    m.className = 'modal fade';
-    m.id = 'tut-inicial-pergunta';
-    m.tabIndex = -1;
-    m.setAttribute('aria-labelledby', 'tut-boas-tit');
-    m.innerHTML = `<div class="modal-dialog modal-dialog-centered" style="max-width: 420px"><div class="modal-content tut-boas"><div class="modal-body">
-        <div class="tut-boas-ic" aria-hidden="true"><i class="bi bi-signpost-2"></i></div>
-        <h5 id="tut-boas-tit">Primeira vez por aqui?</h5>
-        <p>Um passeio rápido mostra os menus do seu perfil e onde achar o passo a passo de cada um. Leva menos de 1 minuto.</p>
-        <div class="d-grid gap-2">
-          <button type="button" class="btn btn-primary btn-lg" data-r="sim"><i class="bi bi-play-fill"></i> Desejo ver o tutorial inicial</button>
-          <button type="button" class="btn btn-outline-secondary" data-r="nao">Não preciso do tutorial</button>
-        </div>
-        <p class="tut-boas-pe text-muted">Dá para ver quando quiser no <i class="bi bi-question-circle"></i> do topo, ao lado do modo escuro.</p>
-      </div></div></div>`;
-    document.body.appendChild(m);
-    const modal = new bootstrap.Modal(m, { backdrop: 'static', keyboard: true });
-    let resp = 'nao';
-    m.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-r]');
-      if (!b) return;
-      resp = b.dataset.r;
-      modal.hide();
+    return new Promise((acabou) => {
+      const m = document.createElement('div');
+      m.className = 'modal fade';
+      m.id = 'tut-inicial-pergunta';
+      m.tabIndex = -1;
+      m.setAttribute('aria-labelledby', 'tut-boas-tit');
+      m.innerHTML = `<div class="modal-dialog modal-dialog-centered" style="max-width: 420px"><div class="modal-content tut-boas"><div class="modal-body">
+          <div class="tut-boas-ic" aria-hidden="true"><i class="bi bi-signpost-2"></i></div>
+          <h5 id="tut-boas-tit">Primeira vez por aqui?</h5>
+          <p>Um passeio rápido mostra os menus do seu perfil e onde achar o passo a passo de cada um. Leva menos de 1 minuto.</p>
+          <div class="d-grid gap-2">
+            <button type="button" class="btn btn-primary btn-lg" data-r="sim"><i class="bi bi-play-fill"></i> Desejo ver o tutorial inicial</button>
+            <button type="button" class="btn btn-outline-secondary" data-r="nao">Não preciso do tutorial</button>
+          </div>
+          <p class="tut-boas-pe text-muted">Dá para ver quando quiser no <i class="bi bi-question-circle"></i> do topo, ao lado do modo escuro.</p>
+        </div></div></div>`;
+      document.body.appendChild(m);
+      const modal = new bootstrap.Modal(m, { backdrop: 'static', keyboard: true });
+      let resp = 'nao';
+      m.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-r]');
+        if (!b) return;
+        resp = b.dataset.r;
+        modal.hide();
+      });
+      m.addEventListener('shown.bs.modal', () => m.querySelector('[data-r="sim"]').focus());
+      m.addEventListener('hidden.bs.modal', () => {
+        m.remove();
+        guardar(u, resp);
+        if (resp === 'sim') {
+          iniciar();
+          window.addEventListener('tutorial:fim', () => acabou(), { once: true });
+        } else { mostrarOndeFica(); acabou(); }
+      });
+      modal.show();
     });
-    m.addEventListener('shown.bs.modal', () => m.querySelector('[data-r="sim"]').focus());
-    m.addEventListener('hidden.bs.modal', () => {
-      m.remove();
-      guardar(u, resp);
-      if (resp === 'sim') iniciar(); else mostrarOndeFica();
-    });
-    modal.show();
   }
 
-  // ao entrar no sistema: pergunta só na primeira vez da pessoa neste navegador (e nunca na prévia)
+  // ao entrar no sistema: pergunta só na primeira vez da pessoa neste navegador (e nunca na prévia).
+  //   Entra primeiro na fila dos pop-ups (popups.js): o aviso do teste e os avisos esperam o passeio acabar
   function talvezPerguntar() {
     const u = API.user || {};
     if (!u.id || u.preview || API.inPreview || jaRespondeu(u)) return;
-    setTimeout(() => {
-      if ((window.Tutorial && Tutorial.ativo()) || document.querySelector('.modal.show') || document.getElementById('tut-inicial-pergunta')) return;
-      perguntar(u);
-    }, 900);
+    const abrir = () => (jaRespondeu(u) || document.getElementById('tut-inicial-pergunta') ? null : perguntar(u));
+    if (window.FilaPopups) FilaPopups.por(abrir, 1, 'tutorial_inicial');
+    else setTimeout(abrir, 900);
   }
 
   function ligar() {

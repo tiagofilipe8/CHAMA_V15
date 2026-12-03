@@ -110,10 +110,22 @@ Views.ticketDetail = function ticketDetail(id) {
           ${Number(t.status) === 7 && t.cancelamento_motivo ? `<div><dt>Cancelado</dt><dd>${esc(t.cancelamento_motivo)}</dd></div>` : ''}
         </dl>
       </div>`;
+    // Quem pediu (03/12/2026): o nome e o WhatsApp com DDD que a pessoa deixou ao abrir (opcionais; a conta do local
+    //   é usada por várias pessoas). A equipe da ORCIM chama no WhatsApp com um clique, já com a mensagem do chamado.
+    //   Pedido do SGO: usa o telefone que veio pela API, se for um número com DDD.
+    const zapNum = t.contato_whatsapp || (t.origem ? zapDigitos(t.solicitante_contato) || '' : '');
+    const equipeOrcim = ['admin', 'moderator', 'technician'].includes(user.role);
+    const quemPediu = t.contato_nome || (t.origem ? t.solicitante_nome : '') || '';
+    const zapTexto = `Olá${quemPediu ? `, ${quemPediu.split(/\s+/)[0]}` : ''}! Aqui é ${user.name || 'a equipe'}, da TI, sobre o chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? ` (${t.location_name})` : ''}: ${t.title || ''}`;
+    const contatoItem = quemPediu || zapNum ? respItem('bi-person-lines-fill', 'Quem pediu',
+      `${quemPediu ? esc(quemPediu) : '<span class="text-muted">nome não informado</span>'}${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}`,
+      zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
+        title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
     const respCard = `
       <div class="card panel-card mb-3 resp-card">
         <div class="card-header"><i class="bi bi-people me-1"></i> Responsáveis</div>
         <div class="resp-lista">
+          ${contatoItem}
           ${respItem('bi-building', 'Empresa',
             empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold"><i class="bi bi-exclamation-triangle"></i> Não atribuída</span>' : esc(t.entity_name || '—'),
             podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'}" data-bs-toggle="modal" data-bs-target="#modal-entity" title="Atribuir este chamado a uma empresa${empresaWaPadrao ? ' (obrigatório antes de resolver)' : ''}"><i class="bi bi-building-add"></i> ${empresaWaPadrao ? 'Atribuir' : 'Trocar'}</button>` : '',

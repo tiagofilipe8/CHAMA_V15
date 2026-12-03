@@ -276,6 +276,29 @@ function fmtHistValue(action, v) {
 // Pedido que veio do SGO (integração): selo curto na lista e no quadro
 const ORIGEM_SGO = { sgo_postos: 'SGO Postos', sgo_restaurantes: 'SGO Restaurantes' };
 const ORIGEM_SGO_NOME = { sgo_postos: 'SGO Operação Postos', sgo_restaurantes: 'SGO Restaurantes' };
+// WhatsApp com DDD (03/12/2026). zapDigitos: só os números do celular com o DDD, sem o 55 do Brasil (ex.: 31998765432);
+//   '' = vazio, false = sem o DDD ou incompleto. Sempre 11 números: DDD (11 a 99, sem 0) + 9 + 8 números,
+//   como (31) 9xxxx-xxxx. fmtWhatsapp: (31) 98765-4321 (também enquanto digita).
+function zapDigitos(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 13 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 12 && d.startsWith('0')) d = d.slice(1);
+  return /^[1-9][1-9]9\d{8}$/.test(d) ? d : false;
+}
+function fmtWhatsapp(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  d = d.slice(0, 11);
+  if (!d) return '';
+  if (d.length <= 2) return `(${d}`;
+  const r = d.slice(2);
+  const corte = r.length > 8 ? 5 : 4;
+  return `(${d.slice(0, 2)}) ${r.length > corte ? `${r.slice(0, corte)}-${r.slice(corte)}` : r}`;
+}
+// o link do WhatsApp (abre o WhatsApp do computador ou do celular) com uma mensagem já escrita
+const linkWhatsapp = (digitos, texto) => `https://wa.me/55${digitos}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
+
 // CNPJ com pontuação: 11.222.333/0001-81 (vai pondo conforme digita; aceita o CNPJ com letras)
 function fmtCnpj(v) {
   const c = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);

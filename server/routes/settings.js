@@ -25,6 +25,14 @@ router.get('/public', async (req, res) => {
   });
 });
 
+// Público: os dados da Política de privacidade (LGPD), também para a página sem login (/privacidade.html)
+router.get('/privacidade', async (req, res) => {
+  const s = await settingsStore.getAll();
+  const p = s.privacidade && typeof s.privacidade === 'object' ? s.privacidade : {};
+  res.json({ app_name: s['app.name'] || 'Central de Serviços', controlador: p.controlador || '', encarregado: p.encarregado || '',
+    contato: p.contato || '', atualizada_em: p.atualizada_em || '' });
+});
+
 router.use(requireAuth);
 
 // Base da ORCIM (de onde a equipe sai para as rotas): qualquer pessoa logada lê; quem grava é o admin (POST /settings)
@@ -91,4 +99,4 @@ router.post('/upload', requireRoles('admin'), upload.single('file'), async (req,
   res.json({ key, url });
 });
 
-module.exports = router;
+module.exports = router;

@@ -7,7 +7,17 @@
 //   tem nenhum que sirva, entra um exemplo de mentira só na tela dela (exemplo.js); nada é salvo e ele some ao sair.
 // ---------------------------------------------------------------
 (() => {
-  const def = (id, passos) => Ajuda.registrar(id, (nome) => Tutorial.rodar(nome, passos));
+  //   passos pode ser uma função: monta na hora, conforme o perfil de quem vê
+  const def = (id, passos) => Ajuda.registrar(id, (nome) => Tutorial.rodar(nome, typeof passos === 'function' ? passos() : passos));
+  const daEquipe = () => ['admin', 'moderator', 'technician'].includes((API.user || {}).role);
+  // telas de exemplo (exemplo.js): a lista vazia ganha um registro de mentira enquanto o tutorial está aberto
+  //   tipo: 'item' (inventário), 'orcim', 'pedido', 'manut', 'feedback', 'aviso'
+  const telaEx = (tipo, dest) => () => Exemplo.tela(tipo, typeof dest === 'function' ? dest() : dest);
+  // a equipe abre chamado para uma empresa: sem empresa escolhida, escolhe a primeira para a tela mostrar as categorias
+  const escolherEmpresa = () => {
+    const s = document.getElementById('nt-entity');
+    if (s && !s.value && s.options.length > 1) { s.selectedIndex = 1; s.dispatchEvent(new Event('change', { bubbles: true })); }
+  };
   const vis = (e) => !!e && e.getBoundingClientRect().width > 0;
   const clicar = (sel) => () => { const e = document.querySelector(sel); if (e) e.click(); };
   // clica só se a parte ainda não estiver aberta
@@ -32,6 +42,8 @@
     return d;
   };
   const rotaEx = () => Exemplo.rota();
+  // a agenda (ou as Visitas da TI) sem rota nenhuma ganha a rota de exemplo
+  const agendaEx = (dest) => async () => { await Exemplo.ligar('novo', { rota: true }); if (String(location.hash).split('?')[0] === dest && typeof router === 'function') await router(); return dest; };
   const INV = '#/inventario-teste/inventario';
   const ORC = '#/inventario-teste/orcim';
 
@@ -44,17 +56,17 @@
     { alvo: '#fb-enviar', titulo: 'Enviar', texto: 'Pode mandar quantos quiser.' },
   ]);
   def('feedback-ler', [
-    { ir: '#/feedback', alvo: '.fb-lista-card', titulo: 'Os feedbacks', texto: 'Tudo o que mandaram, do mais novo para o mais velho, com quem mandou, o perfil, o local e a tela em que estava. Cada um novo também chega no sininho.' },
+    { ir: telaEx('feedback', '#/feedback'), alvo: '.fb-lista-card', titulo: 'Os feedbacks', texto: 'Tudo o que mandaram, do mais novo para o mais velho, com quem mandou, o perfil, o local e a tela em que estava. Cada um novo também chega no sininho.' },
     { alvo: ['.fb-filtro', '[data-fb-sit]'], titulo: 'Filtrar pela situação', texto: '<b>Novos</b> (o número no menu), <b>Em análise</b>, <b>Implementados</b>, <b>Recusados</b>, <b>Lidos</b> e <b>Todos</b>, com quantos tem em cada.' },
     { alvo: ['.fb-versao', '.fb-lista-card'], titulo: 'A versão do sistema', texto: 'Cada feedback guarda a versão e a data da atualização em que foi escrito: dá para saber se já era a versão com a correção.', falta: 'A versão aparece em cada feedback recebido.' },
   ]);
   def('feedback-situacao', [
-    { ir: '#/feedback', alvo: ['.fb-marcar', '.fb-lista-card'], titulo: 'Marcar a situação', texto: '<b>Lido</b> (vi), <b>Em análise</b> (vamos ver), <b>Implementado</b> (já está no sistema) ou <b>Recusado</b> (não vai ser feito). Clicar de novo na situação marcada volta para Novo.', falta: 'Os botões aparecem em cada feedback recebido.' },
+    { ir: telaEx('feedback', '#/feedback'), alvo: ['.fb-marcar', '.fb-lista-card'], titulo: 'Marcar a situação', texto: '<b>Lido</b> (vi), <b>Em análise</b> (vamos ver), <b>Implementado</b> (já está no sistema) ou <b>Recusado</b> (não vai ser feito). Clicar de novo na situação marcada volta para Novo.', falta: 'Os botões aparecem em cada feedback recebido.' },
     { alvo: ['.fb-item .tg:last-of-type', '.fb-lista-card'], titulo: 'Quem marcou e quando', texto: 'Passe o mouse na situação para ver quem marcou e quando. Quem mandou não recebe resposta: é só para organizar a equipe.' },
     { ir: '#/admin/settings', alvo: '#s-feedback', titulo: 'Ligar e desligar o menu', texto: 'Em <b>Configurações</b>, o menu de feedback liga e desliga. Desligado, some para todos e fica só para você ler o que já chegou: nada é apagado.' },
   ]);
   def('feedback-relatorio', [
-    { ir: '#/feedback', alvo: ['.fb-exportar', '.fb-lista-card'], titulo: 'Exportar o relatório', texto: 'Em <b>Feedbacks recebidos</b>, o botão <b>Exportar relatório (PDF)</b> abre o relatório.' },
+    { ir: telaEx('feedback', '#/feedback'), alvo: ['.fb-exportar', '.fb-lista-card'], titulo: 'Exportar o relatório', texto: 'Em <b>Feedbacks recebidos</b>, o botão <b>Exportar relatório (PDF)</b> abre o relatório.' },
     { ir: '#/feedback/relatorio', alvo: '#fbr-de', titulo: 'O período', texto: 'De que dia até que dia (horário de Brasília). Os atalhos pegam os últimos 7 ou 30 dias, ou desde o primeiro feedback.' },
     { alvo: 'input[name="fbr-v"]', titulo: 'A versão do sistema', texto: 'Marque só a versão que quer avaliar (cada uma com a data da atualização e quantos feedbacks tem), ou todas.', falta: 'As versões aparecem quando houver feedback.' },
     { alvo: 'input[name="fbr-s"]', titulo: 'Situação e categoria', texto: 'Escolha o que entra: implementados, em análise, novos, lidos, recusados; e as categorias (sugestões, algo não funcionou, reclamações, dúvidas, outros).' },
@@ -63,30 +75,57 @@
     { alvo: '#fbr-pdf', titulo: 'Baixar o PDF', texto: 'Abre a impressão só com o documento: escolha <b>Salvar como PDF</b>. O nome do arquivo já vem com o período.' },
   ]);
 
+  def('feedback-teste', [
+    { ir: '#/feedback', alvo: ['.fb-testes-card', '#fb-teste-novo'], titulo: 'Os testes', texto: 'Em <b>Testes</b> ficam os testes do sistema: os que estão acontecendo, os próximos e os encerrados, com quantos feedbacks cada um recebeu.' },
+    { alvo: '#fb-teste-novo', titulo: 'Novo teste', texto: '<b>Novo teste</b>: o nome, o dia em que começa, o dia em que termina e o que testar (aparece no aviso do dia).' },
+    { alvo: '#nav-feedback', titulo: 'No menu', texto: 'Enquanto o teste dura, o nome e as datas dele aparecem aqui no menu para todos, com o dia do teste (ex.: dia 2 de 5).', antes: () => { if (window.matchMedia('(max-width: 992px)').matches) document.body.classList.add('sidebar-open'); } },
+    { alvo: ['#fb-form', '.fb-intro'], titulo: 'O aviso do dia', texto: 'Em cada aparelho, uma vez por dia, abre um aviso do teste com o caminho para mandar feedback e o <b>?</b> de cada menu. Cada feedback guarda em qual teste foi escrito; o relatório em PDF filtra por teste.', antes: () => document.body.classList.remove('sidebar-open') },
+  ]);
+
+  // ---------- Sistema: pop-ups de avisos ----------
+  const editorAviso = () => { if (!vis(document.querySelector('#av-titulo'))) document.querySelector('#av-novo')?.click(); };
+  def('avisos-criar', [
+    { ir: '#/avisos', alvo: '#av-novo', titulo: 'Novo pop-up', texto: 'Os pop-ups aparecem na tela de todos (ou só da equipe, ou só das empresas). Só a equipe da ORCIM cadastra.' },
+    { antes: editorAviso, alvo: '#av-titulo', titulo: 'Título e mensagem', texto: 'O que todo mundo precisa saber. Links que começam com https:// viram clicáveis.' },
+    { antes: editorAviso, alvo: '.av-freq', titulo: 'Quando aparece', texto: '<b>Agora</b> (na hora para quem está logado e no próximo login dos outros), <b>Uma vez</b>, <b>Todo dia</b>, <b>Toda semana</b> (nos dias escolhidos) ou <b>Todo mês</b> (no dia escolhido), entre o começo e o fim.' },
+    { antes: editorAviso, alvo: '#av-trava', titulo: 'Tempo na tela', texto: 'Quantos segundos o pop-up fica aberto antes de poder fechar (com a contagem no botão). <b>0</b> = fecha na hora.' },
+    { antes: editorAviso, alvo: '#av-voto', titulo: 'Votação', texto: 'Ligada, a pessoa responde com joinha para cima ou para baixo. Os votos vão para o <b>Relatório de votos</b>.' },
+    { antes: editorAviso, alvo: '#av-add', titulo: 'Fotos e PDF', texto: 'Anexe fotos ou PDF (até 10 MB cada). O relatório conta quem baixou cada um.' },
+    { antes: editorAviso, alvo: '#av-testar', titulo: 'Testar antes de publicar', texto: '<b>Testar pop-up</b> mostra exatamente como vai aparecer, com a trava e os anexos. Nada é registrado.' },
+    { antes: editorAviso, alvo: ['#av-publicar', '#av-salvar'], titulo: 'Salvar ou publicar', texto: '<b>Salvar rascunho</b> guarda sem mostrar para ninguém. <b>Salvar e publicar</b> começa a aparecer. Na lista: pausar, encerrar e ver o relatório.' },
+  ]);
+  def('avisos-relatorio', [
+    { ir: async () => { await Exemplo.tela('aviso', '#/avisos/relatorio'); return '#/avisos/relatorio'; }, alvo: ['.av-rel-tab', '#view'], titulo: 'Todos os pop-ups', texto: 'Cada pop-up com quem criou e quando, quando aparece, a trava, quantos viram, os votos e os downloads.' },
+    { ir: () => Exemplo.aviso(), alvo: '.av-rel-dados', titulo: 'Os dados do pop-up', texto: 'Quando foi criado, por quem, quando foi publicado, quando aparece, o tempo na tela antes de fechar e para quem.' },
+    { alvo: '.av-kpis', titulo: 'Os números', texto: 'Quantas pessoas viram, o tempo médio que ficou aberto, os joinhas para cima e para baixo e os downloads dos anexos.' },
+    { alvo: ['.av-kpis ~ .card:last-child', '.av-kpis'], titulo: 'O que cada pessoa fez', texto: 'Quem viu, votou, baixou o anexo e fechou (depois de quantos segundos), com a data e a hora.' },
+  ]);
+
   // ---------- Abrir chamado ----------
   def('chamado-abrir', [
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
-    { alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
+    { alvo: '#nt-contato', titulo: 'Seu nome e WhatsApp', texto: 'Os dois são opcionais. Com o WhatsApp com DDD, o técnico fala com você direto, sem precisar ligar para o local.' },
+    { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
     { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
     { alvo: ['#nt-pick-photo', '#nt-pick-files'], titulo: 'Foto ajuda muito', texto: 'Uma foto da tela com erro ou do equipamento já adianta o atendimento.' },
     { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b> (não dá para trabalhar ou vender). A TI atende primeiro o que está parado: use Operação parada só quando for mesmo.' },
-    { alvo: '#nt-step-4', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe. O calendário mostra os dias mais cheios da TI.' },
+    { alvo: '#nt-step-5', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe. O calendário mostra os dias mais cheios da TI.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A equipe de TI recebe na hora e você recebe o número do chamado. Acompanhe em <b>Meus chamados</b>: cada novidade acende o sininho.' },
   ]);
   def('chamado-depois', [
     { ir: listaEx(meus), alvo: ['#tickets-body [data-id]', '#tickets-body'], titulo: 'O seu chamado', texto: 'Depois de enviar, ele aparece aqui como <b>Novo</b>. Clique para abrir.' },
-    { ir: chamadoEx((t) => meu(t) && aberto(t), 'comigo'), alvo: '.resp-card', titulo: 'Quem está cuidando', texto: 'A empresa, o técnico e a situação. <b>Novo</b> → <b>Atribuído</b> (um técnico pegou) → <b>Em andamento</b> → <b>Resolvido</b> → <b>Fechado</b>.' },
+    { ir: chamadoEx((t) => meu(t) && aberto(t), 'meu_comigo'), alvo: '.resp-card', titulo: 'Quem está cuidando', texto: 'A empresa, o técnico e a situação. <b>Novo</b> → <b>Atribuído</b> (um técnico pegou) → <b>Em andamento</b> → <b>Resolvido</b> → <b>Fechado</b>.' },
     { alvo: '.conversa-card', titulo: 'A conversa', texto: 'Tudo o que a TI escreveu e o que você respondeu. A aba <b>Alterações</b> mostra o que mudou no chamado.' },
     { alvo: ['#act-encerrar-usuario', '.conversa-card'], titulo: 'Resolveu sozinho?', texto: '<b>Resolvi / não preciso mais</b> encerra o chamado dizendo o motivo, para a TI não ir à toa.' },
   ]);
   def('chamado-material', [
-    { ir: '#/new', alvo: '.nt-cat-mat', titulo: 'Requisição de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Requisição de materiais</b>.' },
+    { ir: '#/new', antes: escolherEmpresa, alvo: '.nt-cat-mat', titulo: 'Requisição de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Requisição de materiais</b>.' },
     { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>: a TI avalia.' },
     { alvo: '#nt-desc', titulo: 'Observação', texto: 'Opcional: modelo, cor, para quem é... O texto vai junto do pedido.' },
     { alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
   ]);
   def('chamado-manutencao', [
-    { ir: '#/new', alvo: '.nt-cat-manut', titulo: 'Solicitar manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Solicitar manutenção</b>.' },
+    { ir: '#/new', antes: escolherEmpresa, alvo: '.nt-cat-manut', titulo: 'Solicitar manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Solicitar manutenção</b>.' },
     { antes: abrirSe('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em Requisição de materiais.' },
     { alvo: '#nt-desc', titulo: 'O que está acontecendo', texto: 'Tela quebrada, não liga, precisa de revisão... Se puder, mande uma foto.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A TI busca o equipamento numa rota, conserta e devolve. Você acompanha em <b>Meus pedidos › Pedidos de manutenção</b>: a buscar, retirado, em conserto, pronto, voltando e devolvido.' },
@@ -116,25 +155,25 @@
     { alvo: ['#act-reject', '.pending-box'], titulo: 'Não resolveu', texto: '<b>Reprovar</b> devolve para o técnico, com o que ainda está errado.' },
   ]);
   def('meus-encerrar', [
-    { ir: chamadoEx((t) => meu(t) && aberto(t), 'novo'), alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'Resolvi / não preciso mais', texto: 'Se o problema sumiu, você resolveu sozinho, abriu por engano ou é repetido, encerre aqui: a TI não vai à toa.', falta: 'O botão aparece nos chamados abertos por você.' },
+    { ir: chamadoEx((t) => meu(t) && aberto(t), 'meu_novo'), alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'Resolvi / não preciso mais', texto: 'Se o problema sumiu, você resolveu sozinho, abriu por engano ou é repetido, encerre aqui: a TI não vai à toa.', falta: 'O botão aparece nos chamados abertos por você.' },
     { alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'O motivo', texto: 'Escolha o motivo (resolvi sozinho, já foi resolvido, aberto por engano, repetido, não preciso mais) e, se for o caso, conte como resolveu.' },
   ]);
   def('meus-reabrir', [
-    { ir: chamadoEx((t) => meu(t) && Number(t.status) === 6 && !t.closed_by_requester && t.reopen_until && new Date(t.reopen_until) > new Date(), 'fechado'), alvo: ['#act-reopen', '.resp-card'], titulo: 'O problema voltou?', texto: 'Até 3 dias depois de fechado, <b>Não resolveu? Reabrir</b> devolve o chamado para a TI, com o que aconteceu.', falta: 'O botão aparece em chamados seus fechados há menos de 3 dias.' },
+    { ir: chamadoEx((t) => meu(t) && Number(t.status) === 6 && !t.closed_by_requester && t.reopen_until && new Date(t.reopen_until) > new Date(), 'meu_fechado'), alvo: ['#act-reopen', '.resp-card'], titulo: 'O problema voltou?', texto: 'Até 3 dias depois de fechado, <b>Não resolveu? Reabrir</b> devolve o chamado para a TI, com o que aconteceu.', falta: 'O botão aparece em chamados seus fechados há menos de 3 dias.' },
     { alvo: '.conversa-card', titulo: 'Depois do prazo', texto: 'Passou dos 3 dias: abra um chamado novo e cite o número do antigo (com <b>#</b>) na descrição.' },
   ]);
 
   // ---------- Meus pedidos ----------
   def('pedidos-acompanhar', [
-    { ir: '#/meus-pedidos', alvo: '[data-aba="entregas"]', titulo: 'Pedidos de entrega', texto: 'Os materiais que você pediu.' },
+    { ir: telaEx('pedido', '#/meus-pedidos'), alvo: '[data-aba="entregas"]', titulo: 'Pedidos de entrega', texto: 'Os materiais que você pediu.' },
     { antes: clicar('[data-aba="entregas"]'), alvo: ['.mp-tempo', '#mp-corpo'], titulo: 'Onde está cada item', texto: 'Pedido → (Comprado) → <b>Separado para rota</b> → <b>A caminho do local</b> → Entregue, com a data de cada etapa e a previsão de entrega.' },
     { alvo: '[data-f="todos"]', titulo: 'Em andamento ou todos', texto: 'Os já entregues ficam em <b>Todos</b>.' },
   ]);
   def('pedidos-recebi', [
-    { ir: '#/meus-pedidos', antes: clicar('[data-aba="entregas"]'), alvo: ['.mp-recebi', '#mp-corpo'], titulo: 'Recebi', texto: 'Quando o item está <b>A caminho do local</b>, aparece <b>Recebi</b>. Clique quando ele chegar: a TI é avisada e o item entra no inventário do seu local.', falta: 'O botão aparece quando um item seu está a caminho.' },
+    { ir: telaEx('pedido', '#/meus-pedidos'), antes: clicar('[data-aba="entregas"]'), alvo: ['.mp-recebi', '#mp-corpo'], titulo: 'Recebi', texto: 'Quando o item está <b>A caminho do local</b>, aparece <b>Recebi</b>. Clique quando ele chegar: a TI é avisada e o item entra no inventário do seu local.', falta: 'O botão aparece quando um item seu está a caminho.' },
   ]);
   def('pedidos-manutencoes', [
-    { ir: '#/meus-pedidos', alvo: '[data-aba="manutencoes"]', titulo: 'Pedidos de manutenção', texto: 'Os equipamentos que você mandou para conserto.' },
+    { ir: telaEx('manut', '#/meus-pedidos'), alvo: '[data-aba="manutencoes"]', titulo: 'Pedidos de manutenção', texto: 'Os equipamentos que você mandou para conserto.' },
     { antes: clicar('[data-aba="manutencoes"]'), alvo: '#mp-corpo', titulo: 'A etapa do conserto', texto: 'A buscar, retirado, em conserto, pronto, voltando e devolvido, com a data de cada uma.' },
   ]);
 
@@ -170,6 +209,7 @@
   ]);
   def('tickets-conversa', [
     { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: '#msg-content', titulo: 'Falar com quem abriu', texto: 'Pergunte o que precisa: quem abriu é avisado e responde no próprio chamado. <b>@</b> cita alguém da equipe.' },
+    { alvo: ['#act-whatsapp', '.resp-card'], titulo: 'Chamar no WhatsApp', texto: 'Se quem abriu deixou o WhatsApp, em <b>Quem pediu</b> aparece o botão <b>WhatsApp</b>: abre a conversa com a mensagem do chamado já escrita.' },
     { alvo: ['#msg-internal', '#msg-content'], titulo: 'Nota interna', texto: 'Marque <b>Nota interna</b> para escrever só para a equipe: quem abriu (e o SGO) nunca vê.', falta: 'A nota interna aparece para quem é da equipe.' },
     { alvo: ['.tl-internal', '.conversa-card'], titulo: 'Como aparece', texto: 'A nota interna fica com o cadeado e o fundo cinza na conversa.' },
   ]);
@@ -208,12 +248,12 @@
     { alvo: ['.dp-tec', '#view'], titulo: 'Para quem passar', texto: 'Veja quem está livre e, no chamado, use <b>Escolher</b> para passar para ele.' },
   ]);
   def('urgencia-entender', [
-    { ir: '#/urgencia', alvo: ['.ur-formula', '.ur-escala', '#view'], titulo: 'Como o score soma', texto: 'Cada chamado aberto soma pela urgência e pelo tempo; operação parada pesa mais.' },
+    { ir: telaEx('urgencia', '#/urgencia'), alvo: ['.ur-formula', '.ur-escala', '#view'], titulo: 'Como o score soma', texto: 'Cada chamado aberto soma pela urgência e pelo tempo; operação parada pesa mais.' },
     { alvo: ['.ur-loc', '.ur-linha', '#view'], titulo: 'Os postos', texto: 'Do mais urgente para o menos. O posto pega fogo quando passa do limite.' },
   ]);
-  def('urgencia-parada', [
-    { ir: '#/urgencia', alvo: ['.ur-em-chamas', '.ur-fogo', '.ur-loc', '#view'], titulo: 'Operação parada', texto: 'Os postos em chamas têm chamado de operação parada: comece por eles. Enquanto houver um aberto, o ícone do Score no menu vira fogo.' },
-    { alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Dá para montar a rota direto daqui, já pelos mais urgentes.' },
+  def('urgencia-parada', () => [
+    { ir: telaEx('urgencia', '#/urgencia'), alvo: ['.ur-loc:has(.ur-em-chamas)', '.ur-loc', '#view'], titulo: 'Operação parada', texto: 'Os postos em chamas têm chamado de operação parada: comece por eles. Enquanto houver um aberto, o ícone do Score no menu vira fogo.' },
+    ...(daEquipe() ? [{ alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Dá para montar a rota direto daqui, já pelos mais urgentes.' }] : []),
   ]);
 
   // ---------- Rotas ----------
@@ -235,12 +275,12 @@
     { alvo: ['#ro-add', '#ro-ordem', '#ro-tela'], titulo: 'A lista', texto: 'Também dá para pôr pelo nome e arrastar para mudar a ordem.' },
   ]);
   def('rotas-levar', [
-    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
+    { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
     { ir: rotaEx, alvo: ['.ro-levar-parada', '.ro-parada'], titulo: 'O que levar', texto: 'Em cada parada, o que vai: só o que está <b>Separado para rota</b> e é de um chamado marcado. Desmarque o que fica para outra rota.', falta: 'Abra uma rota para ver o que levar.' },
     { alvo: ['.ro-separar', '.ro-lv-item.indisp', '.ro-levar-parada'], titulo: 'Separar ali mesmo', texto: 'Item ainda como Pedido que tem no Estoque da ORCIM mostra <b>Separar</b>: ele sai da ORCIM e já entra na rota.' },
   ]);
   def('rotas-concluir', [
-    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
+    { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
     { ir: rotaEx, alvo: ['#ro-comecar', '.ro-cab'], titulo: 'Iniciar rota', texto: 'No dia, ao sair: os itens separados e marcados ficam <b>A caminho do local</b> e quem pediu é avisado. O gestor de cada local fica sabendo o que não vai hoje (inclusive os chamados desmarcados).', falta: 'Abra uma rota para ver o botão.' },
     { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregue</b> (em uso ou no Estoque de T.I.) ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.' },
     { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha como <b>não concluída</b> e dá para reagendar.' },
@@ -250,78 +290,78 @@
     { alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Reagendar', texto: 'Abra a rota e use <b>Reagendar para outro dia</b>: ela volta a ser agendada, quem é dos locais é avisado e fica no histórico da rota.' },
   ]);
   def('rotas-agenda', [
-    { ir: '#/rotas', alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'A agenda das rotas', texto: 'Em <b>Próximas</b>, as rotas de hoje e dos próximos dias; em <b>Mês</b>, o calendário. Cada rota mostra o dia, os locais e o técnico. Quem monta as rotas é a ORCIM.' },
+    { ir: agendaEx('#/rotas'), alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'A agenda das rotas', texto: 'Em <b>Próximas</b>, as rotas de hoje e dos próximos dias; em <b>Mês</b>, o calendário. Cada rota mostra o dia, os locais e o técnico. Quem monta as rotas é a ORCIM.' },
     { alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Cada rota', texto: 'Os locais na ordem da visita. Quando a rota passa no seu local, ela fica marcada.' },
   ]);
   def('visitas-ver', [
-    { ir: '#/visitas', alvo: ['.ag-dia.hoje', '#ro-corpo'], titulo: 'As visitas da TI', texto: 'Os dias em que a TI passa no seu local. Você é avisado quando marcam, mudam ou cancelam.' },
+    { ir: agendaEx('#/visitas'), alvo: ['.ag-dia.hoje', '#ro-corpo'], titulo: 'As visitas da TI', texto: 'Os dias em que a TI passa no seu local. Você é avisado quando marcam, mudam ou cancelam.' },
   ]);
 
   // ---------- Inventário ----------
   def('inv-achar', [
-    { ir: INV, antes: fecharFicha, alvo: '#ig-q', titulo: 'Buscar', texto: 'Pelo nome, pela etiqueta da ORCIM, pela etiqueta da empresa ou pelo nº de série, em todos os locais.' },
+    { ir: telaEx('item', INV), antes: fecharFicha, alvo: '#ig-q', titulo: 'Buscar', texto: 'Pelo nome, pela etiqueta da ORCIM, pela etiqueta da empresa ou pelo nº de série, em todos os locais.' },
     { alvo: ['#ig-lado', '#ig-locais'], titulo: 'Por local ou pessoa', texto: 'Ou escolha o local na lista (a aba <b>Pessoas</b> mostra o que fica com cada pessoa).' },
     { alvo: ['#ig-ativo .ig-abas', '#ig-ativo'], titulo: 'Categorias', texto: 'Os ícones filtram pela categoria; os nomes embaixo, pelo tipo.' },
   ]);
   def('inv-ficha', [
-    { ir: INV, alvo: ['#ig-dois .ig-slot:not(.vazio)', '#ig-dois'], titulo: 'Clique no item', texto: 'A ficha abre ao lado e a tela continua usável. Clicar em outro item troca a ficha.' },
+    { ir: telaEx('item', INV), alvo: ['#ig-dois .ig-slot:not(.vazio)', '#ig-dois'], titulo: 'Clique no item', texto: 'A ficha abre ao lado e a tela continua usável. Clicar em outro item troca a ficha.' },
     { antes: abrirFicha, alvo: ['.ij-abas', '.ij'], titulo: 'A ficha', texto: 'Resumo, Manutenção, Fotos, Técnico, Acesso e Histórico.', falta: 'Escolha um local com itens.' },
     { alvo: ['.ij-acoes', '.ij'], titulo: 'O que dá para fazer', texto: 'Editar, Pedir manutenção, Tirar do estoque e Transferir.' },
   ]);
   def('inv-mover', [
-    { ir: INV, antes: fecharFicha, alvo: '#ig-dois', titulo: 'Ativo e Estoque de T.I.', texto: 'À esquerda o que está em uso no local; à direita o que está guardado no Estoque de T.I. do local.' },
+    { ir: telaEx('item', INV), antes: fecharFicha, alvo: '#ig-dois', titulo: 'Ativo e Estoque de T.I.', texto: 'À esquerda o que está em uso no local; à direita o que está guardado no Estoque de T.I. do local.' },
     { alvo: ['#ig-dois .ig-slot:not(.vazio)', '#ig-ativo'], titulo: 'Arraste', texto: 'Do Estoque para o Ativo (passa a ser usado) ou do Ativo para o Estoque (fica guardado).' },
     { alvo: ['#ig-lado', '#ig-locais'], titulo: 'Para outro local ou pessoa', texto: 'Solte o item num local da lista ou numa pessoa (aba Pessoas).' },
     { alvo: '#ig-log-bt', titulo: 'Log', texto: 'Tudo o que foi movido, por quem e quando.' },
   ]);
   def('inv-baixa', [
-    { ir: INV, antes: fecharFicha, alvo: ['#ig-estoque', '#ig-dois'], titulo: 'Estoque de T.I.', texto: 'Os itens guardados no local.' },
+    { ir: telaEx('item', INV), antes: fecharFicha, alvo: ['#ig-estoque', '#ig-dois'], titulo: 'Estoque de T.I.', texto: 'Os itens guardados no local.' },
     { alvo: ['#ig-estoque .ig-slot:not(.vazio)', '#ig-estoque'], titulo: 'Tirar do estoque', texto: 'Arraste para o Ativo, ou abra a ficha e use <b>Tirar do estoque</b> dizendo o motivo. Fica no histórico do item.' },
   ]);
   def('inv-etiqueta', [
-    { ir: INV, alvo: ['#ig-dois .ig-slot:not(.vazio)', '#ig-dois'], titulo: 'O item', texto: 'Item sem a etiqueta da ORCIM mostra o aviso na ficha.' },
+    { ir: telaEx(['item', 'sem_etiqueta'], INV), alvo: ['#ig-dois .ig-slot:not(.vazio)', '#ig-dois'], titulo: 'O item', texto: 'Item sem a etiqueta da ORCIM mostra o aviso na ficha.' },
     { antes: abrirFicha, alvo: ['.iv-aviso-etq', '.ij'], titulo: 'Preencher a etiqueta', texto: 'O aviso amarelo <b>Falta a etiqueta da ORCIM</b> tem o campo para preencher ali mesmo, depois de colar a etiqueta.', falta: 'Escolha um local com itens.' },
   ]);
   def('inv-manutencao', [
-    { ir: INV, antes: abrirFicha, alvo: ['.ij-acoes', '.ij', '#ig-dois'], titulo: 'Pedir manutenção', texto: 'Na ficha do item, <b>Pedir manutenção</b> abre o chamado de conserto já com o item.' },
+    { ir: telaEx(['item', 'manut'], INV), antes: abrirFicha, alvo: ['.ij-acoes', '.ij', '#ig-dois'], titulo: 'Pedir manutenção', texto: 'Na ficha do item, <b>Pedir manutenção</b> abre o chamado de conserto já com o item.' },
     { ir: '#/inventario-teste/manutencao', alvo: '#jm-quadro', titulo: 'Acompanhar', texto: 'A manutenção aparece na aba Manutenção, na coluna da etapa.' },
   ]);
   def('inv-novo', [
-    { ir: INV, antes: fecharFicha, alvo: ['#ig-lado', '#ig-locais'], titulo: 'Escolha o local', texto: 'Ou a pessoa que vai ficar com o item.' },
+    { ir: telaEx('item', INV), antes: fecharFicha, alvo: ['#ig-lado', '#ig-locais'], titulo: 'Escolha o local', texto: 'Ou a pessoa que vai ficar com o item.' },
     { alvo: '#ig-novo-bt', titulo: 'Novo item', texto: 'Já vem com o local (ou a pessoa) escolhido. Equipamento pede os campos técnicos da categoria; o item tem sempre um local ou uma pessoa.' },
   ]);
 
   // ---------- Pedidos ----------
   def('pedidos-lista', [
-    { ir: '#/pedidos', alvo: ['.pd-acc', '#pd-lista'], titulo: 'Cada chamado numa linha', texto: 'O local, quem pediu, os itens e uma bolinha por item com a etapa. Clique na linha para abrir os itens.' },
+    { ir: telaEx('pedido', '#/pedidos'), alvo: ['.pd-acc', '#pd-lista'], titulo: 'Cada chamado numa linha', texto: 'O local, quem pediu, os itens e uma bolinha por item com a etapa. Clique na linha para abrir os itens.' },
     { alvo: '#pd-resumo', titulo: 'Filtros', texto: 'Clique numa etapa, num tipo ou em <b>Sem preço</b> para ver só aquilo.' },
   ]);
   def('pedidos-atender', [
-    { ir: '#/pedidos', antes: abrirPedidos, alvo: ['.pd-prox[data-prox="atender"]', '.pd-prox', '#pd-lista'], titulo: 'Atender', texto: 'Clique no item (ou em <b>Atender</b>) e diga de onde ele sai.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="atender"]', '.pd-prox', '#pd-lista'], titulo: 'Atender', texto: 'Clique no item (ou em <b>Atender</b>) e diga de onde ele sai.' },
     { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Três caminhos', texto: '<b>Tem no estoque do local</b> (dá baixa e quem pediu pega lá), <b>Separar para a rota</b> (sai do Estoque da ORCIM na hora) ou <b>Comprar</b> (entra no inventário com o preço).' },
   ]);
   def('pedidos-receber', [
-    { ir: '#/pedidos', antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Receber', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', falta: 'O botão aparece nos itens comprados.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Receber', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', falta: 'O botão aparece nos itens comprados.' },
     { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Depois', texto: 'O item fica <b>Separado para rota</b> e vai na próxima rota do local.' },
   ]);
   def('pedidos-entregar', [
-    { ir: '#/pedidos', antes: abrirPedidos, alvo: ['.pd-prox[data-prox="verrota"]', '.pd-prox[data-prox="montar"]', '#pd-lista'], titulo: 'Separado → rota', texto: 'O item separado mostra a rota que vai levar (<b>Rota N</b>) ou <b>Montar rota</b>.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="verrota"]', '.pd-prox[data-prox="montar"]', '#pd-lista'], titulo: 'Separado → rota', texto: 'O item separado mostra a rota que vai levar (<b>Rota N</b>) ou <b>Montar rota</b>.' },
     { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Na rota', texto: 'Ao <b>Iniciar rota</b>, fica a caminho do local; na parada, <b>Entregue</b> ou <b>Não entregue</b>. Quem pediu também pode confirmar com <b>Recebi</b>.' },
   ]);
   def('pedidos-preco', [
-    { ir: '#/pedidos', alvo: ['[data-sem-preco]', '#pd-resumo'], titulo: 'Sem preço', texto: 'Mostra só o que ainda não tem preço. O preço também entra no <b>Receber</b>.', falta: 'O filtro aparece quando tem item sem preço.' },
+    { ir: telaEx('pedido', '#/pedidos'), alvo: ['[data-sem-preco]', '#pd-resumo'], titulo: 'Sem preço', texto: 'Mostra só o que ainda não tem preço. O preço também entra no <b>Receber</b>.', falta: 'O filtro aparece quando tem item sem preço.' },
   ]);
 
   // ---------- Estoque da ORCIM ----------
   def('orcim-registrar2', [
-    { ir: ORC, alvo: '#ig-novo-bt', titulo: 'Registrar item', texto: 'Cadastra um item no Estoque da ORCIM, livre para os postos.' },
+    { ir: telaEx('orcim', ORC), alvo: '#ig-novo-bt', titulo: 'Registrar item', texto: 'Cadastra um item no Estoque da ORCIM, livre para os postos.' },
   ]);
   def('orcim-enviar2', [
-    { ir: ORC, antes: () => { fecharFicha(); clicar('[data-orcaba="livre"]')(); }, alvo: ['#ig-estoque .ig-grade', '#ig-estoque'], titulo: 'Os itens livres', texto: 'Na aba <b>Livre</b>, o que a ORCIM tem.' },
+    { ir: telaEx('orcim', ORC), antes: () => { fecharFicha(); clicar('[data-orcaba="livre"]')(); }, alvo: ['#ig-estoque .ig-grade', '#ig-estoque'], titulo: 'Os itens livres', texto: 'Na aba <b>Livre</b>, o que a ORCIM tem.' },
     { alvo: ['#ig-lado', '#ig-locais'], titulo: 'Arraste para o local', texto: 'Solte o item no local da lista: pergunta se fica guardado no Estoque de T.I. ou já em uso. Para um chamado, use <b>Separar</b> no pedido.' },
   ]);
   def('orcim-separado2', [
-    { ir: ORC, alvo: '.ig-situ', titulo: 'As situações', texto: '<b>Todos</b>, <b>Livre</b>, <b>Separado p/ chamados</b> (reservado, esperando a rota), <b>Em conserto</b> e <b>Chegando</b> (comprado).' },
+    { ir: telaEx('orcim', ORC), alvo: '.ig-situ', titulo: 'As situações', texto: '<b>Todos</b>, <b>Livre</b>, <b>Separado p/ chamados</b> (reservado, esperando a rota), <b>Em conserto</b> e <b>Chegando</b> (comprado).' },
     { antes: clicar('[data-orcaba="todos"]'), alvo: ['#ig-estoque .ig-situ-selo', '#ig-estoque .ig-grade'], titulo: 'O selo no item', texto: 'Em <b>Todos</b>, o selo no canto do item diz a situação, na mesma cor da aba: caixa verde (livre), ingresso azul (separado), carrinho roxo (chegando) e a chave (em conserto).' },
     { antes: clicar('[data-orcaba="separado"]'), alvo: ['#ig-estoque .ig-grade', '#ig-estoque'], titulo: 'Separado', texto: 'Agrupado pelo posto de destino, com a rota que vai levar.' },
   ]);
@@ -331,7 +371,7 @@
     { ir: '#/inventario-teste/manutencao', alvo: '#jm-pedir', titulo: 'Pedir manutenção', texto: 'Escolha o item e conte o problema: vira um chamado de manutenção.' },
   ]);
   def('jmanut-etapa', [
-    { ir: '#/inventario-teste/manutencao', alvo: '#jm-quadro', titulo: 'O quadro', texto: 'Uma coluna por etapa: A buscar, Retirado, Em conserto, Pronto, Voltando e Devolvido.' },
+    { ir: telaEx('manut', '#/inventario-teste/manutencao'), alvo: '#jm-quadro', titulo: 'O quadro', texto: 'Uma coluna por etapa: A buscar, Retirado, Em conserto, Pronto, Voltando e Devolvido.' },
     { alvo: ['#jm-quadro .ig-slot:not(.vazio)', '#jm-quadro'], titulo: 'Mudar a etapa', texto: 'Arraste o item para a próxima coluna; quem pediu é avisado.' },
     { alvo: '#jm-locais', titulo: 'Por local', texto: 'Filtre pelo local.' },
   ]);

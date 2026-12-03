@@ -12,8 +12,17 @@ const Tutorial = (() => {
   const dorme = (ms) => new Promise((r) => setTimeout(r, ms));
   const visivel = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const achar = (sel) => [].concat(sel || []).map((s) => [...document.querySelectorAll(s)].find(visivel)).find(Boolean) || null;
+  // espera o alvo. Com mais de um (o principal e os de reserva), dá até 1,5 s para o principal aparecer
+  //   (a lista carrega depois da tela) antes de aceitar a reserva
   async function esperarAlvo(sel, ms) {
     const fim = Date.now() + ms;
+    const lista = [].concat(sel || []);
+    if (lista.length > 1) {
+      const fimPrincipal = Date.now() + Math.min(1500, ms);
+      let el = achar(lista[0]);
+      while (!el && Date.now() < fimPrincipal) { await dorme(150); el = achar(lista[0]); }
+      if (el) return el;
+    }
     let el = achar(sel);
     while (!el && Date.now() < fim) { await dorme(150); el = achar(sel); }
     return el;
@@ -69,7 +78,7 @@ const Tutorial = (() => {
         <button type="button" class="tut-x" data-tut="sair" aria-label="Sair do tutorial"><i class="bi bi-x-lg"></i></button></div>
       <b class="tut-tit">${esc(p.titulo || '')}</b>
       ${p.texto ? `<div class="tut-tx">${p.texto}</div>` : ''}
-      ${window.Exemplo && Exemplo.ativo() && /900000001|900000002|EXEMPLO/.test(`${location.hash} ${(document.getElementById('view') || {}).textContent || ''}`) ? '<p class="tut-exemplo"><i class="bi bi-magic"></i> Exemplo de mentira, só na sua tela: nada do que aparece aqui é salvo.</p>' : ''}
+      ${window.Exemplo && Exemplo.ativo() && /90000000\d|EXEMPLO|Exemplo do tutorial|ORC-EX0/.test(`${location.hash} ${(document.getElementById('view') || {}).textContent || ''} ${(document.querySelector('.ij') || {}).textContent || ''}`) ? '<p class="tut-exemplo"><i class="bi bi-magic"></i> Exemplo de mentira, só na sua tela: nada do que aparece aqui é salvo.</p>' : ''}
       ${st.faltou ? `<p class="tut-falta"><i class="bi bi-info-circle"></i> ${esc(p.falta || 'Essa parte aparece quando tiver o que mostrar (por exemplo, um chamado ou um item).')}</p>` : ''}
       <div class="tut-bts">${i > 0 ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-tut="voltar"><i class="bi bi-arrow-left"></i> Voltar</button>' : '<span></span>'}
         <span class="tut-pontos" aria-hidden="true">${st.passos.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'ok' : ''}"></i>`).join('')}</span>

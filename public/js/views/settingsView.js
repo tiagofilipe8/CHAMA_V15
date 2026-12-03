@@ -1470,6 +1470,18 @@ Views.adminSettings = async function adminSettings(el) {
           </div>
         </div>
         <div class="card panel-card mb-3">
+          <div class="card-header"><i class="bi bi-shield-lock me-1"></i> Privacidade (LGPD)</div>
+          <div class="card-body">
+            <div class="form-text mt-0 mb-2">Aparece na <a href="#/privacidade">Política de privacidade</a> (no menu, na tela de entrar e no aviso de quem abre chamado).</div>
+            <label class="form-label small mb-0" for="s-pv-controlador">Empresa responsável pelos dados (controlador)</label>
+            <input class="form-control form-control-sm mb-2" id="s-pv-controlador" maxlength="200" value="${esc((s.privacidade || {}).controlador || '')}" placeholder="Ex.: Nome da empresa, CNPJ">
+            <label class="form-label small mb-0" for="s-pv-encarregado">Encarregado de dados (DPO)</label>
+            <input class="form-control form-control-sm mb-2" id="s-pv-encarregado" maxlength="200" value="${esc((s.privacidade || {}).encarregado || '')}" placeholder="Nome de quem responde pela privacidade">
+            <label class="form-label small mb-0" for="s-pv-contato">Contato para assuntos de privacidade</label>
+            <input class="form-control form-control-sm" id="s-pv-contato" maxlength="200" value="${esc((s.privacidade || {}).contato || '')}" placeholder="E-mail ou telefone">
+          </div>
+        </div>
+        <div class="card panel-card mb-3">
           <div class="card-header"><i class="bi bi-volume-up me-1"></i> Painel em tempo real</div>
           <div class="card-body">
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-voice" ${s['app.voice_enabled'] ? 'checked' : ''}><label class="form-check-label">Notificação por voz no navegador (novos chamados)</label></div>
@@ -1565,8 +1577,15 @@ Views.adminSettings = async function adminSettings(el) {
       'chat.enabled': document.getElementById('s-chat').checked,
       'feedback.enabled': document.getElementById('s-feedback').checked,
     };
+    // Política de privacidade: a data de "atualizada em" muda quando muda algum dado
+    const pvAntes = s.privacidade || {};
+    const pv = { controlador: document.getElementById('s-pv-controlador').value.trim(), encarregado: document.getElementById('s-pv-encarregado').value.trim(),
+      contato: document.getElementById('s-pv-contato').value.trim() };
+    const pvMudou = ['controlador', 'encarregado', 'contato'].some((k) => (pvAntes[k] || '') !== pv[k]);
+    payload.privacidade = JSON.stringify({ ...pv, atualizada_em: pvMudou ? new Date().toLocaleDateString('sv-SE') : (pvAntes.atualizada_em || '') });
     try {
       await API.post('/settings', payload);
+      s.privacidade = JSON.parse(payload.privacidade);
       const mudouMenu = window.CHAT_LIGADO !== payload['chat.enabled'] || window.FEEDBACK_LIGADO !== payload['feedback.enabled'];
       window.CHAT_LIGADO = payload['chat.enabled']; window.FEEDBACK_LIGADO = payload['feedback.enabled'];
       if (mudouMenu) { renderNav(); activeNav(); }

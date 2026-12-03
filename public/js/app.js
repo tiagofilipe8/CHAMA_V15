@@ -21,9 +21,14 @@ function buildNav(u) {
 
   // Menu de feedback (semanas de teste): bem no topo, para todo mundo; só o administrador mestre lê os feedbacks.
   //   O mestre liga e desliga em Configurações; desligado, some para todos e fica só para ele (para ler o que chegou)
+  //   (03/12/2026) Com um teste marcado para hoje (o mestre cria no próprio menu), mostra o nome e as datas do teste
   if (window.FEEDBACK_LIGADO !== false || Roles.isMaster(u)) {
-    items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback',
-      desc: window.FEEDBACK_LIGADO === false ? 'Desligado para os outros (Configurações)' : 'Semanas de teste: conte dúvidas, problemas e sugestões' });
+    const tt = window.TESTE_ATUAL || {};
+    const desc = window.FEEDBACK_LIGADO === false ? 'Desligado para os outros (Configurações)'
+      : tt.atual ? `Teste: ${tt.atual.nome} · ${TesteDoDia.rotulo(tt.atual, tt.hoje)}`
+        : tt.proximo ? `Próximo teste: ${tt.proximo.nome} · ${TesteDoDia.rotulo(tt.proximo)}`
+          : 'Semanas de teste: conte dúvidas, problemas e sugestões';
+    items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback', desc, teste: !!tt.atual });
   }
   // Abrir chamado: a acao principal do sistema, sempre no topo do menu e em destaque
   if (can('ticket.create')) items.push({ cta: true, href: '#/new', icon: 'bi-plus-lg', label: 'Abrir chamado' });
@@ -95,11 +100,16 @@ function buildNav(u) {
   if (master) cadastros.push({ href: '#/admin/categories', icon: 'bi-diagram-3', label: 'Categorias e opções' });
   grupo('Cadastros', 'g-cad', cadastros);
 
-  grupo('Sistema', 'g-sis', master ? [
+  // Pop-ups de avisos (03/12/2026): toda a equipe da ORCIM configura; o Relatório de votos fica logo abaixo
+  const popups = ['admin', 'moderator', 'technician'].includes(u.role) ? [
+    { href: '#/avisos', icon: 'bi-window-stack', label: 'Configurar pop-up de avisos' },
+    { href: '#/avisos/relatorio', icon: 'bi-hand-thumbs-up', label: 'Relatório de votos', sub: true },
+  ] : [];
+  grupo('Sistema', 'g-sis', [...(master ? [
     { href: '#/admin/roles', icon: 'bi-shield-check', label: 'Perfis e permissões' },
     { href: '#/admin/settings', icon: 'bi-gear', label: 'Configurações' },
     { href: '#/admin/integracao', icon: 'bi-plug', label: 'Integração SGO' },
-  ] : []);
+  ] : []), ...popups]);
   return items;
 }
 
@@ -119,6 +129,9 @@ function pageTitleFromPath() {
     '/meus-pedidos': 'Meus pedidos',
     '/feedback': 'Menu de feedback',
     '/feedback/relatorio': 'Relatório de feedback',
+    '/privacidade': 'Política de privacidade',
+    '/avisos': 'Configurar pop-up de avisos',
+    '/avisos/relatorio': 'Relatório de votos',
     '/atendimento': 'Meu atendimento',
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
@@ -181,6 +194,9 @@ function pageDescFromPath() {
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu e os que estão com você. O sininho marca os que tiveram novidade.',
     '/feedback': 'Semanas de teste: escreva dúvidas, reclamações e sugestões sobre o sistema. Só o administrador mestre lê.',
+    '/privacidade': 'Quais dados o sistema usa, para quê e os seus direitos (LGPD).',
+    '/avisos': 'Pop-ups que aparecem na tela de todos: na hora, todo dia, toda semana ou todo mês. Só a equipe da ORCIM cadastra.',
+    '/avisos/relatorio': 'Quem viu cada pop-up, quanto tempo ficou aberto, os votos e os downloads dos anexos.',
     '/feedback/relatorio': 'Os feedbacks em PDF, separados pelo que foi implementado, está em análise, ainda não foi e foi recusado, e por categoria.',
     '/meus-pedidos': 'Acompanhe o que você pediu: entregas de material (pedido, comprado, na ORCIM, a caminho, entregue) e manutenções de itens (a buscar, em conserto, voltando, devolvido).',
     '/team-tickets': 'Os chamados de todas as pessoas das empresas que você acompanha.',
@@ -278,6 +294,9 @@ function sincronizarAvisos(espera = 600) {
     Atendimento.carregar(true);
     if (window.CHAT_LIGADO) Chat.carregarBolinha();
     if (window.FeedbackNav) FeedbackNav.contar();
+    // pop-ups: os avisos que chegaram e o teste do dia (vira o dia com o sistema aberto)
+    if (window.Avisos) Avisos.verificar();
+    if (window.TesteDoDia) TesteDoDia.talvez();
   }, espera);
 }
 window.sincronizarAvisos = sincronizarAvisos;
@@ -294,7 +313,7 @@ function renderNav() {
     if (it.cta) {
       html += `<a class="nav-cta" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
     } else if (it.feedback) {
-      html += `<a class="nav-item nav-feedback" id="nav-feedback" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
+      html += `<a class="nav-item nav-feedback${it.teste ? ' em-teste' : ''}" id="nav-feedback" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
         + `<b class="nav-fb-n d-none" title="Feedbacks não lidos"></b><small class="nav-fb-desc">${esc(it.desc)}</small></a>`;
     } else if (it.top) {
       html += `<a class="nav-item nav-top" id="nav-mine" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
@@ -375,7 +394,7 @@ function moduloAtual() {
   if (p.startsWith('/inventory') || p.startsWith('/inventario') || p.startsWith('/estoque') || p.startsWith('/pedidos') || p.startsWith('/orcim') || p.startsWith('/manutencao')) return ['Equipamentos', 'tg-amber', 'bi-hdd-stack'];
   if (p.startsWith('/chat')) return ['Chat', 'tg-teal', 'bi-chat-dots'];
   if (p.startsWith('/admin/locations')) return ['Locais', 'tg-teal', 'bi-geo-alt'];
-  if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao')) return ['Sistema', 'tg-gray', 'bi-gear'];
+  if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao') || p.startsWith('/avisos')) return ['Sistema', 'tg-gray', 'bi-gear'];
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
   if (p.startsWith('/feedback')) return ['Feedback', 'tg-amber', 'bi-megaphone'];
@@ -395,7 +414,7 @@ function migalhasDoCaminho() {
     Equipamentos: '#/inventario-teste/inventario',
     Locais: Roles.isMaster(u) ? '#/admin/entities' : '#/admin/locations',
     Cadastros: can('users.manage') ? '#/admin/users' : null,
-    Sistema: Roles.isMaster(u) ? '#/admin/settings' : null,
+    Sistema: Roles.isMaster(u) ? '#/admin/settings' : ['moderator', 'technician'].includes(u.role) ? '#/avisos' : null,
     Relatórios: can('ticket.rating') ? '#/causas' : '#/relatorios',
     Feedback: '#/feedback',
     Chat: '#/chat',
@@ -416,6 +435,8 @@ function migalhasDoCaminho() {
     lista.push({ txt: 'Inventário da empresa', href: '#/inventario-teste/inventario' }, { txt: 'Estoque de T.I.' });
   } else if (/^\/chat\/\d+/.test(path)) {
     lista.push({ txt: migalhaExtra || 'Conversa' });
+  } else if (path === '/avisos/relatorio') {
+    lista.push({ txt: 'Configurar pop-up de avisos', href: '#/avisos' }, { txt: 'Relatório de votos' });
   } else if (path === '/feedback/relatorio') {
     lista.push({ txt: 'Menu de feedback', href: '#/feedback' }, { txt: 'Relatório' });
   } else if (/^\/rotas\//.test(path)) {
@@ -551,6 +572,9 @@ const routes = [
   { re: /^#\/meus-pedidos(\?.*)?$/, view: () => Views.meusPedidos },
   { re: /^#\/feedback$/, view: () => Views.feedback },
   { re: /^#\/feedback\/relatorio$/, view: () => Views.feedbackRelatorio },
+  { re: /^#\/privacidade$/, view: () => Views.privacidade },
+  { re: /^#\/avisos$/, view: () => Views.avisos },
+  { re: /^#\/avisos\/relatorio(\?.*)?$/, view: () => Views.avisosRelatorio },
   { re: /^#\/orcim$/, view: () => () => { location.replace('#/inventario-teste/orcim'); } }, // a página antiga saiu: a aba Estoque da ORCIM
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },
@@ -629,6 +653,8 @@ function connectSocket() {
   // a conexão voltou (servidor reiniciado, rede caiu): o que mudou nesse meio tempo não chegou como aviso
   let jaConectou = false;
   socket.on('connect', () => { if (jaConectou) sincronizarAvisos(0); jaConectou = true; });
+  // pop-up de aviso publicado agora pela equipe da ORCIM: aparece na hora
+  socket.on('aviso:novo', () => { if (window.Avisos) Avisos.verificar(); });
 
   // várias mudanças seguidas = uma atualização só do painel
   let esperaPainel = null;
@@ -940,6 +966,8 @@ async function boot() {
     document.body.classList.toggle('empresa-unica', ents.length <= 1);
   } catch {}
 
+  // o teste do dia (nome e datas) aparece no menu lateral
+  if (window.TesteDoDia) await TesteDoDia.carregar(true);
   renderPreviewBar();
   renderNav();
   connectSocket();
@@ -1001,8 +1029,11 @@ async function boot() {
 
   window.addEventListener('hashchange', router);
   router();
-  // primeira vez da pessoa neste computador: pergunta se quer o tutorial inicial
+  // os pop-ups, um de cada vez: a pergunta do tutorial inicial (primeira vez neste computador), o teste do dia
+  //   (uma vez por dia em cada aparelho) e os avisos da equipe da ORCIM (popups.js)
   if (window.TutorialInicial) TutorialInicial.talvezPerguntar();
+  if (window.TesteDoDia) TesteDoDia.talvez();
+  if (window.Avisos) Avisos.verificar();
 }
 
 async function exitPreview() {

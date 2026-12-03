@@ -1364,3 +1364,79 @@ SELECT r, p, a, now()
                ('manager','stock.transfer',FALSE), ('user','stock.transfer',FALSE)) AS v(r, p, a)
 ON CONFLICT (role_key, permission) DO UPDATE SET allowed = EXCLUDED.allowed, updated_at = now()
   WHERE role_permissions.allowed IS DISTINCT FROM EXCLUDED.allowed;
+
+-- (03/12/2026) Abrir chamado: quem está pedindo, opcional (a conta do local é usada por várias pessoas).
+--   contato_whatsapp = só os números com o DDD, sem o 55 (ex.: 31999998888); o técnico chama pelo botão do chamado
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS contato_nome TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS contato_whatsapp TEXT;
+
+-- (03/12/2026) Testes: o administrador mestre cria cada teste (nome e datas) no Menu de feedback. O teste do dia aparece
+--   no menu lateral e num aviso por aparelho, uma vez por dia; cada feedback guarda em qual teste foi escrito.
+CREATE TABLE IF NOT EXISTS testes (
+  id BIGSERIAL PRIMARY KEY,
+  nome TEXT NOT NULL,
+  descricao TEXT,
+  inicio DATE NOT NULL,
+  fim DATE NOT NULL,
+  criado_por BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (fim >= inicio)
+);
+ALTER TABLE feedbacks ADD COLUMN IF NOT EXISTS teste_id BIGINT REFERENCES testes(id) ON DELETE SET NULL;
+
+-- (03/12/2026) Pop-ups de avisos (Sistema > Configurar pop-up de avisos): só a equipe da ORCIM cadastra.
+--   frequencia: imediato (aparece na hora para quem está logado e no próximo login), uma_vez, diario, semanal
+--   (nos dias_semana, 0 = domingo) ou mensal (no dia_mes); entre inicio e fim. trava_segundos: quanto tempo fica
+--   na tela antes de poder fechar (0 = fecha na hora). votacao: joinha para cima ou para baixo.
+--   publico: todos, orcim (equipe) ou empresa (gestores e usuários). Anexos: fotos e PDF.
+--   aviso_eventos registra quem viu, fechou (e em quantos segundos), votou e baixou cada anexo.
+CREATE TABLE IF NOT EXISTS avisos (
+  id BIGSERIAL PRIMARY KEY,
+  titulo TEXT NOT NULL,
+  mensagem TEXT NOT NULL DEFAULT '',
+  frequencia TEXT NOT NULL DEFAULT 'uma_vez' CHECK (frequencia IN ('imediato','uma_vez','diario','semanal','mensal')),
+  dias_semana SMALLINT[] NOT NULL DEFAULT '{}',
+  dia_mes SMALLINT CHECK (dia_mes BETWEEN 1 AND 31),
+  inicio DATE NOT NULL DEFAULT CURRENT_DATE,
+  fim DATE,
+  trava_segundos INT NOT NULL DEFAULT 0 CHECK (trava_segundos BETWEEN 0 AND 600),
+  votacao BOOLEAN NOT NULL DEFAULT FALSE,
+  publico TEXT NOT NULL DEFAULT 'todos' CHECK (publico IN ('todos','orcim','empresa')),
+  status TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho','publicado','pausado','encerrado')),
+  publicado_em TIMESTAMPTZ,
+  criado_por BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  criado_por_nome TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS aviso_anexos (
+  id BIGSERIAL PRIMARY KEY,
+  aviso_id BIGINT NOT NULL REFERENCES avisos(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  arquivo TEXT NOT NULL,
+  mime TEXT,
+  tamanho INT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS aviso_eventos (
+  id BIGSERIAL PRIMARY KEY,
+  aviso_id BIGINT NOT NULL REFERENCES avisos(id) ON DELETE CASCADE,
+  user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  user_nome TEXT,
+  acao TEXT NOT NULL CHECK (acao IN ('exibido','fechado','voto_cima','voto_baixo','baixou_anexo')),
+  anexo_id BIGINT,
+  anexo_nome TEXT,
+  segundos INT,
+  periodo TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS aviso_eventos_aviso_user ON aviso_eventos (aviso_id, user_id, acao, periodo);
+CREATE TABLE IF NOT EXISTS aviso_votos (
+  aviso_id BIGINT NOT NULL REFERENCES avisos(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  voto SMALLINT NOT NULL CHECK (voto IN (-1, 1)),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (aviso_id, user_id)
+);

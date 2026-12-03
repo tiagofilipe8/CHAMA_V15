@@ -479,6 +479,16 @@ const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etique
 const ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
 
 // Abrir chamado: o mesmo caminho para a tela e para a integração do SGO (publicoSgo.js chama criarChamado)
+// WhatsApp com DDD: só os números do celular, sem o 55 do Brasil ('' = vazio; false = sem o DDD ou incompleto).
+//   Sempre 11 números, como (31) 9xxxx-xxxx. O mesmo do ui.js
+function zapDigitos(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 13 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 12 && d.startsWith('0')) d = d.slice(1);
+  return /^[1-9][1-9]9\d{8}$/.test(d) ? d : false;
+}
+
 async function criarChamado(req, res) {
   const {
     title, category_id, simple_category_id, priority, entity_id, due_at, asset_id,
@@ -533,6 +543,11 @@ async function criarChamado(req, res) {
   }
   const user = req.user;
   if (!has(user, 'ticket.create')) return res.status(403).json({ error: 'Seu perfil não pode abrir chamados.' });
+  // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
+  //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
+  const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null;
+  const contatoZap = zapDigitos(req.body?.contato_whatsapp);
+  if (contatoZap === false) return res.status(422).json({ error: 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.' });
 
   // Empresa do chamado: a equipe escolhe; os demais abrem para a propria empresa
   // (o gestor pode escolher entre as empresas que acompanha)
@@ -685,12 +700,12 @@ async function criarChamado(req, res) {
   try {
     const { rows } = await query(
       `INSERT INTO tickets (title, description, category_id, simple_category_id, entity_id, requester_id,
-                            priority, impact_id, due_at, asset_id, location_id, needed_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                            priority, impact_id, due_at, asset_id, location_id, needed_by, contato_nome, contato_whatsapp)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING id`, [
         finalTitle, String(description), cat.category_id, cat.simple_category_id,
         entId, user.id, impact.priority, impact.id,
-        finalDueAt, finalAssetId, locId, needed_by || null,
+        finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null,
       ]);
     const ticketId = rows[0].id;
     await query(

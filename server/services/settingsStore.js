@@ -19,6 +19,7 @@ const ALLOWED_KEYS = {
   'backup.auto_hour': null,
   'notify.templates': 'json',
   'integracao.sgo': 'json', // Integração SGO: { notaMinima (1-5, padrão 3), prioridades: { critica, alta, normal, baixa } -> prioridade da urgência }
+  'privacidade': 'json', // Política de privacidade (LGPD): { controlador, encarregado, contato, atualizada_em } (03/12/2026)
   'orcim.base': 'json', // Base da ORCIM: { nome, telefone, endereco, cidade, latitude, longitude } (de onde saem as rotas)
 };
 
