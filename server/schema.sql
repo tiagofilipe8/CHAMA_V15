@@ -1353,3 +1353,14 @@ DO $marco$ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('sem_categoria_perifericos');
   END IF;
 END $marco$;
+
+-- (03/12/2026) Permissões travadas pelo lado do perfil (server/permissions.js, FIXAS): a equipe da ORCIM (Moderador e
+--   Técnico) sempre vê os chamados de todas as empresas, o menu "Chamados"; a empresa cliente (Gestor e Usuário) nunca
+--   vê as outras empresas nem transfere itens entre locais. O servidor já confere assim; aqui a tabela fica igual.
+INSERT INTO role_permissions (role_key, permission, allowed, updated_at)
+SELECT r, p, a, now()
+  FROM (VALUES ('moderator','ticket.view_all',TRUE), ('technician','ticket.view_all',TRUE),
+               ('manager','ticket.view_all',FALSE), ('user','ticket.view_all',FALSE),
+               ('manager','stock.transfer',FALSE), ('user','stock.transfer',FALSE)) AS v(r, p, a)
+ON CONFLICT (role_key, permission) DO UPDATE SET allowed = EXCLUDED.allowed, updated_at = now()
+  WHERE role_permissions.allowed IS DISTINCT FROM EXCLUDED.allowed;

@@ -4,7 +4,7 @@ const {
   requireAuth, requireRoles, signToken, publicUser, USER_SELECT, isMaster,
 } = require('../middleware/auth');
 const {
-  ROLE_KEYS, PERMISSIONS, MASTER_ONLY, DEFAULTS, ALL_KEYS, DEPENDENCIAS, normalizarPerfil,
+  ROLE_KEYS, PERMISSIONS, MASTER_ONLY, DEFAULTS, ALL_KEYS, DEPENDENCIAS, normalizarPerfil, FIXAS,
 } = require('../permissions');
 
 const router = express.Router();
@@ -18,7 +18,9 @@ router.get('/', requireRoles('admin'), async (req, res) => {
   const matrix = {};
   ROLE_KEYS.forEach((r) => { matrix[r.key] = {}; });
   rows.forEach((r) => { if (matrix[r.role_key]) matrix[r.role_key][r.permission] = r.allowed; });
-  res.json({ roles: ROLE_KEYS, permissions: PERMISSIONS, master_only: MASTER_ONLY, defaults: DEFAULTS, dependencias: DEPENDENCIAS, matrix });
+  // as travadas pelo lado do perfil (ORCIM / empresa) aparecem como valem de verdade
+  Object.entries(FIXAS).forEach(([rk, f]) => { if (matrix[rk]) Object.assign(matrix[rk], f); });
+  res.json({ roles: ROLE_KEYS, permissions: PERMISSIONS, master_only: MASTER_ONLY, defaults: DEFAULTS, dependencias: DEPENDENCIAS, fixas: FIXAS, matrix });
 });
 
 // Salva a matriz inteira: { matrix: { technician: { 'ticket.create': true, ... }, ... } }
@@ -28,6 +30,7 @@ router.put('/', requireRoles('admin'), async (req, res) => {
   for (const r of ROLE_KEYS) {
     const perms = matrix[r.key];
     if (!perms) continue;
+    Object.assign(perms, FIXAS[r.key] || {}); // as travadas não mudam pela tela
     normalizarPerfil(perms); // permissão que depende de outra leva a outra junto
     for (const key of ALL_KEYS) {
       if (perms[key] === undefined) continue;

@@ -1908,6 +1908,12 @@ Views.adminRoles = async function adminRoles(el) {
   try { data = await API.get('/permissions'); } catch (e) { showError(e); return; }
   const ents = (await API.get('/entities').catch(() => [])).filter((e) => e.active);
   const { roles, permissions, master_only: masterOnly, defaults } = data;
+  // travadas pelo lado do perfil (vem do servidor): a ORCIM sempre vê todos os chamados; a empresa nunca vê as outras
+  const fixas = data.fixas || {};
+  const fixa = (rk, pk) => (fixas[rk] || {})[pk];
+  const motivoFixa = (rk, pk) => (fixa(rk, pk)
+    ? (pk === 'ticket.view_all' ? 'Travada: a equipe da ORCIM sempre vê os chamados de todas as empresas (o menu Chamados).' : 'Travada para este perfil.')
+    : (pk === 'ticket.view_all' ? 'Travada: quem é da empresa cliente só vê a própria empresa.' : 'Travada: só a equipe da ORCIM transfere itens entre locais.'));
   const saved = JSON.parse(JSON.stringify(data.matrix));
   const matrix = JSON.parse(JSON.stringify(data.matrix));
   const groups = [...new Set(permissions.map((p) => p.group))];
@@ -1958,6 +1964,7 @@ Views.adminRoles = async function adminRoles(el) {
               <select class="form-select form-select-sm" id="pv-loc"><option value="">—</option></select>
             </div>
           </div>
+          <div class="pv-resumo" id="pv-resumo" aria-live="polite"></div>
           <p class="small text-muted mt-2 mb-2">As permissões usadas na prévia são as que estão <b>salvas</b>. Se mudou alguma caixa, salve antes.</p>
           <button class="btn btn-primary btn-sm" id="pv-start"><i class="bi bi-play-fill"></i> Abrir prévia</button>
         </div>
@@ -1999,8 +2006,8 @@ Views.adminRoles = async function adminRoles(el) {
                     <td class="perm-name">${esc(p.label)}${p.help ? `<small class="perm-help">${esc(p.help)}</small>` : ''}</td>
                     <td class="perm-col master"><input type="checkbox" class="form-check-input" checked disabled aria-label="Admin Mestre: sempre"></td>
                     ${roles.map((r) => `
-                      <td class="perm-col${divisa(r) ? ' perm-div' : ''}"><input type="checkbox" class="form-check-input rp-box" data-role="${r.key}" data-perm="${p.key}"
-                        aria-label="${esc(r.label)}: ${esc(p.label)}"></td>`).join('')}
+                      <td class="perm-col${divisa(r) ? ' perm-div' : ''}${fixa(r.key, p.key) !== undefined ? ' perm-fixa' : ''}"${fixa(r.key, p.key) !== undefined ? ` title="${esc(motivoFixa(r.key, p.key))}"` : ''}><input type="checkbox" class="form-check-input rp-box" data-role="${r.key}" data-perm="${p.key}"
+                        ${fixa(r.key, p.key) !== undefined ? 'disabled' : ''} aria-label="${esc(r.label)}: ${esc(p.label)}${fixa(r.key, p.key) !== undefined ? ' (travada)' : ''}">${fixa(r.key, p.key) !== undefined ? '<i class="bi bi-lock-fill perm-cadeado" aria-hidden="true"></i>' : ''}</td>`).join('')}
                   </tr>`).join('')}`).join('')}
               <tr class="perm-group"><td colspan="${roles.length + 2}">Somente Administrador Mestre</td></tr>
               ${masterOnly.map((label) => `
@@ -2029,6 +2036,34 @@ Views.adminRoles = async function adminRoles(el) {
     });
     const dirty = isDirty();
     saveBtn.disabled = !dirty; undoBtn.disabled = !dirty;
+    pintarResumo();
+  }
+
+  // Prévia do perfil escolhido em "Ver como": os menus que ele vai ter e o que pode ou não fazer,
+  //   montados das caixas desta tela (o mesmo menu do sistema, com as permissões marcadas)
+  function pintarResumo() {
+    const box = el.querySelector('#pv-resumo');
+    const r = roles.find((x) => x.key === el.querySelector('#pv-role').value);
+    if (!box || !r) return;
+    const perms = permissions.filter((p) => matrix[r.key][p.key]).map((p) => p.key);
+    const falso = { id: 0, role: r.role, client_level: r.client_level || 1, permissions: perms, location_id: 1 };
+    let itens = [];
+    try { itens = typeof buildNav === 'function' ? buildNav(falso) : []; } catch { itens = []; }
+    const linhas = [];
+    let atual = { titulo: 'No topo', itens: [] };
+    itens.forEach((it) => {
+      if (it.group) { if (atual.itens.length) linhas.push(atual); atual = { titulo: it.group, itens: [] }; } else if (!it.sep && !it.feedback) atual.itens.push(it);
+    });
+    if (atual.itens.length) linhas.push(atual);
+    const { pode, nao } = resumoPerfil(perms);
+    const mudou = permissions.some((p) => !!matrix[r.key][p.key] !== !!saved[r.key][p.key]);
+    box.innerHTML = `<div class="pv-resumo-tit"><i class="bi bi-person-badge"></i> Prévia do perfil <b>${esc(r.label)}</b>
+        <span class="perm-lado ${LADO[r.key] || 'empresa'}">${LADO[r.key] === 'orcim' ? 'Orcim' : 'por empresa'}</span>
+        ${mudou ? '<span class="tg tg-amber"><i class="bi bi-pencil"></i> com mudanças ainda não salvas</span>' : ''}</div>
+      <div class="pv-menus">${linhas.map((l) => `<div class="pv-menus-linha"><small>${esc(l.titulo)}</small>
+        ${l.itens.map((it) => `<span class="pv-menu"><i class="bi ${it.icon}"></i> ${esc(it.label)}</span>`).join('')}</div>`).join('')}</div>
+      <div class="pv-pode"><div><b class="text-success"><i class="bi bi-check2-circle"></i> Pode</b><ul>${pode.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+        ${nao.length ? `<div><b class="text-danger"><i class="bi bi-slash-circle"></i> Não pode</b><ul>${nao.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}</div>`;
   }
 
   // Permissões que dependem de outra (vem do servidor): marcar a de cima marca a necessária;
@@ -2054,7 +2089,7 @@ Views.adminRoles = async function adminRoles(el) {
   }));
   el.querySelectorAll('.rp-reset').forEach((b) => b.addEventListener('click', () => {
     const rk = b.dataset.role;
-    permissions.forEach((p) => { matrix[rk][p.key] = (defaults[rk] || []).includes(p.key); });
+    permissions.forEach((p) => { matrix[rk][p.key] = fixa(rk, p.key) !== undefined ? fixa(rk, p.key) : (defaults[rk] || []).includes(p.key); });
     paint();
     toast('Padrão restaurado na tela. Clique em Salvar para aplicar.', 'info');
   }));
@@ -2089,7 +2124,7 @@ Views.adminRoles = async function adminRoles(el) {
     el.querySelector('#pv-ent-box').style.display = need ? '' : 'none';
     el.querySelector('#pv-loc-box').style.display = need ? '' : 'none';
   }
-  roleSel.addEventListener('change', syncPreviewForm);
+  roleSel.addEventListener('change', () => { syncPreviewForm(); pintarResumo(); });
   entSel.addEventListener('change', loadLocs);
   syncPreviewForm();
   loadLocs();
@@ -2119,7 +2154,7 @@ Views.adminRoles = async function adminRoles(el) {
   }
   el.querySelector('#pv-start').addEventListener('click', () => startPreview(roleSel.value));
   el.querySelectorAll('.rp-preview').forEach((b) => b.addEventListener('click', () => {
-    roleSel.value = b.dataset.role; syncPreviewForm();
+    roleSel.value = b.dataset.role; syncPreviewForm(); pintarResumo();
     if (needsEntity(b.dataset.role)) {
       el.querySelector('.preview-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
       toast('Escolha a empresa e clique em Abrir prévia.', 'info');

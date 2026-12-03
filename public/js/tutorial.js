@@ -68,7 +68,7 @@ const Tutorial = (() => {
         <span class="tut-conta">${i + 1} de ${n}</span>
         <button type="button" class="tut-x" data-tut="sair" aria-label="Sair do tutorial"><i class="bi bi-x-lg"></i></button></div>
       <b class="tut-tit">${esc(p.titulo || '')}</b>
-      ${p.texto ? `<p class="tut-tx">${p.texto}</p>` : ''}
+      ${p.texto ? `<div class="tut-tx">${p.texto}</div>` : ''}
       ${window.Exemplo && Exemplo.ativo() && /900000001|900000002|EXEMPLO/.test(`${location.hash} ${(document.getElementById('view') || {}).textContent || ''}`) ? '<p class="tut-exemplo"><i class="bi bi-magic"></i> Exemplo de mentira, só na sua tela: nada do que aparece aqui é salvo.</p>' : ''}
       ${st.faltou ? `<p class="tut-falta"><i class="bi bi-info-circle"></i> ${esc(p.falta || 'Essa parte aparece quando tiver o que mostrar (por exemplo, um chamado ou um item).')}</p>` : ''}
       <div class="tut-bts">${i > 0 ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-tut="voltar"><i class="bi bi-arrow-left"></i> Voltar</button>' : '<span></span>'}

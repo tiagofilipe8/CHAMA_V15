@@ -118,6 +118,7 @@ function pageTitleFromPath() {
     '/mine': 'Meus chamados',
     '/meus-pedidos': 'Meus pedidos',
     '/feedback': 'Menu de feedback',
+    '/feedback/relatorio': 'Relatório de feedback',
     '/atendimento': 'Meu atendimento',
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
@@ -180,6 +181,7 @@ function pageDescFromPath() {
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu e os que estão com você. O sininho marca os que tiveram novidade.',
     '/feedback': 'Semanas de teste: escreva dúvidas, reclamações e sugestões sobre o sistema. Só o administrador mestre lê.',
+    '/feedback/relatorio': 'Os feedbacks em PDF, separados pelo que foi implementado, está em análise, ainda não foi e foi recusado, e por categoria.',
     '/meus-pedidos': 'Acompanhe o que você pediu: entregas de material (pedido, comprado, na ORCIM, a caminho, entregue) e manutenções de itens (a buscar, em conserto, voltando, devolvido).',
     '/team-tickets': 'Os chamados de todas as pessoas das empresas que você acompanha.',
     '/new': 'Conte o problema e onde ele está. A equipe de TI recebe o chamado na hora.',
@@ -414,6 +416,8 @@ function migalhasDoCaminho() {
     lista.push({ txt: 'Inventário da empresa', href: '#/inventario-teste/inventario' }, { txt: 'Estoque de T.I.' });
   } else if (/^\/chat\/\d+/.test(path)) {
     lista.push({ txt: migalhaExtra || 'Conversa' });
+  } else if (path === '/feedback/relatorio') {
+    lista.push({ txt: 'Menu de feedback', href: '#/feedback' }, { txt: 'Relatório' });
   } else if (/^\/rotas\//.test(path)) {
     lista.push({ txt: 'Rotas', href: '#/rotas' }, { txt: migalhaExtra || pageTitleFromPath() });
   } else {
@@ -546,6 +550,7 @@ const routes = [
   { re: /^#\/manutencao$/, view: () => Views.manutencao },
   { re: /^#\/meus-pedidos(\?.*)?$/, view: () => Views.meusPedidos },
   { re: /^#\/feedback$/, view: () => Views.feedback },
+  { re: /^#\/feedback\/relatorio$/, view: () => Views.feedbackRelatorio },
   { re: /^#\/orcim$/, view: () => () => { location.replace('#/inventario-teste/orcim'); } }, // a página antiga saiu: a aba Estoque da ORCIM
   { re: /^#\/inventario\/relatorio$/, view: () => Views.estoqueRelatorio },
   { re: /^#\/inventario-teste$/, view: () => Views.inventarioTeste },
@@ -956,6 +961,8 @@ async function boot() {
     try { localStorage.setItem('tema', novo); } catch {}
     aplicarTema(novo);
   };
+  // o "?" discreto ao lado da lua: o tutorial inicial (os menus do perfil), quando a pessoa quiser
+  if (window.TutorialInicial) TutorialInicial.ligar();
   document.getElementById('btn-side-toggle').onclick = (ev) => {
     ev.stopPropagation();
     document.body.classList.toggle('sidebar-open');
@@ -994,6 +1001,8 @@ async function boot() {
 
   window.addEventListener('hashchange', router);
   router();
+  // primeira vez da pessoa neste computador: pergunta se quer o tutorial inicial
+  if (window.TutorialInicial) TutorialInicial.talvezPerguntar();
 }
 
 async function exitPreview() {
@@ -1013,9 +1022,20 @@ function renderPreviewBar() {
     <i class="bi bi-eye-fill"></i>
     <div class="pv-text">Você está vendo o sistema como <b>${esc(u.preview.role_label || Roles.label(u))}</b>${u.entity_name ? ` em ${esc(u.entity_name)}` : ''}.
       <span class="pv-sub">É uma cópia provisória: nada do que fizer aqui muda os dados reais nem envia avisos.</span></div>
-    <button class="btn btn-sm btn-light" id="btn-exit-preview"><i class="bi bi-box-arrow-left"></i> Sair da prévia</button>`;
+    <button class="btn btn-sm btn-outline-light" id="btn-pv-pode" aria-expanded="false" aria-controls="pv-pode"><i class="bi bi-list-check"></i> O que este perfil pode</button>
+    <button class="btn btn-sm btn-light" id="btn-exit-preview"><i class="bi bi-box-arrow-left"></i> Sair da prévia</button>
+    <div class="pv-pode-box d-none" id="pv-pode"></div>`;
   document.querySelector('.app-main').prepend(bar);
   bar.querySelector('#btn-exit-preview').onclick = exitPreview;
+  // o que este perfil pode e não pode, das permissões salvas (as mesmas que valem nesta prévia)
+  const { pode, nao } = resumoPerfil(u.permissions);
+  const caixa = bar.querySelector('#pv-pode');
+  caixa.innerHTML = `<div><b><i class="bi bi-check2-circle"></i> Pode</b><ul>${pode.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
+    ${nao.length ? `<div><b><i class="bi bi-slash-circle"></i> Não pode</b><ul>${nao.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}`;
+  bar.querySelector('#btn-pv-pode').onclick = (e) => {
+    const aberto = caixa.classList.toggle('d-none') === false;
+    e.currentTarget.setAttribute('aria-expanded', String(aberto));
+  };
 }
 
 function logout() {

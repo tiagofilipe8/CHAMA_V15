@@ -126,10 +126,36 @@ const AJUSTE_ORCIM_EMPRESA = {
 
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
 
+// Travadas pelo lado de cada perfil (03/12/2026): não dependem das caixas da tela, valem sempre.
+//   - a equipe da ORCIM (Moderador e Técnico) sempre vê os chamados de todas as empresas: o menu "Chamados"
+//   - quem é da empresa cliente (Gestor e Usuário) nunca vê as outras empresas nem transfere itens entre locais
+//   Na tela "Perfis e permissões" essas caixas aparecem travadas, com o cadeado.
+const FIXAS = {
+  moderator: { 'ticket.view_all': true },
+  technician: { 'ticket.view_all': true },
+  manager: { 'ticket.view_all': false, 'stock.transfer': false },
+  user: { 'ticket.view_all': false, 'stock.transfer': false },
+};
+
 function roleKeyOf(user) {
   if (!user) return null;
   if (user.role === 'client') return Number(user.client_level) === 2 ? 'manager' : 'user';
+  if (user.role === 'admin_local') return 'manager';
   return user.role;
 }
 
-module.exports = { ROLE_KEYS, PERMISSIONS, MASTER_ONLY, DEFAULTS, ALL_KEYS, roleKeyOf, DEPENDENCIAS, normalizarPerfil, AJUSTE_ORCIM_EMPRESA };
+// o valor travado desta permissão para o perfil da pessoa (undefined = segue a tela)
+const valorFixo = (user, perm) => (FIXAS[roleKeyOf(user)] || {})[perm];
+
+// a lista de permissões da pessoa já com as travadas (o que vai para a tela e o que o servidor confere)
+function aplicarFixas(roleKey, perms) {
+  const fixas = FIXAS[roleKey] || {};
+  const set = new Set(perms || []);
+  Object.entries(fixas).forEach(([k, v]) => (v ? set.add(k) : set.delete(k)));
+  return ALL_KEYS.filter((k) => set.has(k));
+}
+
+module.exports = {
+  ROLE_KEYS, PERMISSIONS, MASTER_ONLY, DEFAULTS, ALL_KEYS, roleKeyOf, DEPENDENCIAS, normalizarPerfil, AJUSTE_ORCIM_EMPRESA,
+  FIXAS, valorFixo, aplicarFixas,
+};

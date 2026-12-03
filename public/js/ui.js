@@ -211,6 +211,42 @@ const Roles = {
   },
 };
 
+// O que um perfil faz, em frases curtas, a partir das permissões marcadas (03/12/2026).
+//   perms: lista de chaves. Devolve { pode: [...], nao: [...] }. Usado na prévia de cada perfil em "Perfis e permissões"
+//   e na faixa da Visualização de cargos, para bater sempre com o que está salvo (e não com um texto fixo).
+function resumoPerfil(perms) {
+  const s = new Set(perms || []);
+  const tem = (k) => s.has(k);
+  const pode = []; const nao = [];
+  const linha = (ok, sim, naoTx) => { if (ok) pode.push(sim); else if (naoTx) nao.push(naoTx); };
+  if (tem('ticket.view_all')) pode.push('vê os chamados de todas as empresas');
+  else if (tem('ticket.view_company')) pode.push('vê os chamados da própria empresa');
+  else pode.push('vê só os chamados que abriu');
+  linha(tem('ticket.create'), 'abre chamados e pede material', 'abrir chamados');
+  linha(tem('ticket.approve'), 'aprova ou reprova a solução');
+  linha(tem('ticket.cancel'), 'cancela e reabre os seus chamados');
+  linha(tem('ticket.triage'), 'faz a triagem', 'fazer a triagem');
+  linha(tem('ticket.assign'), 'escolhe ou troca o técnico', 'escolher o técnico');
+  linha(tem('ticket.take'), 'assume chamados sem técnico');
+  linha(tem('ticket.work'), 'atende os chamados que estão com ele', 'atender chamados');
+  linha(tem('ticket.status_any'), 'muda a situação de qualquer chamado que vê');
+  linha(tem('ticket.resolve_direct'), 'fecha sem pedir aprovação', tem('ticket.work') || tem('ticket.status_any') ? 'fechar sem pedir aprovação' : '');
+  linha(tem('ticket.internal'), 'lê e escreve notas internas', 'ver as notas internas');
+  linha(tem('ticket.manager_note'), 'escreve instruções de gestor');
+  linha(tem('ticket.rating'), 'vê causa e nota do encerramento');
+  linha(tem('dashboard.view'), 'painel, score de urgência, rotas e relatórios', 'ver o painel e as rotas');
+  linha(tem('inventory.view'), 'vê o inventário', 'ver o inventário');
+  linha(tem('inventory.manage'), 'cadastra e edita equipamentos', tem('inventory.view') ? 'mexer nos equipamentos' : '');
+  linha(tem('inventory.secrets'), 'vê preço e senhas', tem('inventory.view') ? 'ver preço e senhas' : '');
+  linha(tem('stock.withdraw'), 'dá baixa no estoque');
+  linha(tem('stock.transfer'), 'transfere itens entre locais');
+  linha(tem('stock.report'), 'vê o relatório de custos');
+  const cad = [['users.manage', 'usuários'], ['locations.manage', 'localizações'], ['materials.manage', 'materiais']].filter(([k]) => tem(k)).map(([, n]) => n);
+  if (cad.length) pode.push(`cadastra ${cad.join(', ').replace(/, ([^,]*)$/, ' e $1')}`);
+  else nao.push('cadastrar usuários, locais e materiais');
+  return { pode, nao };
+}
+
 // Tempo entre duas datas em texto curto (ex.: "2 d 3 h", "45 min")
 function fmtDuration(fromIso, toIso) {
   if (!fromIso) return '—';

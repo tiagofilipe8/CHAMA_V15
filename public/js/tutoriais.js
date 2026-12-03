@@ -53,6 +53,15 @@
     { alvo: ['.fb-item .tg:last-of-type', '.fb-lista-card'], titulo: 'Quem marcou e quando', texto: 'Passe o mouse na situação para ver quem marcou e quando. Quem mandou não recebe resposta: é só para organizar a equipe.' },
     { ir: '#/admin/settings', alvo: '#s-feedback', titulo: 'Ligar e desligar o menu', texto: 'Em <b>Configurações</b>, o menu de feedback liga e desliga. Desligado, some para todos e fica só para você ler o que já chegou: nada é apagado.' },
   ]);
+  def('feedback-relatorio', [
+    { ir: '#/feedback', alvo: ['.fb-exportar', '.fb-lista-card'], titulo: 'Exportar o relatório', texto: 'Em <b>Feedbacks recebidos</b>, o botão <b>Exportar relatório (PDF)</b> abre o relatório.' },
+    { ir: '#/feedback/relatorio', alvo: '#fbr-de', titulo: 'O período', texto: 'De que dia até que dia (horário de Brasília). Os atalhos pegam os últimos 7 ou 30 dias, ou desde o primeiro feedback.' },
+    { alvo: 'input[name="fbr-v"]', titulo: 'A versão do sistema', texto: 'Marque só a versão que quer avaliar (cada uma com a data da atualização e quantos feedbacks tem), ou todas.', falta: 'As versões aparecem quando houver feedback.' },
+    { alvo: 'input[name="fbr-s"]', titulo: 'Situação e categoria', texto: 'Escolha o que entra: implementados, em análise, novos, lidos, recusados; e as categorias (sugestões, algo não funcionou, reclamações, dúvidas, outros).' },
+    { alvo: 'input[name="fbr-por"]', titulo: 'Como separar', texto: '<b>Por situação</b>: Implementados, Em análise, Ainda não implementados e Recusados, cada um dividido por categoria. Ou <b>por categoria</b>, cada uma dividida pela situação.' },
+    { alvo: '#fbr-box', titulo: 'A prévia', texto: 'O documento aparece aqui e muda a cada filtro: primeiro o resumo (quantos de cada, por categoria e por versão), depois os feedbacks separados.' },
+    { alvo: '#fbr-pdf', titulo: 'Baixar o PDF', texto: 'Abre a impressão só com o documento: escolha <b>Salvar como PDF</b>. O nome do arquivo já vem com o período.' },
+  ]);
 
   // ---------- Abrir chamado ----------
   def('chamado-abrir', [

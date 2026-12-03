@@ -67,6 +67,62 @@ router.get('/', soMestre, async (req, res) => {
   res.json({ itens: rows, todos, nao_lidos: porSituacao.novo, por_situacao: porSituacao, situacoes: SITUACOES, ligado: await ligado(), versao_atual: versao });
 });
 
+// ---------------------------------------------------------------------
+// Relatório de feedback em PDF (só o mestre, 03/12/2026): a tela monta o documento e o navegador salva em PDF.
+//   GET /relatorio/opcoes → as versões que têm feedback (com quantos e a data da atualização) e o primeiro e o último dia
+//   GET /relatorio?de=AAAA-MM-DD&ate=AAAA-MM-DD&versao=<texto>&versao=...&situacoes=implementado,recusado&tipos=sugestao
+//     de/ate: dias no horário de Brasília; versao: uma ou mais ("sem" = feedbacks sem a versão registrada); sem filtro = tudo
+// ---------------------------------------------------------------------
+const dia = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+const lista = (v) => [].concat(v || []).flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean);
+
+router.get('/relatorio/opcoes', soMestre, async (req, res) => {
+  const versoes = (await query(
+    `SELECT f.versao, max(f.versao_data) AS versao_data, count(*)::int AS n,
+            min(f.created_at) AS primeiro, max(f.created_at) AS ultimo
+     FROM feedbacks f GROUP BY f.versao ORDER BY max(f.created_at) DESC`)).rows;
+  const dias = (await query(
+    `SELECT to_char(min(created_at AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD') AS de,
+            to_char(max(created_at AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD') AS ate, count(*)::int AS n FROM feedbacks`)).rows[0];
+  res.json({ versoes, periodo: dias, situacoes: SITUACOES, tipos: TIPOS, versao_atual: versao });
+});
+
+router.get('/relatorio', soMestre, async (req, res) => {
+  const q = req.query || {};
+  const conds = [];
+  const params = [];
+  const add = (sql, v) => { params.push(v); conds.push(sql.replace('$?', `$${params.length}`)); };
+  const de = dia(q.de);
+  const ate = dia(q.ate);
+  if (de) add("(f.created_at AT TIME ZONE 'America/Sao_Paulo')::date >= $?::date", de);
+  if (ate) add("(f.created_at AT TIME ZONE 'America/Sao_Paulo')::date <= $?::date", ate);
+  const versoes = lista(q.versao);
+  if (versoes.length) {
+    const comTexto = versoes.filter((v) => v !== 'sem');
+    params.push(comTexto);
+    conds.push(`(f.versao = ANY($${params.length}::text[])${versoes.includes('sem') ? ' OR f.versao IS NULL' : ''})`);
+  }
+  const situacoes = lista(q.situacoes).filter((s) => SITUACOES[s]);
+  if (situacoes.length) add('f.situacao = ANY($?::text[])', situacoes);
+  const tipos = lista(q.tipos).filter((t) => TIPOS[t]);
+  if (tipos.length) add('f.tipo = ANY($?::text[])', tipos);
+  const { rows } = await query(
+    `SELECT f.id, f.user_nome, f.perfil, f.local_nome, f.tipo, f.texto, f.tela, f.tela_nome, f.situacao, f.situacao_em,
+            us.name AS situacao_por_nome, f.versao, f.versao_data, f.created_at
+     FROM feedbacks f LEFT JOIN users us ON us.id = f.situacao_por
+     ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''}
+     ORDER BY f.created_at ASC LIMIT 5000`, params);
+  res.json({
+    itens: rows,
+    filtro: { de, ate, versoes, situacoes, tipos },
+    situacoes: SITUACOES,
+    tipos: TIPOS,
+    versao_atual: versao,
+    gerado_em: new Date().toISOString(),
+    gerado_por: req.user.name,
+  });
+});
+
 // Situação (só o mestre): { situacao } — ou o antigo { lido: true|false } (lido / novo)
 router.patch('/:id(\\d+)', soMestre, async (req, res) => {
   const b = req.body || {};

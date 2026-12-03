@@ -17,6 +17,7 @@ const Ajuda = (() => {
       ['feedback-mandar', 'Mandar um feedback', 'Dúvida, reclamação, sugestão ou algo que não funcionou.'],
       ['feedback-ler', 'Ler os feedbacks', 'Tudo o que mandaram, com a versão do sistema (só o administrador mestre).', 'mestre'],
       ['feedback-situacao', 'Marcar lido, em análise, implementado ou recusado', 'Organizar os feedbacks e ligar ou desligar o menu.', 'mestre'],
+      ['feedback-relatorio', 'Exportar o relatório em PDF', 'Por período e versão, separado pelo que foi implementado, está em análise, ainda não foi e foi recusado.', 'mestre'],
     ],
     'abrir-chamado': [
       ['chamado-abrir', 'Abrir um chamado', 'Escolher o assunto, descrever o que você precisa e enviar.'],

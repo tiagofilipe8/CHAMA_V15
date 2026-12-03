@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { query, requestContext, previewPool } = require('../db');
-const { ALL_KEYS, roleKeyOf } = require('../permissions');
+const { ALL_KEYS, roleKeyOf, valorFixo, aplicarFixas } = require('../permissions');
 
 // ---------------------------------------------------------------------
 // Perfis
@@ -23,10 +23,12 @@ const isTechnician = (u) => !!u && u.role === 'technician';
 const isClient = (u) => !!u && u.role === 'client';
 const isManager = (u) => isClient(u) && Number(u.client_level) === 2;
 
-// Tem a permissao? (o Administrador Mestre tem todas)
+// Tem a permissao? (o Administrador Mestre tem todas; as travadas pelo perfil valem antes da tela, ver FIXAS)
 function has(u, perm) {
   if (!u) return false;
   if (isMaster(u)) return true;
+  const fixa = valorFixo(u, perm);
+  if (fixa !== undefined) return fixa;
   return Array.isArray(u.permissions) && u.permissions.includes(perm);
 }
 
@@ -138,7 +140,7 @@ function publicUser(row) {
     location_id: row.location_id || null,
     location_name: row.location_name || null,
     extra_entity_ids: row.extra_entity_ids || [],
-    permissions: isMaster(row) ? ALL_KEYS.slice() : (row.permissions || []),
+    permissions: isMaster(row) ? ALL_KEYS.slice() : aplicarFixas(roleKeyOf(row), row.permissions),
     preview: row.preview || null,
     active: row.active,
   };
