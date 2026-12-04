@@ -1,5 +1,5 @@
 const express = require('express');
-const { query, withTransaction } = require('../db');
+const { query, withTransaction, isPreview } = require('../db');
 const { requireAuth, has, isMaster, entityIdsOf } = require('../middleware/auth');
 const notify = require('../services/notify');
 const crypto = require('crypto');
@@ -53,7 +53,13 @@ async function carregar(id) {
 // Rotas entre ?de= e ?ate= (padrão: de hoje até 60 dias)
 // Rota que passou do dia sem ser concluída: o sistema fecha ("não concluída") e registra no histórico.
 //   Roda quando alguém abre as rotas (não precisa de agendador). Dá para reagendar depois.
+//   (04/12/2026) No máximo uma vez por minuto por dia: o contador do menu (/rotas/hoje) chama isto em todo navegador
+//   aberto, e o UPDATE em cada chamada pesava no banco. Na prévia (cópia do banco) roda sempre.
+let ultimaFechada = { dia: '', em: 0 };
 async function fecharVencidas() {
+  const dia = hojeSP();
+  if (!isPreview() && ultimaFechada.dia === dia && Date.now() - ultimaFechada.em < 60000) return 0;
+  if (!isPreview()) ultimaFechada = { dia, em: Date.now() };
   const { rows } = await query(`UPDATE route_plans SET status = 'nao_concluida', fechada_em = now()
      WHERE status IN ('agendada','em_andamento') AND data < $1::date
      RETURNING id, to_char(data, 'YYYY-MM-DD') AS data, started_at`, [hojeSP()]);

@@ -304,6 +304,20 @@ function sincronizarAvisos(espera = 600) {
 }
 window.sincronizarAvisos = sincronizarAvisos;
 
+// Evento de chamado (04/12/2026): só os contadores do menu da equipe (parada / novos e quem está atendendo), no máximo
+//   uma vez a cada 5 s, e nada com a aba escondida (ao voltar, a sincronização normal já roda). Cliente: o sininho
+//   e "Meus chamados" se atualizam pelo notification:new.
+let esperaCham = null; let ultimaCham = 0;
+function sincronizarChamados() {
+  const u = currentUser();
+  if (!API.token || !u || Roles.isClient(u) || document.hidden || esperaCham) return;
+  esperaCham = setTimeout(() => {
+    esperaCham = null; ultimaCham = Date.now();
+    carregarAlertaUrgencia();
+    Atendimento.carregar(true);
+  }, Math.max(600, 5000 - (Date.now() - ultimaCham)) + Math.floor(Math.random() * 1500)); // sorteio: a equipe não pede tudo no mesmo instante
+}
+
 function renderNav() {
   const user = currentUser();
   const nav = document.getElementById('side-nav');
@@ -659,13 +673,14 @@ function connectSocket() {
   // pop-up de aviso publicado agora pela equipe da ORCIM: aparece na hora
   socket.on('aviso:novo', () => { if (window.Avisos) Avisos.verificar(); });
 
-  // várias mudanças seguidas = uma atualização só do painel
-  let esperaPainel = null;
+  // várias mudanças seguidas = uma atualização só do painel (no máximo uma a cada 5 s)
+  let esperaPainel = null; let ultimoPainel = 0;
   const atualizarPainel = () => {
     clearTimeout(esperaPainel);
     esperaPainel = setTimeout(() => {
+      ultimoPainel = Date.now();
       if (location.hash === '#/dashboard') Views.dashboard(document.getElementById('view'), { silent: true });
-    }, 1500);
+    }, Math.max(1500, 5000 - (Date.now() - ultimoPainel)));
   };
   // o Score de urgência aberto: recarrega sem piscar (várias mudanças seguidas = uma recarga só)
   let esperaUrgencia = null;
@@ -678,20 +693,31 @@ function connectSocket() {
   // chamado novo ou alterado: a tela aberta se atualiza sozinha (Painel, o próprio chamado, as listas de
   //   chamados com ou sem busca no endereço, e o Score de urgência). Antes, o chamado NOVO só avisava e
   //   atualizava o menu: na lista de Chamados da equipe ele só aparecia ao recarregar a página (03/12/2026).
+  //   (04/12/2026) Aba escondida (o sistema aberto o dia todo no posto): não recarrega nada; ao voltar, atualiza uma vez.
+  //   Evento de chamado não refaz mais a sincronização inteira (sininho, avisos, feedback, rotas...): o sininho chega
+  //   pelo notification:new e os pop-ups pelo aviso:novo; aqui só os contadores do menu da equipe (sincronizarChamados).
+  let telaPendente = false;
   const atualizarTela = (tk) => {
+    if (document.hidden) { telaPendente = true; return; }
     if (location.hash === '#/dashboard') atualizarPainel();
     else if (tk && tk.id && location.hash === `#/tickets/${tk.id}`) atualizarChamadoAberto(tk.id);
-    else if (/^#\/(tickets|team-tickets|mine)(\?.*)?$/.test(location.hash) && Views.tickets.refresh) Views.tickets.refresh();
+    else if (/^#\/(tickets|team-tickets|mine)(\?.*)?$/.test(location.hash) && Views.tickets.refresh) Views.tickets.refresh(tk);
     else if (location.hash === '#/urgencia') atualizarUrgencia();
   };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !telaPendente) return;
+    telaPendente = false;
+    sincronizarChamados();
+    atualizarTela(null);
+  });
   socket.on('ticket:new', (tk) => {
-    sincronizarAvisos();
+    sincronizarChamados();
     if (location.hash === '#/dashboard') Voice.announceNewTicket(tk);
     else toast(`Novo chamado ${tk.number} — ${tk.title}`, 'success');
     atualizarTela(tk);
   });
   socket.on('ticket:update', (tk) => {
-    sincronizarAvisos();
+    sincronizarChamados();
     atualizarTela(tk);
   });
 

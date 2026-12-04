@@ -4,7 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
 const config = require('../config');
-const { query, withTransaction } = require('../db');
+const { query, queryListas, withTransaction } = require('../db');
 // categorias do inventário: Cadastros > Materiais > Categorias (services/invCategorias.js)
 const InvCat = require('../services/invCategorias');
 const {
@@ -128,6 +128,20 @@ const TICKET_SELECT = `
   LEFT JOIN users tA ON tA.id = t.approval_requested_by_id
   LEFT JOIN users tB ON tB.id = t.approval_responded_by_id`;
 
+// (04/12/2026) Listas de chamados (lista, "Em atendimento", calendário). Medido no teste de carga:
+//   - o Postgres gastava ~55 ms só escolhendo a ordem dos 14 JOINs, a cada consulta (a execução era ~25 ms). A ordem escrita
+//     já é a melhor (o chamado primeiro, depois as tabelas pequenas pela chave), então elas vão pelo queryListas (db.js),
+//     que segue a ordem escrita;
+//   - o caminho da categoria e a categoria simples eram 2 funções por chamado (~20 ms a cada 500); agora saem de uma
+//     tabelinha montada uma vez por consulta (uma linha por categoria).
+//   Mesmas colunas e mesmos valores do TICKET_SELECT; loadTicket (um chamado só) continua com ele.
+const TICKET_SELECT_LISTA = `WITH cat_info AS MATERIALIZED (
+    SELECT id, chama_category_path(id) AS path, chama_simple_for(id) AS simple_id FROM categories)${TICKET_SELECT
+  .replace('chama_category_path(t.category_id) AS category_path', 'ci.path AS category_path')
+  .replace('LEFT JOIN categories c ON c.id = t.category_id', 'LEFT JOIN categories c ON c.id = t.category_id\n  LEFT JOIN cat_info ci ON ci.id = t.category_id')
+  .replace('COALESCE(t.simple_category_id, chama_simple_for(t.category_id))', 'COALESCE(t.simple_category_id, ci.simple_id)')}`;
+if ((TICKET_SELECT_LISTA.match(/\bci\./g) || []).length !== 3) throw new Error('TICKET_SELECT_LISTA: o TICKET_SELECT mudou, ajuste as trocas.');
+
 async function loadTicket(id) {
   if (!/^\d+$/.test(String(id))) return null;
   const { rows } = await query(`${TICKET_SELECT} WHERE t.id = $1`, [id]);
@@ -174,10 +188,7 @@ async function addHistory(ticketId, userId, action, oldValue = null, newValue = 
 }
 
 function emitUpdate(ticket, s) {
-  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:update', s);
-  realtime.emitToUsers([ticket.requester_id, ticket.assigned_user_id]
-    .filter(Boolean), 'ticket:update', s);
-  if (ticket.entity_id) realtime.emitToEntities([ticket.entity_id], 'ticket:update', s);
+  realtime.emitTicket(ticket, 'ticket:update', s);
 }
 
 // Quem coordena (Administrador Mestre ou Moderador da ORCIM) vira o moderador do chamado ao fazer a triagem.
@@ -337,8 +348,8 @@ router.get('/', async (req, res) => {
 
   const where = ['TRUE', ...conds].join(' AND ');
   const lim = Math.min(parseInt(limit, 10) || 200, 500);
-  const { rows } = await query(
-    `${TICKET_SELECT} WHERE (${where}) ${scope.sql ? 'AND ' + scope.sql : ''}
+  const { rows } = await queryListas(
+    `${TICKET_SELECT_LISTA} WHERE (${where}) ${scope.sql ? 'AND ' + scope.sql : ''}
      ORDER BY ${req.query.sort === 'number' ? 't.id DESC' : 't.updated_at DESC'} LIMIT ${lim}`, params);
   res.json(rows.map((r) => decorate(r, req.user)));
 });
@@ -385,8 +396,8 @@ router.get('/atendimento', async (req, res) => {
   if (!podeAtender(u)) return res.json({ pode: false, atual: null, meus: [] });
   const me = await query('SELECT working_ticket_id, working_since FROM users WHERE id = $1', [u.id]);
   const atualId = me.rows[0]?.working_ticket_id || null;
-  const { rows } = await query(
-    `${TICKET_SELECT} WHERE t.assigned_user_id = $1 AND t.status NOT IN (5,6,7)
+  const { rows } = await queryListas(
+    `${TICKET_SELECT_LISTA} WHERE t.assigned_user_id = $1 AND t.status NOT IN (5,6,7)
      ORDER BY t.priority DESC, t.needed_by NULLS LAST, t.created_at`, [u.id]);
   let atual = atualId ? rows.find((r) => String(r.id) === String(atualId)) : null;
   if (atualId && !atual) {
@@ -465,8 +476,8 @@ router.get('/calendar', async (req, res) => {
     params.push(parseInt(req.query.entity_id, 10)); conds.push(`t.entity_id = $${params.length}`);
   }
   const scopeSql = scope.sql ? `AND ${scope.sql}` : '';
-  const { rows } = await query(
-    `${TICKET_SELECT} WHERE ${conds.join(' AND ')}
+  const { rows } = await queryListas(
+    `${TICKET_SELECT_LISTA} WHERE ${conds.join(' AND ')}
        AND ((t.needed_by BETWEEN $1 AND $2) OR (t.needed_by < $1 AND t.status IN (1,2,3,4) AND $1 <= CURRENT_DATE))
        ${scopeSql}
      ORDER BY t.needed_by, t.priority DESC LIMIT 1000`, params);

@@ -52,6 +52,9 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 app.use(cors());
+// (04/12/2026) gzip: JSON da API acima de 2 KB e os arquivos da tela (services/compressao.js)
+const { jsonComprimido, estaticoComprimido } = require('./services/compressao');
+app.use('/api', jsonComprimido);
 // Integração SGO (pedidos de TI): rota pública com chave própria (x-sge-chave), corpo maior por causa das fotos
 const publicoSgoRoutes = require('./routes/publicoSgo');
 const integracaoRoutes = require('./routes/integracao');
@@ -143,7 +146,9 @@ app.use('/uploads', (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   next();
 }, express.static(config.uploadsDir, { fallthrough: false, index: false, dotfiles: 'deny' }));
+app.use('/vendor', estaticoComprimido(path.join(config.publicDir, 'vendor'), { index: false }));
 app.use('/vendor', express.static(path.join(config.publicDir, 'vendor'), { index: false }));
+app.use(estaticoComprimido(config.publicDir));
 app.use(express.static(config.publicDir));
 
 // API 404

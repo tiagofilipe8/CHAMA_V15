@@ -8,7 +8,7 @@ const baseOptions = {
   database: config.db.name,
   user: config.db.user,
   password: config.db.password,
-  max: 10,
+  max: parseInt(process.env.DB_POOL_MAX || '10', 10), // conexões com o banco (04/12/2026: dá para ajustar no .env)
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
 };
@@ -61,6 +61,21 @@ const query = (text, params) => {
   return (ctx && ctx.pool ? ctx.pool : pool).query(text, params);
 };
 
+// (04/12/2026) Listas grandes de chamados (lista, "Em atendimento", calendário): conexões próprias, no máximo 4 ao mesmo
+//   tempo (as telas leves não ficam na fila atrás delas), com join_collapse_limit = 1: o Postgres segue a ordem dos JOINs
+//   como está escrita (o chamado primeiro, depois as tabelas pequenas pela chave). Antes ele gastava ~55 ms só planejando
+//   cada lista. Na prévia usa o banco da cópia, sem esse ajuste.
+let poolListas = null;
+const queryListas = (text, params) => {
+  const ctx = currentContext();
+  if (ctx && ctx.pool) return ctx.pool.query(text, params);
+  if (!poolListas) {
+    poolListas = new Pool({ ...baseOptions, max: parseInt(process.env.DB_POOL_LISTAS || '4', 10), options: '-c join_collapse_limit=1' });
+    poolListas.on('error', (err) => console.error('[db] Erro no pool das listas:', err.message));
+  }
+  return poolListas.query(text, params);
+};
+
 // Executa fn(q) numa transacao (no banco certo, real ou da previa)
 async function withTransaction(fn) {
   const ctx = currentContext();
@@ -79,5 +94,5 @@ async function withTransaction(fn) {
 }
 
 module.exports = {
-  pool, query, withTransaction, requestContext, previewPool, closePreviewPool, currentContext, isPreview,
+  pool, query, queryListas, withTransaction, requestContext, previewPool, closePreviewPool, currentContext, isPreview,
 };

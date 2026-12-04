@@ -26,7 +26,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const config = require('../config');
-const { query, pool } = require('../db');
+const { query } = require('../db');
 const { USER_SELECT } = require('../middleware/auth');
 const { perfilDaEmpresa } = require('./optionProfiles');
 const settings = require('../services/settingsStore');
@@ -326,8 +326,10 @@ async function estadoAtual(ids) {
       WHERE t.id = ANY($1::bigint[])`, [ids.map(String)]);
   const cfg = await lerConfig();
   const porPerfil = new Map();
+  const perfilDe = new Map(); // empresa -> perfil (era 1 consulta por chamado; o SGO pergunta por ~100 de uma vez)
   for (const t of rows) {
-    const perfil = await perfilDaEmpresa(t.entity_id);
+    if (!perfilDe.has(String(t.entity_id))) perfilDe.set(String(t.entity_id), await perfilDaEmpresa(t.entity_id));
+    const perfil = perfilDe.get(String(t.entity_id));
     if (!porPerfil.has(String(perfil))) porPerfil.set(String(perfil), await categoriasDoPerfil(perfil));
     const cats = porPerfil.get(String(perfil));
     const categoria = CATEGORIAS.find((cod) => { const c = acharCategoria(cats, cod); return c && String(c.id) === String(t.cat_id); }) || null;
@@ -427,6 +429,27 @@ async function pedidosSgo(origem, filtro, params) {
   });
 }
 
+// Um por vez para a mesma chave (o mesmo pedido do SGO).
+//   (04/12/2026) Antes a trava era um pg_advisory_lock numa conexão do banco que ficava presa durante toda a criação,
+//   enquanto a criação pedia outras conexões. Com 10 pedidos ao mesmo tempo as 10 conexões ficavam presas esperando
+//   uma 11ª, e o sistema inteiro parava ~10 s (todas as telas esperando o banco). O servidor é um processo só, então
+//   a trava fica na memória; o índice único (origem, id_externo) continua segurando duplicado no banco.
+const travas = new Map();
+async function umPorVez(chave, fn) {
+  const antes = travas.get(chave) || Promise.resolve();
+  let soltar;
+  const minha = new Promise((r) => { soltar = r; });
+  const fila = antes.then(() => minha);
+  travas.set(chave, fila);
+  await antes;
+  try {
+    return await fn();
+  } finally {
+    soltar();
+    if (travas.get(chave) === fila) travas.delete(chave);
+  }
+}
+
 // ---------------- rotas ----------------
 router.use(seguro(autenticar));
 
@@ -443,9 +466,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
   if ((d.fotos.length + arquivos.length) > MAX_FOTOS) return erro(res, 400, `No máximo ${MAX_FOTOS} fotos por pedido.`);
   const o = req.integ;
   // um pedido por vez para o mesmo idExterno (o SGO pode reenviar enquanto o primeiro ainda está sendo criado)
-  const trava = await pool.connect();
-  try {
-    await trava.query('SELECT pg_advisory_lock(hashtext($1))', [`sgo:${o.origem}:${d.idExterno}`]);
+  return umPorVez(`sgo:${o.origem}:${d.idExterno}`, async () => {
     const ja = (await query('SELECT id FROM tickets WHERE origem = $1 AND id_externo = $2', [o.origem, d.idExterno])).rows[0];
     if (ja) {
       const [p] = await pedidosSgo(o.origem, 'id = $2', [ja.id]);
@@ -490,10 +511,7 @@ router.post('/chamados', receberCorpo, seguro(async (req, res) => {
     }
     if (perdido) m.avisos.unshift(naoAchouLocal(d));
     return res.status(201).json({ ok: true, criado: true, numero: `#${id}`, situacao: 'RECEBIDO', acompanhamento: null, local: perdido ? null : { nome: loc.name, cnpj: loc.cnpj || null }, emNomeDe: user.name, ...(m.equipamento ? { equipamento: m.equipamento } : {}), ...(m.avisos.length ? { avisos: m.avisos } : {}) });
-  } finally {
-    await trava.query('SELECT pg_advisory_unlock(hashtext($1))', [`sgo:${o.origem}:${d.idExterno}`]).catch(() => {});
-    trava.release();
-  }
+  });
 }));
 
 router.get('/chamados', seguro(async (req, res) => {

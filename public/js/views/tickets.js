@@ -593,13 +593,22 @@ Views.tickets = async function tickets(el, opts = {}) {
 
   // atualizacao em tempo real (chamada pelo socket em app.js)
   // espera um instante e junta várias mudanças seguidas numa atualização só
-  let esperaRefresh = null;
-  Views.tickets.refresh = () => {
-    clearTimeout(esperaRefresh);
+  //   (04/12/2026) no máximo uma recarga a cada 4 s (com chamados mudando toda hora, cada navegador recarregava a
+  //   lista inteira a cada evento); quem vê só os próprios chamados ignora evento de chamado que não é dele.
+  //   Com uma recarga já marcada, o evento novo não adia ela (antes, eventos seguidos podiam adiar para sempre), e cada
+  //   navegador sorteia até 1,5 s a mais para não pedirem a lista todos no mesmo instante.
+  let esperaRefresh = null; let ultimaRefresh = 0;
+  const soOsMeus = (isClient && !opts.team) || opts.mine;
+  Views.tickets.refresh = (tk) => {
+    if (tk && tk.id && soOsMeus && !all.some((t) => String(t.id) === String(tk.id))
+      && String(tk.requester_id) !== String(user.id) && String(tk.assigned_user_id) !== String(user.id)) return;
+    if (esperaRefresh) return;
     esperaRefresh = setTimeout(() => {
+      esperaRefresh = null;
       if (Board.dragging || document.querySelector('.menu-mover')) return Views.tickets.refresh();
+      ultimaRefresh = Date.now();
       if (document.body.contains(el.querySelector('#tickets-body'))) load();
-    }, 600);
+    }, Math.max(600, 4000 - (Date.now() - ultimaRefresh)) + Math.floor(Math.random() * 1500));
   };
 
   try {
