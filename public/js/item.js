@@ -32,6 +32,118 @@ const INV_ICONES = {
   PERIPHERAL: 'bi-mouse2', OTHER: 'bi-box',
 };
 const invEstado = (s) => `<span class="est est-${esc(s)}">${esc(INV_STATUS[s] || s)}</span>`;
+
+// ---------------------------------------------------------------
+// (03/12/2026) Categorias do inventário: vêm do banco (Cadastros > Materiais > Categorias). Dá para criar, mudar o nome,
+//   o ícone e excluir. INV_TYPES (nome) e INV_ICONES (ícone) continuam sendo os mesmos objetos usados em todas as telas:
+//   InvCat.carregar() só troca o conteúdo deles. Cada categoria é de um tipo: equipamento, periférico ou consumível.
+// ---------------------------------------------------------------
+const INV_PADRAO = { ...INV_TYPES }; // os nomes de fábrica (algumas telas usam um apelido no plural enquanto o nome não muda)
+const INV_GRUPO = {
+  COMPUTER: 'equipamento', NOTEBOOK: 'equipamento', SERVER: 'equipamento', PRINTER: 'equipamento', MONITOR: 'equipamento',
+  UPS: 'equipamento', NETWORK_DEVICE: 'equipamento', MOBILE_DEVICE: 'equipamento', OTHER: 'equipamento',
+  PERIPHERAL: 'periferico', CONSUMIVEL: 'consumivel',
+};
+INV_TYPES.CONSUMIVEL = 'Consumível'; INV_ICONES.CONSUMIVEL = 'bi-droplet-half'; INV_PADRAO.CONSUMIVEL = 'Consumível';
+const InvCat = {
+  lista: Object.keys(INV_TYPES).map((chave) => ({ chave, nome: INV_TYPES[chave], icone: INV_ICONES[chave], grupo: INV_GRUPO[chave] })),
+  // troca o conteúdo de INV_TYPES / INV_ICONES / INV_GRUPO pela lista do banco (a ordem dos objetos segue a do cadastro)
+  aplicar(lista) {
+    if (!Array.isArray(lista) || !lista.length) return;
+    [INV_TYPES, INV_ICONES, INV_GRUPO].forEach((o) => Object.keys(o).forEach((k) => delete o[k]));
+    lista.forEach((c) => { INV_TYPES[c.chave] = c.nome; INV_ICONES[c.chave] = c.icone || 'bi-box'; INV_GRUPO[c.chave] = c.grupo; });
+    InvCat.lista = lista;
+  },
+  async carregar() {
+    try { InvCat.aplicar(await API.get('/inv-categorias')); } catch { /* fica com a lista padrão */ }
+    return InvCat.lista;
+  },
+  doGrupo: (g) => InvCat.lista.filter((c) => c.grupo === g),
+  grupo: (chave) => INV_GRUPO[chave] || null,
+  // categoria padrão de cada tipo de material (a mesma do servidor)
+  padraoDoTipo: (tipo) => ({ equipamento: 'OTHER', periferico: 'PERIPHERAL', consumivel: 'CONSUMIVEL' }[tipo] || 'PERIPHERAL'),
+};
+window.InvCat = InvCat; window.INV_GRUPO = INV_GRUPO; window.INV_PADRAO = INV_PADRAO;
+
+// ---------------------------------------------------------------
+// (03/12/2026) Lista de ícones para escolher (material e categoria do inventário), em grupos, com o nome em português
+//   (a busca procura pelo nome). Todos existem no Bootstrap Icons 1.11 (public/vendor).
+// ---------------------------------------------------------------
+const ICONES_LISTA = [
+  ['Computadores e telas', [['bi-pc-display', 'Computador'], ['bi-pc-display-horizontal', 'Computador horizontal'], ['bi-pc', 'Gabinete'],
+    ['bi-laptop', 'Notebook'], ['bi-display', 'Monitor'], ['bi-tv', 'TV'], ['bi-projector', 'Projetor'], ['bi-tablet', 'Tablet'],
+    ['bi-phone', 'Celular'], ['bi-smartwatch', 'Relógio'], ['bi-server', 'Servidor'], ['bi-hdd-rack', 'Rack']]],
+  ['Periféricos', [['bi-keyboard', 'Teclado'], ['bi-mouse2', 'Mouse'], ['bi-mouse3', 'Mouse sem fio'], ['bi-headset', 'Headset'],
+    ['bi-headphones', 'Fone'], ['bi-earbuds', 'Fone de ouvido'], ['bi-speaker', 'Caixa de som'], ['bi-mic', 'Microfone'],
+    ['bi-webcam', 'Webcam'], ['bi-camera-video', 'Câmera de segurança'], ['bi-camera', 'Câmera fotográfica'], ['bi-printer', 'Impressora'],
+    ['bi-upc-scan', 'Leitor de código de barras'], ['bi-qr-code-scan', 'Leitor de QR code'], ['bi-joystick', 'Joystick'], ['bi-controller', 'Controle']]],
+  ['Rede e energia', [['bi-router', 'Roteador'], ['bi-modem', 'Modem'], ['bi-wifi', 'Wi-Fi / access point'], ['bi-broadcast-pin', 'Antena'],
+    ['bi-ethernet', 'Cabo de rede (RJ45)'], ['bi-hdd-network', 'Switch / NAS'], ['bi-sim', 'Chip de celular'], ['bi-telephone', 'Telefone'],
+    ['bi-battery-charging', 'Nobreak'], ['bi-lightning-charge', 'Fonte / carregador'], ['bi-plug', 'Cabo / plugue'], ['bi-outlet', 'Tomada / régua'],
+    ['bi-hdmi', 'HDMI'], ['bi-displayport', 'DisplayPort'], ['bi-usb-c', 'USB-C'], ['bi-usb-plug', 'Cabo USB'], ['bi-thunderbolt', 'Thunderbolt']]],
+  ['Peças e armazenamento', [['bi-cpu', 'Processador'], ['bi-memory', 'Memória RAM'], ['bi-gpu-card', 'Placa de vídeo'], ['bi-motherboard', 'Placa-mãe'],
+    ['bi-fan', 'Cooler'], ['bi-device-ssd', 'SSD'], ['bi-device-hdd', 'HD'], ['bi-nvme', 'NVMe'], ['bi-usb-drive', 'Pendrive'],
+    ['bi-sd-card', 'Cartão de memória'], ['bi-pci-card-network', 'Placa de rede'], ['bi-battery-full', 'Bateria']]],
+  ['Caixa e loja', [['bi-calculator', 'Calculadora'], ['bi-cash-stack', 'Gaveta de dinheiro'], ['bi-credit-card', 'Maquininha de cartão'],
+    ['bi-receipt', 'Bobina / cupom'], ['bi-receipt-cutoff', 'Comprovante'], ['bi-tags', 'Etiquetas'], ['bi-tag', 'Etiqueta'], ['bi-cart', 'Carrinho']]],
+  ['Consumíveis e ferramentas', [['bi-droplet-half', 'Toner / tinta'], ['bi-droplet', 'Limpeza'], ['bi-file-earmark-text', 'Papel'],
+    ['bi-journal-text', 'Caderno'], ['bi-clipboard', 'Prancheta'], ['bi-pen', 'Caneta'], ['bi-scissors', 'Abraçadeira / tesoura'],
+    ['bi-tools', 'Ferramentas'], ['bi-screwdriver', 'Chave de fenda'], ['bi-wrench-adjustable', 'Chave inglesa'],
+    ['bi-thermometer-half', 'Pasta térmica'], ['bi-lightbulb', 'Lâmpada'], ['bi-lamp', 'Luminária']]],
+  ['Outros', [['bi-box-seam', 'Caixa'], ['bi-box', 'Pacote'], ['bi-boxes', 'Kit'], ['bi-archive', 'Arquivo'], ['bi-bag', 'Bolsa / mochila'],
+    ['bi-key', 'Chave'], ['bi-shield-lock', 'Segurança'], ['bi-fingerprint', 'Biometria'], ['bi-truck', 'Entrega'], ['bi-gear', 'Configuração'],
+    ['bi-easel', 'Quadro'], ['bi-grid-3x3-gap', 'Outros']]],
+];
+const ICONES_ORDEM = ICONES_LISTA.flatMap(([, l]) => l.map(([ic]) => ic));
+const iconeNome = (ic) => { for (const [, l] of ICONES_LISTA) { const x = l.find(([i]) => i === ic); if (x) return x[1]; } return ''; };
+// Escolher ícone: html(atual, { auto }) monta a grade (auto = { icone, rotulo }: o botão "Automático");
+//   ligar(raiz, aoEscolher) liga os cliques e a busca. aoEscolher(icone) recebe '' quando volta para o automático.
+const IconePicker = {
+  html(atual, { auto = null, id = 'ico' } = {}) {
+    const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return `<div class="ico-pick" data-ico-pick="${esc(id)}">
+      <div class="iv-busca ico-pick-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" data-ico-q placeholder="Buscar ícone (ex.: impressora, cabo, toner)" aria-label="Buscar ícone"></div>
+      ${auto ? `<button type="button" class="ico-pick-auto ${!atual ? 'on' : ''}" data-ico="" aria-pressed="${!atual}"><i class="bi ${esc(auto.icone)}"></i><span>${esc(auto.rotulo || 'Automático')}</span></button>` : ''}
+      ${ICONES_LISTA.map(([g, l]) => `<div class="ico-pick-grupo"><span class="ico-pick-gt">${esc(g)}</span><div class="ico-pick-grade">${l.map(([ic, n]) => `
+        <button type="button" class="ico-pick-op ${ic === atual ? 'on' : ''}" data-ico="${ic}" data-busca="${esc(norm(`${n} ${g}`))}" title="${esc(n)}" aria-label="${esc(n)}" aria-pressed="${ic === atual}"><i class="bi ${ic}"></i></button>`).join('')}</div></div>`).join('')}
+      <div class="ico-pick-vazio d-none">Nenhum ícone com esse nome.</div>
+    </div>`;
+  },
+  ligar(raiz, aoEscolher) {
+    const box = raiz.querySelector('.ico-pick') || raiz;
+    const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    box.querySelectorAll('[data-ico]').forEach((b) => b.addEventListener('click', () => {
+      box.querySelectorAll('[data-ico]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+      aoEscolher(b.dataset.ico);
+    }));
+    const q = box.querySelector('[data-ico-q]');
+    q?.addEventListener('input', () => {
+      const t = norm(q.value.trim());
+      let algum = false;
+      box.querySelectorAll('.ico-pick-grupo').forEach((g) => {
+        let n = 0;
+        g.querySelectorAll('.ico-pick-op').forEach((b) => { const ok = !t || b.dataset.busca.includes(t); b.classList.toggle('d-none', !ok); if (ok) n += 1; });
+        g.classList.toggle('d-none', !n); if (n) algum = true;
+      });
+      box.querySelector('.ico-pick-auto')?.classList.toggle('d-none', !!t);
+      box.querySelector('.ico-pick-vazio').classList.toggle('d-none', algum);
+    });
+  },
+};
+window.ICONES_LISTA = ICONES_LISTA; window.ICONES_ORDEM = ICONES_ORDEM; window.iconeNome = iconeNome; window.IconePicker = IconePicker;
+
+// Ícone escolhido no cadastro de materiais: o mesmo nome (material, linha do pedido, item do inventário) usa o mesmo ícone
+const MAT_ICONES = {};
+const nomeChaveIcone = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toUpperCase();
+const iconeEscolhido = (nome) => (nome ? MAT_ICONES[nomeChaveIcone(nome)] || null : null);
+async function carregarIconesMat() {
+  try {
+    const l = await API.get('/materials/icones');
+    Object.keys(MAT_ICONES).forEach((k) => delete MAT_ICONES[k]);
+    l.forEach((m) => { if (m.icone) MAT_ICONES[nomeChaveIcone(m.name)] = m.icone; });
+  } catch { /* sem a lista: fica o ícone pelo nome */ }
+}
+window.iconeEscolhido = iconeEscolhido; window.carregarIconesMat = carregarIconesMat;
 // Etapas da manutenção de um item (Itens em manutenção): [nome, ícone]
 //   [nome, ícone, nome curto]: os mesmos em todas as telas (selo do item, Itens em manutenção, oficina, chamado e Meus pedidos)
 const MANUT_ETAPAS = {
@@ -210,7 +322,8 @@ const Item = {
     //   Consumível/Periférico) e o ícone pelo nome (cabo, fone, papel...); consumível usa o ícone de Consumíveis do menu
     const consumivel = a.tipo === 'consumivel' && window.MAT_TIPOS;
     const grupo = Item.grupoMat(a);
-    const icone = op.icone || (consumivel ? MAT_TIPOS.consumivel.icone : grupo && typeof Jogo !== 'undefined' ? Jogo.icone({ name: nome, type: tipo }) : Item.icone(tipo));
+    const icone = op.icone || iconeEscolhido(nome) || (consumivel ? (INV_GRUPO[tipo] === 'consumivel' && INV_ICONES[tipo]) || MAT_TIPOS.consumivel.icone
+      : grupo && typeof Jogo !== 'undefined' ? Jogo.icone({ name: nome, type: tipo }) : Item.icone(tipo));
     const dica = grupo && window.MAT_TIPOS && MAT_TIPOS[a.tipo] ? MAT_TIPOS[a.tipo].nome : Item.tipoNome(tipo);
     return `<span class="it-tit"><span class="it-ico${grupo ? ` g-${grupo}` : ''}" title="${esc(dica)}"><i class="bi ${icone}"></i></span>
       <span class="it-corpo">${nomeHtml}${o.depois || ''}${Item.tags(a, o)}</span></span>`;
@@ -245,7 +358,7 @@ window.MAT_TIPOS = MAT_TIPOS; window.matTipoTag = matTipoTag;
 // Equipamento (com etiqueta): tem etiqueta, ou é contado por unidade e não é periférico nem consumível
 //   (o mesmo critério do servidor para "Solicitar manutenção")
 const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)/i;
-Item.ehEquipamento = (a) => !!a.asset_tag || !!a.etiqueta_empresa || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
+Item.ehEquipamento = (a) => !!a.asset_tag || !!a.etiqueta_empresa || (a.controle !== 'quantidade' && !['periferico', 'consumivel'].includes(INV_GRUPO[a.type]) && !CONSUMIVEL_NOME.test(a.name || ''));
 
 // Transferir entre locais (ou entre local e pessoa): confirma com um aviso curto sobre organização
 Item.confirmarTransferencia = ({ nome, de, para }) => confirmDialog({
@@ -305,9 +418,18 @@ Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise
 // Foto do material (Cadastros > Materiais). <img> não manda o cabeçalho: vai o token na URL; v= muda quando a foto muda
 const matFotoUrl = (m) => (m && m.foto_path && m.id
   ? `/api/materials/${m.id}/foto?token=${encodeURIComponent(API.token || '')}&v=${encodeURIComponent(m.foto_em || '')}` : null);
-// ícone padrão do material (sem foto): consumível usa o ícone de Consumíveis do menu; os outros, pelo nome (mouse, notebook...) ou pelo tipo
-const matIcone = (m) => (m && m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : typeof Jogo !== 'undefined' ? Jogo.icone({ name: (m && m.name) || '', type: (m && m.asset_type) || ((m && m.tipo) === 'periferico' ? 'PERIPHERAL' : 'OTHER') })
-  : (MAT_TIPOS[m && m.tipo] || {}).icone || 'bi-box-seam');
+// ícone do material (sem foto): o escolhido no cadastro; senão, consumível usa o ícone da categoria dele (ou o de
+//   Consumíveis do menu) e os outros vão pelo nome (mouse, notebook...) ou pela categoria
+//   (op.auto: só o automático, sem o escolhido; é o que o cadastro mostra no botão "Automático")
+const matIcone = (m, op = {}) => {
+  if (!m) return 'bi-box-seam';
+  if (m.icone && !op.auto) return m.icone;
+  const escolhido = op.auto ? null : iconeEscolhido(m.name);
+  if (escolhido) return escolhido;
+  if (m.tipo === 'consumivel') return (m.asset_type && INV_ICONES[m.asset_type]) || MAT_TIPOS.consumivel.icone;
+  if (typeof Jogo !== 'undefined') return Jogo.icone({ name: m.name || '', type: m.asset_type || InvCat.padraoDoTipo(m.tipo), semEscolhido: !!op.auto });
+  return (MAT_TIPOS[m.tipo] || {}).icone || 'bi-box-seam';
+};
 window.matFotoUrl = matFotoUrl; window.matIcone = matIcone;
 
 // detalhe da linha do pedido: a metragem do cabo ou a impressora do toner / cilindro

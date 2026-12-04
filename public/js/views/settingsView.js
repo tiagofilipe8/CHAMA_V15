@@ -2190,6 +2190,9 @@ Views.adminRoles = async function adminRoles(el) {
 //   consumíveis (papel, toner), equipamentos (com etiqueta: notebook, monitor) e periféricos (mouse, teclado).
 //   #/admin/materials?tipo=consumivel|equipamento|periferico mostra só um tipo (submenus com o "L").
 //   Sugestões: itens que alguém não achou na lista; cadastrar a sugestão já coloca o item no pedido da pessoa.
+//   (03/12/2026) Cada material tem um ícone (escolhido numa lista ou automático) e uma categoria no inventário (os 3 tipos).
+//   "Ordenar por" mostra a lista por categoria, ícone ou ordem alfabética e grava essa ordem para a requisição.
+//   #/admin/materials?ver=categorias: as categorias do inventário (criar, nome, ícone, tipo e excluir).
 Views.adminMaterials = async function adminMaterials(el) {
   const u = currentUser();
   if (!Roles.can(u, 'materials.manage')) {
@@ -2198,36 +2201,78 @@ Views.adminMaterials = async function adminMaterials(el) {
     return;
   }
   const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (qs.get('ver') === 'categorias') return Views.adminMaterials.categorias(el);
   const tipo = MAT_TIPOS[qs.get('tipo')] ? qs.get('tipo') : '';
   const sugPedida = qs.get('sugestao');
+  await InvCat.carregar();
+  const CRITERIOS = { ordem: 'Ordem da requisição', cat: 'Categoria no inventário', ico: 'Ícone', az: 'Ordem alfabética' };
   el.innerHTML = `
     <div class="alert alert-info small mb-3"><i class="bi bi-box-seam me-1"></i>
       É a lista do chamado <b>📦 Requisição de materiais</b>, em 3 tipos:
       ${Object.entries(MAT_TIPOS).map(([k, v]) => `<b>${v.plural.toLowerCase()}</b> (${v.ex})`).join(', ').replace(/, ([^,]*)$/, ' e $1')}.
       A pessoa pode misturar os tipos no mesmo pedido. Desative o que não estiver mais disponível: some da lista, mas os pedidos antigos continuam.</div>
     <section class="card panel-card mb-3 d-none mat-sug" id="mat-sug"></section>
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2 mat-barra">
       <div class="seg" role="group" aria-label="Tipo de material">${[['', 'Todos'], ...Object.entries(MAT_TIPOS).map(([k, v]) => [k, v.plural])]
         .map(([k, n]) => `<button type="button" data-ir="${k}" class="${tipo === k ? 'active' : ''}">${k ? `<i class="bi ${MAT_TIPOS[k].icone}"></i> ` : ''}${n}</button>`).join('')}</div>
       <div class="iv-busca flex-grow-1" style="max-width:320px"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="mat-q" placeholder="Buscar material"></div>
-      <button class="btn btn-primary btn-sm ms-auto" id="btn-new-mat"><i class="bi bi-plus-lg"></i> Novo ${tipo ? MAT_TIPOS[tipo].nome.toLowerCase() : 'material'}</button>
+      <div class="ms-auto d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary btn-sm" id="btn-cats" href="#/admin/materials?ver=categorias"><i class="bi bi-tags"></i> Categorias do inventário</a>
+        <button class="btn btn-primary btn-sm" id="btn-new-mat"><i class="bi bi-plus-lg"></i> Novo ${tipo ? MAT_TIPOS[tipo].nome.toLowerCase() : 'material'}</button>
+      </div>
+    </div>
+    <div class="mat-ordem-barra mb-2" id="mat-ordem-barra">
+      <label class="small text-muted mb-0" for="mat-ordem"><i class="bi bi-sort-down"></i> Ordenar por</label>
+      <select class="form-select form-select-sm" id="mat-ordem">${Object.entries(CRITERIOS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+      <span class="mat-ordem-aviso d-none" id="mat-ordem-aviso">Prévia: a requisição ainda mostra a ordem de antes.</span>
+      <button type="button" class="btn btn-sm btn-primary d-none" id="mat-ordem-salvar"><i class="bi bi-check2"></i> Usar esta ordem na requisição</button>
     </div>
     <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-      <thead><tr><th>Ordem</th><th>Material</th><th>Tipo</th><th>Unidade</th><th>Já pedido</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+      <thead><tr><th>Ordem</th><th>Material</th><th>Tipo e categoria</th><th>Unidade</th><th>Já pedido</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
       <tbody id="mat-body"><tr><td colspan="7">${spinner()}</td></tr></tbody>
     </table></div></div>`;
   el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/admin/materials${b.dataset.ir ? `?tipo=${b.dataset.ir}` : ''}`; }));
 
   let lista = []; let sugestoes = [];
+  // a ordem: o tipo primeiro (como na requisição) e, dentro dele, o critério escolhido
+  const TIPO_POS = { equipamento: 1, periferico: 2, consumivel: 3 };
+  const porNome = (a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR', { sensitivity: 'base' });
+  const catPos = (k) => { const i = InvCat.lista.findIndex((c) => c.chave === k); return i < 0 ? 999 : i; };
+  const icoPos = (m) => { const i = ICONES_ORDEM.indexOf(matIcone(m)); return i < 0 ? 999 : i; };
+  const ordenar = (l, crit) => [...l].sort((a, b) => ((TIPO_POS[a.tipo] || 9) - (TIPO_POS[b.tipo] || 9))
+    || (crit === 'cat' ? catPos(a.asset_type) - catPos(b.asset_type) : 0)
+    || (crit === 'ico' ? icoPos(a) - icoPos(b) || matIcone(a).localeCompare(matIcone(b)) : 0)
+    || (crit === 'ordem' ? (a.sort_order || 0) - (b.sort_order || 0) : 0)
+    || porNome(a, b));
+  const criterio = () => el.querySelector('#mat-ordem').value;
+  const daAba = () => lista.filter((m) => !tipo || m.tipo === tipo);
+  const catDe = (m) => m.asset_type || InvCat.padraoDoTipo(m.tipo);
   const pintar = () => {
     const q = (el.querySelector('#mat-q').value || '').trim().toLowerCase();
-    const ver = lista.filter((m) => (!tipo || m.tipo === tipo) && (!q || `${m.name} ${m.description || ''}`.toLowerCase().includes(q)));
-    document.getElementById('mat-body').innerHTML = ver.map((m) => `
+    const crit = criterio();
+    const todos = ordenar(daAba(), crit);
+    const novaPos = new Map(todos.map((m, i) => [m.id, (i + 1) * 10]));
+    const ver = todos.filter((m) => !q || `${m.name} ${m.description || ''}`.toLowerCase().includes(q));
+    const previa = crit !== 'ordem';
+    el.querySelector('#mat-ordem-salvar').classList.toggle('d-none', !previa || !todos.length);
+    el.querySelector('#mat-ordem-aviso').classList.toggle('d-none', !previa || !todos.length);
+    // por categoria ou por ícone: uma linha de título a cada grupo
+    let chaveAntes = null;
+    const titulo = (m) => {
+      if (crit !== 'cat' && crit !== 'ico') return '';
+      const chave = `${m.tipo}|${crit === 'cat' ? catDe(m) : matIcone(m)}`;
+      if (chave === chaveAntes) return '';
+      chaveAntes = chave;
+      const n = ver.filter((x) => `${x.tipo}|${crit === 'cat' ? catDe(x) : matIcone(x)}` === chave).length;
+      const [ic, nome] = crit === 'cat' ? [INV_ICONES[catDe(m)] || 'bi-box', INV_TYPES[catDe(m)] || catDe(m)] : [matIcone(m), iconeNome(matIcone(m)) || 'Ícone'];
+      return `<tr class="mat-grupo-linha"><td colspan="7"><i class="bi ${ic}"></i> ${esc(nome)}${!tipo ? ` <span class="text-muted">· ${esc(MAT_TIPOS[m.tipo]?.plural || '')}</span>` : ''} <small>${n}</small></td></tr>`;
+    };
+    document.getElementById('mat-body').innerHTML = ver.map((m) => `${titulo(m)}
       <tr>
-        <td class="text-muted">${m.sort_order}</td>
+        <td class="text-muted text-nowrap">${previa && novaPos.get(m.id) !== m.sort_order ? `<s>${m.sort_order}</s> <b class="mat-ord-nova">${novaPos.get(m.id)}</b>` : m.sort_order}</td>
         <td><div class="mat-nome-cel"><span class="mat-thumb">${matFotoUrl(m) ? `<img src="${matFotoUrl(m)}" alt="" loading="lazy">` : `<i class="bi ${matIcone(m)}"></i>`}</span>
           <span><strong>${esc(m.name)}</strong>${m.description ? `<br><small class="text-muted">${esc(m.description)}</small>` : ''}</span></div></td>
-        <td>${matTipoTag(m.tipo)}${m.tipo === 'equipamento' && m.asset_type ? `<small class="d-block text-muted">${esc(INV_TYPES[m.asset_type] || m.asset_type)}</small>` : ''}</td>
+        <td>${matTipoTag(m.tipo)}<small class="d-block text-muted mat-cat-tx"><i class="bi ${INV_ICONES[catDe(m)] || 'bi-box'}"></i> ${esc(INV_TYPES[catDe(m)] || catDe(m))}</small></td>
         <td>${esc(m.unit || 'un')}</td>
         <td><span class="tg ${m.pedidos ? 'tg-teal' : 'tg-gray'}">${m.pedidos} vez(es)</span></td>
         <td>${m.active ? '<span class="tg tg-green">Disponível</span>' : '<span class="tg tg-gray">Indisponível</span>'}</td>
@@ -2243,6 +2288,24 @@ Views.adminMaterials = async function adminMaterials(el) {
       try { const r = await API.del('/materials/' + b.dataset.id); toast(r.message || 'Removido.', 'warning'); load(); } catch (e) { showError(e); }
     }));
   };
+  el.querySelector('#mat-ordem').addEventListener('change', pintar);
+  // grava a ordem da prévia: a requisição passa a mostrar os itens assim (dentro de cada tipo)
+  el.querySelector('#mat-ordem-salvar').addEventListener('click', async () => {
+    const crit = criterio();
+    const ids = ordenar(daAba(), crit).map((m) => m.id);
+    const ok = await confirmDialog({
+      title: 'Usar esta ordem na requisição?',
+      body: `Os ${ids.length} ${tipo ? MAT_TIPOS[tipo].plural.toLowerCase() : 'materiais'} ficam em ${CRITERIOS[crit].toLowerCase()} na Requisição de materiais (dentro de cada tipo). A ordem de agora é trocada por essa.`,
+      confirmText: 'Usar esta ordem',
+    });
+    if (!ok) return;
+    try {
+      await API.put('/materials/ordem', { ids });
+      el.querySelector('#mat-ordem').value = 'ordem';
+      toast('Ordem salva: a requisição mostra os itens assim.', 'success');
+      load();
+    } catch (e) { showError(e); }
+  });
   // sugestões dos usuários (o que não estava na lista quando abriram a requisição)
   const pintarSugestoes = () => {
     const box = document.getElementById('mat-sug');
@@ -2267,21 +2330,35 @@ Views.adminMaterials = async function adminMaterials(el) {
   // sug: a sugestão de alguém (o formulário já vem preenchido com ela)
   function abrir(m, sug = null) {
     const tipoIni = (m && m.tipo) || (sug && sug.tipo) || tipo || 'periferico';
+    let icone = (m && m.icone) || ''; // '' = automático
+    const opcoesCat = (t, atual) => {
+      const l = InvCat.doGrupo(t);
+      const sel = l.some((c) => c.chave === atual) ? atual : InvCat.padraoDoTipo(t);
+      return l.map((c) => `<option value="${esc(c.chave)}" ${c.chave === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
+    };
     const md = document.createElement('div');
     md.className = 'modal fade';
-    md.innerHTML = `<div class="modal-dialog"><div class="modal-content">
+    md.innerHTML = `<div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h6>${m ? 'Editar' : 'Novo'} material${sug ? ' (sugestão)' : ''}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         ${sug ? `<div class="aviso-org mb-3"><i class="bi bi-lightbulb"></i> Sugestão de <b>${esc(sug.pedido_por || 'alguém')}</b> no chamado <b>#${sug.ticket_id}</b> (${sug.quantity} un).
           Ao salvar, o material entra na lista e já fica no pedido dessa pessoa, que é avisada.</div>` : ''}
-        <div class="mat-foto-box mb-3">
-          <div class="mat-foto" id="m-foto-prev">${matFotoUrl(m) ? `<img src="${matFotoUrl(m)}" alt="Foto do material">` : `<i class="bi ${matIcone(m || { name: sug ? sug.name : '', tipo: tipoIni })}"></i>`}</div>
+        <div class="mat-foto-box mb-2">
+          <div class="mat-foto" id="m-foto-prev"></div>
           <div class="mat-foto-acoes">
             <label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> <span id="m-foto-txt">${matFotoUrl(m) ? 'Trocar foto' : 'Colocar foto'}</span>
               <input type="file" accept="image/png,image/jpeg,image/webp" id="m-foto" hidden></label>
             <button type="button" class="btn btn-sm btn-outline-danger ${matFotoUrl(m) ? '' : 'd-none'}" id="m-foto-del"><i class="bi bi-x-lg"></i> Remover foto</button>
-            <small class="text-muted d-block mt-1">Ajuda a pessoa a reconhecer o item na requisição. JPG, PNG ou WEBP até 5 MB. Sem foto, aparece o ícone padrão.</small>
+            <small class="text-muted d-block mt-1">Ajuda a pessoa a reconhecer o item na requisição. JPG, PNG ou WEBP até 5 MB. Sem foto, aparece o ícone.</small>
           </div>
+        </div>
+        <div class="mat-ico-campo mb-3">
+          <div class="mat-ico-linha">
+            <span class="mat-ico-ver" id="m-ico-ver" aria-hidden="true"></span>
+            <span class="mat-ico-tx"><b>Ícone</b><small id="m-ico-nome"></small></span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="m-ico-abrir" aria-expanded="false" aria-controls="m-ico-box"><i class="bi bi-grid-3x3-gap"></i> Escolher ícone</button>
+          </div>
+          <div class="d-none mt-2" id="m-ico-box"></div>
         </div>
         <label class="form-label small">Tipo *</label>
         <div class="mat-tipos mb-2">${Object.entries(MAT_TIPOS).map(([k, v]) => `<label class="mat-tipo-op ${k === tipoIni ? 'on' : ''}"><input type="radio" name="m-tipo" value="${k}" ${k === tipoIni ? 'checked' : ''}>
@@ -2292,8 +2369,9 @@ Views.adminMaterials = async function adminMaterials(el) {
           <div class="col-4 mb-2"><label class="form-label small">Unidade</label>
             <input class="form-control" id="m-unit" value="${esc((m && m.unit) || '')}" placeholder="un, caixa, resma"></div>
         </div>
-        <div class="mb-2 ${tipoIni === 'equipamento' ? '' : 'd-none'}" id="m-inv-box"><label class="form-label small">Categoria no inventário (quando chegar)</label>
-          <select class="form-select" id="m-inv">${Object.entries(INV_TYPES).filter(([k]) => k !== 'PERIPHERAL').map(([k, v]) => `<option value="${k}" ${k === ((m && m.asset_type) || 'NOTEBOOK') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+        <div class="mb-2" id="m-inv-box"><label class="form-label small" for="m-inv">Categoria no inventário</label>
+          <select class="form-select" id="m-inv">${opcoesCat(tipoIni, m && m.asset_type)}</select>
+          <small class="text-muted">É onde o item aparece no inventário quando chega. As categorias você muda em <a href="#/admin/materials?ver=categorias" data-bs-dismiss="modal">Categorias do inventário</a>.</small></div>
         <div class="mb-2"><label class="form-label small">Detalhe (opcional)</label>
           <input class="form-control" id="m-desc" value="${esc((m && m.description) || '')}" placeholder="Ex.: para as impressoras do caixa"></div>
         <div class="row">
@@ -2310,35 +2388,61 @@ Views.adminMaterials = async function adminMaterials(el) {
     document.body.appendChild(md);
     const modal = new bootstrap.Modal(md);
     md.addEventListener('hidden.bs.modal', () => md.remove());
+    const tipoAgora = () => md.querySelector('[name="m-tipo"]:checked').value;
+    const comoEsta = () => ({ name: md.querySelector('#m-name').value, tipo: tipoAgora(), asset_type: md.querySelector('#m-inv').value });
+    const iconeAuto = () => matIcone(comoEsta(), { auto: true });
+    // foto: escolher mostra na hora; remover volta para o ícone (grava ao salvar)
+    let novaFoto = null; let tirarFoto = false; let previa = null;
+    let temFoto = !!matFotoUrl(m);
+    const prev = md.querySelector('#m-foto-prev');
+    const pintarIcone = () => {
+      const ic = icone || iconeAuto();
+      md.querySelector('#m-ico-ver').innerHTML = `<i class="bi ${ic}"></i>`;
+      md.querySelector('#m-ico-nome').textContent = icone ? `${iconeNome(icone) || 'Escolhido'} (escolhido)` : `Automático: ${iconeNome(ic) || 'pelo nome e pela categoria'}`;
+      const auto = md.querySelector('#m-ico-box .ico-pick-auto i');
+      if (auto) auto.className = `bi ${iconeAuto()}`;
+      if (!temFoto) prev.innerHTML = `<i class="bi ${ic}"></i>`;
+    };
+    if (temFoto) prev.innerHTML = `<img src="${matFotoUrl(m)}" alt="Foto do material">`;
+    md.querySelector('#m-ico-box').innerHTML = IconePicker.html(icone, { auto: { icone: iconeAuto(), rotulo: 'Automático (pelo nome e pela categoria)' } });
+    IconePicker.ligar(md.querySelector('#m-ico-box'), (ic) => { icone = ic; pintarIcone(); });
+    md.querySelector('#m-ico-abrir').addEventListener('click', (e) => {
+      const box = md.querySelector('#m-ico-box');
+      const abre = box.classList.contains('d-none');
+      box.classList.toggle('d-none', !abre);
+      e.currentTarget.setAttribute('aria-expanded', String(abre));
+      e.currentTarget.innerHTML = abre ? '<i class="bi bi-chevron-up"></i> Fechar' : '<i class="bi bi-grid-3x3-gap"></i> Escolher ícone';
+      if (abre) box.querySelector('[data-ico-q]')?.focus();
+    });
     md.querySelectorAll('[name="m-tipo"]').forEach((r) => r.addEventListener('change', () => {
       md.querySelectorAll('.mat-tipo-op').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
-      md.querySelector('#m-inv-box').classList.toggle('d-none', r.value !== 'equipamento' || !r.checked);
+      md.querySelector('#m-inv').innerHTML = opcoesCat(tipoAgora(), md.querySelector('#m-inv').value);
+      pintarIcone();
     }));
-    // foto: escolher mostra na hora; remover volta para o ícone padrão (grava ao salvar)
-    let novaFoto = null; let tirarFoto = false; let previa = null;
-    const prev = md.querySelector('#m-foto-prev');
-    const iconeAgora = () => `<i class="bi ${matIcone({ name: md.querySelector('#m-name').value, tipo: md.querySelector('[name="m-tipo"]:checked').value, asset_type: md.querySelector('#m-inv').value })}"></i>`;
+    md.querySelector('#m-inv').addEventListener('change', pintarIcone);
+    md.querySelector('#m-name').addEventListener('input', pintarIcone);
+    pintarIcone();
     md.querySelector('#m-foto').addEventListener('change', (e) => {
       const f = e.target.files[0];
       if (!f) return;
       if (f.size > 5 * 1024 * 1024) { toast('A foto passa de 5 MB.', 'warning'); e.target.value = ''; return; }
-      novaFoto = f; tirarFoto = false;
+      novaFoto = f; tirarFoto = false; temFoto = true;
       if (previa) URL.revokeObjectURL(previa);
       previa = URL.createObjectURL(f);
       prev.innerHTML = `<img src="${previa}" alt="Foto do material">`;
       md.querySelector('#m-foto-del').classList.remove('d-none'); md.querySelector('#m-foto-txt').textContent = 'Trocar foto';
     });
     md.querySelector('#m-foto-del').addEventListener('click', () => {
-      novaFoto = null; tirarFoto = !!(m && m.foto_path); md.querySelector('#m-foto').value = '';
-      prev.innerHTML = iconeAgora();
+      novaFoto = null; tirarFoto = !!(m && m.foto_path); temFoto = false; md.querySelector('#m-foto').value = '';
+      pintarIcone();
       md.querySelector('#m-foto-del').classList.add('d-none'); md.querySelector('#m-foto-txt').textContent = 'Colocar foto';
     });
     md.querySelector('#m-save').onclick = async () => {
-      const t = md.querySelector('[name="m-tipo"]:checked').value;
+      const t = tipoAgora();
       const body = {
         name: md.querySelector('#m-name').value.trim(), unit: md.querySelector('#m-unit').value.trim(),
         description: md.querySelector('#m-desc').value.trim(), sort_order: parseInt(md.querySelector('#m-ord').value, 10) || 0,
-        active: md.querySelector('#m-active').checked, tipo: t, asset_type: t === 'equipamento' ? md.querySelector('#m-inv').value : null,
+        active: md.querySelector('#m-active').checked, tipo: t, asset_type: md.querySelector('#m-inv').value || null, icone: icone || null,
       };
       if (sug) body.de_sugestao = sug.id;
       if (!body.name) { toast('Informe o nome.', 'warning'); return; }
@@ -2349,6 +2453,7 @@ Views.adminMaterials = async function adminMaterials(el) {
         else if (id && tirarFoto) await API.del(`/materials/${id}/foto`);
         modal.hide();
         toast(sug ? `Cadastrado. Já entrou no pedido #${sug.ticket_id} e ${sug.pedido_por || 'a pessoa'} foi avisado(a).` : 'Material salvo.', 'success');
+        await carregarIconesMat();
         load();
       } catch (e) { showError(e); }
     };
@@ -2359,4 +2464,145 @@ Views.adminMaterials = async function adminMaterials(el) {
   // veio do aviso de sugestão: abre a sugestão pedida (ou mostra o quadro de sugestões)
   if (sugPedida) { const s = sugestoes.find((x) => String(x.id) === String(sugPedida)); if (s) abrir(null, s); }
   else if (qs.get('sugestoes') && sugestoes.length) document.getElementById('mat-sug').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+
+// ---------------- Categorias do inventário (03/12/2026) ----------------
+// #/admin/materials?ver=categorias: as categorias dos 3 tipos de item (equipamento, periférico e consumível).
+//   Criar, mudar o nome, o ícone e o tipo, e excluir (os itens, materiais e pedidos dela vão para outra do mesmo tipo).
+//   As do sistema (com cadeado) mudam de nome e de ícone, mas não de tipo e não são excluídas.
+Views.adminMaterials.categorias = async function categorias(el) {
+  el.innerHTML = `
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+      <a class="btn btn-sm btn-outline-secondary" href="#/admin/materials"><i class="bi bi-arrow-left"></i> Voltar aos materiais</a>
+      <button class="btn btn-primary btn-sm ms-auto" id="cat-nova"><i class="bi bi-plus-lg"></i> Nova categoria</button>
+    </div>
+    <div class="alert alert-info small mb-3"><i class="bi bi-tags me-1"></i>
+      Todo item do inventário e todo material tem uma categoria: é a aba onde ele aparece no inventário, com o ícone dela.
+      Cada categoria é de um tipo: <b>equipamento</b>, <b>periférico</b> ou <b>consumível</b>.
+      As do sistema (<i class="bi bi-lock-fill"></i>) mudam de nome e de ícone, mas não são excluídas.</div>
+    <div id="cat-grupos">${spinner()}</div>`;
+  let lista = [];
+  const carregar = async () => {
+    try {
+      lista = await API.get('/inv-categorias');
+      InvCat.aplicar(lista);
+      pintar();
+    } catch (e) { showError(e); }
+  };
+  const pintar = () => {
+    const box = el.querySelector('#cat-grupos');
+    box.innerHTML = Object.entries(MAT_TIPOS).map(([g, t]) => {
+      const doGrupo = lista.filter((c) => c.grupo === g);
+      return `<section class="card panel-card mb-3 cat-inv-grupo" data-grupo="${g}">
+        <div class="dp-bloco-cab"><span><i class="bi ${t.icone}"></i> ${t.plural} <small class="text-muted">${doGrupo.length} categoria(s)</small></span>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-nova="${g}"><i class="bi bi-plus-lg"></i> Nova em ${t.plural.toLowerCase()}</button></div>
+        <div class="cat-inv-lista">${doGrupo.map((c) => `<div class="cat-inv-it">
+            <span class="cat-inv-ico"><i class="bi ${esc(c.icone)}"></i></span>
+            <span class="cat-inv-tx"><b>${esc(c.nome)}${c.protegida ? ' <i class="bi bi-lock-fill text-muted" title="Categoria do sistema: muda o nome e o ícone, mas não é excluída"></i>' : ''}</b>
+              <small>${c.itens || 0} ${c.itens === 1 ? 'item' : 'itens'} no inventário · ${c.materiais || 0} material(is)</small></span>
+            <span class="cat-inv-acoes">
+              <button type="button" class="btn btn-sm btn-outline-primary" data-editar="${esc(c.chave)}" title="Editar ${esc(c.nome)}" aria-label="Editar ${esc(c.nome)}"><i class="bi bi-pencil"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-excluir="${esc(c.chave)}" ${c.protegida ? 'disabled title="Categoria do sistema: não dá para excluir"' : `title="Excluir ${esc(c.nome)}"`} aria-label="Excluir ${esc(c.nome)}"><i class="bi bi-trash"></i></button>
+            </span></div>`).join('') || '<div class="text-muted small p-3">Nenhuma categoria. Crie a primeira.</div>'}</div>
+      </section>`;
+    }).join('');
+    box.querySelectorAll('[data-nova]').forEach((b) => b.addEventListener('click', () => editar(null, b.dataset.nova)));
+    box.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => editar(lista.find((c) => c.chave === b.dataset.editar))));
+    box.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', () => excluir(lista.find((c) => c.chave === b.dataset.excluir))));
+  };
+  el.querySelector('#cat-nova').addEventListener('click', () => editar(null, 'equipamento'));
+
+  // criar ou mudar: nome, tipo e ícone
+  function editar(c, grupoNovo) {
+    let icone = (c && c.icone) || 'bi-box';
+    const grupo = (c && c.grupo) || grupoNovo || 'equipamento';
+    const md = document.createElement('div');
+    md.className = 'modal fade';
+    md.innerHTML = `<div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h6>${c ? 'Editar categoria' : 'Nova categoria'}</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <div class="cat-inv-prev mb-3"><span class="cat-inv-ico grande" id="ci-prev"><i class="bi ${esc(icone)}"></i></span>
+          <span><b id="ci-prev-nome">${esc((c && c.nome) || 'Nova categoria')}</b><small id="ci-prev-ico">${esc(iconeNome(icone) || '')}</small></span></div>
+        <label class="form-label small" for="ci-nome">Nome *</label>
+        <input class="form-control mb-3" id="ci-nome" maxlength="60" value="${esc((c && c.nome) || '')}" placeholder="Ex.: Cabos e adaptadores">
+        <label class="form-label small">Tipo *</label>
+        <div class="mat-tipos mb-1">${Object.entries(MAT_TIPOS).map(([k, v]) => `<label class="mat-tipo-op ${k === grupo ? 'on' : ''}"><input type="radio" name="ci-grupo" value="${k}" ${k === grupo ? 'checked' : ''} ${c && c.protegida ? 'disabled' : ''}>
+          <i class="bi ${v.icone}"></i><span><b>${v.nome}</b><small>${esc(v.ex)}</small></span></label>`).join('')}</div>
+        ${c && c.protegida ? '<small class="text-muted d-block mb-3"><i class="bi bi-lock-fill"></i> Categoria do sistema: o tipo não muda.</small>' : '<div class="mb-3"></div>'}
+        <label class="form-label small">Ícone *</label>
+        <div id="ci-icones">${IconePicker.html(icone)}</div>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-primary" id="ci-salvar">${c ? 'Salvar' : 'Criar categoria'}</button></div>
+    </div></div>`;
+    document.body.appendChild(md);
+    const modal = new bootstrap.Modal(md);
+    md.addEventListener('hidden.bs.modal', () => md.remove());
+    IconePicker.ligar(md.querySelector('#ci-icones'), (ic) => {
+      icone = ic;
+      md.querySelector('#ci-prev').innerHTML = `<i class="bi ${ic}"></i>`;
+      md.querySelector('#ci-prev-ico').textContent = iconeNome(ic);
+    });
+    md.querySelector('#ci-nome').addEventListener('input', (e) => { md.querySelector('#ci-prev-nome').textContent = e.target.value.trim() || 'Nova categoria'; });
+    md.querySelectorAll('[name="ci-grupo"]').forEach((r) => r.addEventListener('change', () => {
+      md.querySelectorAll('.mat-tipo-op').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+    }));
+    md.querySelector('#ci-salvar').addEventListener('click', async () => {
+      const body = { nome: md.querySelector('#ci-nome').value.trim(), icone, grupo: md.querySelector('[name="ci-grupo"]:checked').value };
+      if (!body.nome) { toast('Informe o nome da categoria.', 'warning'); md.querySelector('#ci-nome').focus(); return; }
+      if (c && c.protegida) delete body.grupo;
+      try {
+        if (c) await API.patch(`/inv-categorias/${encodeURIComponent(c.chave)}`, body);
+        else await API.post('/inv-categorias', body);
+        modal.hide();
+        toast(c ? 'Categoria salva.' : 'Categoria criada.', 'success');
+        carregar();
+      } catch (e) { showError(e); }
+    });
+    modal.show();
+    setTimeout(() => md.querySelector('#ci-nome').focus(), 300);
+  }
+
+  // excluir: sem uso, só confirma; em uso, pergunta para qual categoria (do mesmo tipo) vão os itens
+  async function excluir(c, usoServidor = null) {
+    if (!c || c.protegida) return;
+    const itens = usoServidor ? usoServidor.itens : c.itens || 0;
+    const mats = usoServidor ? usoServidor.materiais : c.materiais || 0;
+    const peds = usoServidor ? usoServidor.pedidos : 0;
+    if (!itens && !mats && !peds) {
+      const ok = await confirmDialog({ title: `Excluir a categoria ${c.nome}?`, body: 'Ela não tem itens nem materiais.', confirmText: 'Excluir', danger: true });
+      if (!ok) return;
+      try { await API.del(`/inv-categorias/${encodeURIComponent(c.chave)}`); toast('Categoria excluída.', 'warning'); carregar(); }
+      catch (e) { if (e.data && e.data.uso) excluir(c, e.data.uso); else showError(e); }
+      return;
+    }
+    const destinos = lista.filter((x) => x.grupo === c.grupo && x.chave !== c.chave);
+    const md = document.createElement('div');
+    md.className = 'modal fade';
+    md.innerHTML = `<div class="modal-dialog"><div class="modal-content">
+      <div class="modal-header"><h6>Excluir a categoria ${esc(c.nome)}</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <p class="mb-2">Estão nela: ${[itens ? `<b>${itens}</b> ${itens === 1 ? 'item' : 'itens'} do inventário` : '', mats ? `<b>${mats}</b> material(is)` : '', peds ? `<b>${peds}</b> linha(s) de pedido` : ''].filter(Boolean).join(', ')}.</p>
+        <label class="form-label small" for="ce-dest">Para qual categoria eles vão?</label>
+        <select class="form-select" id="ce-dest">${destinos.map((x) => `<option value="${esc(x.chave)}">${esc(x.nome)}</option>`).join('')}</select>
+        <small class="text-muted">Só aparecem as categorias do mesmo tipo (${esc(MAT_TIPOS[c.grupo]?.nome.toLowerCase() || '')}).</small>
+      </div>
+      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-danger" id="ce-ok" ${destinos.length ? '' : 'disabled'}>Mover e excluir</button></div>
+    </div></div>`;
+    document.body.appendChild(md);
+    const modal = new bootstrap.Modal(md);
+    md.addEventListener('hidden.bs.modal', () => md.remove());
+    md.querySelector('#ce-ok').addEventListener('click', async () => {
+      const dest = md.querySelector('#ce-dest').value;
+      try {
+        await API.del(`/inv-categorias/${encodeURIComponent(c.chave)}?mover_para=${encodeURIComponent(dest)}`);
+        modal.hide();
+        toast(`Categoria excluída. Os itens foram para ${lista.find((x) => x.chave === dest)?.nome || 'a outra categoria'}.`, 'warning');
+        carregar();
+      } catch (e) { showError(e); }
+    });
+    modal.show();
+  }
+  await carregar();
 };

@@ -40,6 +40,7 @@ const API = {
   get(url) { return this.request('GET', url); },
   post(url, body, form) { return this.request('POST', url, body, form); },
   patch(url, body) { return this.request('PATCH', url, body); },
+  put(url, body) { return this.request('PUT', url, body); },
   del(url) { return this.request('DELETE', url); },
   logout() {
     this.token = null; this.user = null;
@@ -66,4 +67,4 @@ const API = {
     try { await this.request('DELETE', '/permissions/preview'); } catch {}
     this.restoreRealSession();
   },
-};
+};

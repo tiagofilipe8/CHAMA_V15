@@ -54,6 +54,7 @@ Views.newTicket = async function newTicket(el) {
                   </div>
                   <button type="button" class="btn btn-sm btn-outline-primary" id="nt-where-edit"><i class="bi bi-pencil"></i> Alterar</button>
                 </div>
+                <div class="nt-local-nota d-none" id="nt-local-nota" role="note"><i class="bi bi-lock-fill"></i> Pedido de itens: a entrega é sempre no seu local.</div>
                 <div class="row g-2 mt-1" id="nt-where-box" style="display:none">
                   ${chooseEntity ? `
                   <div class="col-md-6"><label class="form-label small mb-0">Empresa</label>
@@ -237,8 +238,23 @@ Views.newTicket = async function newTicket(el) {
     }
   }
 
+  // (03/12/2026) Quem é de um local (perfil Usuário com local no cadastro) só pede itens para entrega no próprio local;
+  //   o gestor (sem local fixo) e a equipe da TI escolhem qualquer local. O servidor confere de novo.
+  const localDoPedido = () => (Roles.isClient(user) && !Roles.isManager(user) && !Roles.isMaster(user) && user.location_id ? String(user.location_id) : '');
+  function travarLocalDoPedido(on) {
+    const fixo = localDoPedido();
+    const sel = document.getElementById('nt-location');
+    const travar = !!(on && fixo && sel && [...sel.options].some((o) => o.value === fixo));
+    if (travar && sel.value !== fixo) { sel.value = fixo; sel.dispatchEvent(new Event('change')); }
+    if (travar) document.getElementById('nt-where-box').style.display = 'none';
+    document.getElementById('nt-where-edit').classList.toggle('d-none', travar);
+    document.getElementById('nt-local-nota').classList.toggle('d-none', !travar);
+    return travar;
+  }
+
   async function modoMaterial(on) {
     ehMaterial = on;
+    travarLocalDoPedido(on);
     const boxM = document.getElementById('nt-mat-box');
     textosPasso2();
     boxM.style.display = on ? '' : 'none';
@@ -1098,6 +1114,7 @@ Views.newTicket = async function newTicket(el) {
     const needWhere = () => { showWhere(); erroNo(localBox, window.EMPRESA_UNICA ? 'Escolha a localização do chamado.' : 'Escolha a empresa e a localização do chamado.'); };
     const catSel = document.getElementById('nt-cat');
     const locSel = document.getElementById('nt-location');
+    if (ehMaterial) travarLocalDoPedido(true); // pedido de itens de quem é de um local: sempre o local dele
     if (chooseEntity && !entityId) { needWhere(); return; }
     if (!locSel.disabled && !locSel.value) { needWhere(); return; }
     // nome e WhatsApp de quem pede (opcionais); o WhatsApp, se vier, precisa do DDD

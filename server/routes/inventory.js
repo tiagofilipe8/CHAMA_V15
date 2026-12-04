@@ -32,7 +32,8 @@ const { cifrar, decifrar } = require('../services/segredo');
 
 // Estados e categorias do equipamento
 const ESTADOS = ['OPERATING', 'REPAIR', 'BROKEN', 'ORDERED', 'READY', 'STOCK', 'DISPOSED', 'LOST'];
-const TIPOS = ['COMPUTER', 'NOTEBOOK', 'SERVER', 'PRINTER', 'MONITOR', 'UPS', 'NETWORK_DEVICE', 'MOBILE_DEVICE', 'PERIPHERAL', 'OTHER'];
+// categorias: cadastradas em Cadastros > Materiais > Categorias (services/invCategorias.js)
+const InvCat = require('../services/invCategorias');
 const veSegredos = (u) => has(u, 'inventory.secrets');
 
 // Nunca manda as senhas (nem criptografadas). Preço só para quem pode ver.
@@ -342,7 +343,7 @@ router.post('/assets', requireInv, async (req, res) => {
     return res.status(422).json({ error: 'Informe o que será feito na próxima manutenção (obrigatório com a data)' });
   }
   const t = String(type || 'OTHER');
-  if (!TIPOS.includes(t)) return res.status(422).json({ error: 'Categoria inválida' });
+  if (!InvCat.existe(t)) return res.status(422).json({ error: 'Categoria inválida' });
   const st = String(status || 'OPERATING');
   if (!ESTADOS.includes(st)) return res.status(422).json({ error: 'Estado inválido' });
   if (location_id && !(await localDaEmpresa(location_id, entId))) return res.status(422).json({ error: 'Esse local não é da empresa escolhida.' });
@@ -410,7 +411,7 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
   if (!canAccessEntity(req.user, asset.entity_id)) return res.status(403).json({ error: 'Acesso negado' });
   const b = req.body || {};
   if (b.status !== undefined && !ESTADOS.includes(String(b.status))) return res.status(422).json({ error: 'Estado inválido' });
-  if (b.type !== undefined && !TIPOS.includes(String(b.type))) return res.status(422).json({ error: 'Categoria inválida' });
+  if (b.type !== undefined && !InvCat.existe(String(b.type))) return res.status(422).json({ error: 'Categoria inválida' });
   const segredos = ['anydesk_password', 'master_user', 'master_password'].filter((k) => b[k] !== undefined);
   if ((segredos.length || b.price !== undefined) && !veSegredos(req.user)) return res.status(403).json({ error: 'Seu perfil não pode mudar preço nem senhas.' });
   if (!precoValido(b.price)) return res.status(422).json({ error: 'Preço inválido.' });

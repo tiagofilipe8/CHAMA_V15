@@ -35,7 +35,8 @@ const podeEditar = (u) => isMaster(u) || has(u, 'materials.manage');
 
 // tipos de material: consumível (papel, toner), periférico (mouse, teclado) e equipamento (com etiqueta: notebook, monitor)
 const TIPOS_MAT = ['consumivel', 'periferico', 'equipamento'];
-const TIPOS_INV = ['COMPUTER', 'NOTEBOOK', 'SERVER', 'PRINTER', 'MONITOR', 'UPS', 'NETWORK_DEVICE', 'MOBILE_DEVICE', 'PERIPHERAL', 'OTHER'];
+// categoria no inventário: as de Cadastros > Materiais > Categorias (todo material tem uma, do mesmo tipo dele)
+const InvCat = require('../services/invCategorias');
 
 router.get('/', async (req, res) => {
   const todos = req.query.all === 'true' && podeEditar(req.user);
@@ -86,6 +87,24 @@ router.delete('/:id(\\d+)/foto', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Ícones escolhidos no cadastro: o mesmo ícone aparece nos pedidos e no inventário (itens com o mesmo nome)
+router.get('/icones', async (req, res) => {
+  const { rows } = await query("SELECT name, icone FROM materials WHERE icone IS NOT NULL AND icone <> ''");
+  res.json(rows);
+});
+
+// Reordenar a lista (por categoria no inventário, ícone ou ordem alfabética, escolhido na tela):
+//   recebe os ids na ordem nova e grava 10, 20, 30... (a requisição mostra nessa ordem, dentro de cada tipo)
+router.put('/ordem', async (req, res) => {
+  if (!podeEditar(req.user)) return res.status(403).json({ error: 'Apenas administradores editam a lista de materiais.' });
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x) => String(x)).filter((x) => /^\d+$/.test(x)) : [];
+  if (!ids.length || ids.length > 2000 || new Set(ids).size !== ids.length) return res.status(422).json({ error: 'Lista de materiais inválida.' });
+  const { rowCount } = await query(
+    `UPDATE materials m SET sort_order = v.ord * 10
+     FROM unnest($1::bigint[]) WITH ORDINALITY AS v(id, ord) WHERE m.id = v.id`, [ids]);
+  res.json({ ok: true, atualizados: rowCount });
+});
+
 // Sugestões dos usuários: itens que não estavam na lista ao abrir a requisição (ainda sem cadastro)
 router.get('/sugestoes', async (req, res) => {
   if (!podeEditar(req.user)) return res.status(403).json({ error: 'Apenas quem edita a lista de materiais vê as sugestões.' });
@@ -105,20 +124,25 @@ function ler(b = {}) {
     active: b.active === undefined ? undefined : !!b.active,
     sort_order: b.sort_order === undefined ? undefined : (parseInt(b.sort_order, 10) || 0),
     tipo: b.tipo === undefined ? undefined : (TIPOS_MAT.includes(String(b.tipo)) ? String(b.tipo) : 'periferico'),
-    asset_type: b.asset_type === undefined ? undefined : (TIPOS_INV.includes(String(b.asset_type)) ? String(b.asset_type) : null),
+    asset_type: b.asset_type === undefined ? undefined : (InvCat.existe(String(b.asset_type)) ? String(b.asset_type) : null),
+    // ícone escolhido na lista (classe do Bootstrap Icons); vazio volta para o automático pelo nome
+    icone: b.icone === undefined ? undefined : (/^bi-[a-z0-9-]{1,40}$/.test(String(b.icone || '')) ? String(b.icone) : null),
   };
 }
 const duplicado = (e) => String(e.message).includes('uq_materials_name');
+// todo material tem categoria no inventário, do mesmo tipo dele (equipamento, periférico ou consumível)
+const catDoTipo = (tipo, cat) => (cat && InvCat.grupo(cat) === tipo ? cat : InvCat.PADRAO_DO_TIPO[tipo] || 'PERIPHERAL');
 
 router.post('/', async (req, res) => {
   if (!podeEditar(req.user)) return res.status(403).json({ error: 'Apenas administradores editam a lista de materiais.' });
   const b = ler(req.body);
   if (!b.name) return res.status(422).json({ error: 'Informe o nome do material.' });
+  b.asset_type = catDoTipo(b.tipo || 'periferico', b.asset_type);
   try {
     const { rows } = await query(
-      `INSERT INTO materials (name, unit, description, active, sort_order, tipo, asset_type)
-       VALUES ($1, $2, $3, COALESCE($4, TRUE), COALESCE($5, 0), COALESCE($6, 'periferico'), $7) RETURNING *`,
-      [b.name, b.unit || null, b.description || null, b.active, b.sort_order, b.tipo, b.asset_type || null]);
+      `INSERT INTO materials (name, unit, description, active, sort_order, tipo, asset_type, icone)
+       VALUES ($1, $2, $3, COALESCE($4, TRUE), COALESCE($5, 0), COALESCE($6, 'periferico'), $7, $8) RETURNING *`,
+      [b.name, b.unit || null, b.description || null, b.active, b.sort_order, b.tipo, b.asset_type, b.icone || null]);
     // veio de uma sugestão: o material novo entra no pedido de quem sugeriu, e a pessoa é avisada
     if (/^\d+$/.test(String(req.body?.de_sugestao || ''))) await ligarSugestao(req.body.de_sugestao, rows[0], req.user);
     res.status(201).json(rows[0]);
@@ -132,8 +156,13 @@ router.patch('/:id', async (req, res) => {
   if (!podeEditar(req.user)) return res.status(403).json({ error: 'Apenas administradores editam a lista de materiais.' });
   const b = ler(req.body);
   if (b.name === null) return res.status(422).json({ error: 'O nome não pode ficar vazio.' });
+  if (b.tipo !== undefined || b.asset_type !== undefined) {
+    const cur = (await query('SELECT tipo, asset_type FROM materials WHERE id = $1', [req.params.id])).rows[0];
+    if (!cur) return res.status(404).json({ error: 'Material não encontrado.' });
+    b.asset_type = catDoTipo(b.tipo || cur.tipo, b.asset_type !== undefined ? b.asset_type : cur.asset_type);
+  }
   const sets = []; const params = [req.params.id];
-  for (const k of ['name', 'unit', 'description', 'active', 'sort_order', 'tipo', 'asset_type']) {
+  for (const k of ['name', 'unit', 'description', 'active', 'sort_order', 'tipo', 'asset_type', 'icone']) {
     if (b[k] !== undefined) { params.push(b[k]); sets.push(`${k} = $${params.length}`); }
   }
   if (!sets.length) return res.status(422).json({ error: 'Nada para alterar.' });
@@ -160,7 +189,7 @@ router.delete('/:id', async (req, res) => {
 });
 
 async function ligarSugestao(tmId, mat, user) {
-  const tipoInv = mat.tipo === 'equipamento' ? (mat.asset_type || 'OTHER') : mat.tipo === 'consumivel' ? 'OTHER' : 'PERIPHERAL';
+  const tipoInv = InvCat.doMaterial(mat.tipo, mat.asset_type);
   const tm = (await query(
     `UPDATE ticket_materials SET material_id = $2, name = $3, unit = COALESCE($4, unit), tipo = $5,
             asset_type = CASE WHEN status = 'solicitado' THEN $6 ELSE asset_type END,

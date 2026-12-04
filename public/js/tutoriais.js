@@ -426,10 +426,23 @@
     { ir: '#/admin/users', alvo: ['.u-edit', '#u-body'], titulo: 'Mudar o perfil', texto: 'No lápis, escolha o perfil da pessoa.' },
     { ir: '#/admin/roles', alvo: '#pv-role', titulo: 'O que cada perfil faz', texto: 'Em <b>Perfis e permissões</b>, com a prévia de como cada perfil vê o sistema.' },
   ]);
+  // vai para o endereço exato (a tela de categorias é a de Materiais com ?ver=categorias: o "ir" comum não troca só o "?")
+  const irExato = (h) => () => { if (location.hash !== h) location.hash = h; return h; };
   def('mat-cadastrar', [
-    { ir: '#/admin/materials', alvo: '[data-ir]', titulo: 'Os tipos', texto: 'Equipamentos, periféricos e consumíveis.' },
-    { alvo: '#btn-new-mat', titulo: 'Novo material', texto: 'Nome, foto e o tipo: é o que aparece em Requisição de materiais.' },
+    { ir: irExato('#/admin/materials'), alvo: '[data-ir]', titulo: 'Os tipos', texto: 'Equipamentos, periféricos e consumíveis.' },
+    { alvo: '#btn-new-mat', titulo: 'Novo material', texto: 'Nome, tipo, a categoria no inventário e uma foto ou um ícone da lista: é o que aparece em Requisição de materiais.' },
     { alvo: '#mat-body', titulo: 'Sugestões', texto: 'O que alguém sugeriu ao pedir aparece para você cadastrar.' },
+  ]);
+  def('mat-ordem', [
+    { ir: irExato('#/admin/materials'), alvo: '#mat-ordem', titulo: 'Ordenar por', texto: 'Categoria no inventário, ícone ou ordem alfabética. A tabela mostra como fica, com a ordem nova ao lado da antiga.' },
+    { alvo: ['#mat-ordem-salvar:not(.d-none)', '#mat-ordem-barra'], titulo: 'Usar esta ordem', texto: 'Grava a ordem: a Requisição de materiais passa a mostrar os itens assim, dentro de cada tipo.' },
+  ]);
+  def('mat-categorias', [
+    { ir: irExato('#/admin/materials'), alvo: '#btn-cats', titulo: 'Categorias do inventário', texto: 'Todo item e todo material tem uma: é a aba onde ele aparece no inventário, com o ícone dela.' },
+    { ir: irExato('#/admin/materials?ver=categorias'), alvo: ['.cat-inv-grupo', '#cat-grupos'], titulo: 'Os 3 tipos', texto: 'Equipamentos, periféricos e consumíveis, cada um com as suas categorias.' },
+    { alvo: ['[data-editar]', '#cat-grupos'], titulo: 'Nome e ícone', texto: 'O lápis muda o nome, o tipo e o ícone (escolhido numa lista).' },
+    { alvo: ['[data-excluir]:not([disabled])', '#cat-grupos'], titulo: 'Excluir', texto: 'Os itens da categoria vão para outra do mesmo tipo. As do sistema (cadeado) não são excluídas.' },
+    { alvo: '#cat-nova', titulo: 'Nova categoria', texto: 'Nome, tipo e ícone.' },
   ]);
   def('cat-criar', [
     { ir: '#/admin/categories', alvo: '#op-chips', titulo: 'Perfis de opções', texto: 'Cada empresa usa um perfil com as categorias do Abrir chamado.' },

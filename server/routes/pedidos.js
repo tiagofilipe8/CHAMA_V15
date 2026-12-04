@@ -47,7 +47,7 @@ router.get('/', async (req, res) => {
             e.name AS entity_name, l.name AS location_name, u.name AS requester_name, a.name AS assigned_name,
             (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe,
                      'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'asset_id', m.asset_id,
-                     'asset_ids', m.asset_ids, 'asset_type', m.asset_type, 'price', m.price, 'fornecedor', m.fornecedor, 'nota_fiscal', m.nota_fiscal, 'para_user_id', m.para_user_id, 'para_nome', COALESCE(up.name, m.para_nome),
+                     'asset_ids', m.asset_ids, 'asset_type', m.asset_type, 'price', m.price, 'cotacoes', m.cotacoes, 'fornecedor', m.fornecedor, 'nota_fiscal', m.nota_fiscal, 'para_user_id', m.para_user_id, 'para_nome', COALESCE(up.name, m.para_nome),
                      'location_id', m.location_id, 'location_name', lm.name, 'etapas', m.etapas,
                      'rota', (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
                                 FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
@@ -66,7 +66,7 @@ router.get('/', async (req, res) => {
   const vePreco = has(req.user, 'inventory.secrets');
   res.json(rows.map((r) => ({
     ...r, number: `#${r.id}`,
-    materiais: vePreco ? r.materiais : (r.materiais || []).map(({ price, ...m }) => m),
+    materiais: vePreco ? r.materiais : (r.materiais || []).map(({ price, cotacoes, ...m }) => m),
   })));
 });
 

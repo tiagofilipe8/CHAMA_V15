@@ -51,7 +51,7 @@ Views.tickets = async function tickets(el, opts = {}) {
   const prefKey = opts.watching ? 'watching' : opts.team ? 'team' : opts.mine ? 'mine' : 'main';
   const prefs = Object.assign({
     view: 'board', group: 'status', sort: 'urgency', q: '', qTag: '',
-    locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false,
+    locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false, listaAba: 'abertos',
   }, loadBoardPrefs(prefKey));
   if (!Array.isArray(prefs.entities)) prefs.entities = [];
   // link com busca pronta (ex.: #/tickets?busca=SGO Postos, vindo da tela da integração)
@@ -538,12 +538,31 @@ Views.tickets = async function tickets(el, opts = {}) {
     return `<span class="tk-icos">${t.manut_chamado ? Urgencia.manutIcone({ n: 1, parada }, 18, `Manutenção do item: ${etapa}${parada ? ' · operação parada' : ''}`).replace(/<b>1<\/b>/, '') : ''}${t.entregas_pendentes ? Urgencia.caixaEntregas({ n: t.entregas_pendentes, parada }, 18, `${t.entregas_pendentes} item(ns) do pedido ainda para entregar${parada ? ' · operação parada' : ''}`) : ''}</span>`;
   }
 
-  function renderList(list, body) {
+  // (04/12/2026) Lista: os resolvidos ficam numa aba própria, para a lista mostrar só o que ainda está em aberto.
+  //   "Resolvidos" = resolvido aguardando a aprovação; fechados e cancelados entram junto quando o filtro Encerrados está ligado.
+  const ehResolvido = (t) => Number(t.status) >= 5;
+  function renderList(listaToda, body) {
+    const abertos = listaToda.filter((t) => !ehResolvido(t));
+    const resolvidos = listaToda.filter(ehResolvido);
+    const aba = prefs.listaAba === 'resolvidos' ? 'resolvidos' : 'abertos';
+    const list = aba === 'resolvidos' ? resolvidos : abertos;
+    const abas = `<div class="tk-abas" role="tablist" aria-label="Chamados em aberto ou resolvidos">
+        <button type="button" role="tab" class="tk-aba ${aba === 'abertos' ? 'on' : ''}" data-aba="abertos" aria-selected="${aba === 'abertos'}">
+          <i class="bi bi-inbox"></i> Em aberto <span class="tk-aba-n">${abertos.length}</span></button>
+        <button type="button" role="tab" class="tk-aba ${aba === 'resolvidos' ? 'on' : ''}" data-aba="resolvidos" aria-selected="${aba === 'resolvidos'}">
+          <i class="bi bi-check2-circle"></i> Resolvidos <span class="tk-aba-n">${resolvidos.length}</span></button>
+      </div>`;
+    const ligarAbas = () => body.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => {
+      prefs.listaAba = b.dataset.aba; save(); render();
+    }));
     if (!list.length) {
-      body.innerHTML = emptyState('Nenhum chamado encontrado', 'Mude os filtros ou abra um novo chamado.', 'bi-search');
+      body.innerHTML = abas + (aba === 'resolvidos'
+        ? emptyState('Nenhum chamado resolvido aqui', prefs.showClosed ? 'Mude os filtros para ver outros.' : 'Os fechados e cancelados aparecem com o filtro "Encerrados" ligado.', 'bi-check2-circle')
+        : emptyState('Nenhum chamado em aberto', listaToda.length ? 'Os resolvidos estão na aba ao lado.' : 'Mude os filtros ou abra um novo chamado.', 'bi-search'));
+      ligarAbas();
       return;
     }
-    body.innerHTML = `
+    body.innerHTML = `${abas}
       <div class="card panel-card"><div class="table-responsive">
         <table class="table table-hover align-middle mb-0 ticket-table">
           <thead><tr>
@@ -566,6 +585,7 @@ Views.tickets = async function tickets(el, opts = {}) {
           </tbody>
         </table>
       </div></div>`;
+    ligarAbas();
     body.querySelectorAll('.ticket-row').forEach((row) => {
       row.addEventListener('click', () => { location.hash = `#/tickets/${row.dataset.id}`; });
     });

@@ -46,6 +46,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   const FORA_POSTO = ['retirada', 'em_conserto', 'pronta', 'rota'];
   const CAT = { COMPUTER: 'PCs', NOTEBOOK: 'Notebooks', SERVER: 'Servidores', PRINTER: 'Impressoras', MONITOR: 'Monitores', UPS: 'Nobreaks',
     NETWORK_DEVICE: 'Rede', MOBILE_DEVICE: 'Celulares', PERIPHERAL: 'Periféricos', OTHER: 'Outros' };
+  // (03/12/2026) o nome da aba: o apelido no plural enquanto a categoria tem o nome de fábrica; renomeada ou nova
+  //   (Cadastros > Materiais > Categorias), vale o nome do cadastro
+  const nomeCat = (c) => (INV_TYPES[c] && INV_TYPES[c] !== INV_PADRAO[c] ? INV_TYPES[c] : CAT[c] || INV_TYPES[c] || c);
   const ORDEM_ATIVO = ['COMPUTER', 'PERIPHERAL', 'NOTEBOOK', 'MONITOR', 'PRINTER', 'MOBILE_DEVICE', 'NETWORK_DEVICE', 'UPS', 'SERVER', 'OTHER'];
   const ORDEM_ESTOQUE = ['PRINTER', 'PERIPHERAL', 'COMPUTER', 'NOTEBOOK', 'MONITOR', 'MOBILE_DEVICE', 'NETWORK_DEVICE', 'UPS', 'SERVER', 'OTHER'];
   const RARO = { OPERATING: 'ok', STOCK: 'est', READY: 'orc', ORDERED: 'cmp', REPAIR: 'cns', BROKEN: 'qbr', DISPOSED: 'cz', LOST: 'cz' };
@@ -372,6 +375,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     [/NOBREAK|ESTABILIZADOR/, 'bi-battery-charging'], [/IMPRESSORA/, 'bi-printer'], [/LEITOR|SCANNER/, 'bi-upc-scan'], [/\bSSD\b|\bHD\b|PENDRIVE|MEMORIA/, 'bi-device-ssd'],
     [/FONTE|CARREGADOR/, 'bi-lightning-charge'], [/CAIXA DE SOM|SOM\b/, 'bi-speaker'], [/MICROFONE/, 'bi-mic']];
   const icone = (a) => {
+    const escolhido = window.iconeEscolhido && iconeEscolhido(a.name); // o ícone escolhido no cadastro de materiais
+    if (escolhido) return escolhido;
     const n = String(a.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     const achou = ICONE_NOME.find(([re]) => re.test(n));
     return achou ? achou[1] : INV_ICONES[a.type] || 'bi-box';
@@ -383,11 +388,20 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   //   (os mesmos nomes e ícones de Cadastros > Materiais: Equipamentos, Periféricos e Consumíveis)
   const GRUPOS = { etq: ['Equipamento', 'bi-pc-display'], sem: ['Periférico', 'bi-mouse2'], cons: ['Consumível', 'bi-droplet-half'] };
   const grupo = (a) => {
+    // (03/12/2026) a categoria diz o tipo (Cadastros > Materiais > Categorias): consumível e periférico pela categoria;
+    //   nas genéricas (Outro, Periférico / acessório) continua valendo o nome (toner, bobina... são consumíveis)
+    const g = INV_GRUPO[a.type];
+    if (g === 'consumivel') return 'cons';
+    const generica = !g || a.type === 'OTHER' || a.type === 'PERIPHERAL';
     const n = String(a.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-    if (CONSUMIVEL.test(n)) return 'cons';
-    if (a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL')) return 'etq';
+    if (generica && CONSUMIVEL.test(n)) return 'cons';
+    if (g === 'periferico') return a.asset_tag ? 'etq' : 'sem';
+    if (a.asset_tag || a.controle !== 'quantidade') return 'etq';
     return 'sem';
   };
+  // ícone do quadradinho: consumível usa o escolhido no cadastro, o da categoria dele ou o de Consumíveis
+  const iconeSlot = (a) => (grupo(a) !== 'cons' ? icone(a)
+    : (window.iconeEscolhido && iconeEscolhido(a.name)) || (INV_GRUPO[a.type] === 'consumivel' && INV_ICONES[a.type]) || GRUPOS.cons[1]);
   function slot(a, origem, fixo) {
     // fixo: aparece, mas não arrasta (ainda não chegou no posto, ou está fora dele para conserto)
     const arrasta = !fixo && (origem === 'orcim' ? podeMexer && !a._cham : (podeMexer || (podeRetirar && origem === 'estoque')));
@@ -418,7 +432,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     return `<div class="ig-slot g-${grupo(a)} r-${a.manut_status ? 'cns' : RARO[a.status] || 'cz'}${fixo ? ' ig-fixo' : ''} ${selecionado && String(selecionado.id) === String(a.id) && selecionado.origem === origem ? 'sel' : ''}" data-id="${a.id}" data-origem="${origem}"
       ${arrasta ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(a.name)}">
       <i class="bi ${INV_ICONES[a.type] || 'bi-box'} ig-cat-mini" aria-hidden="true"></i>
-      <i class="bi ${grupo(a) === 'cons' ? GRUPOS.cons[1] : icone(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
+      <i class="bi ${iconeSlot(a)} ig-ico"></i>${marcas ? `<span class="ig-marcas">${marcas}</span>` : ''}
       ${a.controle === 'quantidade' ? `<b class="ig-qtd ${Number(a.quantity) > 0 ? '' : 'zero'}">x${Number(a.quantity) || 0}</b>` : ''}${etq}${dono}${manut}${selo}${cham}
     </div>`;
   }
@@ -469,7 +483,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     // ordem do papel: PCs e Periféricos primeiro no Ativo; Impressoras (toner, drum) primeiro no Estoque
     const ordem = lado === 'estoque' ? ORDEM_ESTOQUE : ORDEM_ATIVO;
     const pos = (c) => { const i = ordem.indexOf(c); return i < 0 ? 99 : i; };
-    const cats = [...new Set(base.map((a) => a.type))].sort((x, y) => pos(x) - pos(y) || (CAT[x] || x).localeCompare(CAT[y] || y));
+    const cats = [...new Set(base.map((a) => a.type))].sort((x, y) => pos(x) - pos(y) || nomeCat(x).localeCompare(nomeCat(y)));
     let aba = prefs.aba[lado]; if (aba !== 'todos' && !cats.includes(aba)) aba = 'todos';
     const daAba = base.filter((a) => aba === 'todos' || a.type === aba);
     const conta = {}; daAba.forEach((a) => { const w = palavra(a.name); conta[w] = (conta[w] || 0) + un(a); });
@@ -498,14 +512,14 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     : `<i class="bi bi-truck"></i> A caminho para cá <b>${totalVem}</b><small>separado na ORCIM ou comprado; entra no estoque quando chegar</small>`}</div>
         <div class="ig-grade sem-encher">${vem.map((a) => slot(a, lado, true)).join('')}</div>
       </section>` : '';
-    const nomeAba = aba === 'todos' ? 'Todos' : (CAT[aba] || aba);
+    const nomeAba = aba === 'todos' ? 'Todos' : nomeCat(aba);
     // estrutura de inventário de jogo: uma fileira de ícones (categorias), o nome da categoria escolhida
     // embaixo, os tipos e, no rodapé, quantos itens aparecem de quantos tem
     box.innerHTML = `<div class="ig-tit">${tit}</div>${abasSitu}
       <div class="ig-abas">
         <div class="ig-abas-l1 ig-icones" role="tablist" aria-label="Categorias">
           <button type="button" role="tab" aria-selected="${aba === 'todos'}" data-aba="todos" class="${aba === 'todos' ? 'on' : ''}" title="Todos" aria-label="Todos"><i class="bi bi-grid-3x3-gap-fill"></i></button>
-          ${cats.map((c) => `<button type="button" role="tab" aria-selected="${aba === c}" data-aba="${c}" class="${aba === c ? 'on' : ''}" title="${esc(CAT[c] || c)}" aria-label="${esc(CAT[c] || c)}"><i class="bi ${INV_ICONES[c] || 'bi-box'}"></i></button>`).join('')}
+          ${cats.map((c) => `<button type="button" role="tab" aria-selected="${aba === c}" data-aba="${c}" class="${aba === c ? 'on' : ''}" title="${esc(nomeCat(c))}" aria-label="${esc(nomeCat(c))}"><i class="bi ${INV_ICONES[c] || 'bi-box'}"></i></button>`).join('')}
         </div>
         <div class="ig-aba-nome">${esc(nomeAba)}</div>
         <div class="ig-abas-l2">${subs.slice(0, 8).map((w) => `<button type="button" data-sub="${esc(w)}" class="${sub === w ? 'on' : ''}">${esc(titulo(w))} <small>${conta[w]}</small></button>`).join('')}${subs.length > 8 ? `<span class="ig-mais">+${subs.length - 8}</span>` : ''}</div>
@@ -794,9 +808,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     // quantidade embaixo; descrição à direita; e uma fileira de informações curtas no pé
     tip.innerHTML = `<div class="ig-tip-cab"><b>${esc(a.name)}</b></div>
       <div class="ig-tip-corpo">
-        <div class="ig-tip-img g-${g} r-${RARO[a.status] || 'cz'}"><i class="bi ${icone(a)}"></i><small>${esc(qtd)}</small></div>
+        <div class="ig-tip-img g-${g} r-${RARO[a.status] || 'cz'}"><i class="bi ${iconeSlot(a)}"></i><small>${esc(qtd)}</small></div>
         <div class="ig-tip-desc">
-          <span class="ig-tip-grupo g-${g}"><i class="bi ${GRUPOS[g][1]}"></i> ${GRUPOS[g][0]} · ${esc(CAT[a.type] || INV_TYPES[a.type] || a.type)}</span>
+          <span class="ig-tip-grupo g-${g}"><i class="bi ${GRUPOS[g][1]}"></i> ${GRUPOS[g][0]} · ${esc(nomeCat(a.type))}</span>
           ${desc.length ? desc.map((d) => `<span>${esc(d)}</span>`).join('') : '<span class="ig-tip-sem">Sem descrição.</span>'}
           ${ped ? `<span class="ig-tip-ped"><i class="bi bi-cart3"></i> ${esc(ped)}</span>` : ''}${man ? `<span class="ig-tip-man"><i class="bi bi-wrench-adjustable"></i> ${esc(man)}</span>` : ''}
         </div>

@@ -12,7 +12,8 @@ const orcimEstoque = require('../services/orcimEstoque');
 const router = express.Router();
 router.use(requireAuth);
 
-const TIPOS = ['COMPUTER', 'NOTEBOOK', 'SERVER', 'PRINTER', 'MONITOR', 'UPS', 'NETWORK_DEVICE', 'MOBILE_DEVICE', 'PERIPHERAL', 'OTHER'];
+// categorias: cadastradas em Cadastros > Materiais > Categorias (services/invCategorias.js)
+const InvCat = require('../services/invCategorias');
 const ESTADOS_ORCIM = ['STOCK', 'ORDERED', 'REPAIR', 'BROKEN'];
 const podeOrcim = (u) => has(u, 'inventory.manage') && entityIdsOf(u) === null;
 const veSegredos = (u) => has(u, 'inventory.secrets');
@@ -112,7 +113,7 @@ function lerCorpo(b, atual = null) {
   };
   txt('name', 200, true); txt('asset_tag', 60, true); txt('manufacturer', 120, true); txt('model', 120, true);
   txt('serial_number', 120, true); txt('notes', 2000);
-  if (b.type !== undefined) { if (!TIPOS.includes(b.type)) return { erro: 'Categoria inválida.' }; out.type = b.type; }
+  if (b.type !== undefined) { if (!InvCat.existe(b.type)) return { erro: 'Categoria inválida.' }; out.type = b.type; }
   if (b.status !== undefined) { if (!ESTADOS_ORCIM.includes(b.status)) return { erro: 'Estado inválido.' }; out.status = b.status; }
   if (b.price !== undefined) {
     const p = b.price === null || b.price === '' ? null : Number(String(b.price).replace(',', '.'));

@@ -4999,3 +4999,87 @@ body.tut-mostra-ajuda .nav-ajuda { opacity: 1 !important; }
   .table-responsive td > small { display: inline-block; min-width: 110px; }
 }
 @media print { .rl-doc .rl-tab { display: table; } .rl-doc .rl-tab th, .rl-doc .rl-tab td { white-space: normal; } }
+
+/* Abrir chamado (03/12/2026): pedido de itens de quem é de um local vai sempre para o local dele */
+.nt-local-nota { margin-top: 6px; font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.nt-local-nota .bi { color: var(--primary); }
+
+/* =====================================================================
+   Materiais (03/12/2026): escolher o ícone, ordenar a lista e as categorias do inventário
+   ===================================================================== */
+/* escolher ícone (material e categoria): busca, "Automático" e a grade em grupos */
+.ico-pick { border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--surface-2); }
+.ico-pick-busca { margin-bottom: 8px; }
+.ico-pick-auto { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 1.5px solid var(--border); background: var(--card);
+  color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: .85rem; margin-bottom: 8px; }
+.ico-pick-auto i { font-size: 1.2rem; color: var(--primary); }
+.ico-pick-grupo + .ico-pick-grupo { margin-top: 8px; }
+.ico-pick-gt { display: block; font-size: .72rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.ico-pick-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 5px; }
+.ico-pick-op { aspect-ratio: 1; display: grid; place-items: center; border: 1.5px solid var(--border); background: var(--card); color: var(--text);
+  border-radius: 8px; font-size: 1.15rem; padding: 0; }
+.ico-pick-op:hover, .ico-pick-auto:hover { border-color: var(--primary); }
+.ico-pick-op.on, .ico-pick-auto.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.ico-pick-op:focus-visible, .ico-pick-auto:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ico-pick-vazio { font-size: .82rem; color: var(--muted); padding: 6px 2px; }
+/* campo "Ícone" do material */
+.mat-ico-linha { display: flex; align-items: center; gap: 10px; }
+.mat-ico-ver { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--primary-soft); color: var(--primary); font-size: 1.25rem; }
+.mat-ico-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: .85rem; line-height: 1.25; }
+.mat-ico-tx small { color: var(--muted); }
+/* ordenar a lista de materiais */
+.mat-ordem-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mat-ordem-barra .form-select { width: auto; min-width: 210px; }
+.mat-ordem-aviso { font-size: .78rem; color: var(--muted); }
+.mat-ord-nova { color: var(--primary); }
+.mat-grupo-linha > td { background: var(--surface-2) !important; font-weight: 600; font-size: .82rem; padding-top: 6px; padding-bottom: 6px; }
+.mat-grupo-linha > td small { margin-left: 4px; color: var(--muted); font-weight: 500; }
+.mat-grupo-linha > td .bi { color: var(--primary); margin-right: 4px; }
+.mat-cat-tx { white-space: nowrap; }
+.mat-cat-tx .bi { margin-right: 2px; }
+/* categorias do inventário */
+.cat-inv-lista { display: flex; flex-direction: column; }
+.cat-inv-it { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-top: 1px solid var(--border); }
+.cat-inv-ico { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--surface-2); color: var(--primary); font-size: 1.2rem; }
+.cat-inv-ico.grande { width: 48px; height: 48px; font-size: 1.6rem; }
+.cat-inv-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.cat-inv-tx small { color: var(--muted); font-size: .78rem; }
+.cat-inv-acoes { display: flex; gap: 6px; flex: none; }
+.cat-inv-prev { display: flex; align-items: center; gap: 12px; }
+.cat-inv-prev > span:last-child { display: flex; flex-direction: column; }
+.cat-inv-prev small { color: var(--muted); }
+.cat-inv-grupo .dp-bloco-cab { flex-wrap: wrap; gap: 6px; }
+@media (max-width: 575px) {
+  .mat-ordem-barra .form-select { min-width: 0; flex: 1 1 160px; }
+  .cat-inv-it { padding: 9px 10px; gap: 10px; }
+}
+
+/* Chamados > Lista (04/12/2026): abas "Em aberto" e "Resolvidos" */
+.tk-abas { display: flex; gap: 4px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.tk-aba { border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: .9rem; padding: 8px 14px; border-bottom: 2.5px solid transparent;
+  margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; border-radius: 8px 8px 0 0; }
+.tk-aba:hover { color: var(--text); background: var(--surface-2); }
+.tk-aba.on { color: var(--primary); border-bottom-color: var(--primary); }
+.tk-aba:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.tk-aba-n { font-size: .75rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text); }
+.tk-aba.on .tk-aba-n { background: var(--primary-soft); color: var(--primary); }
+
+/* Pedidos (04/12/2026): cotações de preço do equipamento (várias lojas; a escolhida vira o preço) */
+.pd-cot { flex: 1 1 100%; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--surface-2); margin-top: 4px; }
+.pd-cot-tit { font-weight: 600; font-size: .85rem; margin-bottom: 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.pd-cot-tit .bi { color: var(--primary); }
+.pd-cot-tit small { font-weight: 400; color: var(--muted); font-size: .76rem; }
+.pd-cot-lista { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.pd-cot-lista:empty { display: none; }
+.pd-cot-it { display: grid; grid-template-columns: auto minmax(120px, 1.2fr) minmax(90px, .7fr) minmax(120px, 1.4fr) 32px 32px; gap: 6px; align-items: center;
+  padding: 4px 6px; border-radius: 8px; border: 1.5px solid transparent; }
+.pd-cot-it.on { border-color: var(--primary); background: var(--primary-soft); }
+.pd-cot-it .pd-cot-esc { margin: 0; width: 1.1em; height: 1.1em; }
+span.pd-cot-abrir { display: block; }
+.pd-cot-res { color: var(--primary); }
+@media (max-width: 575px) {
+  .pd-cot-it { grid-template-columns: auto 1fr 1fr 32px; }
+  .pd-cot-it .pd-cot-link { grid-column: 2 / span 2; grid-row: 2; }
+  .pd-cot-it .pd-cot-abrir { grid-row: 2; grid-column: 4; }
+  .pd-cot-it .pd-cot-del { grid-row: 1; grid-column: 4 !important; }
+}

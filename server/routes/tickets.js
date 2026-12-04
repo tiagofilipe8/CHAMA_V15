@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const multer = require('multer');
 const config = require('../config');
 const { query, withTransaction } = require('../db');
+// categorias do inventário: Cadastros > Materiais > Categorias (services/invCategorias.js)
+const InvCat = require('../services/invCategorias');
 const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canWork,
@@ -476,7 +478,7 @@ router.get('/calendar', async (req, res) => {
 // ---------------------------------------------------------------------
 // Equipamento (com etiqueta): tem etiqueta, ou é contado por unidade e não é periférico nem consumível
 const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)/i;
-const ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && a.type !== 'PERIPHERAL' && !CONSUMIVEL_NOME.test(a.name || ''));
+const ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && !['periferico', 'consumivel'].includes(InvCat.grupo(a.type)) && !CONSUMIVEL_NOME.test(a.name || ''));
 
 // Abrir chamado: o mesmo caminho para a tela e para a integração do SGO (publicoSgo.js chama criarChamado)
 // WhatsApp com DDD: só os números do celular, sem o 55 do Brasil ('' = vazio; false = sem o DDD ou incompleto).
@@ -633,8 +635,20 @@ async function criarChamado(req, res) {
     if (rows.length) return res.status(422).json({ error: 'Informe onde está acontecendo (localização).' });
   }
 
+  // (03/12/2026) Requisição de materiais: quem é de um local (perfil Usuário com local no cadastro) só pede itens
+  //   para entrega no próprio local. O gestor (sem local fixo) e a equipe da TI pedem para qualquer local da empresa.
+  const fixoPedido = catFlags.is_material ? localFixo(user) : null;
+  if (fixoPedido) {
+    if (locId && String(locId) !== String(fixoPedido)) {
+      return res.status(403).json({ error: 'Você só pode pedir itens para entrega no seu local. Para outro local, peça ao gestor.' });
+    }
+    if (!locId && String(user.entity_id) === String(entId)) locId = fixoPedido;
+  }
   // requisição: para quem é (o local do chamado, a própria pessoa, outra pessoa ou outro local)
   const dp = req.body && typeof req.body.destino_pedido === 'object' && req.body.destino_pedido ? req.body.destino_pedido : {};
+  if (fixoPedido && dp.tipo && !['local', 'eu'].includes(dp.tipo)) {
+    return res.status(403).json({ error: 'Você só pode pedir itens para entrega no seu local.' });
+  }
   let paraLoc = null; let paraUid = null; let paraNome = null;
   if (catFlags.is_material && dp.tipo && dp.tipo !== 'local') {
     if (dp.tipo === 'outro_local') {
@@ -732,7 +746,7 @@ async function criarChamado(req, res) {
     //   e equipamento já vem com a categoria do inventário (Notebook, Monitor...)
     for (const m of materiaisOk) {
       const tipo = m.tipo || 'periferico';
-      const tipoInv = tipo === 'equipamento' ? (m.asset_type || 'OTHER') : tipo === 'consumivel' ? 'OTHER' : 'PERIPHERAL';
+      const tipoInv = InvCat.doMaterial(tipo, m.asset_type);
       await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, detalhe, metragem, para_asset_id, location_id, para_user_id, para_nome)
                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
         [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null, m.detalhe || null, m.metragem || null, m.para_asset_id || null, paraLoc, paraUid, paraNome]);
@@ -740,7 +754,7 @@ async function criarChamado(req, res) {
     // sugestões: entram no pedido como item ainda sem cadastro; a ORCIM é avisada para cadastrar
     for (const s of sugestoes) {
       await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, sugestao, location_id, para_user_id, para_nome) VALUES ($1, NULL, $2, 'un', $3, $4, $5, $6, TRUE, $7, $8, $9)`,
-        [ticketId, s.name, s.qtd, s.tipo, s.tipo === 'periferico' || !s.tipo ? 'PERIPHERAL' : 'OTHER', s.tipo === 'consumivel' ? 'nenhum' : null, paraLoc, paraUid, paraNome]);
+        [ticketId, s.name, s.qtd, s.tipo, InvCat.doMaterial(s.tipo || 'periferico', null), s.tipo === 'consumivel' ? 'nenhum' : null, paraLoc, paraUid, paraNome]);
     }
     if (sugestoes.length) {
       const orcim = await query(`SELECT id FROM users WHERE active AND role = 'admin' AND id <> $1`, [user.id]);
@@ -807,7 +821,7 @@ router.get('/:id', async (req, res) => {
            LEFT JOIN locations l ON l.id = u.location_id
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
-                  m.price, m.location_id, l.name AS location_name, u.name AS status_by_name,
+                  m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name,
                   m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
                   m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome,
                   (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
@@ -840,7 +854,7 @@ router.get('/:id', async (req, res) => {
     status_history: history.rows,
     history: events.rows,
     watchers: [], // observadores foram tirados do sistema
-    materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, ...m }) => m), // preço só para quem pode ver
+    materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
     manutencoes: manuts,
     attachments: atts.rows,
     can: ticketAbilities(req.user, ticket),
@@ -1543,7 +1557,6 @@ const SITUACAO_MATERIAL = {
   rota: 'A caminho do local', entregue: 'Entregue', cancelado: 'Cancelado',
 };
 const ESTADO_DO_PEDIDO = { comprado: 'ORDERED', chegou: 'READY', rota: 'READY' };
-const TIPOS_EQUIP = ['COMPUTER', 'NOTEBOOK', 'SERVER', 'PRINTER', 'MONITOR', 'UPS', 'NETWORK_DEVICE', 'MOBILE_DEVICE', 'PERIPHERAL', 'OTHER'];
 const podeMexerPedido = (user, ticket) => canResolve(user, ticket) || (has(user, 'inventory.manage') && canViewTicket(user, ticket));
 
 // Pedido cancelado com item já comprado: o item existe (está chegando ou já chegou na ORCIM),
@@ -1642,11 +1655,12 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   const estado = situacao === 'entregue' ? (m.destino === 'estoque' ? 'STOCK' : 'OPERATING') : ESTADO_DO_PEDIDO[situacao];
   const qtd = Math.min(Math.max(Number(m.quantity) || 1, 1), 200);
   const local = m.location_id || ticket.location_id || null;
-  const tipo = TIPOS_EQUIP.includes(m.asset_type) ? m.asset_type : 'PERIPHERAL';
+  const tipo = InvCat.existe(m.asset_type) ? m.asset_type : InvCat.doMaterial(m.tipo, null);
   // sem etiqueta, um registro só com a quantidade: periférico (mouse, cabo...) e consumível (papel, bobina, toner...).
   //   Só equipamento (notebook, monitor...) vira um item por unidade. (Antes o consumível, que chega como "Outro",
   //   virava uma linha por unidade: 20 bobinas = 20 itens.)
-  const porQuantidade = m.tipo === 'consumivel' || tipo === 'PERIPHERAL';
+  //   (03/12/2026) vale o tipo da categoria: periférico e consumível são por quantidade, equipamento é por unidade
+  const porQuantidade = m.tipo === 'consumivel' || InvCat.grupo(tipo) === 'periferico' || InvCat.grupo(tipo) === 'consumivel';
   // deixou de ser periférico: o registro único "por quantidade" sai e entram os itens com etiqueta
   if (!porQuantidade && vivos.some((a) => a.controle === 'quantidade')) {
     await apagar(vivos.filter((a) => a.controle === 'quantidade'));
@@ -1745,6 +1759,28 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     if (p !== null && (!Number.isFinite(p) || p < 0 || p >= 1e10)) return res.status(422).json({ error: 'Preço inválido.' });
     novo.price = p;
   }
+  // (04/12/2026) cotações (equipamento): várias lojas com o preço de cada unidade; a marcada como escolhida vira o preço
+  novo.cotacoes = Array.isArray(atual.cotacoes) ? atual.cotacoes : [];
+  if (b.cotacoes !== undefined) {
+    if (!has(user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+    if (!Array.isArray(b.cotacoes) || b.cotacoes.length > 8) return res.status(422).json({ error: 'Até 8 cotações por item.' });
+    const lista = [];
+    for (const c of b.cotacoes) {
+      const loja = String((c && c.loja) || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      const bruto = c && c.preco;
+      const preco = bruto === null || bruto === undefined || bruto === '' ? null : Number(String(bruto).replace(',', '.'));
+      if (preco !== null && (!Number.isFinite(preco) || preco < 0 || preco >= 1e10)) return res.status(422).json({ error: 'Preço inválido numa cotação.' });
+      let link = String((c && c.link) || '').trim().slice(0, 500);
+      if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
+      if (!loja && preco === null && !link) continue; // linha vazia
+      lista.push({ loja, preco, link: link || null, escolhida: !!(c && c.escolhida) });
+    }
+    let marcada = false;
+    lista.forEach((c) => { if (c.escolhida) { if (marcada) c.escolhida = false; marcada = true; } });
+    novo.cotacoes = lista;
+    const escolhida = lista.find((c) => c.escolhida && c.preco !== null);
+    if (escolhida && b.price === undefined) novo.price = escolhida.preco;
+  }
   if (b.location_id !== undefined) {
     if (b.location_id) {
       const ok = await query('SELECT id FROM locations WHERE id = $1 AND entity_id = $2', [b.location_id, ticket.entity_id]);
@@ -1756,7 +1792,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     if (!['estoque', 'inventario', 'nenhum'].includes(b.destino)) return res.status(422).json({ error: 'Destino inválido.' });
     novo.destino = b.destino;
   }
-  if (b.asset_type !== undefined && TIPOS_EQUIP.includes(b.asset_type)) novo.asset_type = b.asset_type;
+  if (b.asset_type !== undefined && InvCat.existe(b.asset_type)) novo.asset_type = b.asset_type;
   if (b.previsao !== undefined) {
     if (b.previsao && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.previsao))) return res.status(422).json({ error: 'Data prevista inválida.' });
     novo.previsao = b.previsao || null;
@@ -1767,7 +1803,8 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   // entregue pela tela de pedidos = o técnico confirmou a entrega
   if (novo.status === 'entregue' && atual.status !== 'entregue') {
     if (!podeEntregarPedido(user, ticket) && novo.destino !== 'nenhum') return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
-    await query('UPDATE ticket_materials SET price = $2, location_id = $3, asset_type = $4, previsao = $5 WHERE id = $1', [atual.id, novo.price, novo.location_id, novo.asset_type || null, novo.previsao || null]);
+    await query('UPDATE ticket_materials SET price = $2, location_id = $3, asset_type = $4, previsao = $5, cotacoes = $6::jsonb WHERE id = $1',
+      [atual.id, novo.price, novo.location_id, novo.asset_type || null, novo.previsao || null, JSON.stringify(novo.cotacoes || [])]);
     try { const r2 = await concluirEntrega(ticket, { ...atual, ...novo, status: atual.status }, { destino: novo.destino, orcim: !!novo.origem_orcim }, user); return res.json({ ok: true, asset_ids: r2.ids }); }
     catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
   }
@@ -1791,9 +1828,9 @@ async function atualizarItemPedido(req, res, forcar = {}) {
                     asset_id = $8, status_at = CASE WHEN $9 THEN now() ELSE status_at END,
                     status_by = CASE WHEN $9 THEN $10 ELSE status_by END,
                     etapas = CASE WHEN $9 THEN etapas || jsonb_build_object($2::text, now()) ELSE etapas END,
-                    previsao = $11, origem_orcim = $12 WHERE id = $1`,
+                    previsao = $11, origem_orcim = $12, cotacoes = $13::jsonb WHERE id = $1`,
       [atual.id, novo.status, novo.price, novo.location_id, novo.destino || null, novo.asset_type || null, ids, ids[0] || null, mudouSituacao, user.id,
-        novo.previsao || null, !!novo.origem_orcim]);
+        novo.previsao || null, !!novo.origem_orcim, JSON.stringify(novo.cotacoes || [])]);
   });
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.message });

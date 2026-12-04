@@ -128,7 +128,9 @@ const Ajuda = (() => {
       ['usu-perfil', 'Mudar o perfil de alguém', 'O que a pessoa pode ver e fazer.'],
     ],
     '#/admin/materials': [
-      ['mat-cadastrar', 'Cadastrar um material', 'Equipamento, periférico ou consumível do catálogo.'],
+      ['mat-cadastrar', 'Cadastrar um material', 'Equipamento, periférico ou consumível do catálogo, com foto ou ícone.'],
+      ['mat-ordem', 'Mudar a ordem da lista', 'Por categoria, ícone ou ordem alfabética: é a ordem da requisição.'],
+      ['mat-categorias', 'Categorias do inventário', 'Criar, mudar o nome e o ícone, e excluir.'],
     ],
     '#/admin/categories': [
       ['cat-criar', 'Criar uma categoria de chamado', 'E as opções que aparecem ao abrir o chamado.'],

@@ -34,6 +34,9 @@ const Jogo = (() => {
     [/NOBREAK|ESTABILIZADOR/, 'bi-battery-charging'], [/IMPRESSORA/, 'bi-printer'], [/LEITOR|SCANNER/, 'bi-upc-scan'], [/\bSSD\b|\bHD\b|PENDRIVE|MEMORIA/, 'bi-device-ssd'],
     [/FONTE|CARREGADOR/, 'bi-lightning-charge'], [/CAIXA DE SOM|SOM\b/, 'bi-speaker'], [/MICROFONE/, 'bi-mic'], [/\bPC\b|COMPUTADOR|DESKTOP|CPU/, 'bi-pc-display']];
   const icone = (a) => {
+    // (03/12/2026) o ícone escolhido no cadastro de materiais (pelo nome) vem antes do ícone automático
+    const escolhido = !a.semEscolhido && ((a.icone && /^bi-/.test(a.icone) && a.icone) || (window.iconeEscolhido && iconeEscolhido(a.name)));
+    if (escolhido) return escolhido;
     const n = String(a.name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
     const achou = ICONE_NOME.find(([re]) => re.test(n));
     return achou ? achou[1] : INV_ICONES[a.type || a.asset_type] || 'bi-box';
@@ -207,7 +210,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
       const col = ver.filter((x) => x.m.status === k);
       return `<section class="ig-painel jg-col jg-col-${raro}"><div class="ig-tit"><i class="bi ${ic}"></i> ${nome}<span class="ig-tit-n">${col.length}</span></div>
         <div class="ig-grade" data-etapa="${k}" data-min="3">${col.map((x) => Jogo.slot({
-          id: x.m.id, nome: x.m.name, icone: x.m.tipo === 'consumivel' ? MAT_TIPOS.consumivel.icone : Jogo.icone({ name: x.m.name, type: x.m.asset_type }), raro, qtd: Number(x.m.quantity) > 1 ? x.m.quantity : null,
+          id: x.m.id, nome: x.m.name, icone: matIcone(x.m), raro, qtd: Number(x.m.quantity) > 1 ? x.m.quantity : null,
           grupo: Item.grupoMat(x.m) || (x.m.asset_type === 'PERIPHERAL' ? 'sem' : 'etq'),
           sel: sel && String(sel) === String(x.m.id), arrasta: podeMudar && !['entregue', 'cancelado'].includes(k),
           marcas: [Number(x.t.priority) === 4 ? '<i class="bi bi-fire ig-m ig-m-fogo" title="Operação parada"></i>' : '',

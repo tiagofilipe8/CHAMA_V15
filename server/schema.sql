@@ -750,9 +750,8 @@ ALTER TABLE assets ADD CONSTRAINT assets_status_check
   CHECK (status IN ('OPERATING','REPAIR','BROKEN','ORDERED','READY','STOCK','DISPOSED','LOST'));
 ALTER TABLE assets ALTER COLUMN status SET DEFAULT 'OPERATING';
 -- categoria nova: periférico / acessório (mouse, teclado, cabo, headset...)
+-- (03/12/2026) as categorias passaram para a tabela inv_categorias (dá para criar, renomear e excluir): sem lista fixa aqui
 ALTER TABLE assets DROP CONSTRAINT IF EXISTS assets_type_check;
-ALTER TABLE assets ADD CONSTRAINT assets_type_check
-  CHECK (type IN ('COMPUTER','NOTEBOOK','SERVER','PRINTER','MONITOR','UPS','NETWORK_DEVICE','MOBILE_DEVICE','PERIPHERAL','OTHER'));
 
 -- Razões de retirada do estoque (Categorias e opções > Razões de retirada)
 CREATE TABLE IF NOT EXISTS stock_reasons (
@@ -1101,6 +1100,8 @@ ALTER TABLE assets ADD COLUMN IF NOT EXISTS dono_telefone TEXT;
 ALTER TABLE materials ADD COLUMN IF NOT EXISTS foto_path TEXT;
 ALTER TABLE materials ADD COLUMN IF NOT EXISTS foto_mime TEXT;
 ALTER TABLE materials ADD COLUMN IF NOT EXISTS foto_em TIMESTAMPTZ;
+-- (03/12/2026) ícone escolhido no cadastro (lista de ícones); vazio = automático pelo nome
+ALTER TABLE materials ADD COLUMN IF NOT EXISTS icone TEXT;
 -- item que a pessoa não achou na lista e sugeriu: a ORCIM cadastra o material e ele fica ligado ao pedido
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS sugestao BOOLEAN NOT NULL DEFAULT FALSE;
 DO $marco$ BEGIN
@@ -1440,3 +1441,38 @@ CREATE TABLE IF NOT EXISTS aviso_votos (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (aviso_id, user_id)
 );
+
+-- =====================================================================
+-- (03/12/2026) Categorias do inventário: cadastradas na tela (Cadastros > Materiais > Categorias)
+--   Cada uma é de um dos 3 tipos de item (equipamento, periférico ou consumível) e tem um ícone.
+--   As 11 primeiras vêm do sistema (as chaves em inglês são as que já estavam nos itens); dá para mudar o nome e o ícone.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS inv_categorias (
+  chave TEXT PRIMARY KEY,
+  nome TEXT NOT NULL,
+  icone TEXT NOT NULL DEFAULT 'bi-box',
+  grupo TEXT NOT NULL DEFAULT 'equipamento' CHECK (grupo IN ('equipamento','periferico','consumivel')),
+  ordem INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_inv_categorias_nome ON inv_categorias (grupo, lower(nome));
+INSERT INTO inv_categorias (chave, nome, icone, grupo, ordem) VALUES
+  ('COMPUTER', 'Computador', 'bi-pc-display', 'equipamento', 10),
+  ('NOTEBOOK', 'Notebook', 'bi-laptop', 'equipamento', 20),
+  ('SERVER', 'Servidor', 'bi-hdd-rack', 'equipamento', 30),
+  ('PRINTER', 'Impressora', 'bi-printer', 'equipamento', 40),
+  ('MONITOR', 'Monitor', 'bi-display', 'equipamento', 50),
+  ('UPS', 'Nobreak', 'bi-battery-charging', 'equipamento', 60),
+  ('NETWORK_DEVICE', 'Rede', 'bi-router', 'equipamento', 70),
+  ('MOBILE_DEVICE', 'Celular / tablet', 'bi-phone', 'equipamento', 80),
+  ('OTHER', 'Outro', 'bi-box', 'equipamento', 90),
+  ('PERIPHERAL', 'Periférico / acessório', 'bi-mouse2', 'periferico', 100),
+  ('CONSUMIVEL', 'Consumível', 'bi-droplet-half', 'consumivel', 110)
+ON CONFLICT (chave) DO NOTHING;
+-- todo material tem categoria: periférico e consumível sem categoria ficam com a padrão do tipo
+UPDATE materials SET asset_type = 'PERIPHERAL' WHERE tipo = 'periferico' AND asset_type IS NULL;
+UPDATE materials SET asset_type = 'CONSUMIVEL' WHERE tipo = 'consumivel' AND asset_type IS NULL;
+
+-- (04/12/2026) Pedidos: cotações de preço do item (equipamento): [{ loja, preco, link, escolhida }]; a escolhida vira o preço
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS cotacoes JSONB NOT NULL DEFAULT '[]'::jsonb;

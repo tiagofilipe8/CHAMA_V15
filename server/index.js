@@ -26,6 +26,8 @@ const impactLevelRoutes = require('./routes/impactLevels');
 const resolutionCauseRoutes = require('./routes/resolutionCauses');
 const permissionRoutes = require('./routes/permissions');
 const materialRoutes = require('./routes/materials');
+const invCategoriaRoutes = require('./routes/invCategorias');
+const InvCat = require('./services/invCategorias');
 const optionProfileRoutes = require('./routes/optionProfiles');
 const chatRoutes = require('./routes/chat');
 const stockRoutes = require('./routes/stock');
@@ -90,6 +92,7 @@ app.use('/api/impact-levels', impactLevelRoutes);
 app.use('/api/resolution-causes', resolutionCauseRoutes);
 app.use('/api/permissions', permissionRoutes);
 app.use('/api/materials', materialRoutes);
+app.use('/api/inv-categorias', invCategoriaRoutes);
 app.use('/api/option-profiles', optionProfileRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/stock', stockRoutes);
@@ -118,7 +121,7 @@ function wrapRouter(r) {
 [authRoutes, userRoutes, entityRoutes, categoryRoutes, ticketRoutes,
  dashboardRoutes, settingRoutes, notificationRoutes, backupRoutes, whatsappRoutes, inventoryRoutes,
  locationRoutes, impactLevelRoutes, resolutionCauseRoutes, permissionRoutes, materialRoutes,
- optionProfileRoutes].forEach(wrapRouter);
+ optionProfileRoutes, invCategoriaRoutes].forEach(wrapRouter);
 
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err?.message || err);
@@ -173,4 +176,6 @@ server.listen(config.port, () => {
   console.log(` Central de Serviços - rodando em ${config.publicUrl}`);
   console.log(` Modo: ${config.env}  |  Banco: ${config.db.name}@${config.db.host}`);
   console.log('==============================================================');
+  // categorias do inventário (nome, ícone e tipo de cada uma): carrega do banco para as rotas conferirem
+  InvCat.carregar().catch(() => {});
 });
