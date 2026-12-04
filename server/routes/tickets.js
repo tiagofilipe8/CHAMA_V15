@@ -4,12 +4,39 @@ const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
 const config = require('../config');
-const { query } = require('../db');
+const { query, withTransaction } = require('../db');
+// categorias do inventário: Cadastros > Materiais > Categorias (services/invCategorias.js)
+const InvCat = require('../services/invCategorias');
 const {
-  requireAuth, requireRoles, scopeConditions, canModifyTicket,
+  requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
+  isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canWork,
+  canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
+  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
+const orcimEstoque = require('../services/orcimEstoque');
 const settingsStore = require('../services/settingsStore');
+const realtime = require('../services/realtime');
+const { perfilDaEmpresa } = require('./optionProfiles');
+const regrasArquivo = require('../uploadRules');
+const avaliacao = require('../services/avaliacao');
+const pausas = require('../services/pausas');
+
+// Quem abriu pode encerrar o próprio chamado ("resolvido" fica para o técnico avaliar e fechar)
+const MOTIVOS_USUARIO = {
+  resolvido: 'Já foi resolvido',
+  sozinho: 'Resolvi sozinho',
+  engano: 'Aberto por engano',
+  repetido: 'Chamado repetido',
+  nao_preciso: 'Não preciso mais',
+  outro: 'Outro motivo',
+};
+const DIAS_PARA_REABRIR = 3;
+
+// A opção (categoria, urgência ou causa) é do perfil de opções da empresa?
+// perfil undefined = não confere (compatibilidade); null = Padrão.
+const mesmoPerfil = (linha, perfil) => perfil === undefined
+  || String(linha.profile_id ?? '') === String(perfil ?? '');
 
 const router = express.Router();
 // ?token= para links de arquivo (a tag <a>/<img> nao envia Authorization)
@@ -21,6 +48,27 @@ router.use((req, res, next) => {
 });
 router.use(requireAuth);
 
+// Empresa temporaria usada pelos chamados abertos pelo WhatsApp. Enquanto o
+// chamado estiver nela, o encerramento exige que a empresa seja atribuida.
+const EMPRESA_PADRAO_WHATSAPP = 'WhatsApp - não identificado';
+
+function empresaPadraoWhatsApp(ticket) {
+  return !!ticket && !!ticket.via_whatsapp
+    && String(ticket.entity_name || '').trim() === EMPRESA_PADRAO_WHATSAPP;
+}
+
+// Chamado do WhatsApp ainda sem empresa real nao pode ser resolvido/fechado.
+function exigeEmpresaNoEncerramento(ticket) {
+  return empresaPadraoWhatsApp(ticket);
+}
+
+// Quem pode trocar a empresa: triagem, ou o tecnico que assumiu um chamado
+// do WhatsApp ainda na empresa padrao (obrigatorio antes de resolver).
+function podeAtribuirEmpresa(ticket, user) {
+  return canTriage(user, ticket)
+    || (empresaPadraoWhatsApp(ticket) && canWork(user, ticket));
+}
+
 // Storage para anexos de chamados
 const attStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -29,59 +77,225 @@ const attStorage = multer.diskStorage({
     cb(null, dir);
   },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
+    const ext = regrasArquivo.extensaoSegura(file.originalname);
     const base = path.basename(file.originalname, path.extname(file.originalname))
-      .replace(/[^\w\-\u00C0-\u00FF ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'arquivo';
+      .replace(/[^\w\-À-ÿ ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'arquivo';
     cb(null, `${Date.now()}-${crypto.randomBytes(3).toString('hex')}-${base}${ext}`);
   },
 });
 const attUpload = multer({
   storage: attStorage,
   limits: { fileSize: 15 * 1024 * 1024, files: 10 },
-  fileFilter: (req, file, cb) => {
-    const ok = /^(image\/(jpeg|png|webp|gif)|application\/pdf|text\/plain|application\/msword|application\/vnd\.openxmlformats-officedocument\.[\w.]+|application\/vnd\.ms-excel|video\/mp4|audio\/mpeg)$/i.test(file.mimetype);
-    if (ok) cb(null, true);
-    else cb(new Error('Tipo de arquivo não permitido (máx. 15MB)'));
-  },
+  // so fotos, PDF, Word e Excel sem macro (ver server/uploadRules.js)
+  fileFilter: regrasArquivo.fileFilter,
+
 });
 
 const TICKET_SELECT = `
   SELECT t.*,
-         u_req.name AS requester_name, u_req.email AS requester_email,
-         u_asg.name AS assigned_name,
-         e.name AS entity_name,
-         c.name AS category_name,
-         a.name AS asset_name, a.asset_tag,
+         COALESCE(t.solicitante_nome, u_req.name) AS requester_name, u_req.email AS requester_email,
+         u_asg.name AS assigned_name, u_asg.role AS assigned_role,
+         u_req.role AS requester_role, u_req.client_level AS requester_level, (SELECT re.name FROM entities re WHERE re.id = u_req.entity_id) AS requester_entity,
+         u_mod.name AS moderator_name,
+         e.name AS entity_name, e.category_mode,
+         c.name AS category_name, chama_category_path(t.category_id) AS category_path,
+         sc.id AS display_simple_id, sc.name AS simple_category_name, sc.icon AS simple_category_icon,
+         l.name AS location_name, l.code AS location_code,
+         il.name AS impact_name, il.description AS impact_description,
+         rc.name AS resolution_cause_name, u_res.name AS resolved_by_name,
+         a.name AS asset_name, a.asset_tag, a.type AS asset_type, a.status AS asset_status, a.location_id AS asset_location_id,
+         (SELECT alo.name FROM locations alo WHERE alo.id = a.location_id) AS asset_location_name,
          tA.name AS approval_requested_by_name,
-         tB.name AS approval_responded_by_name
+         tB.name AS approval_responded_by_name,
+         COALESCE((SELECT array_agg(w.user_id ORDER BY w.created_at)
+                   FROM ticket_watchers w WHERE w.ticket_id = t.id), '{}') AS watcher_ids,
+         -- ícones da lista de chamados: itens do pedido que ainda não chegaram ao local (a caixinha) e a manutenção aberta (a chave)
+         (SELECT count(*)::int FROM ticket_materials tm WHERE tm.ticket_id = t.id AND tm.status IN ('solicitado','comprado','chegou','rota')) AS entregas_pendentes,
+         (SELECT mt.status FROM manutencoes mt WHERE mt.ticket_id = t.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')
+            ORDER BY mt.id DESC LIMIT 1) AS manut_chamado
   FROM tickets t
   JOIN entities e ON e.id = t.entity_id
   LEFT JOIN users u_req ON u_req.id = t.requester_id
   LEFT JOIN users u_asg ON u_asg.id = t.assigned_user_id
+  LEFT JOIN users u_mod ON u_mod.id = t.assigned_moderator_id
   LEFT JOIN categories c ON c.id = t.category_id
+  LEFT JOIN categories sc ON sc.id = COALESCE(t.simple_category_id, chama_simple_for(t.category_id))
+  LEFT JOIN locations l ON l.id = t.location_id
+  LEFT JOIN impact_levels il ON il.id = t.impact_id
+  LEFT JOIN resolution_causes rc ON rc.id = t.resolution_cause_id
+  LEFT JOIN users u_res ON u_res.id = t.resolved_by_id
   LEFT JOIN assets a ON a.id = t.asset_id
   LEFT JOIN users tA ON tA.id = t.approval_requested_by_id
   LEFT JOIN users tB ON tB.id = t.approval_responded_by_id`;
 
 async function loadTicket(id) {
+  if (!/^\d+$/.test(String(id))) return null;
   const { rows } = await query(`${TICKET_SELECT} WHERE t.id = $1`, [id]);
   return rows[0] || null;
 }
 
-function visible(ticket, user) {
-  if (user.role === 'admin' || user.role === 'technician') return true;
-  if (user.role === 'client') {
-    if ((user.client_level || 1) === 2) return ticket.entity_id === user.entity_id;
-    return ticket.requester_id === user.id;
+// Categoria exibida para quem esta vendo o chamado:
+// usuarios de empresa no modo simples veem a categoria simples (ex.: "Internet ou rede");
+// a equipe ve a categoria complexa completa (ex.: "Rede > Problemas de conexão > DNS").
+function decorate(ticket, user) {
+  // quem faz triagem ou ve todas as empresas ve a categoria complexa (detalhada)
+  const simpleView = !(seesAll(user) || has(user, 'ticket.triage'))
+    && ticket.category_mode === 'simple' && ticket.simple_category_name;
+  const out = { ...ticket };
+  // telefone de quem pediu pelo SGO: dado pessoal, só a equipe de TI vê
+  if (!canInternal(user)) delete out.solicitante_contato;
+  if (!has(user, 'ticket.rating')) {
+    // a nota dada ao usuario e a causa sao informacoes internas da equipe
+    delete out.requester_rating;
+    delete out.requester_rating_comment;
+    delete out.requester_rating_criteria;
+    delete out.resolution_cause_id;
+    delete out.resolution_cause_name;
   }
-  return false;
+  return {
+    ...out,
+    // numeração simples: "#16" (o número antigo, ex. 2026-00016, fica em numero_antigo)
+    number: `#${ticket.id}`,
+    numero_antigo: ticket.number,
+    approval: notify.APPROVAL_LABELS[ticket.approval_status],
+    display_category: simpleView
+      ? `${ticket.simple_category_icon ? ticket.simple_category_icon + ' ' : ''}${ticket.simple_category_name}`
+      : (ticket.category_path || ticket.category_name || null),
+  };
+}
+
+async function addHistory(ticketId, userId, action, oldValue = null, newValue = null) {
+  await query(
+    `INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [ticketId, userId || null, action,
+      oldValue === null || oldValue === undefined ? null : String(oldValue),
+      newValue === null || newValue === undefined ? null : String(newValue)]);
+}
+
+function emitUpdate(ticket, s) {
+  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:update', s);
+  realtime.emitToUsers([ticket.requester_id, ticket.assigned_user_id]
+    .filter(Boolean), 'ticket:update', s);
+  if (ticket.entity_id) realtime.emitToEntities([ticket.entity_id], 'ticket:update', s);
+}
+
+// Quem coordena (Administrador Mestre ou Moderador da ORCIM) vira o moderador do chamado ao fazer a triagem.
+//   O Técnico também faz triagem, mas não vira o moderador; o Gestor (empresa cliente) não faz triagem (02/12/2026)
+async function claimModerator(ticket, user) {
+  if (!ticket.assigned_moderator_id && (isModerator(user) || isMaster(user))) {
+    await query('UPDATE tickets SET assigned_moderator_id = $1 WHERE id = $2', [user.id, ticket.id]);
+    await addHistory(ticket.id, user.id, 'moderator', null, user.name);
+  }
+}
+
+// ----------------------------- validacoes -----------------------------
+
+// Resolve a categoria: aceita uma simples (grava na complexa correspondente)
+// ou uma complexa. Retorna { category_id, simple_category_id } ou { error }.
+async function resolveCategory(categoryId, simpleCategoryId, perfil) {
+  const id = simpleCategoryId || categoryId;
+  if (!id) return { category_id: null, simple_category_id: null };
+  const { rows } = await query('SELECT id, kind, maps_to_id, active, profile_id FROM categories WHERE id = $1', [id]);
+  if (!rows.length || !rows[0].active) return { error: 'Categoria inválida.' };
+  const c = rows[0];
+  if (!mesmoPerfil(c, perfil)) return { error: 'Essa categoria não é do perfil de opções desta empresa.' };
+  // Só categorias simples: o chamado grava direto na simples escolhida
+  if (c.kind === 'simple') return { category_id: c.id, simple_category_id: c.id };
+  return { category_id: c.id, simple_category_id: null };
+}
+
+async function resolveImpact(impactId, perfil) {
+  if (!impactId) return null;
+  const { rows } = await query('SELECT id, name, priority, profile_id FROM impact_levels WHERE id = $1 AND active', [impactId]);
+  if (!rows.length || !mesmoPerfil(rows[0], perfil)) return null;
+  return rows[0];
+}
+
+async function resolveLocation(locationId, entityId) {
+  const { rows } = await query('SELECT id, name, entity_id, active FROM locations WHERE id = $1', [locationId]);
+  if (!rows.length || !rows[0].active) return { error: 'Localização inválida.' };
+  if (String(rows[0].entity_id) !== String(entityId)) return { error: 'A localização não pertence à empresa do chamado.' };
+  return { location: rows[0] };
+}
+
+function validDate(v) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(v));
+}
+
+// ----------------------------- encerramento -----------------------------
+const EQUIPMENT_ACTIONS = {
+  repaired: 'Reparado / consertado no local',
+  adjusted: 'Configurado / ajustado (sem troca de peça)',
+  part_replaced: 'Peça trocada',
+  replaced: 'Equipamento substituído por outro',
+  sent_external: 'Enviado para manutenção externa',
+  no_change: 'Nenhuma alteração no equipamento',
+  discarded: 'Equipamento descartado / sem conserto',
+  no_equipment: 'Não envolveu equipamento',
+};
+
+// Formulario de encerramento: o que aconteceu, causa, acao no equipamento e nota do usuario
+async function readResolution(body = {}, perfil) {
+  // A causa e sempre obrigatoria
+  const causeId = body.resolution_cause_id;
+  if (!causeId || !/^\d+$/.test(String(causeId))) return { error: 'Escolha a causa do problema.' };
+  const c = await query('SELECT id, name, profile_id, neutral FROM resolution_causes WHERE id = $1 AND active', [causeId]);
+  if (!c.rows.length || !mesmoPerfil(c.rows[0], perfil)) return { error: 'Causa inválida.' };
+  const cause = c.rows[0];
+  let notes = String(body.resolution_notes || body.comment || '').trim();
+  let action = String(body.equipment_action || '');
+  // nota: checklist de 5 itens (cada "sim" = 1 estrela); sem checklist, aceita a nota direta
+  let rating = body.requester_rating;
+  let criterios = null;
+  if (body.requester_rating_criteria !== undefined && body.requester_rating_criteria !== null) {
+    const c = avaliacao.lerChecklist(body.requester_rating_criteria);
+    if (c.error) return { error: c.error };
+    criterios = c.criterios; rating = c.nota;
+  }
+  const semNota = rating === undefined || rating === null || rating === '';
+  const ratingComment = String(body.requester_rating_comment || '').trim() || null;
+
+  // Causa neutra (aberto por engano, duplicado...): o resto e opcional
+  if (cause.neutral) {
+    if (!notes) notes = `Encerrado sem atendimento: ${cause.name}.`;
+    if (!EQUIPMENT_ACTIONS[action]) action = 'no_equipment';
+    if (!semNota && !/^[0-5]$/.test(String(rating))) return { error: 'A nota vai de 0 a 5 estrelas.' };
+    return { notes, cause, action, rating: semNota ? null : parseInt(rating, 10), ratingComment, criterios: semNota ? null : criterios };
+  }
+
+  if (notes.length < 5) return { error: 'Descreva o que aconteceu e o que foi feito.' };
+  if (!EQUIPMENT_ACTIONS[action]) return { error: 'Informe o que aconteceu com o equipamento.' };
+  if (semNota || !/^[0-5]$/.test(String(rating))) {
+    return { error: 'Dê uma nota de 0 a 5 estrelas para o usuário.' };
+  }
+  return { notes, cause, action, rating: parseInt(rating, 10), ratingComment, criterios };
+}
+
+async function saveResolution(ticket, user, r) {
+  await query(
+    `UPDATE tickets SET resolution_notes = $2, resolution_cause_id = $3, equipment_action = $4,
+            requester_rating = $5, requester_rating_comment = $6, resolved_by_id = $7,
+            requester_rating_criteria = $8, awaiting_evaluation = FALSE
+     WHERE id = $1`,
+    [ticket.id, r.notes, r.cause.id, r.action, r.rating, r.ratingComment, user.id, r.criterios ? JSON.stringify(r.criterios) : null]);
+  await addHistory(ticket.id, user.id, 'resolution', null, `${r.cause.name} · ${EQUIPMENT_ACTIONS[r.action]}`);
+  // registra no historico de manutencoes do equipamento vinculado
+  if (ticket.asset_id && !['no_change', 'no_equipment'].includes(r.action)) {
+    await query(
+      `INSERT INTO asset_maintenances (asset_id, description, created_by) VALUES ($1, $2, $3)`,
+      [ticket.asset_id, `${ticket.number}: ${EQUIPMENT_ACTIONS[r.action]} — ${r.notes}`, user.id]).catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------------
 // Lista de chamados (painel, filtros e portal do cliente)
 // ---------------------------------------------------------------------
 router.get('/', async (req, res) => {
-  const { status, priority, entity_id, assigned, requester, q, limit } = req.query;
+  const {
+    status, priority, entity_id, assigned, requester, q, limit,
+    watching, location_id, impact_id, category_id,
+  } = req.query;
   const scope = scopeConditions(req.user, 1);
   const conds = [];
   const params = [...scope.params];
@@ -98,40 +312,373 @@ router.get('/', async (req, res) => {
   else if (status && /^\d+$/.test(status)) frag(`t.status = ?`, parseInt(status, 10));
 
   if (priority && /^\d+$/.test(priority)) frag(`t.priority = ?`, parseInt(priority, 10));
+  if (impact_id && /^\d+$/.test(impact_id)) frag(`t.impact_id = ?`, impact_id);
   if (entity_id && /^\d+$/.test(entity_id)) frag(`t.entity_id = ?`, parseInt(entity_id, 10));
-  if (assigned === 'me' && req.user.role !== 'client') frag(`t.assigned_user_id = ?`, req.user.id);
+  if (location_id && /^\d+$/.test(location_id)) frag(`t.location_id = ?`, location_id);
+  if (category_id && /^\d+$/.test(category_id)) {
+    // inclui as subcategorias
+    frag(`t.category_id IN (WITH RECURSIVE d AS (SELECT id FROM categories WHERE id = ?
+           UNION ALL SELECT c.id FROM categories c JOIN d ON c.parent_id = d.id) SELECT id FROM d)`, category_id);
+  }
+  if (assigned === 'me') frag(`t.assigned_user_id = ?`, req.user.id);
   else if (assigned && /^\d+$/.test(assigned)) frag(`t.assigned_user_id = ?`, parseInt(assigned, 10));
   else if (assigned === 'none') frag(`t.assigned_user_id IS NULL`, []);
   if (requester === 'me') frag(`t.requester_id = ?`, req.user.id);
   else if (requester && /^\d+$/.test(requester)) frag(`t.requester_id = ?`, parseInt(requester, 10));
-  if (q) frag(`(t.title ILIKE ? OR t.description ILIKE ? OR t.number ILIKE ?)`,
-    [`%${q}%`, `%${q}%`, `%${q}%`]);
+  // "Meus chamados": os que eu abri e os que estao comigo (tecnico)
+  if (req.query.mine === 'me') frag(`(t.requester_id = ? OR t.assigned_user_id = ?)`, [req.user.id, req.user.id]);
+  if (watching === 'me') frag('FALSE', []); // observadores foram tirados do sistema
+  if (q && /^#?\d+$/.test(String(q).trim())) {
+    frag(`(t.id = ? OR t.number ILIKE ?)`, [parseInt(String(q).replace('#', ''), 10), `%${String(q).replace('#', '')}%`]);
+  } else if (q) {
+    frag(`(t.title ILIKE ? OR t.description ILIKE ? OR t.number ILIKE ?)`,
+      [`%${q}%`, `%${q}%`, `%${q}%`]);
+  }
 
-  const where = ['TRUE', ...conds].length > 1 ? ['TRUE', ...conds].join(' AND ') : 'TRUE';
+  const where = ['TRUE', ...conds].join(' AND ');
   const lim = Math.min(parseInt(limit, 10) || 200, 500);
   const { rows } = await query(
-    `${TICKET_SELECT} WHERE (${where}) ${scope.sql ? 'AND ' + scope.sql : ''} ORDER BY t.updated_at DESC LIMIT ${lim}`, params);
-  res.json(rows.map((r) => ({
-    ...r, approval: notify.APPROVAL_LABELS[r.approval_status],
-  })));
+    `${TICKET_SELECT} WHERE (${where}) ${scope.sql ? 'AND ' + scope.sql : ''}
+     ORDER BY ${req.query.sort === 'number' ? 't.id DESC' : 't.updated_at DESC'} LIMIT ${lim}`, params);
+  res.json(rows.map((r) => decorate(r, req.user)));
+});
+
+// ---------------------------------------------------------------------
+// Calendario (data em que o solicitante precisa do chamado resolvido)
+// ---------------------------------------------------------------------
+function rangeFrom(req) {
+  const { from, to } = req.query;
+  if (!validDate(from) || !validDate(to)) return null;
+  const days = (Date.parse(to) - Date.parse(from)) / 86400000;
+  if (days < 0 || days > 62) return null;
+  return [from, to];
+}
+
+// Carga por dia, para o calendario de "Novo chamado": quantos chamados ainda
+// nao resolvidos (de todas as empresas) precisam ficar prontos em cada dia.
+// So numeros: nenhum detalhe dos chamados de outras pessoas.
+router.get('/calendar/load', async (req, res) => {
+  const range = rangeFrom(req);
+  if (!range) return res.status(422).json({ error: 'Período inválido.' });
+  const { rows } = await query(
+    `SELECT to_char(needed_by, 'YYYY-MM-DD') AS day, count(*)::int AS n
+     FROM tickets WHERE needed_by BETWEEN $1 AND $2 AND status IN (1,2,3,4)
+     GROUP BY 1`, range);
+  const out = {};
+  rows.forEach((r) => { out[r.day] = r.n; });
+  res.json(out);
+});
+
+// Chamados que o usuario ve, pela data de necessidade (painel)
+// ---------------------------------------------------------------------
+// Em atendimento: o chamado que o técnico (ou o Administrador Mestre) está atendendo agora.
+//   GET  /tickets/atendimento          -> o meu atual + os meus chamados em aberto (por urgência)
+//   POST /tickets/:id/atender          -> passa a atender este (troca o anterior)
+//   POST /tickets/atendimento/parar    -> para de atender (pausa)
+// Começar a atender um chamado Novo/Atribuído muda o status para "Em andamento".
+// Ao resolver, fechar, cancelar ou trocar o técnico, o "em atendimento" é limpo sozinho.
+// ---------------------------------------------------------------------
+const podeAtender = (u) => isMaster(u) || has(u, 'ticket.work');
+
+router.get('/atendimento', async (req, res) => {
+  const u = req.user;
+  if (!podeAtender(u)) return res.json({ pode: false, atual: null, meus: [] });
+  const me = await query('SELECT working_ticket_id, working_since FROM users WHERE id = $1', [u.id]);
+  const atualId = me.rows[0]?.working_ticket_id || null;
+  const { rows } = await query(
+    `${TICKET_SELECT} WHERE t.assigned_user_id = $1 AND t.status NOT IN (5,6,7)
+     ORDER BY t.priority DESC, t.needed_by NULLS LAST, t.created_at`, [u.id]);
+  let atual = atualId ? rows.find((r) => String(r.id) === String(atualId)) : null;
+  if (atualId && !atual) {
+    const t = await loadTicket(atualId);
+    atual = t && ![5, 6, 7].includes(t.status) && canViewTicket(u, t) ? t : null;
+    if (!atual) await query('UPDATE users SET working_ticket_id = NULL, working_since = NULL WHERE id = $1', [u.id]);
+  }
+  res.json({
+    pode: true,
+    desde: atual ? me.rows[0].working_since : null,
+    atual: atual ? decorate(atual, u) : null,
+    meus: rows.map((r) => decorate(r, u)),
+  });
+});
+
+router.post('/atendimento/parar', async (req, res) => {
+  await query('UPDATE users SET working_ticket_id = NULL, working_since = NULL WHERE id = $1', [req.user.id]);
+  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'equipe:atendimento', { user_id: req.user.id });
+  res.json({ ok: true });
+});
+
+router.post('/:id/atender', async (req, res) => {
+  const u = req.user;
+  if (!podeAtender(u)) return res.status(403).json({ error: 'Seu perfil não atende chamados.' });
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if ([5, 6, 7].includes(ticket.status)) return res.status(422).json({ error: 'Este chamado já foi resolvido, fechado ou cancelado.' });
+  // só o técnico do chamado (o Administrador Mestre pode atender qualquer um que esteja com ele)
+  if (String(ticket.assigned_user_id || '') !== String(u.id)) {
+    return res.status(422).json({ error: 'Só dá para atender um chamado que está com você. Assuma ou peça a atribuição antes.' });
+  }
+  await query('UPDATE users SET working_ticket_id = $1, working_since = now() WHERE id = $2', [ticket.id, u.id]);
+  if ([1, 2].includes(ticket.status)) {
+    await query('UPDATE tickets SET status = 3 WHERE id = $1', [ticket.id]);
+    await query('INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id) VALUES ($1, $2, 3, $3)',
+      [ticket.id, ticket.status, u.id]);
+    await addHistory(ticket.id, u.id, 'status', notify.STATUS_LABELS[ticket.status], notify.STATUS_LABELS[3]);
+    await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content, new_status) VALUES ($1, $2, 'system', $3, 3)`,
+      [ticket.id, u.id, `${u.name} começou a atender o chamado.`]);
+  }
+  const updated = await loadTicket(ticket.id);
+  emitUpdate(updated, await notify.summary(updated));
+  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'equipe:atendimento', { user_id: u.id, ticket_id: ticket.id });
+  res.json({ ok: true, ticket: decorate(updated, u) });
+});
+
+// Ultimos comentarios de varios chamados (previa no calendario: passar o mouse num dia).
+// So chamados que a pessoa pode ver; notas internas so para quem pode le-las.
+router.get('/comments-preview', async (req, res) => {
+  const ids = String(req.query.ids || '').split(',').filter((x) => /^\d+$/.test(x)).slice(0, 500).map(Number);
+  if (!ids.length) return res.json({});
+  const scope = scopeConditions(req.user, 2);
+  const kinds = canInternal(req.user) ? "'comment','note','internal'" : "'comment','note'";
+  const { rows } = await query(
+    `SELECT ticket_id, quem, texto, quando FROM (
+       SELECT m.ticket_id, u.name AS quem, m.content AS texto, m.created_at AS quando,
+              row_number() OVER (PARTITION BY m.ticket_id ORDER BY m.created_at DESC) AS n
+       FROM ticket_messages m
+       JOIN users u ON u.id = m.user_id
+       JOIN tickets t ON t.id = m.ticket_id
+       WHERE m.ticket_id = ANY($1::bigint[]) AND m.kind IN (${kinds})
+       ${scope.sql ? 'AND ' + scope.sql : ''}
+     ) x WHERE n <= 3 ORDER BY ticket_id, quando DESC`, [ids, ...scope.params]);
+  const out = {};
+  rows.forEach((r) => { (out[r.ticket_id] = out[r.ticket_id] || []).push({ quem: r.quem, texto: r.texto, quando: r.quando }); });
+  res.json(out);
+});
+
+router.get('/calendar', async (req, res) => {
+  const range = rangeFrom(req);
+  if (!range) return res.status(422).json({ error: 'Período inválido.' });
+  const scope = scopeConditions(req.user, 3);
+  const params = [...range, ...scope.params];
+  const conds = ['t.needed_by IS NOT NULL', 't.status NOT IN (7)'];
+  if (req.query.entity_id && /^\d+$/.test(req.query.entity_id)) {
+    params.push(parseInt(req.query.entity_id, 10)); conds.push(`t.entity_id = $${params.length}`);
+  }
+  const scopeSql = scope.sql ? `AND ${scope.sql}` : '';
+  const { rows } = await query(
+    `${TICKET_SELECT} WHERE ${conds.join(' AND ')}
+       AND ((t.needed_by BETWEEN $1 AND $2) OR (t.needed_by < $1 AND t.status IN (1,2,3,4) AND $1 <= CURRENT_DATE))
+       ${scopeSql}
+     ORDER BY t.needed_by, t.priority DESC LIMIT 1000`, params);
+  res.json(rows.map((r) => decorate(r, req.user)));
 });
 
 // ---------------------------------------------------------------------
 // Abertura de chamado
 // ---------------------------------------------------------------------
-router.post('/', async (req, res) => {
-  const { title, description, category_id, priority, entity_id, due_at, asset_id } = req.body || {};
-  if (!title || !description) {
-    return res.status(422).json({ error: 'Título e descrição são obrigatórios.' });
+// Equipamento (com etiqueta): tem etiqueta, ou é contado por unidade e não é periférico nem consumível
+const CONSUMIVEL_NOME = /(toner|cartucho|tinta|cilindro|drum|papel|bobina|etiqueta|pilha|bateria|fita|refil)/i;
+const ehEquipamento = (a) => !!a.asset_tag || (a.controle !== 'quantidade' && !['periferico', 'consumivel'].includes(InvCat.grupo(a.type)) && !CONSUMIVEL_NOME.test(a.name || ''));
+
+// Abrir chamado: o mesmo caminho para a tela e para a integração do SGO (publicoSgo.js chama criarChamado)
+// WhatsApp com DDD: só os números do celular, sem o 55 do Brasil ('' = vazio; false = sem o DDD ou incompleto).
+//   Sempre 11 números, como (31) 9xxxx-xxxx. O mesmo do ui.js
+function zapDigitos(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 13 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 12 && d.startsWith('0')) d = d.slice(1);
+  return /^[1-9][1-9]9\d{8}$/.test(d) ? d : false;
+}
+
+async function criarChamado(req, res) {
+  const {
+    title, category_id, simple_category_id, priority, entity_id, due_at, asset_id,
+    impact_id, needed_by, location_id, materials,
+  } = req.body || {};
+  // Pedido de material: itens da lista (o texto vira opcional)
+  //   cada linha pode trazer a metragem (cabos) e a impressora (toner / cilindro); o mesmo material pode vir
+  //   em mais de uma linha (ex.: 2 cabos de 3 m e 1 de 10 m)
+  const itensPedidos = Array.isArray(materials)
+    ? materials.map((m) => {
+      const met = Number(String(m.metragem ?? '').replace(',', '.'));
+      const imp = String(m.para_asset_id ?? '');
+      return { id: parseInt(m.material_id, 10), qtd: parseInt(m.quantity, 10),
+        metragem: Number.isFinite(met) && met > 0 && met <= 300 ? Math.round(met * 10) / 10 : null,
+        para_asset_id: /^\d+$/.test(imp) ? imp : null, impNaoSei: imp === 'nao_sei' };
+    }).filter((m) => m.id > 0 && m.qtd > 0 && m.qtd <= 999).slice(0, 60)
+    : [];
+  let description = req.body?.description;
+  let materiaisOk = [];
+  if (itensPedidos.length) {
+    const { rows } = await query('SELECT id, name, unit, tipo, asset_type FROM materials WHERE active AND id = ANY($1::bigint[])',
+      [itensPedidos.map((m) => m.id)]);
+    const mapa = new Map(rows.map((r) => [r.id, r]));
+    materiaisOk = itensPedidos.filter((m) => mapa.has(String(m.id)) || mapa.has(m.id))
+      .map((m) => ({ ...(mapa.get(String(m.id)) || mapa.get(m.id)), qtd: m.qtd, metragem: m.metragem, para_asset_id: m.para_asset_id, impNaoSei: m.impNaoSei }));
+  }
+  // o texto do detalhe (a impressora entra depois de conferir que é da empresa do chamado)
+  const detalheDe = (m, imp) => [m.metragem ? `${String(m.metragem).replace('.', ',')} m` : '',
+    imp ? `impressora ${imp.asset_tag ? `${imp.asset_tag} · ` : ''}${imp.name}${imp.model && !String(imp.name).includes(imp.model) ? ` ${imp.model}` : ''}`
+      : m.impNaoSei ? 'impressora: não sei qual (a TI confere)' : ''].filter(Boolean).join(' · ') || null;
+  materiaisOk.forEach((m) => { m.detalhe = detalheDe(m, null); });
+  // itens que a pessoa não achou na lista e sugeriu (a ORCIM cadastra o material e ele entra no pedido)
+  const TIPOS_MAT = ['consumivel', 'periferico', 'equipamento'];
+  const sugestoes = Array.isArray(req.body?.sugestoes) ? req.body.sugestoes.slice(0, 10).map((s) => ({
+    name: String(s?.name || '').trim().slice(0, 120), qtd: Math.min(999, Math.max(1, parseInt(s?.quantity, 10) || 1)),
+    tipo: TIPOS_MAT.includes(String(s?.tipo)) ? String(s.tipo) : null,
+  })).filter((s) => s.name) : [];
+  if (materiaisOk.length || sugestoes.length) {
+    const NOME_TIPO = { consumivel: 'consumível', periferico: 'periférico', equipamento: 'equipamento' };
+    const lista = [
+      ...materiaisOk.map((m) => `- ${m.qtd} ${m.unit || 'un'} · ${m.name}${m.detalhe ? ` — ${m.detalhe}` : ''} (${NOME_TIPO[m.tipo] || 'periférico'})`),
+      ...sugestoes.map((s) => `- ${s.qtd} un · ${s.name} (sugestão: ainda não está na lista${s.tipo ? `; ${NOME_TIPO[s.tipo]}` : ''})`),
+    ].join('\n');
+    const obs = String(description || '').trim();
+    description = `Requisição de materiais:\n${lista}${obs ? `\n\nObservações: ${obs}` : ''}`;
+  }
+  const obsOriginal = String(req.body?.description || '').trim();
+  if (!description || !String(description).trim()) {
+    const cid = parseInt(simple_category_id || category_id, 10);
+    const mat = cid ? (await query('SELECT is_material FROM categories WHERE id = $1', [cid])).rows[0] : null;
+    return res.status(422).json({ error: mat?.is_material ? 'Escolha pelo menos um material da lista.' : 'Conte o que está acontecendo.' });
   }
   const user = req.user;
+  if (!has(user, 'ticket.create')) return res.status(403).json({ error: 'Seu perfil não pode abrir chamados.' });
+  // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
+  //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
+  const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null;
+  const contatoZap = zapDigitos(req.body?.contato_whatsapp);
+  if (contatoZap === false) return res.status(422).json({ error: 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.' });
 
+  // Empresa do chamado: a equipe escolhe; os demais abrem para a propria empresa
+  // (o gestor pode escolher entre as empresas que acompanha)
   let entId = entity_id || null;
-  if (user.role === 'client') entId = user.entity_id;
-  if (!entId) return res.status(422).json({ error: 'Informe a entidade do chamado.' });
+  if (!seesAll(user)) {
+    entId = entId && canAccessEntity(user, entId) ? entId : user.entity_id;
+  }
+  if (!entId) return res.status(422).json({ error: 'Informe a empresa do chamado.' });
+  // impressora do toner / cilindro: só vale uma impressora da empresa do chamado
+  const idsImp = [...new Set(materiaisOk.map((m) => m.para_asset_id).filter(Boolean))];
+  if (idsImp.length) {
+    const imps = (await query('SELECT id, name, asset_tag, model FROM assets WHERE id = ANY($1::bigint[]) AND entity_id = $2', [idsImp, entId])).rows;
+    const porId = new Map(imps.map((a) => [String(a.id), a]));
+    materiaisOk.forEach((m) => {
+      const a = m.para_asset_id ? porId.get(String(m.para_asset_id)) : null;
+      if (!a) m.para_asset_id = null;
+      m.detalhe = detalheDe(m, a);
+    });
+    const NOME_TIPO2 = { consumivel: 'consumível', periferico: 'periférico', equipamento: 'equipamento' };
+    const linhas = description.split('\n');
+    const ini = linhas.indexOf('Requisição de materiais:');
+    if (ini >= 0) {
+      materiaisOk.forEach((m, i) => { linhas[ini + 1 + i] = `- ${m.qtd} ${m.unit || 'un'} · ${m.name}${m.detalhe ? ` — ${m.detalhe}` : ''} (${NOME_TIPO2[m.tipo] || 'periférico'})`; });
+      description = linhas.join('\n');
+    }
+  }
+  void obsOriginal;
+
+  // Categoria (obrigatoria), do perfil de opções da empresa
+  const perfilEnt = await perfilDaEmpresa(entId);
+  const cat = await resolveCategory(category_id, simple_category_id, perfilEnt);
+  if (cat.error) return res.status(422).json({ error: cat.error });
+  if (!cat.category_id) return res.status(422).json({ error: 'Escolha a categoria do chamado.' });
+  const catFlags = (await query('SELECT is_material, requires_asset, is_manutencao FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0] || {};
+  if (catFlags.is_material && !materiaisOk.length && !sugestoes.length) {
+    return res.status(422).json({ error: 'Escolha pelo menos um material da lista.' });
+  }
+  // Categoria de manutenção: precisa dizer qual equipamento (ou "não se aplica" / "não encontrei a etiqueta")
+  const escolhaEquip = String(req.body?.asset_escolha || '');
+  let assetPendente = false; let assetNaoAplica = false;
+  // Solicitar manutenção: só equipamento com etiqueta (periféricos e consumíveis não entram).
+  //   Vale o equipamento do local ou o que está com a própria pessoa (ex.: notebook de quem roda os postos).
+  let manutAsset = null;
+  if (catFlags.is_manutencao) {
+    const a = /^\d+$/.test(String(asset_id || '')) ? (await query('SELECT id, name, asset_tag, status, entity_id, location_id, controle, type, responsible_user_id FROM assets WHERE id = $1', [asset_id])).rows[0] : null;
+    if (!a) return res.status(422).json({ error: 'Escolha o equipamento que precisa de manutenção.', asset_obrigatorio: true });
+    if (!ehEquipamento(a)) return res.status(422).json({ error: 'Só equipamentos com etiqueta (computador, notebook, impressora...) entram em manutenção. Periféricos e consumíveis você pede em Requisição de materiais.' });
+    if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse equipamento não está em uso (descartado, extraviado ou ainda não chegou).' });
+    const fixo = localFixo(user);
+    if (fixo !== null && String(a.location_id || '') !== String(fixo) && String(a.responsible_user_id || '') !== String(user.id)) {
+      return res.status(403).json({ error: 'Você só pede manutenção dos equipamentos do seu local ou que estão com você.' });
+    }
+    const aberta = (await query(`SELECT id FROM manutencoes WHERE asset_id = $1 AND status NOT IN ('devolvida','sem_conserto','cancelada')`, [a.id])).rows[0];
+    if (aberta) return res.status(409).json({ error: 'Esse equipamento já está em manutenção. Acompanhe em Itens em manutenção.', manutencao_id: aberta.id });
+    manutAsset = a;
+  }
+  if (catFlags.requires_asset && !catFlags.is_manutencao && !asset_id) {
+    if (escolhaEquip === 'nao_encontrei') assetPendente = true;
+    else if (escolhaEquip === 'nao_aplica') assetNaoAplica = true;
+    else return res.status(422).json({ error: 'Escolha qual é o equipamento (ou "Não se aplica" / "Não encontrei a etiqueta").', asset_obrigatorio: true });
+  }
+
+  // Urgencia (obrigatoria). Compatibilidade: se vier so a prioridade antiga, converte.
+  let impact = await resolveImpact(impact_id, perfilEnt);
+  if (!impact && priority) {
+    const { rows } = await query(
+      `SELECT id, name, priority FROM impact_levels
+       WHERE active AND priority = $1 AND COALESCE(profile_id, 0) = COALESCE($2::bigint, 0)
+       ORDER BY sort_order LIMIT 1`,
+      [Math.min(Math.max(parseInt(priority, 10) || 2, 1), 4), perfilEnt]);
+    impact = rows[0] || null;
+  }
+  if (!impact) return res.status(422).json({ error: 'Informe se isso está afetando a operação (urgência).' });
+
+  // Localizacao: informada, ou o posto do usuario; obrigatoria se a empresa tem postos
+  let locId = location_id || null;
+  if (!locId && user.location_id && String(user.entity_id) === String(entId)) locId = user.location_id;
+  if (locId) {
+    const loc = await resolveLocation(locId, entId);
+    if (loc.error) return res.status(422).json({ error: loc.error });
+  } else if (!req.semLocalOk) { // a integração do SGO abre o "chamado perdido" sem local (o CNPJ não bateu): a TI escolhe depois
+    const { rows } = await query('SELECT 1 FROM locations WHERE entity_id = $1 AND active LIMIT 1', [entId]);
+    if (rows.length) return res.status(422).json({ error: 'Informe onde está acontecendo (localização).' });
+  }
+
+  // (03/12/2026) Requisição de materiais: quem é de um local (perfil Usuário com local no cadastro) só pede itens
+  //   para entrega no próprio local. O gestor (sem local fixo) e a equipe da TI pedem para qualquer local da empresa.
+  const fixoPedido = catFlags.is_material ? localFixo(user) : null;
+  if (fixoPedido) {
+    if (locId && String(locId) !== String(fixoPedido)) {
+      return res.status(403).json({ error: 'Você só pode pedir itens para entrega no seu local. Para outro local, peça ao gestor.' });
+    }
+    if (!locId && String(user.entity_id) === String(entId)) locId = fixoPedido;
+  }
+  // requisição: para quem é (o local do chamado, a própria pessoa, outra pessoa ou outro local)
+  const dp = req.body && typeof req.body.destino_pedido === 'object' && req.body.destino_pedido ? req.body.destino_pedido : {};
+  if (fixoPedido && dp.tipo && !['local', 'eu'].includes(dp.tipo)) {
+    return res.status(403).json({ error: 'Você só pode pedir itens para entrega no seu local.' });
+  }
+  let paraLoc = null; let paraUid = null; let paraNome = null;
+  if (catFlags.is_material && dp.tipo && dp.tipo !== 'local') {
+    if (dp.tipo === 'outro_local') {
+      const l = /^\d+$/.test(String(dp.location_id || '')) ? (await query('SELECT id FROM locations WHERE id = $1 AND entity_id = $2 AND active', [dp.location_id, entId])).rows[0] : null;
+      if (!l) return res.status(422).json({ error: 'Escolha para qual local vai o pedido.' });
+      paraLoc = l.id;
+    } else if (dp.tipo === 'eu' || dp.tipo === 'pessoa') {
+      const uid = dp.tipo === 'eu' ? user.id : dp.user_id;
+      if (uid && /^\d+$/.test(String(uid))) {
+        const p = (await query(`SELECT u.id, u.location_id, (u.entity_id = $2 OR EXISTS (SELECT 1 FROM user_entities ue WHERE ue.user_id = u.id AND ue.entity_id = $2)) AS da_empresa
+                                FROM users u WHERE u.id = $1 AND u.active`, [uid, entId])).rows[0];
+        if (!p || (dp.tipo === 'pessoa' && !p.da_empresa)) return res.status(422).json({ error: 'Essa pessoa não é da empresa do chamado.' });
+        paraUid = p.id;
+        // o item vai até o local da pessoa (para a rota); na entrega fica com ela
+        if (p.location_id && p.da_empresa && (await query('SELECT 1 FROM locations WHERE id = $1 AND entity_id = $2', [p.location_id, entId])).rows.length) paraLoc = p.location_id;
+      } else if (dp.tipo === 'pessoa' && String(dp.nome || '').trim()) paraNome = String(dp.nome).trim().slice(0, 120);
+      else return res.status(422).json({ error: 'Diga para quem é o pedido.' });
+    } else return res.status(422).json({ error: 'Destino do pedido inválido.' });
+  }
+
+  // Data de necessidade e opcional ("sem pressa" = sem data)
+  if (needed_by) {
+    if (!validDate(needed_by)) return res.status(422).json({ error: 'Data de necessidade inválida.' });
+    if (String(needed_by) < new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)) {
+      return res.status(422).json({ error: 'A data de necessidade não pode ser no passado.' });
+    }
+  }
 
   // SLA da entidade: se não informado, usa dias/horas da entidade
-  let finalDueAt = due_at || null;
+  let finalDueAt = ((seesAll(user) || has(user, 'ticket.triage')) && due_at) || null;
   if (!finalDueAt) {
     try {
       const ent = await query('SELECT sla_days, sla_hours FROM entities WHERE id = $1', [entId]);
@@ -154,22 +701,30 @@ router.post('/', async (req, res) => {
     if (String(a.rows[0].entity_id) !== String(entId)) return res.status(422).json({ error: 'Ativo não pertence à entidade do chamado' });
     finalAssetId = asset_id;
   }
+  // Titulo opcional: sem titulo, usa a categoria + o inicio da descricao
+  let finalTitle = String(title || '').trim().slice(0, 200);
+  if (!finalTitle) {
+    const { rows: cn } = await query('SELECT name FROM categories WHERE id = $1',
+      [cat.simple_category_id || cat.category_id]);
+    const first = materiaisOk.length
+      ? materiaisOk.map((m) => `${m.qtd}x ${m.name}`).join(', ')
+      : String(description).trim().split(/\r?\n/)[0];
+    finalTitle = `${cn[0] ? cn[0].name + ': ' : ''}${first.length > 70 ? first.slice(0, 70) + '…' : first}`.slice(0, 200);
+  }
   try {
     const { rows } = await query(
-      `INSERT INTO tickets (title, description, category_id, entity_id, requester_id,
-                            priority, due_at, asset_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO tickets (title, description, category_id, simple_category_id, entity_id, requester_id,
+                            priority, impact_id, due_at, asset_id, location_id, needed_by, contato_nome, contato_whatsapp)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING id`, [
-        String(title).slice(0, 200), String(description), category_id || null,
-        entId, user.id,
-        Math.min(Math.max(parseInt(priority, 10) || 2, 1), 4),
-        finalDueAt,
-        finalAssetId,
+        finalTitle, String(description), cat.category_id, cat.simple_category_id,
+        entId, user.id, impact.priority, impact.id,
+        finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null,
       ]);
     const ticketId = rows[0].id;
-    const num = (await query(
-      `UPDATE tickets SET number = 'CH-' || to_char(created_at,'YYYY') || '-' || lpad(id::text,5,'0')
-       WHERE id = $1 RETURNING number`, [ticketId])).rows[0].number;
+    await query(
+      `UPDATE tickets SET number = to_char(created_at,'YYYY') || '-' || lpad(id::text,5,'0')
+       WHERE id = $1 RETURNING number`, [ticketId]);
 
     await query(
       `INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id)
@@ -177,15 +732,65 @@ router.post('/', async (req, res) => {
     await query(
       `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
        VALUES ($1, $2, 'comment', $3)`, [ticketId, user.id, description]);
+    if (assetPendente || assetNaoAplica) {
+      await query('UPDATE tickets SET asset_pendente = $2, asset_nao_aplica = $3 WHERE id = $1', [ticketId, assetPendente, assetNaoAplica]);
+    }
+    // não achou a etiqueta: a equipe é avisada para marcar depois qual é o equipamento
+    if (assetPendente) {
+      const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
+      for (const r of equipe.rows) {
+        await notify.createInApp(r.id, `#${ticketId}: falta marcar o equipamento`, `${user.name} não encontrou a etiqueta. Veja qual é o equipamento e marque no chamado.`, ticketId).catch(() => {});
+      }
+    }
+    // cada material guarda o tipo; consumível já vai como "só entregar" (sem controle no inventário)
+    //   e equipamento já vem com a categoria do inventário (Notebook, Monitor...)
+    for (const m of materiaisOk) {
+      const tipo = m.tipo || 'periferico';
+      const tipoInv = InvCat.doMaterial(tipo, m.asset_type);
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, detalhe, metragem, para_asset_id, location_id, para_user_id, para_nome)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [ticketId, m.id, m.name, m.unit || null, m.qtd, tipo, tipoInv, tipo === 'consumivel' ? 'nenhum' : null, m.detalhe || null, m.metragem || null, m.para_asset_id || null, paraLoc, paraUid, paraNome]);
+    }
+    // sugestões: entram no pedido como item ainda sem cadastro; a ORCIM é avisada para cadastrar
+    for (const s of sugestoes) {
+      await query(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, sugestao, location_id, para_user_id, para_nome) VALUES ($1, NULL, $2, 'un', $3, $4, $5, $6, TRUE, $7, $8, $9)`,
+        [ticketId, s.name, s.qtd, s.tipo, InvCat.doMaterial(s.tipo || 'periferico', null), s.tipo === 'consumivel' ? 'nenhum' : null, paraLoc, paraUid, paraNome]);
+    }
+    if (sugestoes.length) {
+      const orcim = await query(`SELECT id FROM users WHERE active AND role = 'admin' AND id <> $1`, [user.id]);
+      for (const r of orcim.rows) {
+        await notify.createInApp(r.id, `Sugestão de material no chamado #${ticketId}`,
+          `${user.name} não achou na lista: ${sugestoes.map((s) => s.name).join(', ')}. Cadastre em Materiais para entrar no pedido.`, ticketId, '#/admin/materials?sugestoes=1').catch(() => {});
+      }
+    }
+    // Solicitar manutenção: a manutenção do equipamento abre junto com o chamado
+    let manutencaoId = null;
+    if (manutAsset) {
+      const problema = String(req.body?.description || description || '').trim().slice(0, 2000) || 'Manutenção pedida pelo chamado';
+      const mt = await query(
+        `INSERT INTO manutencoes (asset_id, ticket_id, entity_id, location_id, problema, estado_antes, pedido_por, etapas, status_at, status_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, jsonb_build_object('pedida', now()), now(), $7) RETURNING id`,
+        [manutAsset.id, ticketId, manutAsset.entity_id, manutAsset.location_id, problema, manutAsset.status, user.id]);
+      manutencaoId = mt.rows[0].id;
+      await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'Maintenance','manutencao',$3)`,
+        [manutAsset.id, user.id, `Manutenção pedida (chamado #${ticketId}): ${problema.slice(0, 200)}`]);
+      const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
+      for (const r of equipe.rows) {
+        await notify.createInApp(r.id, `Pedido de manutenção: ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''}`,
+          problema.slice(0, 200), ticketId, '#/manutencao').catch(() => {});
+      }
+    }
+    await addHistory(ticketId, user.id, 'created', null, impact.name);
 
     const ticket = await loadTicket(ticketId);
     await notify.ticketCreated(ticket, await notify.summary(ticket));
 
-    res.status(201).json(ticket);
+    res.status(201).json({ ...decorate(ticket, user), manutencao_id: manutencaoId });
   } catch (err) {
     res.status(400).json({ error: 'Não foi possível abrir o chamado.', details: err.message });
   }
-});
+}
+router.post('/', criarChamado);
 
 // ---------------------------------------------------------------------
 // Detalhe do chamado
@@ -194,76 +799,256 @@ router.get('/:id', async (req, res) => {
   const id = req.params.id;
   const ticket = await loadTicket(id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
-  if (!visible(ticket, req.user)) return res.status(403).json({ error: 'Acesso negado a este chamado.' });
+  if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado a este chamado.' });
 
-  const [messages, history, atts] = await Promise.all([
-    query(`SELECT m.*, u.name AS author_name, u.role AS author_role
-           FROM ticket_messages m JOIN users u ON u.id = m.user_id
-           WHERE m.ticket_id = $1 ORDER BY m.created_at ASC`, [id]),
+  const team = canInternal(req.user);
+  const seesRating = has(req.user, 'ticket.rating');
+  const [messages, history, atts, events, watchers, mats] = await Promise.all([
+    query(`SELECT m.*, u.name AS author_name, u.role AS author_role, u.client_level AS author_level, ae.name AS author_entity, al.name AS author_local
+           FROM ticket_messages m JOIN users u ON u.id = m.user_id LEFT JOIN entities ae ON ae.id = u.entity_id LEFT JOIN locations al ON al.id = u.location_id
+           WHERE m.ticket_id = $1 ${team ? '' : "AND m.kind <> 'internal'"}
+           ORDER BY m.created_at ASC`, [id]),
     query(`SELECT * FROM ticket_status_history WHERE ticket_id = $1 ORDER BY created_at ASC`, [id]),
     query(`SELECT ta.*, u.name AS uploaded_by_name
            FROM ticket_attachments ta LEFT JOIN users u ON u.id = ta.uploaded_by
            WHERE ta.ticket_id = $1 ORDER BY ta.created_at ASC`, [id]),
+    query(`SELECT h.*, u.name AS user_name FROM ticket_history h
+           LEFT JOIN users u ON u.id = h.user_id
+           WHERE h.ticket_id = $1 ${seesRating ? '' : "AND h.action <> 'resolution'"}
+           ORDER BY h.created_at ASC, h.id ASC`, [id]),
+    query(`SELECT w.user_id AS id, u.name, u.role, u.client_level, l.name AS location_name, w.created_at
+           FROM ticket_watchers w JOIN users u ON u.id = w.user_id
+           LEFT JOIN locations l ON l.id = u.location_id
+           WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
+    query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
+                  m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name,
+                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
+                  m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome,
+                  (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
+                     FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
+                    WHERE s.location_id = COALESCE(m.location_id, (SELECT tk.location_id FROM tickets tk WHERE tk.id = m.ticket_id))
+                      AND r.status IN ('agendada','em_andamento') AND r.data >= (now() AT TIME ZONE 'America/Sao_Paulo')::date
+                      AND NOT (m.id = ANY(r.itens_fora)) AND NOT (m.ticket_id = ANY(r.chamados_fora)) ORDER BY r.data, r.id LIMIT 1) AS rota
+           FROM ticket_materials m LEFT JOIN users u ON u.id = m.status_by LEFT JOIN locations l ON l.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id
+           WHERE m.ticket_id = $1 ORDER BY m.id`, [id]),
   ]);
+  // manutenção do item pedida por este chamado: a linha do tempo aparece na página do chamado
+  const manuts = (await query(
+    `SELECT m.id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at, m.asset_id, m.location_id,
+            a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity, l.name AS location_name,
+            (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes
+     FROM manutencoes m JOIN assets a ON a.id = m.asset_id LEFT JOIN locations l ON l.id = m.location_id
+     WHERE m.ticket_id = $1 ORDER BY m.id`, [id])).rows;
+  let requesterRating = null;
+  if (seesRating) {
+    const { rows } = await query(
+      `SELECT round(avg(requester_rating)::numeric, 1) AS avg, count(*)::int AS count
+       FROM tickets WHERE requester_id = $1 AND requester_rating IS NOT NULL`, [ticket.requester_id]);
+    requesterRating = rows[0];
+  }
   res.json({
-    ...ticket,
+    ...decorate(ticket, req.user),
+    equipment_action_label: EQUIPMENT_ACTIONS[ticket.equipment_action] || null,
+    requester_rating_summary: requesterRating,
     messages: messages.rows,
     status_history: history.rows,
+    history: events.rows,
+    watchers: [], // observadores foram tirados do sistema
+    materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
+    manutencoes: manuts,
     attachments: atts.rows,
-    approval: notify.APPROVAL_LABELS[ticket.approval_status],
+    can: ticketAbilities(req.user, ticket),
   });
 });
 
 // ---------------------------------------------------------------------
-// Atualiza o chamado (titulo, descricao, prioridade, categoria, prazo)
+// Atualiza o chamado (titulo, descricao, categoria, urgencia, posto, datas, ativo)
 // ---------------------------------------------------------------------
 router.patch('/:id', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
-  if (!visible(ticket, req.user)) return res.status(403).json({ error: 'Acesso negado.' });
+  if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
 
   const user = req.user;
+  const triage = canTriage(user, ticket);
+  const isAssignedTech = canWork(user, ticket);
 
-  if (user.role === 'client' && !(ticket.status === 1 && ticket.requester_id === user.id)) {
-    return res.status(403).json({ error: 'Cliente só pode editar o próprio chamado enquanto "Novo".' });
+  if (!canEditTicket(user, ticket)) {
+    return res.status(403).json({ error: 'Você não pode editar este chamado (o solicitante só edita enquanto ele está "Novo").' });
   }
-  if (user.role === 'technician' && ticket.assigned_user_id !== user.id) {
-    return res.status(403).json({ error: 'Técnico só edita chamados atribuídos a ele.' });
-  }
+  const support = triage || isAssignedTech; // pode mexer em previsao e prazo (SLA)
 
-  const { title, description, priority, category_id, due_at, asset_id } = req.body || {};
+  const {
+    title, description, priority, category_id, simple_category_id, due_at, asset_id,
+    impact_id, location_id, needed_by, estimated_at, entity_id,
+  } = req.body || {};
   const fields = [];
   const params = [req.params.id];
+  const changes = []; // [acao, antes, depois]
   const add = (sql, val) => { params.push(val); fields.push(sql.replace('?', `$${params.length}`)); };
-  if (title !== undefined) add('title = ?', String(title).slice(0, 200));
-  if (description !== undefined) add('description = ?', String(description));
-  if (priority !== undefined) add('priority = ?', Math.min(Math.max(parseInt(priority, 10) || 2, 1), 4));
-  if (category_id !== undefined) add('category_id = ?', category_id || null);
-  if (due_at !== undefined) add('due_at = ?', due_at || null);
-  if (asset_id !== undefined) {
-    if (asset_id) {
-      const a = await query('SELECT id, entity_id FROM assets WHERE id=$1', [asset_id]);
-      if (!a.rows.length) return res.status(422).json({ error: 'Ativo não encontrado' });
-      if (String(a.rows[0].entity_id) !== String(ticket.entity_id)) return res.status(422).json({ error: 'Ativo não pertence à entidade do chamado' });
-      add('asset_id = ?', asset_id);
-    } else {
-      add('asset_id = ?', null);
+
+  if (title !== undefined && String(title) !== ticket.title) {
+    add('title = ?', String(title).slice(0, 200));
+    changes.push(['title', ticket.title, String(title).slice(0, 200)]);
+  }
+  if (description !== undefined && String(description) !== ticket.description) {
+    add('description = ?', String(description));
+    changes.push(['description', null, null]);
+  }
+  // categoria e urgência: do perfil de opções da empresa (a nova, se a triagem trocar a empresa agora)
+  const perfilAlvo = (category_id !== undefined || simple_category_id !== undefined || impact_id !== undefined)
+    ? await perfilDaEmpresa(req.body?.entity_id || ticket.entity_id) : undefined;
+  if (category_id !== undefined || simple_category_id !== undefined) {
+    const cat = await resolveCategory(category_id, simple_category_id, perfilAlvo);
+    if (cat.error) return res.status(422).json({ error: cat.error });
+    if (!cat.category_id) return res.status(422).json({ error: 'O chamado precisa de uma categoria.' });
+    if (String(cat.category_id) !== String(ticket.category_id)
+        || String(cat.simple_category_id || '') !== String(ticket.simple_category_id || '')) {
+      add('category_id = ?', cat.category_id);
+      add('simple_category_id = ?', cat.simple_category_id);
+      const np = (await query('SELECT chama_category_path($1) AS p', [cat.category_id])).rows[0].p;
+      if (String(cat.category_id) !== String(ticket.category_id)) {
+        changes.push(['category', ticket.category_path, np]);
+      }
     }
   }
-  if (!fields.length) return res.status(422).json({ error: 'Nenhum campo para atualizar.' });
+  if (impact_id !== undefined) {
+    const impact = await resolveImpact(impact_id, perfilAlvo);
+    if (!impact) return res.status(422).json({ error: 'Urgência inválida.' });
+    if (String(impact.id) !== String(ticket.impact_id)) {
+      add('impact_id = ?', impact.id);
+      add('priority = ?', impact.priority);
+      changes.push(['impact', ticket.impact_name, impact.name]);
+    }
+  } else if (priority !== undefined && support) {
+    const p = Math.min(Math.max(parseInt(priority, 10) || 2, 1), 4);
+    if (p !== ticket.priority) {
+      add('priority = ?', p);
+      changes.push(['priority', notify.PRIORITY_LABELS[ticket.priority], notify.PRIORITY_LABELS[p]]);
+    }
+  }
+  // ---------------------- empresa do chamado (triagem) ----------------------
+  // Usado pelo botao "Atribuir empresa" da barra superior do chamado.
+  let entAlvo = ticket.entity_id;
+  if (entity_id !== undefined) {
+    if (!podeAtribuirEmpresa(ticket, user)) {
+      return res.status(403).json({ error: 'Somente a equipe de triagem pode mudar a empresa do chamado.' });
+    }
+    const ent = await query('SELECT id, name FROM entities WHERE id = $1 AND active',
+      [parseInt(entity_id, 10)]);
+    if (!ent.rows.length) return res.status(422).json({ error: 'Empresa inválida.' });
+    if (exigeEmpresaNoEncerramento(ticket)
+        && String(ent.rows[0].name).trim() === EMPRESA_PADRAO_WHATSAPP) {
+      return res.status(422).json({ error: 'Escolha uma empresa real para este chamado do WhatsApp.' });
+    }
+    if (String(ent.rows[0].id) !== String(ticket.entity_id)) {
+      add('entity_id = ?', ent.rows[0].id);
+      changes.push(['entity', ticket.entity_name, ent.rows[0].name]);
+      entAlvo = ent.rows[0].id;
+      // localizacao e equipamento so permanecem se pertencerem a nova empresa
+      if (ticket.location_id) {
+        const loc = await query(
+          'SELECT id FROM locations WHERE id = $1 AND entity_id = $2 AND active',
+          [ticket.location_id, entAlvo]);
+        if (!loc.rows.length) {
+          add('location_id = ?', null);
+          changes.push(['location', ticket.location_name, null]);
+        }
+      }
+      if (ticket.asset_id) {
+        const a = await query('SELECT id FROM assets WHERE id = $1 AND entity_id = $2',
+          [ticket.asset_id, entAlvo]);
+        if (!a.rows.length) {
+          add('asset_id = ?', null);
+          changes.push(['asset', ticket.asset_name, null]);
+        }
+      }
+    }
+  }
+  if (location_id !== undefined) {
+    if (location_id) {
+      const loc = await resolveLocation(location_id, entAlvo);
+      if (loc.error) return res.status(422).json({ error: loc.error });
+      if (String(location_id) !== String(ticket.location_id)) {
+        add('location_id = ?', location_id);
+        changes.push(['location', ticket.location_name, loc.location.name]);
+      }
+    } else if (ticket.location_id) {
+      add('location_id = ?', null);
+      changes.push(['location', ticket.location_name, null]);
+    }
+  }
+  if (needed_by !== undefined) {
+    if (needed_by && !validDate(needed_by)) return res.status(422).json({ error: 'Data de necessidade inválida.' });
+    const old = ticket.needed_by ? new Date(ticket.needed_by).toISOString().slice(0, 10) : null;
+    if ((needed_by || null) !== old) {
+      add('needed_by = ?', needed_by || null);
+      changes.push(['needed_by', old, needed_by || null]);
+    }
+  }
+  if (estimated_at !== undefined) {
+    if (!support) return res.status(403).json({ error: 'Somente a equipe de suporte define a previsão.' });
+    if (estimated_at && Number.isNaN(Date.parse(estimated_at))) return res.status(422).json({ error: 'Previsão inválida.' });
+    const nv = estimated_at ? new Date(estimated_at).toISOString() : null;
+    const ov = ticket.estimated_at ? new Date(ticket.estimated_at).toISOString() : null;
+    if (nv !== ov) {
+      add('estimated_at = ?', nv);
+      changes.push(['estimated_at', ov, nv]);
+    }
+  }
+  if (due_at !== undefined && support) {
+    const nv = due_at ? new Date(due_at).toISOString() : null;
+    const ov = ticket.due_at ? new Date(ticket.due_at).toISOString() : null;
+    if (nv !== ov) {
+      add('due_at = ?', nv);
+      changes.push(['due_at', ov, nv]);
+    }
+  }
+  if (asset_id !== undefined) {
+    if (asset_id) {
+      const a = await query('SELECT id, entity_id, name FROM assets WHERE id=$1', [asset_id]);
+      if (!a.rows.length) return res.status(422).json({ error: 'Ativo não encontrado' });
+      if (String(a.rows[0].entity_id) !== String(entAlvo)) return res.status(422).json({ error: 'Ativo não pertence à entidade do chamado' });
+      if (String(asset_id) !== String(ticket.asset_id)) {
+        add('asset_id = ?', asset_id);
+        changes.push(['asset', ticket.asset_name, a.rows[0].name]);
+      }
+      if (ticket.asset_pendente) add('asset_pendente = ?', false); // o técnico marcou o equipamento
+      if (ticket.asset_nao_aplica) add('asset_nao_aplica = ?', false);
+    } else if (ticket.asset_id) {
+      add('asset_id = ?', null);
+      changes.push(['asset', ticket.asset_name, null]);
+    }
+  }
+  if (!fields.length) return res.status(422).json({ error: 'Nenhuma alteração para salvar.' });
 
-  const { rows } = await query(
-    `UPDATE tickets SET ${fields.join(', ')} WHERE id = $1 RETURNING id`, params);
+  await query(`UPDATE tickets SET ${fields.join(', ')} WHERE id = $1`, params);
+  for (const [action, oldV, newV] of changes) await addHistory(ticket.id, user.id, action, oldV, newV);
+  if (triage) await claimModerator(ticket, user);
   await query(
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
      VALUES ($1, $2, 'system', $3)`,
     [req.params.id, user.id, `${user.name} atualizou os dados do chamado.`]);
+
   const updated = await loadTicket(req.params.id);
-  const s = await notify.summary(updated);
-  require('../services/realtime').emitBroadcastRoles(['admin', 'technician'], 'ticket:update', s);
-  require('../services/realtime').emitToUsers([ticket.requester_id, ticket.assigned_user_id].filter(Boolean), 'ticket:update', s);
-  if (ticket.entity_id) require('../services/realtime').emitToEntities([ticket.entity_id], 'ticket:update', s);
-  res.json(updated);
+  if (changes.some((c) => c[0] === 'estimated_at')) {
+    await notify.estimateChanged(updated, user);
+  }
+  // pedido do SGO: o que mudou aqui e também existe lá volta como aviso "alteracao" (a API manda os campos e o estado atual)
+  const CAMPO_SGO = { category: 'categoria', impact: 'urgencia', priority: 'urgencia', location: 'local', needed_by: 'precisaAte', asset: 'equipamento', title: 'titulo', description: 'descricao' };
+  const NOME_CAMPO = { categoria: 'categoria', urgencia: 'urgência', local: 'local', precisaAte: 'precisa até', equipamento: 'equipamento', titulo: 'título', descricao: 'descrição' };
+  const paraSgo = changes.filter((c) => CAMPO_SGO[c[0]]);
+  if (updated.origem && updated.requester_id && paraSgo.length && String(updated.requester_id) !== String(user.id)) {
+    const valor = (a, v) => (a === 'description' || v === null || v === undefined || v === '' ? null : a === 'needed_by' ? dataBR(v) : String(v));
+    const campos = paraSgo.map(([a, de, para]) => ({ campo: CAMPO_SGO[a], de: valor(a, de), para: valor(a, para) }));
+    const nomes = [...new Set(campos.map((c) => NOME_CAMPO[c.campo]))];
+    const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0];
+    await notify.createInApp(updated.requester_id, `Chamado #${updated.id} alterado: ${lista}`,
+      campos.map((c) => (c.campo === 'descricao' ? 'Descrição alterada' : `${NOME_CAMPO[c.campo][0].toUpperCase()}${NOME_CAMPO[c.campo].slice(1)}: ${c.de || '—'} → ${c.para || '—'}`)).join(' · '),
+      updated.id, null, 'alteracao', { campos }).catch(() => {});
+  }
+  emitUpdate(updated, await notify.summary(updated));
+  res.json(decorate(updated, user));
 });
 
 // ---------------------------------------------------------------------
@@ -273,31 +1058,48 @@ router.post('/:id/assign', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
-  if (user.role === 'client') return res.status(403).json({ error: 'Acesso negado.' });
+  const triage = canAssign(user, ticket);
+  if (!triage && !canTake(user, ticket)) {
+    return res.status(403).json({ error: 'Seu perfil não pode atribuir técnicos neste chamado.' });
+  }
 
-  let techId = req.body?.user_id || null;
-  if (user.role === 'technician') {
+  // "Assumir chamado" (assumir: true) = fica com quem clicou. Antes, quem tinha permissão de
+  // atribuir e clicava em Assumir mandava "sem técnico" e acabava TIRANDO o técnico do chamado.
+  const assumir = req.body?.assumir === true;
+  let techId = assumir ? user.id : (req.body?.user_id || null);
+  if (!triage) {
+    // so pode assumir para si um chamado sem responsavel
     techId = user.id;
-    if (ticket.assigned_user_id && ticket.assigned_user_id !== user.id) {
+    if (ticket.assigned_user_id && String(ticket.assigned_user_id) !== String(user.id)) {
       return res.status(403).json({ error: 'Chamado já está atribuído a outro técnico.' });
     }
   }
-  if (user.role === 'admin' && techId) {
+  let techName = null;
+  if (techId) {
+    // quem pode ficar com chamados: a equipe da ORCIM (Técnico, Moderador e Administrador Mestre). O Moderador também
+    //   atende desde 02/12/2026 (marco perfis_orcim_empresa): pode assumir e receber chamados (03/12/2026)
     const { rows } = await query(
-      `SELECT 1 FROM users WHERE id = $1 AND role = 'technician' AND active = TRUE`, [techId]);
-    if (!rows.length) return res.status(422).json({ error: 'Técnico inválido.' });
+      `SELECT name FROM users WHERE id = $1 AND role IN ('technician', 'moderator', 'admin') AND active = TRUE`, [techId]);
+    if (!rows.length) return res.status(422).json({ error: 'Só a equipe da ORCIM (Técnico, Moderador ou Administrador Mestre) pode ficar com o chamado.' });
+    techName = rows[0].name;
+  }
+  if (String(techId || '') === String(ticket.assigned_user_id || '')) {
+    return res.json(decorate(ticket, user)); // nada mudou: não grava nem avisa ninguém
   }
 
-  const newStatus = ticket.status === 1 ? 2 : ticket.status;
-  const { rows } = await query(
-    `UPDATE tickets SET assigned_user_id = $2,
-       status = CASE WHEN status = 1 THEN 2 ELSE status END
-     WHERE id = $1 RETURNING id`, [req.params.id, techId]);
-  if (!rows.length) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  // Novo + técnico = Atribuído; Atribuído sem técnico volta a Novo
+  const newStatus = ticket.status === 1 && techId ? 2 : (ticket.status === 2 && !techId ? 1 : ticket.status);
+  const changed = String(techId || '') !== String(ticket.assigned_user_id || '');
+  await query(
+    `UPDATE tickets SET assigned_user_id = $2::bigint,
+       status = $3::smallint,
+       assigned_at = CASE WHEN $4::boolean THEN (CASE WHEN $2::bigint IS NULL THEN NULL ELSE now() END)
+                          ELSE assigned_at END
+     WHERE id = $1`, [req.params.id, techId, newStatus, changed]);
 
-  const changeText = techId
-    ? `${user.name} atribuiu o chamado ao técnico.`
-    : 'Chamado desatribuído.';
+  const changeText = !techId ? `${user.name} tirou o técnico do chamado.`
+    : String(techId) === String(user.id) ? `${user.name} assumiu o chamado.`
+      : `${user.name} atribuiu o chamado a ${techName}.`;
   await query(
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content, new_status)
      VALUES ($1, $2, 'system', $3, $4)`,
@@ -306,11 +1108,48 @@ router.post('/:id/assign', async (req, res) => {
     await query(
       `INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id)
        VALUES ($1, $2, $3, $4)`, [req.params.id, ticket.status, newStatus, user.id]);
+    await addHistory(ticket.id, user.id, 'status', notify.STATUS_LABELS[ticket.status], notify.STATUS_LABELS[newStatus]);
   }
+  if (changed) await addHistory(ticket.id, user.id, 'technician', ticket.assigned_name, techName);
+  if (triage) await claimModerator(ticket, user);
 
   const updated = await loadTicket(req.params.id);
-  await notify.ticketAssigned(updated);
-  res.json(updated);
+  await notify.ticketAssigned(updated, user);
+  res.json(decorate(updated, user));
+});
+
+// Quem pode ficar com este chamado (Técnicos, Moderadores e Administrador Mestre), com a carga de cada um:
+// chamados em aberto por urgência e o que está atendendo agora. Usado na janela "Atribuir técnico".
+// Para quem abriu o chamado escolher "qual técnico resolveu" (só nomes)
+router.get('/:id/quem-pode-ter-resolvido', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+  const { rows } = await query(
+    `SELECT id, name FROM users WHERE active AND role IN ('technician','admin','moderator')
+     ORDER BY (id = $1) DESC, (role = 'technician') DESC, name`, [ticket.assigned_user_id || 0]);
+  res.json(rows);
+});
+
+router.get('/:id/tecnicos', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canAssign(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode atribuir técnicos neste chamado.' });
+  const { rows } = await query(
+    `SELECT u.id, u.name, u.role,
+            count(t.id)::int AS total,
+            count(t.id) FILTER (WHERE t.priority = 4)::int AS p4,
+            count(t.id) FILTER (WHERE t.priority = 3)::int AS p3,
+            count(t.id) FILTER (WHERE t.priority = 2)::int AS p2,
+            count(t.id) FILTER (WHERE t.priority = 1)::int AS p1,
+            (SELECT json_build_object('id', w.id, 'title', w.title) FROM tickets w
+              WHERE w.id = u.working_ticket_id AND w.status NOT IN (5,6,7)) AS atendendo
+     FROM users u
+     LEFT JOIN tickets t ON t.assigned_user_id = u.id AND t.status NOT IN (5,6,7)
+     WHERE u.active AND u.role IN ('technician', 'moderator', 'admin')
+     GROUP BY u.id
+     ORDER BY CASE u.role WHEN 'technician' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END, count(t.id), u.name`);
+  res.json(rows);
 });
 
 // ---------------------------------------------------------------------
@@ -328,66 +1167,269 @@ router.post('/:id/status', async (req, res) => {
   if (toStatus === ticket.status) {
     return res.status(422).json({ error: 'O chamado já está neste status.' });
   }
-  if (!(await canModifyTicket(user, ticket, 'status'))) {
-    return res.status(403).json({ error: 'Você não pode alterar o status deste chamado.' });
+  // chamado do SGO: cancelar sempre com motivo (o gerente lê no SGO)
+  if (toStatus === 7 && ticket.origem && !String(comment || '').trim()) {
+    return res.status(422).json({ error: 'Conte o motivo do cancelamento: ele aparece para quem pediu no SGO.', cancel_reason: true });
+  }
+  const triage = canTriage(user, ticket);
+  const full = canStatusAny(user, ticket) || canWork(user, ticket);
+  if (!full) {
+    // quem so pode cancelar/reabrir os proprios chamados
+    const allowed = canCancel(user, ticket) && (
+      (toStatus === 7 && ![5, 6, 7].includes(ticket.status)) || // cancelar
+      (toStatus === 3 && [5, 6].includes(ticket.status)));      // reabrir
+    if (!allowed) {
+      return res.status(403).json({ error: 'Você não pode alterar o status deste chamado.' });
+    }
+    // reabrir: só até 3 dias depois que o técnico fechou, e contando o que não resolveu
+    if (toStatus === 3) {
+      if (ticket.reopen_until && new Date(ticket.reopen_until) < new Date()) {
+        return res.status(403).json({ error: `O prazo para reabrir (${DIAS_PARA_REABRIR} dias depois do fechamento) acabou. Abra um chamado novo e cite o #${ticket.id}.` });
+      }
+      if (!String(comment || '').trim()) return res.status(422).json({ error: 'Conte o que não ficou resolvido.', reopen_reason: true });
+    }
+  }
+
+  // Em pausa: sempre com motivo e data para retomar
+  let pausa = null;
+  if (toStatus === 4) {
+    pausa = pausas.lerPausa(req.body);
+    if (pausa.error) return res.status(422).json({ error: pausa.error, pause_form: true });
+  }
+
+  // Chamado do WhatsApp sem empresa real: atribuir empresa antes de resolver.
+  if ([5, 6].includes(toStatus) && exigeEmpresaNoEncerramento(ticket)) {
+    return res.status(422).json({
+      error: 'Este chamado veio pelo WhatsApp e ainda está sem empresa. Atribua uma empresa antes de resolver.',
+      entity_required: true,
+    });
   }
 
   const settings = await settingsStore.getAll();
 
-  // Cliente: limites de acao
-  if (user.role === 'client') {
-    const allowed =
-      (toStatus === 7 && ![5, 6, 7].includes(ticket.status)) || // cancelar
-      (toStatus === 3 && [5, 6].includes(ticket.status));        // reabrir
-    if (!allowed) {
-      return res.status(403).json({ error: 'Ação não permitida para cliente nesta etapa.' });
-    }
-  }
+  // Encerrar (Resolvido ou Fechado) sempre passa pelo formulario de encerramento.
+  // Fechar um chamado que ja foi resolvido (com causa registrada) nao pede de novo.
+  const jaTemEncerramento = ticket.status === 5 && !!ticket.resolution_cause_id;
+  const precisaFormulario = toStatus === 5 || (toStatus === 6 && !jaTemEncerramento);
 
-  // Resolucao por tecnico -> solicita aprovacao automaticamente (modelo GLPI)
-  if (toStatus === 5 && user.role === 'technician' && settings['app.approval_on_solve']) {
+  // Quem nao pode resolver direto -> solicita aprovacao do solicitante (modelo GLPI)
+  if (precisaFormulario && needsApproval(user) && settings['app.approval_on_solve']) {
     return res.status(409).json({
-      error: 'Para marcar como resolvido, solicite a aprovação do cliente antes.',
+      error: 'Para encerrar, registre a solução e peça a aprovação do cliente.',
       request_approval: true,
     });
   }
-  if (toStatus === 5 && user.role === 'admin' && !comment) {
-    return res.status(422).json({ error: 'Descreva a solução aplicada no campo "comentário".' });
+  let resolution = null;
+  if (precisaFormulario) {
+    resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id));
+    if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true });
   }
 
   const closedAt = toStatus === 6 ? new Date() : null;
-  await query(`UPDATE tickets SET status = $1::smallint, closed_at = $2
-               WHERE id = $3`, [toStatus, closedAt, req.params.id]);
+  await query(
+    `UPDATE tickets SET status = $1::smallint, closed_at = $2,
+       resolved_at = CASE WHEN $1::smallint = 5 THEN now()
+                          WHEN $1::smallint = 6 THEN COALESCE(resolved_at, now())
+                          WHEN $1::smallint IN (1,2,3,4) THEN NULL ELSE resolved_at END
+     WHERE id = $3`, [toStatus, closedAt, req.params.id]);
   await query(
     `INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id)
      VALUES ($1, $2, $3, $4)`, [req.params.id, ticket.status, toStatus, user.id]);
+  if (resolution) await saveResolution(ticket, user, resolution);
+  // chamado cancelado: os pedidos de material que não foram entregues são cancelados junto
+  //   (o que já tinha sido comprado vai para o Estoque da ORCIM)
+  if (toStatus === 7) await cancelarPedidosDoChamado(ticket, user);
+  if (toStatus === 7 && String(comment || '').trim()) await query('UPDATE tickets SET cancelamento_motivo = $2 WHERE id = $1', [ticket.id, String(comment).trim().slice(0, 1000)]);
+  if (pausa) {
+    await query(
+      `UPDATE tickets SET pause_reason = $2, pause_until = $3, pause_prev_status = $4, paused_at = now(), paused_by = $5 WHERE id = $1`,
+      [ticket.id, pausa.motivo, pausa.ate, [1, 2, 3].includes(ticket.status) ? ticket.status : null, user.id]);
+  } else if (ticket.status === 4) {
+    await query('UPDATE tickets SET pause_reason = NULL, pause_until = NULL, pause_prev_status = NULL, paused_at = NULL WHERE id = $1', [ticket.id]);
+  }
+  // técnico (ou a equipe) fechou: o solicitante ainda pode reabrir por 3 dias
+  const fechouPelaEquipe = toStatus === 6 && String(user.id) !== String(ticket.requester_id);
+  if (fechouPelaEquipe) {
+    await query(`UPDATE tickets SET reopen_until = now() + ($2::int * interval '1 day'), awaiting_evaluation = FALSE WHERE id = $1`, [ticket.id, DIAS_PARA_REABRIR]);
+  } else if ([1, 2, 3, 4].includes(toStatus)) {
+    await query('UPDATE tickets SET reopen_until = NULL, awaiting_evaluation = FALSE, closed_by_requester = FALSE WHERE id = $1', [ticket.id]);
+  }
+  const reopened = [5, 6].includes(ticket.status) && toStatus === 3;
+  await addHistory(ticket.id, user.id, reopened ? 'reopened' : 'status',
+    notify.STATUS_LABELS[ticket.status], notify.STATUS_LABELS[toStatus]);
   await query(
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content, new_status)
      VALUES ($1, $2, $3, $4, $5)`,
-    [req.params.id, user.id, comment ? 'comment' : 'system',
-     comment || `${user.name} alterou o status de "${notify.STATUS_LABELS[ticket.status]}" para "${notify.STATUS_LABELS[toStatus]}".`,
+    [req.params.id, user.id, (comment || resolution || pausa) ? 'comment' : 'system',
+     resolution ? `Chamado ${toStatus === 6 ? 'fechado' : 'resolvido'}.\n\nO que foi feito: ${resolution.notes}`
+       : pausa ? `Chamado em pausa: ${pausas.MOTIVOS_PAUSA[pausa.motivo]}. Volta para a fila em ${pausa.ate.split('-').reverse().join('/')}.${comment ? `\n\n${comment}` : ''}`
+         : reopened && comment ? `Chamado reaberto. O que não ficou resolvido: ${comment}`
+           : toStatus === 7 && comment ? `Chamado cancelado. Motivo: ${comment}`
+           : comment || `${user.name} alterou o status de "${notify.STATUS_LABELS[ticket.status]}" para "${notify.STATUS_LABELS[toStatus]}".`,
      toStatus]);
+  if (triage) await claimModerator(ticket, user);
 
   const updated = await loadTicket(req.params.id);
   await notify.statusChanged(updated, user, toStatus);
-  res.json(updated);
+  if (fechouPelaEquipe && ticket.requester_id) {
+    const ate = new Date(Date.now() + DIAS_PARA_REABRIR * 86400000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    await notify.createInApp(ticket.requester_id, `Chamado #${ticket.id} fechado`,
+      `Se o problema não foi resolvido, você pode reabrir até ${ate}.`, ticket.id, null, 'situacao').catch(() => {});
+  }
+  if (resolution) {
+    await notify.solutionToWhatsApp(updated, resolution.notes).catch((e) =>
+      console.log('[tickets] aviso whatsapp da solucao falhou:', e.message));
+  }
+  res.json(decorate(updated, user));
+});
+
+// ---------------------------------------------------------------------
+// Quem abriu encerra o próprio chamado, com motivo
+//   resolvido -> fica "Resolvido" esperando o técnico avaliar (causa + checklist) e fechar
+//   os outros -> fecha na hora, marcado como "fechado pelo usuário" (sem nota)
+// ---------------------------------------------------------------------
+// também chamado pela integração do SGO (o gerente encerra pelo SGO): publicoSgo.js
+router.post('/:id/encerrar-usuario', (req, res) => encerrarPeloUsuario(req, res));
+async function encerrarPeloUsuario(req, res) {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  const user = req.user;
+  if (String(ticket.requester_id) !== String(user.id) || !canCancel(user, ticket)) {
+    return res.status(403).json({ error: 'Só quem abriu o chamado pode encerrá-lo por aqui.' });
+  }
+  if (![1, 2, 3, 4].includes(ticket.status)) return res.status(422).json({ error: 'Esse chamado já está encerrado.' });
+  const motivo = String(req.body?.motivo || '');
+  if (!MOTIVOS_USUARIO[motivo]) return res.status(422).json({ error: 'Escolha o motivo.' });
+  const nota = String(req.body?.nota || '').trim().slice(0, 1000) || null;
+  if (motivo === 'outro' && !nota) return res.status(422).json({ error: 'Explique o motivo.' });
+  let ref = null;
+  if (motivo === 'repetido') {
+    const n = parseInt(String(req.body?.ref || '').replace('#', ''), 10);
+    const outro = n && n !== Number(ticket.id) ? await loadTicket(n) : null;
+    if (!outro || !canViewTicket(user, outro)) return res.status(422).json({ error: 'Informe o número do outro chamado (ex.: #12).' });
+    ref = outro.id;
+  }
+  // técnico atendendo agora (pode estar a caminho): avisa antes
+  const atendendo = (await query('SELECT name FROM users WHERE working_ticket_id = $1', [ticket.id])).rows[0];
+  if (atendendo && !req.body?.confirmar) {
+    return res.status(409).json({ error: `${atendendo.name} está atendendo este chamado agora (pode já estar a caminho).`, em_atendimento: true, tecnico: atendendo.name });
+  }
+  // "Já foi resolvido": quem abriu diz qual técnico resolveu (ele fica com o chamado para avaliar e fechar)
+  let resolveu = null;
+  if (motivo === 'resolvido') {
+    const rid = String(req.body?.tecnico_id || '');
+    resolveu = /^\d+$/.test(rid) ? (await query(
+      `SELECT id, name FROM users WHERE id = $1 AND active AND role IN ('technician','admin','moderator')`, [rid])).rows[0] : null;
+    if (!resolveu) return res.status(422).json({ error: 'Escolha o técnico que resolveu.', tecnico_obrigatorio: true });
+  }
+  // "Resolvi sozinho" dito por alguém da equipe (técnico, moderador ou admin mestre): ele mesmo vira o
+  // técnico do chamado e fecha na hora, sem avaliação
+  if (motivo === 'sozinho' && ['technician', 'moderator', 'admin'].includes(user.role)) {
+    resolveu = { id: user.id, name: user.name };
+    await query('UPDATE tickets SET resolved_by_id = $2 WHERE id = $1', [ticket.id, user.id]);
+  }
+  const novo = motivo === 'resolvido' ? 5 : 6;
+  if (resolveu && String(resolveu.id) !== String(ticket.assigned_user_id || '')) {
+    await query('UPDATE tickets SET assigned_user_id = $2, assigned_at = COALESCE(assigned_at, now()) WHERE id = $1', [ticket.id, resolveu.id]);
+    await addHistory(ticket.id, user.id, 'technician', ticket.assigned_name || null, resolveu.name);
+  }
+  await query(
+    `UPDATE tickets SET status = $2::smallint, closed_at = CASE WHEN $2::smallint = 6 THEN now() ELSE NULL END,
+            resolved_at = COALESCE(resolved_at, now()),
+            closed_by_requester = ($2::smallint = 6), awaiting_evaluation = ($2::smallint = 5),
+            requester_close_reason = $3, requester_close_note = $4, requester_close_ref = $5, reopen_until = NULL,
+            approval_status = CASE WHEN approval_status = 'pending' THEN 'none' ELSE approval_status END,
+            pause_reason = NULL, pause_until = NULL, pause_prev_status = NULL, paused_at = NULL
+     WHERE id = $1`, [ticket.id, novo, motivo, nota, ref]);
+  await query(`INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id) VALUES ($1, $2, $3, $4)`,
+    [ticket.id, ticket.status, novo, user.id]);
+  await addHistory(ticket.id, user.id, novo === 5 ? 'marked_resolved' : 'closed_by_requester', notify.STATUS_LABELS[ticket.status], MOTIVOS_USUARIO[motivo]);
+  const rotuloNota = motivo === 'sozinho' ? 'Como resolveu' : 'Observação';
+  const texto = novo === 5
+    ? `${user.name} avisou que ${resolveu.name} resolveu o problema. Falta o técnico avaliar para fechar.${nota ? `\n\n${rotuloNota}: ${nota}` : ''}`
+    : `${user.name} encerrou o chamado: ${MOTIVOS_USUARIO[motivo]}${ref ? ` (é o mesmo do #${ref})` : ''}.${nota ? `\n\n${rotuloNota}: ${nota}` : ''}`;
+  await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content, new_status) VALUES ($1, $2, 'comment', $3, $4)`,
+    [ticket.id, user.id, texto, novo]);
+  const updated = await loadTicket(ticket.id);
+  await notify.statusChanged(updated, user, novo);
+  // quem cuida do chamado: o técnico; sem técnico, a coordenação (admin e moderadores)
+  // (equipe que resolveu sozinha: só avisa o técnico que estava antes, se tinha outro)
+  const equipeSozinha = motivo === 'sozinho' && resolveu;
+  const responsavel = equipeSozinha ? ticket.assigned_user_id : (resolveu ? resolveu.id : ticket.assigned_user_id);
+  const quem = responsavel
+    ? [responsavel]
+    : equipeSozinha ? [] : (await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator')`)).rows.map((r) => r.id);
+  for (const id of quem) {
+    if (String(id) === String(user.id)) continue;
+    await notify.createInApp(id, novo === 5 ? `#${ticket.id}: o usuário avisou que resolveu. Avalie para fechar` : `#${ticket.id} encerrado pelo usuário`,
+      `${MOTIVOS_USUARIO[motivo]}${nota ? ` — ${nota}` : ''}`, ticket.id).catch(() => {});
+  }
+  res.json(decorate(updated, user));
+}
+
+// Excluir o chamado (só o administrador mestre; ex.: um chamado de teste). Só chamado simples: sem pedido de material
+//   e sem manutenção (esses mexem no inventário: cancele). Apaga tudo dele (conversa, alterações, anexos, avisos);
+//   se era o último chamado, o número volta a ficar livre para o próximo.
+router.delete('/:id', async (req, res) => {
+  if (!isMaster(req.user)) return res.status(403).json({ error: 'Só o administrador mestre exclui chamados.' });
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (String(req.body?.confirmar || '') !== String(ticket.id)) return res.status(422).json({ error: `Para excluir, confirme o número do chamado (${ticket.id}).` });
+  const extra = (await query(`SELECT (SELECT count(*) FROM ticket_materials WHERE ticket_id = $1)::int AS mats,
+                                      (SELECT count(*) FROM manutencoes WHERE ticket_id = $1)::int AS mans`, [ticket.id])).rows[0];
+  if (extra.mats || extra.mans) {
+    return res.status(409).json({ error: 'Este chamado tem pedido de material ou manutenção (mexem no inventário): cancele em vez de excluir.' });
+  }
+  let liberou = false;
+  await withTransaction(async (q) => {
+    await q('UPDATE users SET working_ticket_id = NULL WHERE working_ticket_id = $1', [ticket.id]);
+    await q('DELETE FROM inapp_notifications WHERE ticket_id = $1', [ticket.id]);
+    await q('DELETE FROM notification_log WHERE ticket_id = $1', [ticket.id]);
+    await q('DELETE FROM tickets WHERE id = $1', [ticket.id]);
+    // era o último: o próximo chamado usa este número de novo
+    const seq = (await q('SELECT last_value FROM tickets_id_seq')).rows[0];
+    if (String(seq.last_value) === String(ticket.id)) {
+      const max = (await q('SELECT max(id) AS m FROM tickets')).rows[0].m;
+      if (max) await q("SELECT setval('tickets_id_seq', $1, true)", [max]);
+      else await q("SELECT setval('tickets_id_seq', 1, false)");
+      liberou = true;
+    }
+  });
+  try { fs.rmSync(path.join(config.uploadsDir, 'tickets', String(ticket.id)), { recursive: true, force: true }); } catch { /* sem anexos */ }
+  realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:update', { id: ticket.id, excluido: true });
+  res.json({ ok: true, numeroLiberado: liberou });
+});
+
+// Sugestões para o checklist da nota (o que dá para saber pelo próprio chamado)
+router.get('/:id/avaliacao-sugestoes', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canResolve(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+  res.json({ criterios: avaliacao.CRITERIOS, sugestoes: await avaliacao.sugestoes(ticket) });
 });
 
 // ---------------------------------------------------------------------
 // Solicitacao de aprovacao (solucao proposta)
 // ---------------------------------------------------------------------
-router.post('/:id/approval', requireRoles('admin', 'technician'), async (req, res) => {
+router.post('/:id/approval', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
-  if (user.role === 'technician' && ticket.assigned_user_id !== user.id) {
-    return res.status(403).json({ error: 'Apenas o técnico responsável pode solicitar aprovação.' });
+  if (!canResolve(user, ticket)) {
+    return res.status(403).json({ error: 'Apenas o técnico responsável ou a triagem pode registrar a solução.' });
   }
   if (ticket.approval_status === 'pending') {
     return res.status(422).json({ error: 'Já existe aprovação pendente.' });
   }
-  const solution = String(req.body?.comment || '').trim();
-  if (!solution) return res.status(422).json({ error: 'Descreva a solução proposta.' });
+  if (exigeEmpresaNoEncerramento(ticket)) {
+    return res.status(422).json({
+      error: 'Este chamado veio pelo WhatsApp e ainda está sem empresa. Atribua uma empresa antes de resolver.',
+      entity_required: true,
+    });
+  }
+  const resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id));
+  if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true });
+  const solution = resolution.notes;
 
   await query(
     `UPDATE tickets SET approval_status = 'pending', approval_requested_by_id = $1,
@@ -398,10 +1440,12 @@ router.post('/:id/approval', requireRoles('admin', 'technician'), async (req, re
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
      VALUES ($1, $2, 'approval', $3)`,
     [req.params.id, user.id, `Solicitação de aprovação enviada ao cliente.\n\nSolução proposta: ${solution}`]);
+  await addHistory(ticket.id, user.id, 'solution', null, solution);
+  await saveResolution(ticket, user, resolution);
 
   const updated = await loadTicket(req.params.id);
-  await notify.approvalRequested(updated);
-  res.json(updated);
+  await notify.approvalRequested(updated, user);
+  res.json(decorate(updated, user));
 });
 
 // ---------------------------------------------------------------------
@@ -411,10 +1455,7 @@ router.post('/:id/approval/respond', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
-  if (user.role !== 'client') {
-    return res.status(403).json({ error: 'Apenas o cliente pode aprovar ou reprovar a solução.' });
-  }
-  if (!(await canModifyTicket(user, ticket, 'approval'))) {
+  if (!canApprove(user, ticket)) {
     return res.status(403).json({ error: 'Você não pode aprovar/reprovar este chamado.' });
   }
   if (ticket.approval_status !== 'pending') {
@@ -424,6 +1465,12 @@ router.post('/:id/approval/respond', async (req, res) => {
   if (!['approved', 'rejected'].includes(decision)) {
     return res.status(422).json({ error: 'Decisão inválida.' });
   }
+  if (decision === 'approved' && exigeEmpresaNoEncerramento(ticket)) {
+    return res.status(422).json({
+      error: 'Este chamado veio pelo WhatsApp e ainda está sem empresa. A equipe precisa atribuir uma empresa antes de fechar.',
+      entity_required: true,
+    });
+  }
   const note = String(req.body?.comment || '').trim();
 
   const newStatus = decision === 'approved' ? 6 : 3;
@@ -431,12 +1478,15 @@ router.post('/:id/approval/respond', async (req, res) => {
   await query(
     `UPDATE tickets SET approval_status = $1, approval_responded_by_id = $2,
             approval_responded_at = now(), approval_comment = $3,
-            status = $4::smallint, closed_at = $5
+            status = $4::smallint, closed_at = $5,
+            resolved_at = CASE WHEN $4::smallint = 6 THEN COALESCE(resolved_at, now()) ELSE NULL END
      WHERE id = $6`,
     [decision, user.id, note, newStatus, closedAt, req.params.id]);
   await query(
     `INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id)
      VALUES ($1, $2, $3, $4)`, [req.params.id, ticket.status, newStatus, user.id]);
+  await addHistory(ticket.id, user.id, decision === 'approved' ? 'approved' : 'rejected',
+    notify.STATUS_LABELS[ticket.status], notify.STATUS_LABELS[newStatus]);
   await query(
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content, new_status)
      VALUES ($1, $2, 'approval', $3, $4)`,
@@ -447,69 +1497,740 @@ router.post('/:id/approval/respond', async (req, res) => {
 
   const updated = await loadTicket(req.params.id);
   await notify.approvalResponded(updated, decision, user.name);
-  res.json(updated);
+  if (decision === 'approved' && updated.resolution_notes) {
+    await notify.solutionToWhatsApp(updated, updated.resolution_notes).catch((e) =>
+      console.log('[tickets] aviso whatsapp da solucao aprovada falhou:', e.message));
+  }
+  res.json(decorate(updated, user));
+});
+
+// ---------------------------------------------------------------------
+// Citações na conversa:  @[Nome](u12) = pessoa citada · #16 = outro chamado
+//   GET /tickets/:id/mencionaveis -> quem pode ser citado (quem consegue abrir o chamado:
+//   equipe da Orcim, solicitante, técnico e gestores da empresa)
+// ---------------------------------------------------------------------
+const RE_MENCAO = /@\[([^\]\n]{1,80})\]\(u(\d+)\)/g;
+async function mencionaveis(ticket) {
+  const { rows } = await query(
+    `SELECT u.id, u.name, u.role, u.client_level, l.name AS location_name
+     FROM users u LEFT JOIN locations l ON l.id = u.location_id
+     WHERE u.active AND (
+       u.role IN ('admin', 'moderator', 'technician')
+       OR u.id = $1 OR u.id = $2
+       OR (u.role = 'client' AND u.client_level >= 2 AND (u.entity_id = $3
+           OR u.id IN (SELECT user_id FROM user_entities WHERE entity_id = $3))))
+     ORDER BY (u.id = $2) DESC, (u.id = $1) DESC, u.name`,
+    [ticket.requester_id, ticket.assigned_user_id || 0, ticket.entity_id]);
+  return rows;
+}
+router.get('/:id/mencionaveis', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+  const lista = await mencionaveis(ticket);
+  res.json(lista.filter((u) => String(u.id) !== String(req.user.id)).map((u) => ({
+    id: u.id, name: u.name, location_name: u.location_name,
+    papel: u.role === 'admin' ? 'Admin Mestre' : u.role === 'moderator' ? 'Moderador' : u.role === 'technician' ? 'Técnico'
+      : Number(u.client_level) === 2 ? 'Gestor' : 'Solicitante',
+  })));
 });
 
 // ---------------------------------------------------------------------
 // Mensagens / notas no chamado
+//   - equipe (admin, admin local, moderador, tecnico): kind 'internal' = nota interna
 //   - cliente gestor: kind 'note' (instrucao/solicitacao)
 //   - demais: kind 'comment'
 // ---------------------------------------------------------------------
-router.post('/:id/messages', async (req, res) => {
+// ---------------------------------------------------------------------
+// Pedido de material ligado ao inventário e ao Estoque de T.I.
+//   cada item pedido tem: preço unitário, posto de destino e situação
+//   pedido    -> nada no inventário ainda
+//   comprado  -> cada unidade entra no inventário como "Comprado - aguardando chegar", com preço e posto
+//   chegou    -> "Na ORCIM" (READY: já está na ORCIM, pronto para sair para o local)
+//   entregue  -> "Em estoque" (Estoque de T.I. do posto) ou "Operando" (inventário do posto),
+//                ou sai do inventário se for "só marcar entregue" (consumível)
+//   cancelado -> sai do inventário (o que ainda não tinha sido entregue)
+//   O solicitante é avisado a cada mudança (sem o preço).
+// ---------------------------------------------------------------------
+const SITUACAO_MATERIAL = {
+  solicitado: 'Pedido', comprado: 'Comprado (a caminho da ORCIM)', chegou: 'Separado para rota',
+  rota: 'A caminho do local', entregue: 'Entregue', cancelado: 'Cancelado',
+};
+const ESTADO_DO_PEDIDO = { comprado: 'ORDERED', chegou: 'READY', rota: 'READY' };
+const podeMexerPedido = (user, ticket) => canResolve(user, ticket) || (has(user, 'inventory.manage') && canViewTicket(user, ticket));
+
+// Pedido cancelado com item já comprado: o item existe (está chegando ou já chegou na ORCIM),
+//   então vai para o Estoque da ORCIM em vez de sumir (Comprado continua "a caminho"; Na ORCIM / a caminho do local = em estoque)
+async function devolverParaOrcim(q, ticket, vivos, user, motivo = 'cancelado') {
+  for (const a of vivos.filter((x) => ['ORDERED', 'READY'].includes(x.status))) {
+    const estado = a.status === 'ORDERED' ? 'ORDERED' : 'STOCK';
+    // contado por quantidade (cabo, papel...): soma de volta no mesmo item do Estoque da ORCIM, se tiver
+    const igual = estado === 'STOCK' && a.controle === 'quantidade' && a.name ? (await q(
+      `SELECT id FROM assets WHERE entity_id IS NULL AND status = 'STOCK' AND controle = 'quantidade' AND upper(name) = upper($1) AND id <> $2 ORDER BY id LIMIT 1`,
+      [a.name, a.id])).rows[0] : null;
+    if (igual) {
+      await q('UPDATE assets SET quantity = quantity + $2, updated_at = now() WHERE id = $1', [igual.id, Number(a.quantity) || 0]);
+      await q(`UPDATE assets SET quantity = 0, status = 'DISPOSED', entity_id = NULL, location_id = NULL, updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`,
+        [a.id, `Pedido #${ticket.id} ${motivo}: somado de volta ao Estoque da ORCIM`]);
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetUpdated','quantity',$3)`, [igual.id, user.id, `+${a.quantity} (pedido #${ticket.id} ${motivo})`]);
+      continue;
+    }
+    await q(`UPDATE assets SET entity_id = NULL, location_id = NULL, status = $2, updated_at = now(),
+               notes = concat_ws(' · ', notes, $3::text) WHERE id = $1`, [a.id, estado, `Pedido #${ticket.id} ${motivo}: voltou para o Estoque da ORCIM`]);
+    await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','entity_id',$3,'Estoque da ORCIM')`,
+      [a.id, user.id, `pedido #${ticket.id} ${motivo}`]);
+  }
+}
+
+async function cancelarPedidosDoChamado(ticket, user) {
+  const { rows } = await query("SELECT * FROM ticket_materials WHERE ticket_id = $1 AND status NOT IN ('entregue','cancelado')", [ticket.id]);
+  if (!rows.length) return;
+  await withTransaction(async (q) => {
+    for (const m of rows) {
+      await sincronizarEquipamentos(q, ticket, m, 'cancelado', user);
+      await q(`UPDATE ticket_materials SET status = 'cancelado', asset_ids = '{}', asset_id = NULL, status_at = now(), status_by = $2,
+                      etapas = etapas || jsonb_build_object('cancelado', now()) WHERE id = $1`, [m.id, user.id]);
+    }
+  });
+  const comprados = rows.filter((m) => (m.asset_ids || []).length).length;
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id,
+    `Pedido de material cancelado junto com o chamado (${rows.length} item(ns))${comprados ? ` · ${comprados} já comprado(s) foram para o Estoque da ORCIM` : ''}`]);
+}
+
+// Itens separados do Estoque da ORCIM (reservados para o pedido) acompanham a etapa do pedido
+async function seguirItensDaOrcim(q, ticket, m, vivos, situacao, user) {
+  if (situacao === 'solicitado') { await devolverParaOrcim(q, ticket, vivos, user, 'separação desfeita'); return []; }
+  if (situacao === 'entregue' && m.destino === 'nenhum') {
+    for (const a of vivos) {
+      await q(`UPDATE assets SET status = 'DISPOSED', updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`, [a.id, `Consumível entregue pelo pedido #${ticket.id}`]);
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,'DISPOSED')`, [a.id, user.id, a.status]);
+    }
+    return [];
+  }
+  const local = m.location_id || ticket.location_id || null;
+  const estado = situacao === 'entregue' ? (m.destino === 'estoque' ? 'STOCK' : 'OPERATING') : 'READY';
+  const out = [];
+  for (const a of vivos) {
+    // guardado no Estoque de T.I. do posto: o contado por quantidade soma com o mesmo item de lá
+    const igual = estado === 'STOCK' && a.controle === 'quantidade' ? (await q(
+      `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK'
+         AND upper(name) = upper($3) AND id <> $4 ORDER BY id LIMIT 1`, [ticket.entity_id, local, a.name, a.id])).rows[0] : null;
+    if (igual) {
+      await q(`UPDATE assets SET price = CASE WHEN $3::numeric IS NULL THEN price WHEN price IS NULL OR quantity = 0 THEN $3::numeric
+                 ELSE round((price * quantity + $3::numeric * $2) / (quantity + $2), 2) END, quantity = quantity + $2 WHERE id = $1`, [igual.id, Number(a.quantity) || 0, a.price]);
+      await q(`UPDATE assets SET quantity = 0, status = 'DISPOSED', updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`, [a.id, `Somado ao estoque do posto (pedido #${ticket.id})`]);
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetUpdated','quantity',$3)`, [igual.id, user.id, `+${a.quantity} (pedido #${ticket.id})`]);
+      out.push(String(igual.id));
+      continue;
+    }
+    await q('UPDATE assets SET status = $2, location_id = $3, updated_at = now() WHERE id = $1', [a.id, estado, local]);
+    if (a.status !== estado) {
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,$4)`, [a.id, user.id, a.status, estado]);
+    }
+    if (estado === 'STOCK') {
+      await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity) VALUES ($1,'entry',$2,$3,$4,$5,$6,$7)`,
+        [a.id, user.id, ticket.entity_id, local, a.price == null ? null : Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity) : 1), `Entregue pelo pedido #${ticket.id}`, a.controle === 'quantidade' ? Number(a.quantity) : 1]);
+    }
+    out.push(String(a.id));
+  }
+  return out;
+}
+
+// Deixa os equipamentos do item iguais à situação do pedido (dentro de uma transação)
+async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
+  const ids = (m.asset_ids || []).map(String);
+  let vivos = ids.length ? (await q('SELECT id, status, controle, name, quantity, price FROM assets WHERE id = ANY($1::bigint[]) AND entity_id IS NOT NULL', [ids])).rows : [];
+  const apagar = async (lista) => { if (lista.length) await q('DELETE FROM assets WHERE id = ANY($1::bigint[])', [lista.map((a) => a.id)]); };
+  if (situacao === 'cancelado') { await devolverParaOrcim(q, ticket, vivos, user); return []; }
+  // separado do Estoque da ORCIM: são os itens de verdade (com etiqueta, série, quantidade). Não viram outro registro:
+  //   só acompanham a etapa; voltar para "Pedido" devolve para a ORCIM; consumível entregue sai do inventário (usado)
+  if (m.origem_orcim && vivos.length) return seguirItensDaOrcim(q, ticket, m, vivos, situacao, user);
+  if (situacao === 'solicitado' || (situacao === 'entregue' && m.destino === 'nenhum')) {
+    // voltou para "Pedido" (a compra foi desfeita) ou é consumível: não fica no inventário
+    await apagar(vivos.filter((a) => ['ORDERED', 'READY'].includes(a.status) || situacao === 'entregue'));
+    return [];
+  }
+  // vai sair do Estoque da ORCIM e não foi comprado: nada na empresa até a entrega (a entrega tira de lá)
+  if (m.origem_orcim && !vivos.length && situacao !== 'entregue') return [];
+  const estado = situacao === 'entregue' ? (m.destino === 'estoque' ? 'STOCK' : 'OPERATING') : ESTADO_DO_PEDIDO[situacao];
+  const qtd = Math.min(Math.max(Number(m.quantity) || 1, 1), 200);
+  const local = m.location_id || ticket.location_id || null;
+  const tipo = InvCat.existe(m.asset_type) ? m.asset_type : InvCat.doMaterial(m.tipo, null);
+  // sem etiqueta, um registro só com a quantidade: periférico (mouse, cabo...) e consumível (papel, bobina, toner...).
+  //   Só equipamento (notebook, monitor...) vira um item por unidade. (Antes o consumível, que chega como "Outro",
+  //   virava uma linha por unidade: 20 bobinas = 20 itens.)
+  //   (03/12/2026) vale o tipo da categoria: periférico e consumível são por quantidade, equipamento é por unidade
+  const porQuantidade = m.tipo === 'consumivel' || InvCat.grupo(tipo) === 'periferico' || InvCat.grupo(tipo) === 'consumivel';
+  // deixou de ser periférico: o registro único "por quantidade" sai e entram os itens com etiqueta
+  if (!porQuantidade && vivos.some((a) => a.controle === 'quantidade')) {
+    await apagar(vivos.filter((a) => a.controle === 'quantidade'));
+    vivos = vivos.filter((a) => a.controle !== 'quantidade');
+  }
+  // periférico ou consumível: sem etiqueta, um registro só com a quantidade
+  if (porQuantidade) {
+    const n = Math.max(Number(m.quantity) || 1, 1);
+    const extras = vivos.slice(1);
+    await apagar(extras);
+    let a = vivos[0];
+    if (a) {
+      await q(`UPDATE assets SET status = $2, price = $3, location_id = $4, type = $5, controle = 'quantidade', quantity = $6 WHERE id = $1`, [a.id, estado, m.price, local, tipo, n]);
+      if (a.status !== estado) {
+        await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,$4)`, [a.id, user.id, a.status, estado]);
+      }
+    } else {
+      const { rows } = await q(
+        `INSERT INTO assets (entity_id, name, type, status, location_id, price, notes, created_by, controle, quantity)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'quantidade', $9) RETURNING id, status`,
+        [ticket.entity_id, String(m.name).toUpperCase(), tipo, estado, local, m.price, `Pedido #${ticket.id}`, user.id, n]);
+      a = rows[0];
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetCreated','name',$3)`, [a.id, user.id, `pedido #${ticket.id} (${n} un)`]);
+    }
+    if (estado === 'STOCK') {
+      // chegou no estoque: soma com o mesmo item que já está no estoque do posto (contado junto)
+      const igual = (await q(
+        `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK'
+           AND upper(name) = upper($3) AND id <> $4 ORDER BY id LIMIT 1`, [ticket.entity_id, local, m.name, a.id])).rows[0];
+      const alvo = igual ? igual.id : a.id;
+      if (igual) {
+        // custo médio: (qtd antiga × preço antigo + qtd nova × preço novo) / total
+        await q(`UPDATE assets SET price = CASE WHEN $3::numeric IS NULL THEN price WHEN price IS NULL OR quantity = 0 THEN $3::numeric
+                   ELSE round((price * quantity + $3::numeric * $2) / (quantity + $2), 2) END,
+                   quantity = quantity + $2 WHERE id = $1`, [igual.id, n, m.price]);
+        await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetUpdated','quantity',$3)`, [igual.id, user.id, `+${n} (pedido #${ticket.id})`]);
+        await q('DELETE FROM assets WHERE id = $1', [a.id]);
+      }
+      await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity) VALUES ($1,'entry',$2,$3,$4,$5,$6,$7)`,
+        [alvo, user.id, ticket.entity_id, local, m.price === null || m.price === undefined ? null : Number(m.price) * n, `Entregue pelo pedido #${ticket.id}`, n]);
+      return igual ? [] : [String(a.id)];
+    }
+    return [String(a.id)];
+  }
+  const atuais = vivos.map((a) => String(a.id));
+  for (const a of vivos) {
+    await q(`UPDATE assets SET status = $2, price = $3, location_id = $4, type = $5 WHERE id = $1`, [a.id, estado, m.price, local, tipo]);
+    if (a.status !== estado) {
+      await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,$4)`,
+        [a.id, user.id, a.status, estado]);
+      if (estado === 'STOCK') {
+        await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note) VALUES ($1,'entry',$2,$3,$4,$5,$6)`,
+          [a.id, user.id, ticket.entity_id, local, m.price, `Entregue pelo pedido #${ticket.id}`]);
+      }
+    }
+  }
+  for (let i = atuais.length; i < qtd; i += 1) {
+    const { rows } = await q(
+      `INSERT INTO assets (entity_id, name, type, status, location_id, price, notes, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [ticket.entity_id, String(m.name).toUpperCase(), tipo, estado, local, m.price, `Pedido #${ticket.id}`, user.id]);
+    atuais.push(String(rows[0].id));
+    await q(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'AssetCreated','name',$3)`,
+      [rows[0].id, user.id, `pedido #${ticket.id}`]);
+    if (estado === 'STOCK') {
+      await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note) VALUES ($1,'entry',$2,$3,$4,$5,$6)`,
+        [rows[0].id, user.id, ticket.entity_id, local, m.price, `Entregue pelo pedido #${ticket.id}`]);
+    }
+  }
+  return atuais;
+}
+
+// Muda o item: { status?, price?, location_id?, destino?, asset_type? } — o que vier é gravado e o inventário acompanha
+async function atualizarItemPedido(req, res, forcar = {}) {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
-  if (!(await canModifyTicket(user, ticket, 'update'))) {
+  if (!podeMexerPedido(user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
+  const b = { ...(req.body || {}), ...forcar };
+  const { rows } = await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Material não encontrado.' });
+  const atual = rows[0];
+  const novo = { ...atual };
+  if (b.status !== undefined) {
+    if (!SITUACAO_MATERIAL[b.status]) return res.status(422).json({ error: 'Situação inválida.' });
+    // entregue = o item já vive no inventário (pode ter sido retirado, transferido, somado ao estoque do posto):
+    //   voltar a etapa aqui duplicaria ou apagaria itens de lá
+    if (atual.status === 'entregue' && b.status !== 'entregue') {
+      return res.status(422).json({ error: 'Este item já foi entregue e está no inventário. Para mudar, ajuste o item no Inventário (devolver, transferir ou dar baixa).' });
+    }
+    novo.status = b.status;
+  }
+  if (b.price !== undefined) {
+    if (!has(user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+    const p = b.price === null || b.price === '' ? null : Number(String(b.price).replace(',', '.'));
+    if (p !== null && (!Number.isFinite(p) || p < 0 || p >= 1e10)) return res.status(422).json({ error: 'Preço inválido.' });
+    novo.price = p;
+  }
+  // (04/12/2026) cotações (equipamento): várias lojas com o preço de cada unidade; a marcada como escolhida vira o preço
+  novo.cotacoes = Array.isArray(atual.cotacoes) ? atual.cotacoes : [];
+  if (b.cotacoes !== undefined) {
+    if (!has(user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+    if (!Array.isArray(b.cotacoes) || b.cotacoes.length > 8) return res.status(422).json({ error: 'Até 8 cotações por item.' });
+    const lista = [];
+    for (const c of b.cotacoes) {
+      const loja = String((c && c.loja) || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      const bruto = c && c.preco;
+      const preco = bruto === null || bruto === undefined || bruto === '' ? null : Number(String(bruto).replace(',', '.'));
+      if (preco !== null && (!Number.isFinite(preco) || preco < 0 || preco >= 1e10)) return res.status(422).json({ error: 'Preço inválido numa cotação.' });
+      let link = String((c && c.link) || '').trim().slice(0, 500);
+      if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
+      if (!loja && preco === null && !link) continue; // linha vazia
+      lista.push({ loja, preco, link: link || null, escolhida: !!(c && c.escolhida) });
+    }
+    let marcada = false;
+    lista.forEach((c) => { if (c.escolhida) { if (marcada) c.escolhida = false; marcada = true; } });
+    novo.cotacoes = lista;
+    const escolhida = lista.find((c) => c.escolhida && c.preco !== null);
+    if (escolhida && b.price === undefined) novo.price = escolhida.preco;
+  }
+  if (b.location_id !== undefined) {
+    if (b.location_id) {
+      const ok = await query('SELECT id FROM locations WHERE id = $1 AND entity_id = $2', [b.location_id, ticket.entity_id]);
+      if (!ok.rows.length) return res.status(422).json({ error: 'Esse posto não é da empresa do chamado.' });
+      novo.location_id = ok.rows[0].id;
+    } else novo.location_id = null;
+  }
+  if (b.destino !== undefined) {
+    if (!['estoque', 'inventario', 'nenhum'].includes(b.destino)) return res.status(422).json({ error: 'Destino inválido.' });
+    novo.destino = b.destino;
+  }
+  if (b.asset_type !== undefined && InvCat.existe(b.asset_type)) novo.asset_type = b.asset_type;
+  if (b.previsao !== undefined) {
+    if (b.previsao && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.previsao))) return res.status(422).json({ error: 'Data prevista inválida.' });
+    novo.previsao = b.previsao || null;
+  }
+  // item já comprado (tem equipamento próprio) é entregue ele mesmo: não sai do Estoque da ORCIM
+  if (b.orcim !== undefined) novo.origem_orcim = !!b.orcim && !(atual.asset_ids || []).length;
+  if (novo.status === 'entregue' && !novo.destino) novo.destino = 'inventario';
+  // entregue pela tela de pedidos = o técnico confirmou a entrega
+  if (novo.status === 'entregue' && atual.status !== 'entregue') {
+    if (!podeEntregarPedido(user, ticket) && novo.destino !== 'nenhum') return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
+    await query('UPDATE ticket_materials SET price = $2, location_id = $3, asset_type = $4, previsao = $5, cotacoes = $6::jsonb WHERE id = $1',
+      [atual.id, novo.price, novo.location_id, novo.asset_type || null, novo.previsao || null, JSON.stringify(novo.cotacoes || [])]);
+    try { const r2 = await concluirEntrega(ticket, { ...atual, ...novo, status: atual.status }, { destino: novo.destino, orcim: !!novo.origem_orcim }, user); return res.json({ ok: true, asset_ids: r2.ids }); }
+    catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  }
+  const mexeInventario = ['comprado', 'chegou', 'rota'].includes(novo.status) || (novo.status === 'entregue' && novo.destino !== 'nenhum');
+  if (mexeInventario && !has(user, 'inventory.manage')) {
+    return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
+  }
+  const mudouSituacao = novo.status !== atual.status;
+  let ids = atual.asset_ids || [];
+  try {
+  await withTransaction(async (q) => {
+    // trava a linha: outra pessoa pode ter mudado o pedido agora há pouco
+    const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [atual.id])).rows[0];
+    if (!agora || agora.status !== atual.status) throw Object.assign(new Error('Esse pedido mudou agora há pouco. Recarregue a página.'), { status: 409 });
+    // o inventário acompanha (também quando só o preço, o posto ou o destino mudam)
+    // item já entregue: o que está no inventário segue a vida dele (baixas, transferências, conserto);
+    //   mudar preço, posto ou previsão do pedido não mexe mais lá
+    const jaEntregue = !mudouSituacao && atual.status === 'entregue';
+    if (!jaEntregue && (mudouSituacao || ids.length || mexeInventario)) ids = await sincronizarEquipamentos(q, ticket, novo, novo.status, user);
+    await q(`UPDATE ticket_materials SET status = $2, price = $3, location_id = $4, destino = $5, asset_type = $6, asset_ids = $7::bigint[],
+                    asset_id = $8, status_at = CASE WHEN $9 THEN now() ELSE status_at END,
+                    status_by = CASE WHEN $9 THEN $10 ELSE status_by END,
+                    etapas = CASE WHEN $9 THEN etapas || jsonb_build_object($2::text, now()) ELSE etapas END,
+                    previsao = $11, origem_orcim = $12, cotacoes = $13::jsonb WHERE id = $1`,
+      [atual.id, novo.status, novo.price, novo.location_id, novo.destino || null, novo.asset_type || null, ids, ids[0] || null, mudouSituacao, user.id,
+        novo.previsao || null, !!novo.origem_orcim, JSON.stringify(novo.cotacoes || [])]);
+  });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+  // compra: fornecedor e nota fiscal da linha (preenchidos ao receber na ORCIM)
+  const txtCompra = (v) => String(v ?? '').trim().slice(0, 120) || null;
+  if (b.fornecedor !== undefined) await query('UPDATE ticket_materials SET fornecedor = $2 WHERE id = $1', [atual.id, txtCompra(b.fornecedor)]);
+  if (b.nota_fiscal !== undefined) await query('UPDATE ticket_materials SET nota_fiscal = $2 WHERE id = $1', [atual.id, txtCompra(b.nota_fiscal)]);
+  // só a previsão de entrega mudou: quem pediu fica sabendo do novo dia
+  const diaIso = (d) => (!d ? null : d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d).slice(0, 10));
+  if (!mudouSituacao && b.previsao !== undefined && novo.previsao && diaIso(novo.previsao) !== diaIso(atual.previsao)
+    && !['entregue', 'cancelado'].includes(novo.status) && ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: nova previsão de entrega`,
+      `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: entrega prevista para ${diaIso(novo.previsao) === hojeSP() ? 'hoje' : dataBR(diaIso(novo.previsao))}`, ticket.id, '#/meus-pedidos', 'previsao').catch(() => {});
+  }
+  if (mudouSituacao) {
+    const posto = novo.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [novo.location_id])).rows[0]?.name : ticket.location_name;
+    const onde = novo.status === 'entregue' && novo.destino === 'estoque' ? ' (Estoque de T.I.)' : '';
+    const prev = novo.previsao && !['entregue', 'cancelado'].includes(novo.status) ? ` · entrega prevista para ${novo.previsao === hojeSP() ? 'hoje' : dataBR(novo.previsao)}` : '';
+    const texto = `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[novo.status]}${posto && novo.status !== 'cancelado' ? ` · vai para ${posto}${onde}` : ''}${prev}${forcar.nota ? ` · ${forcar.nota}` : ''}`;
+    await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`, [ticket.id, user.id, `Pedido de material — ${texto}`]);
+    if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+      await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: ${SITUACAO_MATERIAL[novo.status].toLowerCase()}`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
+    }
+  }
+  res.json({ ok: true, asset_ids: ids, asset_id: ids[0] || null });
+}
+
+// Situação (e o que mais vier junto: preço, posto, destino)
+router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req, res));
+// Só preço, posto, destino ou categoria do equipamento (sem mudar a situação)
+router.patch('/:id/materials/:mid', (req, res) => { const { status, ...resto } = req.body || {}; req.body = resto; return atualizarItemPedido(req, res); });
+// ---------------------------------------------------------------------
+// Entrega do pedido: a TI marca "a caminho do local" (levar na rota) e a entrega é confirmada
+// por quem pediu ("Recebi") ou pelo técnico. Ao confirmar, o item entra no inventário da empresa
+// (em uso ou no Estoque de T.I. do posto); se veio do Estoque da ORCIM, sai de lá.
+// ---------------------------------------------------------------------
+const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const dataBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+
+// tira o item do Estoque da ORCIM (sem checar perfil: quem chama já checou)
+async function entregaDaOrcim(q, ticket, m, destino, user) {
+  const locId = m.location_id || ticket.location_id;
+  const loc = locId ? (await q('SELECT id, name FROM locations WHERE id = $1 AND entity_id = $2', [locId, ticket.entity_id])).rows[0] : null;
+  if (!loc) throw Object.assign(new Error('O pedido não tem posto de destino. Escolha o posto no pedido.'), { status: 422 });
+  const ent = (await q('SELECT id, name FROM entities WHERE id = $1', [ticket.entity_id])).rows[0];
+  const achados = (await orcimEstoque.procurar([{ id: m.id, name: m.name }]))[m.id];
+  const precisa = Math.max(Number(m.quantity) || 1, 1);
+  if (!achados || achados.disponivel < precisa) return null; // não tem o bastante: quem chamou decide
+  // tira o que o pedido tinha criado (comprado / chegou): o item de verdade vem da ORCIM
+  const antigos = (m.asset_ids || []).map(String);
+  if (antigos.length) {
+    const vivos = (await q("SELECT id FROM assets WHERE id = ANY($1::bigint[]) AND status IN ('ORDERED','READY')", [antigos])).rows.map((r) => r.id);
+    if (vivos.length) {
+      await q('DELETE FROM stock_movements WHERE asset_id = ANY($1::bigint[])', [vivos]);
+      await q('DELETE FROM asset_history WHERE asset_id = ANY($1::bigint[])', [vivos]);
+      await q('DELETE FROM assets WHERE id = ANY($1::bigint[])', [vivos]);
+    }
+  }
+  const ids = []; let valor = 0; let temPreco = false; let falta = precisa;
+  for (const a of achados.itens) {
+    if (falta <= 0) break;
+    const item = (await q("SELECT * FROM assets WHERE id = $1 AND entity_id IS NULL AND status = 'STOCK' FOR UPDATE", [a.id])).rows[0];
+    if (!item) continue;
+    const qtd = item.controle === 'quantidade' ? Math.min(falta, Number(item.quantity)) : 1;
+    if (qtd <= 0) continue;
+    const alvo = await orcimEstoque.transferir(q, {
+      item, ent, loc, destino: destino === 'inventario' ? 'uso' : 'estoque', qtd, userId: user.id,
+      nota: `Entregue pelo pedido #${ticket.id} (do Estoque da ORCIM)`,
+    });
+    ids.push(String(alvo));
+    if (item.price != null) { valor += Number(item.price) * qtd; temPreco = true; }
+    falta -= qtd;
+  }
+  if (falta > 0) throw Object.assign(new Error('O Estoque da ORCIM mudou agora há pouco. Tente de novo.'), { status: 409 });
+  return { ids, unit: temPreco ? Math.round((valor / precisa) * 100) / 100 : null, loc };
+}
+
+// Conclui a entrega (Entregue): registra no inventário, grava a etapa, avisa quem precisa saber
+async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user) {
+  let ids = []; let unit = null; let daOrcim = false; let faltouNaOrcim = false;
+  // item já comprado é entregue ele mesmo (não tira do Estoque da ORCIM)
+  if ((m.asset_ids || []).length) orcim = false;
+  // pedido para uma pessoa: fica em uso com ela (não vai para o estoque do posto); consumível continua só entregue
+  const paraPessoa = !!(m.para_user_id || m.para_nome);
+  if (paraPessoa && destino !== 'nenhum') destino = 'inventario';
+  await withTransaction(async (q) => {
+    // trava a linha: "Recebi" de quem pediu e a confirmação do técnico ao mesmo tempo não entregam duas vezes
+    const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
+    if (!agora || ['entregue', 'cancelado'].includes(agora.status) || agora.status !== m.status) {
+      throw Object.assign(new Error('Esse item já foi entregue ou mudou agora há pouco. Recarregue a página.'), { status: 409 });
+    }
+    if (orcim && destino !== 'nenhum') {
+      const r = await entregaDaOrcim(q, ticket, m, destino, user);
+      if (r) { ids = r.ids; unit = r.unit; daOrcim = true; }
+      else if (!porQuemPediu) throw Object.assign(new Error(`O Estoque da ORCIM não tem a quantidade de "${m.name}".`), { status: 422 });
+      else faltouNaOrcim = true; // quem pediu recebeu: registra a entrega e avisa a TI para conferir o Estoque da ORCIM
+    }
+    if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, { ...m, status: 'entregue', destino }, 'entregue', user);
+    if (paraPessoa && destino !== 'nenhum' && ids.length) {
+      await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
+        [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
+    }
+    await q(`UPDATE ticket_materials SET status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
+                    status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
+                    etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
+      [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim]);
+  });
+  const posto = m.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [m.location_id])).rows[0]?.name : ticket.location_name;
+  const onde = destino === 'estoque' ? 'Estoque de T.I.' : destino === 'inventario' ? 'Inventário da Empresa' : 'consumível';
+  const quem = porQuemPediu ? `${user.name} (quem pediu)` : user.name;
+  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Entregue${posto ? ` em ${posto}` : ''} (${onde})${daOrcim ? ' · saiu do Estoque da ORCIM' : ''}${faltouNaOrcim ? ' · o Estoque da ORCIM não tinha esse item no sistema: confira lá' : ''} · confirmado por ${quem}`;
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
+  if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
+  }
+  // quem pediu confirmou: avisa quem levou (técnico que marcou "a caminho do local")
+  if ((porQuemPediu || faltouNaOrcim) && m.status_by && String(m.status_by) !== String(user.id)) {
+    await notify.createInApp(m.status_by, `Entrega confirmada · #${ticket.id}`, texto, ticket.id).catch(() => {});
+  }
+  return { ids, daOrcim };
+}
+
+const podeEntregarPedido = (user, ticket) => podeMexerPedido(user, ticket) && has(user, 'inventory.manage');
+
+// Levar na rota: "a caminho do local" { destino, orcim, previsao }
+router.post('/:id/materials/:mid/rota', (req, res) => {
+  const b = req.body || {};
+  if (b.destino !== undefined && !['estoque', 'inventario', 'nenhum'].includes(String(b.destino))) return res.status(422).json({ error: 'Destino inválido.' });
+  return atualizarItemPedido(req, res, { status: 'rota', destino: b.destino || 'inventario', previsao: b.previsao || hojeSP(), ...(b.orcim !== undefined ? { orcim: !!b.orcim } : {}) });
+});
+
+// Separar do Estoque da ORCIM: o item sai de lá agora e fica "Separado para rota", reservado para este pedido
+//   (aparece em Separado p/ chamados e no "a caminho" do posto). Na entrega, é ele mesmo que vai para o posto.
+//   Só a equipe da ORCIM. { asset_ids? } itens da ORCIM escolhidos (senão, os que combinam com o nome)
+router.post('/:id/materials/:mid/separar', async (req, res) => {
+  const user = req.user;
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(user, ticket) || entityIdsOf(user) !== null) return res.status(403).json({ error: 'Só a equipe da ORCIM separa itens do Estoque da ORCIM.' });
+  const m = (await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  if (m.status !== 'solicitado') return res.status(422).json({ error: 'Só dá para separar um item que ainda está como Pedido.' });
+  const locId = m.location_id || ticket.location_id;
+  const loc = locId ? (await query('SELECT id, name FROM locations WHERE id = $1 AND entity_id = $2', [locId, ticket.entity_id])).rows[0] : null;
+  if (!loc) return res.status(422).json({ error: 'O pedido não tem posto de destino. Escolha o posto no pedido.' });
+  const ent = (await query('SELECT id, name FROM entities WHERE id = $1', [ticket.entity_id])).rows[0];
+  const precisa = Math.max(Number(m.quantity) || 1, 1);
+  const achados = (await orcimEstoque.procurar([{ id: m.id, name: m.name }]))[m.id];
+  let candidatos = achados ? achados.itens : [];
+  const escolhidos = Array.isArray(req.body?.asset_ids) ? req.body.asset_ids.map(String).filter((x) => /^\d+$/.test(x)) : [];
+  if (escolhidos.length) candidatos = candidatos.filter((a) => escolhidos.includes(String(a.id)));
+  const tem = candidatos.reduce((s, a) => s + (a.controle === 'quantidade' ? Number(a.quantity) : 1), 0);
+  if (tem < precisa) return res.status(422).json({ error: tem ? `O Estoque da ORCIM tem só ${tem} — o pedido é de ${precisa}.` : `Não achei "${m.name}" no Estoque da ORCIM.` });
+  const ids = []; let valor = 0; let temPreco = false;
+  try {
+    await withTransaction(async (q) => {
+      const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
+      if (!agora || agora.status !== 'solicitado') throw Object.assign(new Error('Esse pedido mudou agora há pouco. Recarregue a página.'), { status: 409 });
+      let falta = precisa;
+      for (const c of candidatos) {
+        if (falta <= 0) break;
+        const item = (await q("SELECT * FROM assets WHERE id = $1 AND entity_id IS NULL AND status = 'STOCK' FOR UPDATE", [c.id])).rows[0];
+        if (!item) continue;
+        const qtd = item.controle === 'quantidade' ? Math.min(falta, Number(item.quantity)) : 1;
+        if (qtd <= 0) continue;
+        const alvo = await orcimEstoque.transferir(q, { item, ent, loc, destino: 'separado', qtd, userId: user.id, nota: `Separado para o pedido #${ticket.id} (vai para ${loc.name})` });
+        ids.push(String(alvo));
+        if (item.price != null) { valor += Number(item.price) * qtd; temPreco = true; }
+        falta -= qtd;
+      }
+      if (falta > 0) throw Object.assign(new Error('O Estoque da ORCIM mudou agora há pouco. Tente de novo.'), { status: 409 });
+      await q(`UPDATE ticket_materials SET status = 'chegou', origem_orcim = TRUE, asset_ids = $2::bigint[], asset_id = $3, price = COALESCE(price, $4),
+                 status_at = now(), status_by = $5, etapas = etapas || jsonb_build_object('chegou', now()) WHERE id = $1`,
+        [m.id, ids, ids[0] || null, temPreco ? Math.round((valor / precisa) * 100) / 100 : null, user.id]);
+    });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Separado para rota (saiu do Estoque da ORCIM) · vai para ${loc.name}`;
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
+  if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: separado para rota`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
+  }
+  res.json({ ok: true, asset_ids: ids });
+});
+
+// Não entregue (na parada da rota): volta para "Separado para rota" e vai na próxima rota. { motivo }
+router.post('/:id/materials/:mid/nao-entregue', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não mexe nas entregas.' });
+  const m = (await query('SELECT status FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  if (m.status !== 'rota') return res.status(422).json({ error: 'Só o que está a caminho do local volta para separado.' });
+  const motivo = String(req.body?.motivo || '').trim().slice(0, 200);
+  req.body = {};
+  return atualizarItemPedido(req, res, { status: 'chegou', previsao: null, nota: `não foi entregue${motivo ? ` (${motivo})` : ''}; vai na próxima rota` });
+});
+
+// Confirmar a entrega: quem abriu o chamado (só quando está a caminho do local) ou o técnico
+//   técnico pode mandar { destino, orcim }; quem pediu usa o que a TI deixou marcado
+router.post('/:id/materials/:mid/confirmar', (req, res) => confirmarEntrega(req, res));
+async function confirmarEntrega(req, res) {
+  const user = req.user;
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  const m = (await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  if (['entregue', 'cancelado'].includes(m.status)) return res.status(422).json({ error: 'Esse item já foi entregue ou cancelado.' });
+  const ehTecnico = podeEntregarPedido(user, ticket);
+  const ehQuemPediu = String(ticket.requester_id) === String(user.id);
+  if (!ehTecnico && !ehQuemPediu) return res.status(403).json({ error: 'Só quem pediu ou o técnico confirmam a entrega.' });
+  if (!ehTecnico && m.status !== 'rota') return res.status(422).json({ error: 'Você confirma quando o item estiver a caminho do local.' });
+  const b = req.body || {};
+  const destino = ehTecnico && ['estoque', 'inventario', 'nenhum'].includes(String(b.destino)) ? b.destino : (m.destino || 'inventario');
+  let orcim = ehTecnico && b.orcim !== undefined ? !!b.orcim : !!m.origem_orcim;
+  if (orcim && ehTecnico && !ehQuemPediu && entityIdsOf(user) !== null) orcim = false; // só a equipe da ORCIM mexe no estoque dela
+  try {
+    const r = await concluirEntrega(ticket, m, { destino, orcim, porQuemPediu: !ehTecnico || (ehQuemPediu && !b.destino) }, user);
+    return res.json({ ok: true, asset_ids: r.ids, da_orcim: r.daOrcim });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+}
+
+// Entregar direto (técnico): mesmo que confirmar
+router.post('/:id/materials/:mid/entregar', (req, res) => {
+  if (!['estoque', 'inventario', 'nenhum'].includes(String(req.body?.destino || ''))) return res.status(422).json({ error: 'Escolha para onde vai o item.' });
+  return confirmarEntrega(req, res);
+});
+
+// Tem no Estoque de T.I. do local do pedido: usa de lá. Dá baixa no estoque (motivo "Pedido de material #N"),
+//   o pedido fica Entregue e quem pediu é avisado para pegar o item no estoque do local.
+//   { asset_ids: [...] } itens do Estoque de T.I. do posto de destino do pedido (o gestor pode pedir para qualquer posto)
+router.post('/:id/materials/:mid/do-local', async (req, res) => {
+  const user = req.user;
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(user, ticket)) return res.status(403).json({ error: 'Seu perfil não mexe no estoque dos pedidos.' });
+  const m = (await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  if (m.status !== 'solicitado') return res.status(422).json({ error: 'Só dá para usar o estoque do local em itens que ainda não foram comprados nem separados.' });
+  const locId = m.location_id || ticket.location_id;
+  if (!locId) return res.status(422).json({ error: 'O pedido não tem posto de destino. Escolha o posto no pedido.' });
+  const ids = [...new Set((Array.isArray(req.body?.asset_ids) ? req.body.asset_ids : []).map(String).filter((x) => /^\d+$/.test(x)))];
+  if (!ids.length) return res.status(422).json({ error: 'Escolha o item do estoque do local.' });
+  const itens = (await query(`SELECT id, name, asset_tag, status, entity_id, location_id, controle, quantity, price FROM assets WHERE id = ANY($1::bigint[])`, [ids])).rows;
+  if (itens.length !== ids.length || itens.some((a) => String(a.entity_id) !== String(ticket.entity_id) || String(a.location_id) !== String(locId) || a.status !== 'STOCK')) {
+    return res.status(422).json({ error: 'Escolha itens que estão no Estoque de T.I. do posto do pedido.' });
+  }
+  const presos = (await query(`SELECT 1 FROM ticket_materials tm WHERE tm.status IN ('comprado','chegou','rota') AND (tm.asset_id = ANY($1::bigint[]) OR tm.asset_ids && $1::bigint[])
+                               UNION ALL SELECT 1 FROM manutencoes mt WHERE mt.asset_id = ANY($1::bigint[]) AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')`, [ids])).rows.length;
+  if (presos) return res.status(422).json({ error: 'Algum desses itens está reservado para outro pedido ou em manutenção.' });
+  // quanto sai de cada um: primeiro os itens com etiqueta (1 cada), depois os contados por quantidade
+  const precisa = Math.max(Number(m.quantity) || 1, 1);
+  const ordem = [...itens.filter((a) => a.controle !== 'quantidade'), ...itens.filter((a) => a.controle === 'quantidade')];
+  const tem = ordem.reduce((s, a) => s + (a.controle === 'quantidade' ? Number(a.quantity) : 1), 0);
+  if (tem < precisa) return res.status(422).json({ error: `O estoque do local tem ${tem} — o pedido é de ${precisa}.` });
+  let falta = precisa; const usados = [];
+  for (const a of ordem) { if (falta <= 0) break; const n = a.controle === 'quantidade' ? Math.min(falta, Number(a.quantity)) : 1; usados.push({ a, n }); falta -= n; }
+  const posto = (await query('SELECT name FROM locations WHERE id = $1', [locId])).rows[0]?.name || 'o local';
+  const motivo = `Pedido de material #${ticket.id}`;
+  try {
+    await withTransaction(async (q) => {
+      const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
+      if (!agora || agora.status !== 'solicitado') throw Object.assign(new Error('Esse pedido mudou agora há pouco. Recarregue a página.'), { status: 409 });
+      for (const { a, n } of usados) {
+        const upd = a.controle === 'quantidade'
+          ? await q('UPDATE assets SET quantity = quantity - $2, updated_at = now() WHERE id = $1 AND quantity >= $2 RETURNING id', [a.id, n])
+          : await q(`UPDATE assets SET status = 'OPERATING', responsible_user_id = $2, updated_at = now() WHERE id = $1 AND status = 'STOCK' RETURNING id`, [a.id, ticket.requester_id]);
+        if (!upd.rows.length) throw Object.assign(new Error('Outra pessoa acabou de pegar esse item do estoque.'), { status: 409 });
+        await q(`INSERT INTO stock_movements (asset_id, kind, user_id, reason_name, from_entity_id, to_entity_id, from_location_id, to_location_id, price, note, quantity)
+                 VALUES ($1,'withdraw',$2,$3,$4,$4,$5,$5,$6,$7,$8)`,
+          [a.id, user.id, motivo, a.entity_id, locId, a.price == null ? null : Number(a.price) * n, `Usado para o pedido #${ticket.id} (${m.name})`, n]);
+        await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'StockWithdraw','status',$3,$4)`,
+          [a.id, user.id, a.status, `${a.controle === 'quantidade' ? `${n} un · ` : ''}Motivo: ${motivo}`]);
+      }
+      const unidades = usados.filter((u) => u.a.controle !== 'quantidade').map((u) => u.a.id);
+      const comPreco = usados.filter((u) => u.a.price != null);
+      const precoMedio = comPreco.length ? Math.round((comPreco.reduce((s, u) => s + Number(u.a.price) * u.n, 0) / comPreco.reduce((s, u) => s + u.n, 0)) * 100) / 100 : null;
+      await q(`UPDATE ticket_materials SET status = 'entregue', destino = 'inventario', origem_local = TRUE, asset_ids = $2::bigint[], asset_id = $3,
+                 price = COALESCE(price, $4), location_id = $5, status_at = now(), status_by = $6, confirmado_por = $6,
+                 etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
+      [m.id, unidades, unidades[0] || null, precoMedio, locId, user.id]);
+    });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: tinha no Estoque de T.I. de ${posto}. Já separamos de lá: é só pegar no estoque do local.`;
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
+  if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: tem no estoque do local`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
+  }
+  res.json({ ok: true });
+});
+
+// a integração do SGO usa o mesmo caminho: comenta em nome do usuário do local (publicoSgo.js)
+async function enviarMensagem(req, res) {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  const user = req.user;
+  if (!canMessage(user, ticket)) {
     return res.status(403).json({ error: 'Você não pode interagir neste chamado.' });
   }
   const content = String(req.body?.content || '').trim();
   if (!content) return res.status(422).json({ error: 'Escreva a mensagem.' });
 
   let kind = 'comment';
-  if (user.role === 'client' && (user.client_level || 1) === 2 && req.body?.kind === 'note') {
+  if (req.body?.kind === 'internal') {
+    if (!canInternal(user)) return res.status(403).json({ error: 'Seu perfil não pode escrever notas internas.' });
+    kind = 'internal';
+  } else if (has(user, 'ticket.manager_note') && inScope(user, ticket) && req.body?.kind === 'note') {
     kind = 'note';
   }
 
   const { rows } = await query(
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
      VALUES ($1, $2, $3, $4) RETURNING *`, [req.params.id, user.id, kind, content]);
-  const message = { ...rows[0], user: user };
+  const message = { ...rows[0], user: { id: user.id, name: user.name, role: user.role } };
 
   // Notifica envolvidos + atualiza painel em tempo real
   const updated = await loadTicket(req.params.id);
   const s = await notify.summary(updated);
-  const participants = await notify.getParticipants(ticket.id, ticket.entity_id, user.id);
+  let participants = await notify.getParticipants(ticket.id, ticket.entity_id, user.id);
+
+  // Citações (@): só quem pode abrir o chamado; nota interna, só quem lê notas internas
+  const citadosIds = [...new Set([...content.matchAll(RE_MENCAO)].map((m) => m[2]))].filter((id) => String(id) !== String(user.id));
+  let citados = [];
+  if (citadosIds.length) {
+    const validos = await mencionaveis(ticket);
+    citados = validos.filter((u) => citadosIds.includes(String(u.id))
+      && (kind !== 'internal' || ['admin', 'moderator', 'technician'].includes(u.role)));
+    const textoLimpo = content.replace(RE_MENCAO, '@$1');
+    for (const u of citados) {
+      await notify.createInApp(u.id, `${user.name} citou você no chamado ${s.number}`,
+        textoLimpo.length > 240 ? `${textoLimpo.slice(0, 239)}…` : textoLimpo, ticket.id, null, 'comentario').catch(() => {});
+    }
+    // quem foi citado já recebeu o aviso de citação: não recebe o de "nova mensagem" também
+    const jaAvisados = new Set(citados.map((u) => String(u.id)));
+    participants = participants.filter((p) => !jaAvisados.has(String(p.id)));
+  }
+  if (kind === 'internal') {
+    // nota interna: so quem tem a permissao de notas internas recebe o aviso
+    const { rows: allowedRoles } = await query(
+      `SELECT role_key FROM role_permissions WHERE permission = 'ticket.internal' AND allowed`);
+    const keys = new Set(allowedRoles.map((r) => r.role_key));
+    const keyOf = (p) => (p.role === 'client' ? (Number(p.client_level) === 2 ? 'manager' : 'user') : p.role);
+    participants = participants.filter((p) => p.role === 'admin' || keys.has(keyOf(p)));
+  }
   await notify.deliver({
     ticket: updated, event: 'comment.added', recipients: participants,
-    title: () => `Nova mensagem em ${s.number}`,
+    title: () => `${kind === 'internal' ? 'Nota interna' : 'Nova mensagem'} em ${s.number}`,
     subject: () => `[Mensagem] ${s.number}`,
-    message: () => `${user.name} escreveu: ${content}`,
+    message: () => `${user.name} escreveu: ${content.replace(RE_MENCAO, '@$1')}`,
   });
-  require('../services/realtime').emitBroadcastRoles(['admin', 'technician'], 'ticket:update', s);
-  require('../services/realtime').emitToUsers([ticket.requester_id, ticket.assigned_user_id].filter(Boolean), 'ticket:update', s);
-  if (ticket.entity_id) require('../services/realtime').emitToEntities([ticket.entity_id], 'ticket:update', s);
+  if (kind === 'internal') {
+    realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:update', s);
+  } else {
+    emitUpdate(updated, s);
+  }
 
   res.status(201).json(message);
-});
+}
+router.post('/:id/messages', enviarMensagem);
 
 // ---------------------------------------------------------------------
 // Anexos
 // ---------------------------------------------------------------------
-router.post('/:id/attachments', (req, res, next) => {
+router.post('/:id/attachments', async (req, res, next) => {
+  // Confere o chamado e o acesso ANTES de gravar qualquer arquivo no disco
+  if (!/^\d+$/.test(String(req.params.id))) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  let ticket;
+  try {
+    ticket = await loadTicket(req.params.id);
+  } catch (e) { return next(e); }
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+
   attUpload.array('files', 10)(req, res, async (err) => {
-    if (err) return res.status(422).json({ error: err.message });
+    if (err) {
+      regrasArquivo.apagarGravados(req.files);
+      const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Arquivo grande demais (máximo 15 MB).' : err.message;
+      return res.status(422).json({ error: msg });
+    }
     try {
-      const ticket = await loadTicket(req.params.id);
-      if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
-      if (!visible(ticket, req.user)) return res.status(403).json({ error: 'Acesso negado.' });
       if (!req.files?.length) return res.status(422).json({ error: 'Envie ao menos um arquivo.' });
+      const ruim = regrasArquivo.conferirGravados(req.files);
+      if (ruim) return res.status(422).json({ error: ruim });
       const inserted = [];
       for (const f of req.files) {
         const storagePath = path.join('uploads', 'tickets', String(ticket.id), f.filename).replace(/\\/g, '/');
         const { rows } = await query(
           `INSERT INTO ticket_attachments (ticket_id, file_name, storage_path, mime_type, file_size, uploaded_by)
            VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-          [ticket.id, f.originalname, storagePath, f.mimetype, f.size, req.user.id]);
+          [ticket.id, f.originalname, storagePath, regrasArquivo.tipoCanonico(f.originalname), f.size, req.user.id]);
         inserted.push(rows[0]);
       }
       await query(
@@ -517,11 +2238,10 @@ router.post('/:id/attachments', (req, res, next) => {
          VALUES ($1, $2, 'system', $3)`,
         [ticket.id, req.user.id, `${req.user.name} anexou ${inserted.length} arquivo(s): ${inserted.map(i => i.file_name).join(', ')}`]);
       const s = await notify.summary(await loadTicket(ticket.id));
-      require('../services/realtime').emitBroadcastRoles(['admin', 'technician'], 'ticket:update', s);
-      require('../services/realtime').emitToUsers([ticket.requester_id, ticket.assigned_user_id].filter(Boolean), 'ticket:update', s);
-      if (ticket.entity_id) require('../services/realtime').emitToEntities([ticket.entity_id], 'ticket:update', s);
+      emitUpdate(ticket, s);
       res.status(201).json(inserted);
     } catch (e) {
+      regrasArquivo.apagarGravados(req.files);
       next(e);
     }
   });
@@ -534,11 +2254,15 @@ router.get('/:id/attachments/:attId/file', async (req, res, next) => {
       [req.params.attId, req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Anexo não encontrado.' });
     const ticket = await loadTicket(req.params.id);
-    if (!ticket || !visible(ticket, req.user)) return res.status(403).json({ error: 'Acesso negado.' });
+    if (!ticket || !canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
     const filePath = path.join(config.uploadsDir, 'tickets', String(req.params.id), path.basename(rows[0].storage_path));
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Arquivo não encontrado no servidor.' });
-    const inline = req.query.inline === '1' && /^image\//.test(rows[0].mime_type || '');
-    res.type(rows[0].mime_type || 'application/octet-stream');
+    const inline = req.query.inline === '1' && /^image\/(png|jpeg|webp|gif)$/.test(rows[0].mime_type || '');
+    // arquivo antigo de tipo nao permitido: so baixa, nunca abre no navegador
+    const tipoSeguro = /^(image\/(png|jpeg|webp|gif|heic|heif)|application\/pdf|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet))$/.test(rows[0].mime_type || '');
+    res.type(tipoSeguro ? rows[0].mime_type : 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(rows[0].file_name)}`);
     res.sendFile(path.resolve(filePath));
   } catch (err) {
@@ -550,7 +2274,7 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
   try {
     const ticket = await loadTicket(req.params.id);
     if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
-    if (!(await canModifyTicket(req.user, ticket, 'update'))) {
+    if (!(canEditTicket(req.user, ticket) || isRequester(req.user, ticket))) {
       return res.status(403).json({ error: 'Você não pode remover anexos deste chamado.' });
     }
     const { rows } = await query('SELECT * FROM ticket_attachments WHERE id=$1 AND ticket_id=$2', [req.params.attId, req.params.id]);
@@ -568,3 +2292,7 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.criarChamado = criarChamado;
+module.exports.encerrarPeloUsuario = encerrarPeloUsuario;
+module.exports.enviarMensagem = enviarMensagem;
+module.exports.MOTIVOS_USUARIO = MOTIVOS_USUARIO;

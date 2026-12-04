@@ -21,6 +21,24 @@ const notificationRoutes = require('./routes/notifications');
 const backupRoutes = require('./routes/backup');
 const whatsappRoutes = require('./routes/whatsapp');
 const inventoryRoutes = require('./routes/inventory');
+const locationRoutes = require('./routes/locations');
+const impactLevelRoutes = require('./routes/impactLevels');
+const resolutionCauseRoutes = require('./routes/resolutionCauses');
+const permissionRoutes = require('./routes/permissions');
+const materialRoutes = require('./routes/materials');
+const invCategoriaRoutes = require('./routes/invCategorias');
+const InvCat = require('./services/invCategorias');
+const optionProfileRoutes = require('./routes/optionProfiles');
+const chatRoutes = require('./routes/chat');
+const stockRoutes = require('./routes/stock');
+const stockReasonRoutes = require('./routes/stockReasons');
+const pedidoRoutes = require('./routes/pedidos');
+const orcimRoutes = require('./routes/orcim');
+const rotaRoutes = require('./routes/rotas');
+const relatorioRoutes = require('./routes/relatorios');
+const manutencaoRoutes = require('./routes/manutencoes');
+const feedbackRoutes = require('./routes/feedback');
+const avisoRoutes = require('./routes/avisos');
 const backupService = require('./services/backup');
 const maintenanceAlerts = require('./services/maintenanceAlerts');
 
@@ -34,6 +52,14 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 app.use(cors());
+// Integração SGO (pedidos de TI): rota pública com chave própria (x-sge-chave), corpo maior por causa das fotos
+const publicoSgoRoutes = require('./routes/publicoSgo');
+const integracaoRoutes = require('./routes/integracao');
+app.use('/api/publico', rateLimit({ windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false, message: { erro: 'Muitas requisições. Tente de novo em 1 minuto.' } }));
+app.use('/api/publico/sgo', express.json({ limit: '32mb' }), (err, req, res, next) => {
+  if (err) return res.status(err.type === 'entity.too.large' ? 413 : 400).json({ erro: err.type === 'entity.too.large' ? 'Pedido grande demais (até 32 MB).' : 'O corpo precisa ser um JSON válido.' });
+  return next();
+}, publicoSgoRoutes);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 if (config.env !== 'production') app.use(morgan('dev'));
@@ -54,12 +80,30 @@ app.use('/api/users', userRoutes);
 app.use('/api/entities', entityRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/tickets', ticketRoutes);
+app.use('/api/integracao', integracaoRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/impact-levels', impactLevelRoutes);
+app.use('/api/resolution-causes', resolutionCauseRoutes);
+app.use('/api/permissions', permissionRoutes);
+app.use('/api/materials', materialRoutes);
+app.use('/api/inv-categorias', invCategoriaRoutes);
+app.use('/api/option-profiles', optionProfileRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/stock', stockRoutes);
+app.use('/api/stock-reasons', stockReasonRoutes);
+app.use('/api/pedidos', pedidoRoutes);
+app.use('/api/orcim', orcimRoutes);
+app.use('/api/rotas', rotaRoutes);
+app.use('/api/relatorios', relatorioRoutes);
+app.use('/api/manutencoes', manutencaoRoutes);
+app.use('/api/feedback', feedbackRoutes);
+app.use('/api/avisos', avisoRoutes);
 
 // Garante que handlers assincronos lancados virem resposta 500 (nao crash)
 const wrapAsync = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -75,7 +119,9 @@ function wrapRouter(r) {
   });
 }
 [authRoutes, userRoutes, entityRoutes, categoryRoutes, ticketRoutes,
- dashboardRoutes, settingRoutes, notificationRoutes, backupRoutes, whatsappRoutes, inventoryRoutes].forEach(wrapRouter);
+ dashboardRoutes, settingRoutes, notificationRoutes, backupRoutes, whatsappRoutes, inventoryRoutes,
+ locationRoutes, impactLevelRoutes, resolutionCauseRoutes, permissionRoutes, materialRoutes,
+ optionProfileRoutes, invCategoriaRoutes].forEach(wrapRouter);
 
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err?.message || err);
@@ -84,8 +130,19 @@ process.on('uncaughtException', (err) => {
   console.error('[uncaughtException]', err?.message || err);
 });
 
+
 // Arquivos estaticos
-app.use('/uploads', express.static(config.uploadsDir, { fallthrough: true, index: false }));
+// /uploads publico serve SO as imagens do sistema (logo e fundo), que ficam
+// na raiz da pasta. Anexos de chamados e fotos de equipamentos ficam em
+// subpastas e so saem pelas rotas com login (que conferem o acesso).
+app.use('/uploads', (req, res, next) => {
+  const nome = decodeURIComponent(req.path || '');
+  if (nome.slice(1).includes('/') || nome.includes('\\') || !/\.(png|jpe?g|webp|gif)$/i.test(nome)) {
+    return res.status(404).json({ error: 'Arquivo não encontrado.' });
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+}, express.static(config.uploadsDir, { fallthrough: false, index: false, dotfiles: 'deny' }));
 app.use('/vendor', express.static(path.join(config.publicDir, 'vendor'), { index: false }));
 app.use(express.static(config.publicDir));
 
@@ -111,6 +168,7 @@ app.get(/^\/(?!api|uploads|vendor|healthz).*/, (req, res) => {
 
 initSocket(server);
 backupService.startScheduler();
+require('./services/pausas').startScheduler(); // chamados em pausa voltam para a fila na data marcada
 maintenanceAlerts.startScheduler();
 
 server.listen(config.port, () => {
@@ -118,4 +176,6 @@ server.listen(config.port, () => {
   console.log(` Central de Serviços - rodando em ${config.publicUrl}`);
   console.log(` Modo: ${config.env}  |  Banco: ${config.db.name}@${config.db.host}`);
   console.log('==============================================================');
+  // categorias do inventário (nome, ícone e tipo de cada uma): carrega do banco para as rotas conferirem
+  InvCat.carregar().catch(() => {});
 });

@@ -1,0 +1,241 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Relatório Semanal de T.I. · 23/11/2026 a 29/11/2026</title>
+      <style>
+        :root{--bg:#06120c;--card:#0c1e15;--card2:#11281d;--ink:#e2f1e8;--mut:#8fb3a1;--line:#1f3d2f;--brand:#34d399}
+        *{box-sizing:border-box} html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);margin:0;font-size:12.5px;
+          background:radial-gradient(1100px 600px at 100% 0,#0b2318 0%,transparent 60%),var(--bg)}
+        main{max-width:980px;margin:0 auto;padding:24px 20px 36px}
+        .cab{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:6px 16px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+        h1{font-size:22px;margin:0;letter-spacing:-.01em} h1 small{display:block;font-size:13px;font-weight:600;color:var(--brand);margin-top:3px;letter-spacing:0}
+        .sub{color:var(--mut);font-size:11.5px;text-align:right;line-height:1.5} .sub b{color:var(--ink);font-weight:600}
+        h2{font-size:13px;margin:20px 0 8px;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+        h2 .n{background:var(--card2);border-radius:999px;padding:0 8px;font-size:11px;color:var(--ink)}
+        .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+        .resumo p{margin:0 0 5px;line-height:1.5} .resumo p:last-child{margin:0}
+        .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;margin:10px 0 0}
+        .kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+        .kpi b{display:block;font-size:18px;line-height:1.15} .kpi span{color:var(--mut);font-size:10.5px} .kpi em{display:block;font-style:normal;font-size:10px;color:var(--mut);margin-top:1px}
+        .kpi.ruim b{color:#fca5a5} .kpi.bom b{color:var(--brand)}
+        .grafs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}
+        .grafs .box h3{font-size:12px;margin:0 0 6px;font-weight:600} .graf{width:100%;height:auto;display:block}
+        .graf .gb{stroke:#2c5241;stroke-width:1} .graf .gg{stroke:#173126;stroke-width:1}
+        .graf text{font-family:inherit} .graf .gl{fill:#8fb3a1;font-size:12px} .graf .gx{fill:#cfe6da;font-size:12.5px;font-weight:600} .graf .gx .gd{fill:#8fb3a1;font-weight:500;font-size:11.5px} .graf .gv{fill:#e2f1e8;font-size:12.5px;font-weight:600}
+        .leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--mut);margin-top:6px}
+        .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+        .bh{display:flex;flex-direction:column;gap:6px} .bh-l{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;align-items:center;gap:8px}
+        .bh-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .bh-t{height:10px;background:#173126;border-radius:999px;overflow:hidden}
+        .bh-t i{display:block;height:100%;border-radius:999px} .bh-v{font-weight:600;min-width:28px;text-align:right} .bh-v small{display:block;font-weight:400;color:var(--mut);font-size:10px}
+        table{width:100%;border-collapse:collapse} th,td{text-align:left;vertical-align:top;padding:5px 8px;border-top:1px solid var(--line)}
+        th{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);border-top:0}
+        td.q{white-space:nowrap;color:#b7d3c5} td.t{white-space:pre-wrap;word-break:break-word} tr.sis td{color:var(--mut);font-style:italic}
+        .num{text-align:right}
+        details{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:5px;break-inside:avoid-page}
+        summary{cursor:pointer;list-style:none;padding:7px 10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+        summary::-webkit-details-marker{display:none}
+        summary::before{content:"▸";color:var(--brand);font-size:11px;transition:transform .15s;display:inline-block}
+        details[open] summary::before{transform:rotate(90deg)} details[open] summary{border-bottom:1px solid var(--line)}
+        .tit{font-weight:600;flex:1 1 200px} .nl{color:var(--mut);font-size:11px}
+        .st{font-size:10px;font-weight:600;border-radius:999px;padding:1px 7px;background:rgba(148,163,184,.18);color:#cbd5e1}
+        .st-concluida{background:rgba(34,197,94,.18);color:#86efac} .st-em_andamento{background:rgba(20,184,166,.18);color:#5eead4}
+        .st-aguardando{background:rgba(245,158,11,.18);color:#fcd34d} .st-a_fazer{background:rgba(59,130,246,.18);color:#93c5fd} .st-atr{background:rgba(239,68,68,.18);color:#fca5a5}
+        .corpo{padding:8px 10px 10px} dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0 0 8px} dt{color:var(--mut)} dd{margin:0}
+        .vazio{color:var(--mut)} .acoes{display:flex;gap:6px;margin:0 0 6px}
+        .acoes button{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:7px;padding:3px 10px;font-size:11.5px;cursor:pointer}
+        .acoes button:hover{border-color:var(--brand)}
+        footer{color:var(--mut);font-size:10.5px;margin-top:22px;text-align:center}
+        @media print{main{padding:0;max-width:none} .acoes{display:none} summary::before{display:none} @page{margin:10mm}}
+        @media (max-width:640px){main{padding:16px 12px 28px} h1{font-size:19px} .sub{text-align:left} .box{padding:10px 12px}
+          dl{grid-template-columns:1fr;gap:0} dt{font-size:10.5px;margin-top:4px}
+          table.logs thead{display:none} table.logs,table.logs tbody,table.logs tr{display:block} table.logs tr{border-top:1px solid var(--line);padding:6px 0}
+          table.logs td{display:inline;border:0;padding:0;white-space:normal} table.logs td.q{font-size:11px;color:var(--mut)} table.logs td.q+td.q::before{content:" · "}
+          table.logs td.t{display:block;margin-top:3px;font-size:13px;line-height:1.45}
+          table.resp thead{display:none} table.resp,table.resp tbody,table.resp tr{display:block} table.resp tr{border-top:1px solid var(--line);padding:7px 0} table.resp tr:first-child{border-top:0;padding-top:0} .graf .gx{font-size:15px} .graf .gx .gd{font-size:14px} .graf .gl,.graf .gv{font-size:14px} table.resp td{display:inline-block;border:0;padding:0 12px 0 0;text-align:left} table.resp td.rn{display:block;font-weight:600;margin-bottom:2px} table.resp td[data-l]::before{content:attr(data-l) " ";color:var(--mut);font-size:11px}}
+      </style></head><body><main>
+      <div class="cab">
+        <h1>Relatório Semanal de T.I.<small>23/11/2026 a 29/11/2026</small></h1>
+        <div class="sub">Responsável: <b>Lucas Capelão</b><br>Gerado em 27/11/2026, 11:47 · Painel Beija-Flor</div>
+      </div>
+      <div class="box resumo"><p>Na semana de 23/11/2026 a 29/11/2026, a T.I. acompanhou 14 atividades e registrou 23 logs em 12 atividades.</p><p>5 atividades foram concluídas: “Trocar switch do rack da Matriz”, “Configurar impressora fiscal do caixa 2”, “Criar acessos para 3 novos colaboradores”, “Atualizar antivírus das estações do Posto Norte”, “Backup semanal do servidor de arquivos”.</p><p>Seguem em aberto 9: 3 em andamento, 2 aguardando e 4 a fazer.</p><p>Atenção: 2 estão atrasadas: “Formatar notebook da gerência do Posto Norte”, “Instalar leitor de código de barras na loja de conveniência”.</p><p>Aguardando: “Trocar nobreak do caixa 1” (Peça / fornecedor), “Liberar VPN para o contador externo” (Resposta de alguém).</p><p>2 atividades em aberto ficaram sem log no período: “Instalar leitor de código de barras na loja de conveniência”, “Trocar roteador Wi-Fi da sala de reuniões”.</p><p>Pedidos por: Marcos Ribeiro (4), Patrícia Lima (4), Rafael Souza (3), Lucas Capelão (3).</p><p>Logs por pessoa: Lucas Capelão (23).</p></div>
+      <div class="kpis">
+        <div class="kpi "><b>14</b><span>atividades no período</span></div>
+        <div class="kpi bom"><b>5</b><span>concluídas</span></div>
+        <div class="kpi "><b>14</b><span>novas no período</span></div>
+        <div class="kpi "><b>23</b><span>logs registrados</span></div>
+        <div class="kpi "><b>9</b><span>seguem em aberto</span></div>
+        <div class="kpi ruim"><b>2</b><span>atrasadas</span></div>
+      </div>
+      <h2>Gráficos</h2>
+      <div class="grafs">
+        <div class="box"><h3>Acumulado no período</h3>
+          <svg viewBox="0 0 400 212" class="graf" role="img" aria-label="Total acumulado por dia">
+      <line x1="24" x2="366" y1="164" y2="164" class="gb"/><text x="18" y="168" text-anchor="end" class="gl">0</text><line x1="24" x2="366" y1="85.73913043478261" y2="85.73913043478261" class="gg"/><text x="18" y="89.73913043478261" text-anchor="end" class="gl">12</text><line x1="24" x2="366" y1="14" y2="14" class="gg"/><text x="18" y="18" text-anchor="end" class="gl">23</text>
+      <polyline points="24,144.43478260869566 81,98.78260869565217 138,66.17391304347827 195,33.565217391304344 252,14" fill="none" stroke="#0fa877" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="24" cy="144.43478260869566" r="8" fill="transparent"><title>seg 23/11 · Logs: 3 no total</title></circle><circle cx="81" cy="98.78260869565217" r="8" fill="transparent"><title>ter 24/11 · Logs: 10 no total</title></circle><circle cx="138" cy="66.17391304347827" r="8" fill="transparent"><title>qua 25/11 · Logs: 15 no total</title></circle><circle cx="195" cy="33.565217391304344" r="8" fill="transparent"><title>qui 26/11 · Logs: 20 no total</title></circle><circle cx="252" cy="14" r="8" fill="transparent"><title>sex 27/11 · Logs: 23 no total</title></circle>
+        <circle cx="252" cy="14" r="4" fill="#0fa877" stroke="#0c1e15" stroke-width="2"/>
+        <text x="259" y="18" class="gv">23</text><polyline points="24,157.47826086956522 81,150.95652173913044 138,137.91304347826087 195,131.3913043478261 252,131.3913043478261" fill="none" stroke="#7b80e0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="24" cy="157.47826086956522" r="8" fill="transparent"><title>seg 23/11 · Concluídas: 1 no total</title></circle><circle cx="81" cy="150.95652173913044" r="8" fill="transparent"><title>ter 24/11 · Concluídas: 2 no total</title></circle><circle cx="138" cy="137.91304347826087" r="8" fill="transparent"><title>qua 25/11 · Concluídas: 4 no total</title></circle><circle cx="195" cy="131.3913043478261" r="8" fill="transparent"><title>qui 26/11 · Concluídas: 5 no total</title></circle><circle cx="252" cy="131.3913043478261" r="8" fill="transparent"><title>sex 27/11 · Concluídas: 5 no total</title></circle>
+        <circle cx="252" cy="131.3913043478261" r="4" fill="#7b80e0" stroke="#0c1e15" stroke-width="2"/>
+        <text x="259" y="135.3913043478261" class="gv">5</text>
+      <text x="24" y="182" text-anchor="middle" class="gx"><tspan x="24" dy="0">seg</tspan><tspan x="24" dy="17" class="gd">23/11</tspan></text><text x="81" y="182" text-anchor="middle" class="gx"><tspan x="81" dy="0">ter</tspan><tspan x="81" dy="17" class="gd">24/11</tspan></text><text x="138" y="182" text-anchor="middle" class="gx"><tspan x="138" dy="0">qua</tspan><tspan x="138" dy="17" class="gd">25/11</tspan></text><text x="195" y="182" text-anchor="middle" class="gx"><tspan x="195" dy="0">qui</tspan><tspan x="195" dy="17" class="gd">26/11</tspan></text><text x="252" y="182" text-anchor="middle" class="gx"><tspan x="252" dy="0">sex</tspan><tspan x="252" dy="17" class="gd">27/11</tspan></text><text x="309" y="182" text-anchor="middle" class="gx"><tspan x="309" dy="0">sáb</tspan><tspan x="309" dy="17" class="gd">28/11</tspan></text><text x="366" y="182" text-anchor="middle" class="gx"><tspan x="366" dy="0">dom</tspan><tspan x="366" dy="17" class="gd">29/11</tspan></text>
+    </svg>
+          <div class="leg"><span><i style="background:#0fa877"></i>Logs</span><span><i style="background:#7b80e0"></i>Atividades concluídas</span></div></div>
+        <div class="box"><h3>Em aberto agora, por situação</h3>
+          <div class="bh"><div class="bh-l" title="Em andamento: 3">
+      <span class="bh-n">Em andamento</span>
+      <span class="bh-t"><i style="width:75%;background:#0f9c8f"></i></span>
+      <span class="bh-v">3</span></div><div class="bh-l" title="Aguardando: 2">
+      <span class="bh-n">Aguardando</span>
+      <span class="bh-t"><i style="width:50%;background:#b98204"></i></span>
+      <span class="bh-v">2</span></div><div class="bh-l" title="A fazer: 4">
+      <span class="bh-n">A fazer</span>
+      <span class="bh-t"><i style="width:100%;background:#4f8ef0"></i></span>
+      <span class="bh-v">4</span></div><div class="bh-l" title="Atrasadas: 2">
+      <span class="bh-n">Atrasadas</span>
+      <span class="bh-t"><i style="width:50%;background:#e5484d"></i></span>
+      <span class="bh-v">2</span></div></div></div>
+      </div>
+      <h2>Por quem pediu</h2><div class="box"><table class="resp"><thead><tr><th>Pedido por</th><th class="num">Atividades</th><th class="num">Concluídas</th><th class="num">Em aberto</th><th class="num">Atrasadas</th><th class="num">Logs</th></tr></thead><tbody>
+        <tr><td class="rn">Marcos Ribeiro</td><td class="num" data-l="Atividades">4</td><td class="num" data-l="Concluídas">1</td><td class="num" data-l="Em aberto">3</td><td class="num" data-l="Atrasadas">1</td><td class="num" data-l="Logs">6</td></tr><tr><td class="rn">Patrícia Lima</td><td class="num" data-l="Atividades">4</td><td class="num" data-l="Concluídas">1</td><td class="num" data-l="Em aberto">3</td><td class="num" data-l="Atrasadas">0</td><td class="num" data-l="Logs">5</td></tr><tr><td class="rn">Rafael Souza</td><td class="num" data-l="Atividades">3</td><td class="num" data-l="Concluídas">1</td><td class="num" data-l="Em aberto">2</td><td class="num" data-l="Atrasadas">1</td><td class="num" data-l="Logs">7</td></tr><tr><td class="rn">Lucas Capelão</td><td class="num" data-l="Atividades">3</td><td class="num" data-l="Concluídas">2</td><td class="num" data-l="Em aberto">1</td><td class="num" data-l="Atrasadas">0</td><td class="num" data-l="Logs">5</td></tr>
+      </tbody></table></div>
+      <h2>Atividades e logs</h2><div class="acoes"><button type="button" onclick="document.querySelectorAll('details').forEach(function(d){d.open=true})">Abrir todas</button><button type="button" onclick="document.querySelectorAll('details').forEach(function(d){d.open=false})">Fechar todas</button></div>
+        <h2>Concluídas no período <span class="n">5</span></h2><details>
+        <summary><span class="tit">Trocar switch do rack da Matriz</span>
+          <span class="st st-concluida">Concluída</span>
+          <span class="nl">3 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Rafael Souza</dd><dt>Urgência</dt><dd>Impeditiva</dd><dt>Posto</dt><dd>Matriz</dd><dt>Aberta em</dt><dd>23/11/2026, 08:12</dd><dt>Concluída em</dt><dd>24/11/2026, 16:40</dd><dt>Prazo</dt><dd>24/11/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class="sis"><td class="q">23/11/2026, 08:12</td>
+              <td class="q">Lucas Capelão</td><td class="t">Lucas Capelão criou a atividade.</td></tr><tr class=""><td class="q">23/11/2026, 09:05</td>
+              <td class="q">Lucas Capelão</td><td class="t">Switch antigo com portas queimadas (6 de 24). Separei o reserva do estoque.</td></tr><tr class=""><td class="q">24/11/2026, 14:20</td>
+              <td class="q">Lucas Capelão</td><td class="t">Switch novo instalado e cabos reorganizados no rack.</td></tr><tr class=""><td class="q">24/11/2026, 16:35</td>
+              <td class="q">Lucas Capelão</td><td class="t">Testei todas as estações do financeiro e do RH: rede ok.</td></tr><tr class="sis"><td class="q">24/11/2026, 16:40</td>
+              <td class="q">Lucas Capelão</td><td class="t">Lucas Capelão status: Em andamento → Concluída.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Configurar impressora fiscal do caixa 2</span>
+          <span class="st st-concluida">Concluída</span>
+          <span class="nl">2 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Marcos Ribeiro</dd><dt>Urgência</dt><dd>Impeditiva</dd><dt>Posto</dt><dd>Posto Centro</dd><dt>Chamado Orcim</dt><dd>OS-2291</dd><dt>Aberta em</dt><dd>23/11/2026, 10:30</dd><dt>Concluída em</dt><dd>23/11/2026, 15:10</dd><dt>Prazo</dt><dd>23/11/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">23/11/2026, 11:10</td>
+              <td class="q">Lucas Capelão</td><td class="t">Driver desatualizado no PDV 2. Baixei a versão homologada.</td></tr><tr class=""><td class="q">23/11/2026, 15:05</td>
+              <td class="q">Lucas Capelão</td><td class="t">Cupom de teste emitido e conferido com o gerente.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Criar acessos para 3 novos colaboradores</span>
+          <span class="st st-concluida">Concluída</span>
+          <span class="nl">2 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Patrícia Lima</dd><dt>Urgência</dt><dd>Programada</dd><dt>Posto</dt><dd>Matriz</dd><dt>Aberta em</dt><dd>23/11/2026, 13:00</dd><dt>Concluída em</dt><dd>25/11/2026, 10:15</dd><dt>Prazo</dt><dd>25/11/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">24/11/2026, 09:30</td>
+              <td class="q">Lucas Capelão</td><td class="t">E-mails e usuários do ERP criados. Falta o acesso ao banco.</td></tr><tr class=""><td class="q">25/11/2026, 10:10</td>
+              <td class="q">Lucas Capelão</td><td class="t">Acesso ao sistema bancário liberado pela Patrícia. Senhas entregues pessoalmente.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Atualizar antivírus das estações do Posto Norte</span>
+          <span class="st st-concluida">Concluída</span>
+          <span class="nl">2 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Lucas Capelão</dd><dt>Urgência</dt><dd>Rotineira</dd><dt>Posto</dt><dd>Posto Norte</dd><dt>Aberta em</dt><dd>24/11/2026, 08:00</dd><dt>Concluída em</dt><dd>25/11/2026, 17:30</dd><dt>Prazo</dt><dd>—</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">24/11/2026, 10:00</td>
+              <td class="q">Lucas Capelão</td><td class="t">Atualização remota em 9 de 12 máquinas.</td></tr><tr class=""><td class="q">25/11/2026, 17:25</td>
+              <td class="q">Lucas Capelão</td><td class="t">As 3 que faltavam estavam desligadas; atualizei na visita. 12/12 ok.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Backup semanal do servidor de arquivos</span>
+          <span class="st st-concluida">Concluída</span>
+          <span class="nl">2 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Lucas Capelão</dd><dt>Urgência</dt><dd>Programada</dd><dt>Posto</dt><dd>Matriz</dd><dt>Aberta em</dt><dd>26/11/2026, 07:30</dd><dt>Concluída em</dt><dd>26/11/2026, 12:00</dd><dt>Prazo</dt><dd>26/11/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">26/11/2026, 08:00</td>
+              <td class="q">Lucas Capelão</td><td class="t">Backup iniciado no HD externo.</td></tr><tr class=""><td class="q">26/11/2026, 11:55</td>
+              <td class="q">Lucas Capelão</td><td class="t">Backup concluído (412 GB). Restauração de teste de 3 pastas ok.</td></tr></tbody></table>
+        </div></details><h2>Em andamento <span class="n">3</span></h2><details>
+        <summary><span class="tit">Migrar e-mails do Posto Sul para o novo domínio</span>
+          <span class="st st-em_andamento">Em andamento</span>
+          <span class="nl">3 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Rafael Souza</dd><dt>Urgência</dt><dd>Programada</dd><dt>Posto</dt><dd>Posto Sul</dd><dt>Aberta em</dt><dd>23/11/2026, 14:00</dd><dt>Prazo</dt><dd>28/11/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">24/11/2026, 09:10</td>
+              <td class="q">Lucas Capelão</td><td class="t">Contas criadas no domínio novo.</td></tr><tr class=""><td class="q">25/11/2026, 16:00</td>
+              <td class="q">Lucas Capelão</td><td class="t">Migrei 4 de 7 caixas. As maiores ficam para a noite.</td></tr><tr class=""><td class="q">27/11/2026, 09:20</td>
+              <td class="q">Lucas Capelão</td><td class="t">Faltam 2 caixas; avisei os usuários sobre a troca de senha.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Cabear a sala nova do financeiro</span>
+          <span class="st st-em_andamento">Em andamento</span>
+          <span class="nl">2 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Patrícia Lima</dd><dt>Urgência</dt><dd>Programada</dd><dt>Posto</dt><dd>Matriz</dd><dt>Aberta em</dt><dd>24/11/2026, 11:00</dd><dt>Prazo</dt><dd>28/11/26, 12:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">26/11/2026, 08:40</td>
+              <td class="q">Lucas Capelão</td><td class="t">Passei 6 dos 8 pontos de rede. Canaleta instalada.</td></tr><tr class=""><td class="q">27/11/2026, 10:05</td>
+              <td class="q">Lucas Capelão</td><td class="t">Faltam 2 pontos e certificar os cabos.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Revisar câmeras do pátio do Posto Centro</span>
+          <span class="st st-em_andamento">Em andamento</span>
+          <span class="nl">1 log</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Marcos Ribeiro</dd><dt>Urgência</dt><dd>Rotineira</dd><dt>Posto</dt><dd>Posto Centro</dd><dt>Aberta em</dt><dd>25/11/2026, 09:00</dd><dt>Prazo</dt><dd>29/11/2026 · dia todo</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">26/11/2026, 14:30</td>
+              <td class="q">Lucas Capelão</td><td class="t">2 câmeras sem imagem à noite: infravermelho com defeito.</td></tr></tbody></table>
+        </div></details><h2>Aguardando <span class="n">2</span></h2><details>
+        <summary><span class="tit">Trocar nobreak do caixa 1</span>
+          <span class="st st-aguardando">Aguardando</span>
+          <span class="nl">3 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Marcos Ribeiro</dd><dt>Urgência</dt><dd>Impeditiva</dd><dt>Posto</dt><dd>Posto Centro</dd><dt>Chamado Orcim</dt><dd>OS-2304</dd><dt>Aberta em</dt><dd>23/11/2026, 16:00</dd><dt>Prazo</dt><dd>28/11/26, 18:00</dd><dt>Aguardando</dt><dd>Peça / fornecedor</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">24/11/2026, 08:30</td>
+              <td class="q">Lucas Capelão</td><td class="t">Bateria estufada. Desliguei o nobreak e liguei o caixa direto na tomada com filtro.</td></tr><tr class=""><td class="q">24/11/2026, 11:00</td>
+              <td class="q">Lucas Capelão</td><td class="t">Orçamento aprovado. Pedido feito ao fornecedor.</td></tr><tr class=""><td class="q">26/11/2026, 15:40</td>
+              <td class="q">Lucas Capelão</td><td class="t">Fornecedor confirmou entrega para segunda-feira.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Liberar VPN para o contador externo</span>
+          <span class="st st-aguardando">Aguardando</span>
+          <span class="nl">1 log</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Patrícia Lima</dd><dt>Urgência</dt><dd>Programada</dd><dt>Aberta em</dt><dd>25/11/2026, 10:00</dd><dt>Prazo</dt><dd>27/11/26, 18:00</dd><dt>Aguardando</dt><dd>Resposta de alguém</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">25/11/2026, 11:00</td>
+              <td class="q">Lucas Capelão</td><td class="t">Perfil de VPN criado. Aguardando o contador informar o IP fixo.</td></tr></tbody></table>
+        </div></details><h2>A fazer <span class="n">4</span></h2><details>
+        <summary><span class="tit">Formatar notebook da gerência do Posto Norte</span>
+          <span class="st st-a_fazer">A fazer</span><span class="st st-atr">Atrasada</span>
+          <span class="nl">1 log</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Rafael Souza</dd><dt>Urgência</dt><dd>Programada</dd><dt>Posto</dt><dd>Posto Norte</dd><dt>Aberta em</dt><dd>24/11/2026, 15:00</dd><dt>Prazo</dt><dd>26/11/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">25/11/2026, 09:00</td>
+              <td class="q">Lucas Capelão</td><td class="t">Combinado de buscar o notebook na visita de sexta.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Instalar leitor de código de barras na loja de conveniência</span>
+          <span class="st st-a_fazer">A fazer</span><span class="st st-atr">Atrasada</span>
+          <span class="nl">0 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Marcos Ribeiro</dd><dt>Urgência</dt><dd>Rotineira</dd><dt>Posto</dt><dd>Posto Centro</dd><dt>Aberta em</dt><dd>26/11/2026, 10:00</dd><dt>Prazo</dt><dd>25/11/26, 18:00</dd></dl>
+          <div class="vazio">Nenhum registro no período.</div>
+        </div></details><details>
+        <summary><span class="tit">Inventário de impressoras dos postos</span>
+          <span class="st st-a_fazer">A fazer</span>
+          <span class="nl">1 log</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Lucas Capelão</dd><dt>Urgência</dt><dd>Rotineira</dd><dt>Aberta em</dt><dd>26/11/2026, 16:00</dd><dt>Prazo</dt><dd>04/12/26, 18:00</dd></dl>
+          <table class="logs"><thead><tr><th>Data e hora</th><th>Quem</th><th>Registro</th></tr></thead><tbody>
+            <tr class=""><td class="q">27/11/2026, 08:15</td>
+              <td class="q">Lucas Capelão</td><td class="t">Planilha modelo pronta. Começo pela Matriz.</td></tr></tbody></table>
+        </div></details><details>
+        <summary><span class="tit">Trocar roteador Wi-Fi da sala de reuniões</span>
+          <span class="st st-a_fazer">A fazer</span>
+          <span class="nl">0 logs</span></summary>
+        <div class="corpo">
+          <dl><dt>Pedido por</dt><dd>Patrícia Lima</dd><dt>Urgência</dt><dd>Rotineira</dd><dt>Posto</dt><dd>Matriz</dd><dt>Aberta em</dt><dd>27/11/2026, 09:40</dd><dt>Prazo</dt><dd>02/12/26, 18:00</dd></dl>
+          <div class="vazio">Nenhum registro no período.</div>
+        </div></details>
+      <footer>Relatório Semanal de T.I. · 23/11/2026 a 29/11/2026 · Lucas Capelão. Clique numa atividade para ver os logs; ao imprimir ou salvar em PDF, tudo abre sozinho.</footer>
+      </main>
+      <script>window.addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true})});</script>
+      </body></html>
