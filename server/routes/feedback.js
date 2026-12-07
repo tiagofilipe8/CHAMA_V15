@@ -90,6 +90,8 @@ router.post('/', async (req, res) => {
   const telaNome = String(b.tela_nome || '').trim().slice(0, 120) || null;
   const u = req.user;
   const teste = await testeDeHoje();
+  // (07/12/2026) o menu de feedback só existe nas semanas de teste
+  if (!teste && !isMaster(u)) return res.status(403).json({ error: 'Não tem teste do sistema hoje: o menu de feedback abre só nas semanas de teste.', sem_teste: true });
   const { rows } = await query(
     `INSERT INTO feedbacks (user_id, user_nome, perfil, local_nome, tipo, texto, tela, tela_nome, versao, versao_data, teste_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,

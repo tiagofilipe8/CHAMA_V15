@@ -19,16 +19,19 @@ function buildNav(u) {
     if (lista.length) items.push({ group: titulo, g }, ...lista.map((i) => ({ ...i, g })));
   };
 
-  // Menu de feedback (semanas de teste): bem no topo, para todo mundo; só o administrador mestre lê os feedbacks.
-  //   O mestre liga e desliga em Configurações; desligado, some para todos e fica só para ele (para ler o que chegou)
-  //   (03/12/2026) Com um teste marcado para hoje (o mestre cria no próprio menu), mostra o nome e as datas do teste
-  if (window.FEEDBACK_LIGADO !== false || Roles.isMaster(u)) {
-    const tt = window.TESTE_ATUAL || {};
+  // Menu de feedback: bem no topo, só nas semanas de teste (07/12/2026). Aparece enquanto houver um teste marcado
+  //   para hoje (o mestre cria no próprio menu, com nome e datas), mostrando o nome e as datas, e some sozinho quando
+  //   o teste acaba (TesteDoDia.carregar refaz o menu na virada do dia). Só o administrador mestre lê os feedbacks;
+  //   ele sempre vê o menu (cria os testes e lê o que chegou), com "só você vê" fora dos testes.
+  //   Desligado em Configurações, some para todos, menos o mestre.
+  const tt = window.TESTE_ATUAL || {};
+  const emTeste = window.FEEDBACK_LIGADO !== false && !!tt.atual;
+  if (emTeste || Roles.isMaster(u)) {
     const desc = window.FEEDBACK_LIGADO === false ? 'Desligado para os outros (Configurações)'
       : tt.atual ? `Teste: ${tt.atual.nome} · ${TesteDoDia.rotulo(tt.atual, tt.hoje)}`
-        : tt.proximo ? `Próximo teste: ${tt.proximo.nome} · ${TesteDoDia.rotulo(tt.proximo)}`
-          : 'Semanas de teste: conte dúvidas, problemas e sugestões';
-    items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback', desc, teste: !!tt.atual });
+        : tt.proximo ? `Só você vê · próximo teste: ${tt.proximo.nome} · ${TesteDoDia.rotulo(tt.proximo)}`
+          : 'Só você vê: nenhum teste marcado';
+    items.push({ feedback: true, href: '#/feedback', icon: 'bi-megaphone', label: 'Menu de feedback', desc, teste: emTeste });
   }
   // Abrir chamado: a acao principal do sistema, sempre no topo do menu e em destaque
   if (can('ticket.create')) items.push({ cta: true, href: '#/new', icon: 'bi-plus-lg', label: 'Abrir chamado' });

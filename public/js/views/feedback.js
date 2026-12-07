@@ -48,6 +48,13 @@ Views.feedback = async function feedback(el) {
     el.innerHTML = emptyState('O menu de feedback está desligado', 'As semanas de teste acabaram. Obrigado por ajudar!', 'bi-megaphone');
     return;
   }
+  // (07/12/2026) o menu só vale nas semanas de teste: fora delas (link antigo, aba aberta), só o aviso
+  const tt = (window.TesteDoDia ? await TesteDoDia.carregar() : window.TESTE_ATUAL) || {};
+  if (!tt.atual && !mestre) {
+    el.innerHTML = emptyState('Não tem teste do sistema agora',
+      tt.proximo ? `O menu de feedback volta no próximo teste: ${tt.proximo.nome} (${TesteDoDia.rotulo(tt.proximo)}).` : 'O menu de feedback aparece só nas semanas de teste. Obrigado por ajudar!', 'bi-megaphone');
+    return;
+  }
   let tela = window.feedbackTela || null;
   let tipo = 'duvida';
   el.innerHTML = `

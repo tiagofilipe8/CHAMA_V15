@@ -55,7 +55,15 @@ const TesteDoDia = (() => {
     if (!forcar && Date.now() - ultimaBusca < 30 * 60000 && window.TESTE_ATUAL
       && window.TESTE_ATUAL.hoje === new Date().toLocaleDateString('sv-SE')) return window.TESTE_ATUAL;
     ultimaBusca = Date.now();
+    const antes = window.TESTE_ATUAL;
     try { window.TESTE_ATUAL = await API.get('/feedback/teste-atual'); } catch { window.TESTE_ATUAL = window.TESTE_ATUAL || null; }
+    // (07/12/2026) o teste começou ou acabou com o sistema aberto: o menu de feedback aparece ou some na hora
+    const marca = (x) => `${(x && x.atual && x.atual.id) || ''}/${(x && x.proximo && x.proximo.id) || ''}`;
+    if (antes !== undefined && marca(antes) !== marca(window.TESTE_ATUAL) && typeof renderNav === 'function' && document.getElementById('side-nav')) {
+      renderNav();
+      if (typeof activeNav === 'function') activeNav();
+      if (window.FeedbackNav) FeedbackNav.contar();
+    }
     return window.TESTE_ATUAL;
   }
   function mostrar(t, hoje) {

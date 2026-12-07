@@ -1466,7 +1466,7 @@ Views.adminSettings = async function adminSettings(el) {
           <div class="card-header"><i class="bi bi-megaphone me-1"></i> Menu de feedback</div>
           <div class="card-body">
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-feedback" ${s['feedback.enabled'] !== false ? 'checked' : ''}><label class="form-check-label" for="s-feedback">Ligar o menu de feedback (semanas de teste)</label></div>
-            <div class="form-text">Todo mundo manda dúvidas, problemas e sugestões; cada um leva a versão do sistema e a data dessa atualização. Desligado, o menu some para todos e fica só para você ler o que já chegou: nada é apagado.</div>
+            <div class="form-text">Ligado, o menu aparece para todos só enquanto houver um teste marcado (com o nome e as datas; os testes você cria no próprio Menu de feedback) e some quando o teste acaba. Todo mundo manda dúvidas, problemas e sugestões; cada um leva a versão do sistema e a data dessa atualização. Desligado, o menu some para todos e fica só para você ler o que já chegou: nada é apagado.</div>
           </div>
         </div>
         <div class="card panel-card mb-3">
