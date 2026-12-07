@@ -43,7 +43,7 @@ const Exemplo = (() => {
       requester_id: pedinte.id, requester_name: pedinte.name, requester_role: pedinte.role, requester_level: pedinte.level, requester_email: null,
       solicitante_nome: null, solicitante_contato: null, melhor_horario: 'Depois das 14h',
       // o contato de quem pediu (o botão do WhatsApp do exemplo não abre nada)
-      contato_nome: pedinte.name, contato_whatsapp: '31900000000',
+      contato_nome: pedinte.name, contato_cargo: 'Gerente', contato_whatsapp: '31900000000',
       assigned_user_id: tecnico ? tecnico.id : null, assigned_name: tecnico ? tecnico.name : null, assigned_role: tecnico ? 'technician' : null,
       assigned_at: tecnico ? horasAtras(2) : null, assigned_moderator_id: null, moderator_name: null,
       created_at: horasAtras(3), updated_at: horasAtras(1), needed_by: diasFrente(2), due_at: null, estimated_at: null,

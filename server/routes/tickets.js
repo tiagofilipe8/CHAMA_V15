@@ -607,6 +607,7 @@ async function criarChamado(req, res) {
   // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
   //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
   const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null;
+  const contatoCargo = String(req.body?.contato_cargo || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null;
   const contatoZap = zapDigitos(req.body?.contato_whatsapp);
   if (contatoZap === false) return res.status(422).json({ error: 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.' });
 
@@ -773,12 +774,12 @@ async function criarChamado(req, res) {
   try {
     const { rows } = await query(
       `INSERT INTO tickets (title, description, category_id, simple_category_id, entity_id, requester_id,
-                            priority, impact_id, due_at, asset_id, location_id, needed_by, contato_nome, contato_whatsapp)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                            priority, impact_id, due_at, asset_id, location_id, needed_by, contato_nome, contato_whatsapp, contato_cargo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING id`, [
         finalTitle, String(description), cat.category_id, cat.simple_category_id,
         entId, user.id, impact.priority, impact.id,
-        finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null,
+        finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null, contatoCargo,
       ]);
     const ticketId = rows[0].id;
     await query(

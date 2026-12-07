@@ -129,8 +129,8 @@ Views.ticketDetail = function ticketDetail(id) {
     const equipeOrcim = ['admin', 'moderator', 'technician'].includes(user.role);
     const quemPediu = t.contato_nome || (t.origem ? t.solicitante_nome : '') || '';
     const zapTexto = `Olá${quemPediu ? `, ${quemPediu.split(/\s+/)[0]}` : ''}! Aqui é ${user.name || 'a equipe'}, da TI, sobre o chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? ` (${t.location_name})` : ''}: ${t.title || ''}`;
-    const contatoItem = quemPediu || zapNum ? respItem('bi-person-lines-fill', 'Quem pediu',
-      `${quemPediu ? esc(quemPediu) : '<span class="text-muted">nome não informado</span>'}${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}`,
+    const contatoItem = quemPediu || zapNum || t.contato_cargo ? respItem('bi-person-lines-fill', 'Quem pediu',
+      `${quemPediu ? esc(quemPediu) : '<span class="text-muted">nome não informado</span>'}${t.contato_cargo ? ` <span class="td-cargo">· ${esc(t.contato_cargo)}</span>` : ''}${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}`,
       zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
         title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
     // Observadores (07/12/2026): quem foi marcado para acompanhar (recebe os avisos). Todo mundo que vê o chamado marca mais gente;

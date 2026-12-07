@@ -151,15 +151,21 @@ Views.newTicket = async function newTicket(el) {
                 </div>
               </div>
               <div class="row g-2 mt-2 nt-contato" id="nt-contato">
-                <div class="col-sm-7">
+                <div class="col-sm-7 col-lg-5">
                   <label class="form-label small mb-1" for="nt-contato-nome"><i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(opcional)</span></label>
                   <input class="form-control" id="nt-contato-nome" maxlength="120" autocomplete="name" placeholder="Quem está pedindo">
                 </div>
-                <div class="col-sm-5">
+                <div class="col-sm-5 col-lg-3">
+                  <label class="form-label small mb-1" for="nt-contato-cargo"><i class="bi bi-briefcase me-1"></i>Cargo <span class="text-muted">(opcional)</span></label>
+                  <input class="form-control" id="nt-contato-cargo" maxlength="80" autocomplete="organization-title" list="nt-cargos" placeholder="Ex.: gerente, caixa">
+                  <datalist id="nt-cargos">${['Gerente', 'Subgerente', 'Supervisor', 'Caixa', 'Frentista', 'Atendente', 'Vendedor', 'Cozinha', 'Administrativo', 'Financeiro', 'RH', 'Compras', 'Diretoria']
+                    .map((c) => `<option value="${c}"></option>`).join('')}</datalist>
+                </div>
+                <div class="col-12 col-lg-4">
                   <label class="form-label small mb-1" for="nt-contato-zap"><i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-muted">(opcional)</span></label>
                   <input class="form-control" id="nt-contato-zap" type="tel" inputmode="numeric" maxlength="16" autocomplete="tel-national" placeholder="(31) 98765-4321">
                 </div>
-                <div class="col-12 form-text mt-1">Com o WhatsApp (DDD e celular), o técnico fala com você direto, sem precisar ligar para o local.
+                <div class="col-12 form-text mt-1">Com o WhatsApp (DDD e celular), o técnico fala com você direto, sem precisar ligar para o local; o cargo ajuda ele a saber com quem está falando.
                   <span class="nt-contato-salvo d-none" id="nt-contato-salvo">Preenchido com o que ficou salvo neste aparelho ·
                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="nt-contato-limpar">não sou eu, limpar</button></span></div>
               </div>`)}
@@ -1001,22 +1007,24 @@ Views.newTicket = async function newTicket(el) {
   } catch (e) { showError(e); }
   }
 
-  // ---------- Nome e WhatsApp: ficam salvos neste aparelho (no navegador, sem cookie) e voltam preenchidos ----------
+  // ---------- Nome, cargo e WhatsApp: ficam salvos neste aparelho (no navegador, sem cookie) e voltam preenchidos ----------
   //   Só se guarda o que a pessoa enviou. "não sou eu, limpar" apaga (aparelho usado por mais de uma pessoa).
   const CHAVE_CONTATO = 'chamado_contato';
   const lerContato = () => { try { return JSON.parse(localStorage.getItem(CHAVE_CONTATO) || 'null'); } catch { return null; } };
-  const guardarContato = (nome, zap) => {
-    try { if (nome || zap) localStorage.setItem(CHAVE_CONTATO, JSON.stringify({ nome, zap })); else localStorage.removeItem(CHAVE_CONTATO); } catch { /* sem guardar */ }
+  const guardarContato = (nome, zap, cargo = '') => {
+    try { if (nome || zap || cargo) localStorage.setItem(CHAVE_CONTATO, JSON.stringify({ nome, zap, cargo })); else localStorage.removeItem(CHAVE_CONTATO); } catch { /* sem guardar */ }
   };
   const salvo = lerContato();
-  if (salvo && (salvo.nome || salvo.zap)) {
+  if (salvo && (salvo.nome || salvo.zap || salvo.cargo)) {
     document.getElementById('nt-contato-nome').value = salvo.nome || '';
+    document.getElementById('nt-contato-cargo').value = salvo.cargo || '';
     document.getElementById('nt-contato-zap').value = salvo.zap ? fmtWhatsapp(salvo.zap) : '';
     document.getElementById('nt-contato-salvo').classList.remove('d-none');
   }
   document.getElementById('nt-contato-limpar').addEventListener('click', () => {
     guardarContato('', '');
     document.getElementById('nt-contato-nome').value = '';
+    document.getElementById('nt-contato-cargo').value = '';
     document.getElementById('nt-contato-zap').value = '';
     document.getElementById('nt-contato-salvo').classList.add('d-none');
     document.getElementById('nt-contato-nome').focus();
@@ -1260,6 +1268,7 @@ Views.newTicket = async function newTicket(el) {
     if (!locSel.disabled && !locSel.value) { needWhere(); return; }
     // nome e WhatsApp de quem pede (opcionais); o WhatsApp, se vier, precisa do DDD
     const contatoNome = document.getElementById('nt-contato-nome').value.trim();
+    const contatoCargo = document.getElementById('nt-contato-cargo').value.trim();
     const contatoZap = zapDigitos(document.getElementById('nt-contato-zap').value);
     if (contatoZap === false) { erroNo(document.getElementById('nt-contato'), 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.'); return; }
     if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-2'), 'Escolha o que você precisa.'); return; }
@@ -1284,6 +1293,7 @@ Views.newTicket = async function newTicket(el) {
     };
     if (neededCal.value) payload.needed_by = neededCal.value;
     if (contatoNome) payload.contato_nome = contatoNome;
+    if (contatoCargo) payload.contato_cargo = contatoCargo;
     if (contatoZap) payload.contato_whatsapp = contatoZap;
     const observadores = obsPick.escolhidos();
     if (observadores.length) payload.observadores = observadores.map((p) => p.id);
@@ -1291,8 +1301,8 @@ Views.newTicket = async function newTicket(el) {
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
     if (catMode === 'simple') payload.simple_category_id = parseInt(pickedSimple, 10);
-    if (catMode === 'simple' && antesFeito[pickedSimple]) payload.antes_de_abrir = antesFeito[pickedSimple];
     else payload.category_id = parseInt(catSel.value, 10);
+    if (catMode === 'simple' && antesFeito[pickedSimple]) payload.antes_de_abrir = antesFeito[pickedSimple];
     if (chooseEntity) payload.entity_id = parseInt(entityId, 10);
     if (locSel.value) payload.location_id = parseInt(locSel.value, 10);
     const assetSel = document.getElementById('nt-asset');
@@ -1307,7 +1317,7 @@ Views.newTicket = async function newTicket(el) {
     try {
       const t = await API.post('/tickets', payload);
       gravarUltimoPosto(entityId, locSel.value);
-      guardarContato(contatoNome, contatoZap || '');
+      guardarContato(contatoNome, contatoZap || '', contatoCargo);
       if (picked.length) {
         const fd = new FormData();
         picked.forEach((f) => fd.append('files', f));

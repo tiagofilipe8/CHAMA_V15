@@ -1370,6 +1370,8 @@ ON CONFLICT (role_key, permission) DO UPDATE SET allowed = EXCLUDED.allowed, upd
 --   contato_whatsapp = só os números com o DDD, sem o 55 (ex.: 31999998888); o técnico chama pelo botão do chamado
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS contato_nome TEXT;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS contato_whatsapp TEXT;
+-- (07/12/2026) e o cargo (opcional): gerente, caixa, frentista... o técnico sabe com quem está falando
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS contato_cargo TEXT;
 
 -- (03/12/2026) Testes: o administrador mestre cria cada teste (nome e datas) no Menu de feedback. O teste do dia aparece
 --   no menu lateral e num aviso por aparelho, uma vez por dia; cada feedback guarda em qual teste foi escrito.

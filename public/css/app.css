@@ -5193,3 +5193,6 @@ span.pd-cot-abrir { display: block; }
 .td-antes-lista li.nao i { color: #d97706; }
 .td-antes-lista li.sem i { color: var(--muted); }
 .td-antes-lista li small { margin-left: auto; color: var(--muted); white-space: nowrap; }
+
+/* Quem pediu: o cargo ao lado do nome (07/12/2026) */
+.td-cargo { color: var(--muted); font-weight: 400; }
