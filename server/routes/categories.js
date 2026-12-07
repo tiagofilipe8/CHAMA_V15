@@ -1,4 +1,9 @@
 const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
+const config = require('../config');
+const regrasArquivo = require('../uploadRules');
 const { query } = require('../db');
 const { requireAuth, requireRoles, isStaff, has, canAccessEntity } = require('../middleware/auth');
 const { perfilDaEmpresa, lerPerfil, doPerfil, travaPadrao, PADRAO_TRAVADO } = require('./optionProfiles');
@@ -144,6 +149,111 @@ router.delete('/:id', requireRoles('admin'), async (req, res) => {
   }
   await query(`DELETE FROM categories WHERE id = $1`, [req.params.id]);
   res.json({ ok: true, message: 'Categoria removida.' });
+});
+
+// ---------------------------------------------------------------------
+// Antes de abrir o chamado (07/12/2026): o checklist de cada categoria (passos fáceis para a pessoa tentar sozinha).
+//   Vale também nas categorias do perfil Padrão: não muda a lista de categorias, só o que aparece antes de abrir.
+//   PUT  /categories/:id/antes-de-abrir          { ligado, intro, tempo_minimo, passos: [{ texto, espera, foto }] } (mestre)
+//   POST /categories/:id/antes-de-abrir/foto     a foto de um passo (PNG, JPG, WEBP ou GIF, até 5 MB) (mestre)
+//   GET  /categories/checklist-foto/:arquivo     a foto (quem está logado)
+//   POST /categories/:id/antes-de-abrir/resultado { resultado: 'resolveu', passos, segundos } (quem abriu o pop-up)
+//   GET  /categories/antes-de-abrir/resumo?dias=30 quantos resolveram sozinhos, abriram ou pularam, por categoria (mestre)
+//   O "abriu" e o "pulou" são gravados junto com o chamado (POST /tickets, campo antes_de_abrir).
+// ---------------------------------------------------------------------
+const pastaFotos = path.join(config.uploadsDir, 'checklists');
+fs.mkdirSync(pastaFotos, { recursive: true });
+const FOTO_OK = /^chk-\d+-\d+-[a-z0-9]{6}\.(png|jpe?g|webp|gif)$/;
+const EXT_FOTO = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
+
+function lerChecklist(b = {}) {
+  const passos = (Array.isArray(b.passos) ? b.passos : []).slice(0, 15).map((p) => ({
+    texto: String(p?.texto || '').replace(/\r/g, '').trim().slice(0, 400),
+    espera: Math.min(900, Math.max(0, parseInt(p?.espera, 10) || 0)),
+    foto: FOTO_OK.test(String(p?.foto || '')) && fs.existsSync(path.join(pastaFotos, String(p.foto))) ? String(p.foto) : null,
+  })).filter((p) => p.texto.length >= 3);
+  return {
+    ligado: !!b.ligado && passos.length > 0,
+    intro: String(b.intro || '').replace(/\r/g, '').trim().slice(0, 500),
+    tempo_minimo: Math.min(600, Math.max(0, parseInt(b.tempo_minimo, 10) || 0)),
+    passos,
+  };
+}
+
+router.put('/:id(\\d+)/antes-de-abrir', requireRoles('admin'), async (req, res) => {
+  const cur = (await query('SELECT id, antes_de_abrir FROM categories WHERE id = $1', [req.params.id])).rows[0];
+  if (!cur) return res.status(404).json({ error: 'Categoria não encontrada.' });
+  const novo = lerChecklist(req.body);
+  if (req.body?.ligado && !novo.passos.length) return res.status(422).json({ error: 'Escreva pelo menos um passo para ligar o checklist.' });
+  await query('UPDATE categories SET antes_de_abrir = $2 WHERE id = $1', [cur.id, JSON.stringify(novo)]);
+  // fotos que saíram do checklist: apaga o arquivo (se nenhuma outra categoria usa, ex.: a cópia num perfil de opções)
+  const agora = new Set(novo.passos.map((p) => p.foto).filter(Boolean));
+  for (const f of ((cur.antes_de_abrir || {}).passos || []).map((p) => p.foto).filter((f) => f && !agora.has(f))) {
+    const usada = (await query("SELECT 1 FROM categories WHERE antes_de_abrir::text LIKE '%' || $1 || '%' LIMIT 1", [f])).rowCount;
+    if (!usada && FOTO_OK.test(f)) { try { fs.unlinkSync(path.join(pastaFotos, f)); } catch { /* já não existe */ } }
+  }
+  res.json(novo);
+});
+
+const uploadFoto = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, pastaFotos),
+    filename: (req, file, cb) => cb(null, `chk-${req.params.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}${regrasArquivo.extensao(file.originalname) === '.jpeg' ? '.jpg' : regrasArquivo.extensao(file.originalname)}`),
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (EXT_FOTO.includes(regrasArquivo.extensao(file.originalname)) && regrasArquivo.aceitaArquivo(file)) cb(null, true);
+    else cb(new Error('A foto do passo pode ser PNG, JPG, WEBP ou GIF.'));
+  },
+});
+router.post('/:id(\\d+)/antes-de-abrir/foto', requireRoles('admin'), (req, res, next) => {
+  uploadFoto.single('foto')(req, res, async (err) => {
+    if (err) return res.status(422).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'A foto pode ter até 5 MB.' : err.message });
+    try {
+      if (!req.file) return res.status(422).json({ error: 'Escolha a foto.' });
+      const ruim = regrasArquivo.conferirGravados([req.file]);
+      if (ruim) return res.status(422).json({ error: ruim });
+      if (!(await query('SELECT 1 FROM categories WHERE id = $1', [req.params.id])).rowCount) {
+        regrasArquivo.apagarGravados([req.file]);
+        return res.status(404).json({ error: 'Categoria não encontrada.' });
+      }
+      res.status(201).json({ foto: path.basename(req.file.path) });
+    } catch (e) { regrasArquivo.apagarGravados([req.file]); next(e); }
+  });
+});
+
+router.get('/checklist-foto/:arquivo', async (req, res) => {
+  const f = String(req.params.arquivo || '');
+  if (!FOTO_OK.test(f)) return res.status(404).json({ error: 'Foto não encontrada.' });
+  const arq = path.join(pastaFotos, f);
+  if (!fs.existsSync(arq)) return res.status(404).json({ error: 'Foto não encontrada.' });
+  res.type(regrasArquivo.tipoCanonico(f));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.sendFile(path.resolve(arq));
+});
+
+router.post('/:id(\\d+)/antes-de-abrir/resultado', async (req, res) => {
+  const c = (await query('SELECT id, name, antes_de_abrir FROM categories WHERE id = $1', [req.params.id])).rows[0];
+  if (!c || !((c.antes_de_abrir || {}).passos || []).length) return res.status(404).json({ error: 'Esta categoria não tem checklist.' });
+  if (req.body?.resultado !== 'resolveu') return res.status(422).json({ error: 'Aqui só entra o "Resolveu!" (abrir e pular vão com o chamado).' });
+  const resp = Array.isArray(req.body?.passos) ? req.body.passos : [];
+  const passos = c.antes_de_abrir.passos.map((p, i) => ({ texto: p.texto, resposta: ['fiz', 'nao'].includes(resp[i]?.resposta) ? resp[i].resposta : null }));
+  await query(
+    `INSERT INTO checklist_resultados (category_id, categoria_nome, user_id, entity_id, location_id, resultado, passos, segundos)
+     VALUES ($1, $2, $3, $4, $5, 'resolveu', $6, $7)`,
+    [c.id, c.name, req.user.id, req.user.entity_id || null, req.user.location_id || null, JSON.stringify(passos),
+      Math.min(36000, Math.max(0, parseInt(req.body?.segundos, 10) || 0))]);
+  res.status(201).json({ ok: true });
+});
+
+router.get('/antes-de-abrir/resumo', requireRoles('admin'), async (req, res) => {
+  const dias = Math.min(365, Math.max(1, parseInt(req.query.dias, 10) || 30));
+  const { rows } = await query(
+    `SELECT category_id, count(*) FILTER (WHERE resultado = 'resolveu')::int AS resolveu,
+            count(*) FILTER (WHERE resultado = 'abriu')::int AS abriu, count(*) FILTER (WHERE resultado = 'pulou')::int AS pulou
+       FROM checklist_resultados WHERE created_at > now() - make_interval(days => $1) GROUP BY category_id`, [dias]);
+  res.json({ dias, categorias: Object.fromEntries(rows.map((r) => [String(r.category_id), r])) });
 });
 
 module.exports = router;

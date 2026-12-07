@@ -95,6 +95,18 @@ Views.ticketDetail = function ticketDetail(id) {
     const telSgo = t.solicitante_contato ? String(t.solicitante_contato).replace(/[^\d+]/g, '') : '';
     // pedido que veio do SGO: o contato que o sistema do cliente mandou pela API, num aviso padrão no corpo do chamado
     const sgoCard = '';
+    // (07/12/2026) Antes de abrir: o que o solicitante tentou no checklist da categoria (o técnico não precisa perguntar)
+    const ad = t.antes_de_abrir;
+    const antesCard = !ad ? '' : `
+      <div class="card panel-card mb-3 td-antes ${ad.resultado === 'pulou' ? 'pulou' : ''}">
+        <div class="card-header"><i class="bi bi-list-check me-1"></i> Antes de abrir, ${esc(ad.user_name || 'o solicitante')} ${ad.resultado === 'pulou' ? 'não tentou o checklist' : 'tentou'}
+          <small class="text-muted">· ${esc(ad.categoria_nome || '')}${ad.segundos ? ` · ${Math.max(1, Math.round(ad.segundos / 60))} min` : ''}</small></div>
+        <div class="card-body py-2">
+          ${ad.resultado === 'pulou' ? `<div class="td-antes-motivo"><i class="bi bi-exclamation-triangle-fill"></i> <b>Motivo:</b> ${esc(ad.motivo || 'não informado')}</div>` : ''}
+          <ul class="td-antes-lista">${(ad.passos || []).map((p) => `<li class="${p.resposta || 'sem'}">
+            <i class="bi ${p.resposta === 'fiz' ? 'bi-check-circle-fill' : p.resposta === 'nao' ? 'bi-x-circle-fill' : 'bi-dash-circle'}"></i>
+            <span>${esc(p.texto)}</span>${p.resposta === 'nao' ? '<small>não conseguiu</small>' : p.resposta ? '' : '<small>sem resposta</small>'}</li>`).join('')}</ul>
+        </div></div>`;
     const contatoApi = !t.origem ? '' : `
       <div class="td-contato mb-3">
         <div class="td-contato-cab"><i class="bi bi-person-lines-fill"></i><b>Contato pelo sistema do ${esc(t.entity_name || 'cliente')}</b>
@@ -307,6 +319,7 @@ Views.ticketDetail = function ticketDetail(id) {
               <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
             </div>
           </div>
+          ${antesCard}
           ${contatoApi}
           ${(t.manutencoes || []).length ? `
           <div class="card panel-card mb-3 td-manut ${manutNovo ? 'atencao pisca-3' : ''}">

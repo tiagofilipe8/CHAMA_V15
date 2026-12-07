@@ -1601,3 +1601,56 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('categorias_pdv_cameras_ponto');
   END IF;
 END $marco$;
+
+-- =====================================================================
+-- Antes de abrir o chamado (07/12/2026, marco checklist_antes_de_abrir): cada categoria pode ter um checklist de
+--   coisas fáceis para a pessoa tentar sozinha (apertar os cabos, ver as luzes do modem, reiniciar). Ao escolher a
+--   categoria no Abrir chamado, abre um pop-up: cada passo é marcado "Fiz" ou "Não consegui" (passo com espera tem
+--   contagem) e o chamado só segue depois de responder tudo e do tempo mínimo. "Resolveu!" não abre chamado e conta
+--   como resolvido sozinho; "Não dá para tentar agora" pede o motivo. A equipe de TI não vê o checklist.
+--   categories.antes_de_abrir = { ligado, intro, tempo_minimo, passos: [{ texto, espera, foto }] }
+--   checklist_resultados = cada uso (resolveu, abriu ou pulou) com as respostas; o do chamado aparece para o técnico.
+--   Os exemplos de "Internet ou rede" e "Impressora ou impressão" entram desligados: a TI revisa e liga.
+-- =====================================================================
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS antes_de_abrir JSONB;
+CREATE TABLE IF NOT EXISTS checklist_resultados (
+    id             BIGSERIAL PRIMARY KEY,
+    category_id    BIGINT REFERENCES categories(id) ON DELETE CASCADE,
+    categoria_nome TEXT,
+    user_id        BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    entity_id      BIGINT REFERENCES entities(id) ON DELETE SET NULL,
+    location_id    BIGINT REFERENCES locations(id) ON DELETE SET NULL,
+    resultado      TEXT NOT NULL CHECK (resultado IN ('resolveu', 'abriu', 'pulou')),
+    passos         JSONB NOT NULL DEFAULT '[]'::jsonb,
+    motivo         TEXT,
+    segundos       INTEGER,
+    ticket_id      BIGINT REFERENCES tickets(id) ON DELETE SET NULL,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_checklist_res_cat ON checklist_resultados(category_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_checklist_res_ticket ON checklist_resultados(ticket_id);
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'checklist_antes_de_abrir') THEN
+    UPDATE categories SET antes_de_abrir = jsonb_build_object(
+      'ligado', false, 'tempo_minimo', 0,
+      'intro', 'Muitas vezes a internet volta em poucos minutos com estes passos. Tente cada um e marque o que fez: se não resolver, o chamado abre com tudo o que você já tentou.',
+      'passos', jsonb_build_array(
+        jsonb_build_object('texto', 'Veja se caiu só no seu computador ou em todos: teste no celular conectado no Wi-Fi da empresa ou em outro computador.', 'espera', 0),
+        jsonb_build_object('texto', 'Confira os cabos: o cabo de rede atrás do computador e os cabos do modem e do roteador. Aperte cada um até ouvir o clique.', 'espera', 0),
+        jsonb_build_object('texto', 'Olhe as luzes do modem e do roteador. Alguma está vermelha, laranja ou apagada? Se estiver, conte no chamado qual é.', 'espera', 0),
+        jsonb_build_object('texto', 'Tire o modem e o roteador da tomada, espere 30 segundos e ligue de novo. Depois espere as luzes voltarem (uns 2 minutos).', 'espera', 150),
+        jsonb_build_object('texto', 'Reinicie o computador e teste de novo.', 'espera', 0)))
+     WHERE kind = 'simple' AND profile_id IS NULL AND name = 'Internet ou rede' AND antes_de_abrir IS NULL;
+    UPDATE categories SET antes_de_abrir = jsonb_build_object(
+      'ligado', false, 'tempo_minimo', 0,
+      'intro', 'Boa parte dos problemas de impressão se resolve com estes passos. Tente cada um e marque o que fez.',
+      'passos', jsonb_build_array(
+        jsonb_build_object('texto', 'A impressora está ligada? Veja se tem papel na bandeja e se não ficou papel preso: abra as tampas e confira.', 'espera', 0),
+        jsonb_build_object('texto', 'Confira os cabos: o da tomada e o cabo USB ou de rede, bem encaixados nos dois lados.', 'espera', 0),
+        jsonb_build_object('texto', 'Desligue a impressora, espere 30 segundos e ligue de novo.', 'espera', 30),
+        jsonb_build_object('texto', 'No computador, cancele os documentos que ficaram parados na fila de impressão e mande imprimir de novo.', 'espera', 0)))
+     WHERE kind = 'simple' AND profile_id IS NULL AND name = 'Impressora ou impressão' AND antes_de_abrir IS NULL;
+    INSERT INTO schema_marcos (nome) VALUES ('checklist_antes_de_abrir');
+  END IF;
+END $marco$;

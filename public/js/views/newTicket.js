@@ -752,7 +752,17 @@ Views.newTicket = async function newTicket(el) {
     modal.show();
   }
   document.getElementById('nt-manut-btn').addEventListener('click', abrirEscolhaManut);
-  function escolherCategoria(id) {
+  // (07/12/2026) Antes de abrir: a categoria com checklist abre o pop-up antes (a equipe de TI não vê). O resultado vai
+  //   junto com o chamado; "Resolveu!" fecha sem abrir chamado; o X volta para escolher outra categoria.
+  const antesFeito = {};
+  async function escolherCategoria(id) {
+    const c0 = catsData.find((x) => String(x.id) === String(id)) || {};
+    if (window.ChecklistAntes && ChecklistAntes.ativo(c0) && !Roles.isStaff(user) && !antesFeito[c0.id]) {
+      const r = await ChecklistAntes.abrir(c0);
+      if (!r) return;
+      if (r.resultado === 'resolveu') { resolveuSozinho(c0); return; }
+      antesFeito[c0.id] = r;
+    }
     const box = document.getElementById('nt-cat-box');
     pickedSimple = String(id);
     box.querySelectorAll('.nt-simple').forEach((x) => {
@@ -763,6 +773,23 @@ Views.newTicket = async function newTicket(el) {
     modoMaterial(!!c.is_material);
     modoManutencao(!!c.is_manutencao);
     atualizarEquip();
+  }
+
+  // resolveu pelo checklist: não abre chamado
+  function resolveuSozinho(c) {
+    el.innerHTML = `
+      <div class="row justify-content-center"><div class="col-lg-7">
+        <div class="card panel-card text-center"><div class="card-body py-5">
+          <i class="bi bi-emoji-smile text-success" style="font-size:3rem"></i>
+          <h4 class="mt-2">Que bom que resolveu!</h4>
+          <p class="text-muted">Não precisou abrir chamado para <b>${esc(c.name || '')}</b>. Se o problema voltar, é só abrir um chamado.</p>
+          <div class="d-flex flex-wrap gap-2 justify-content-center">
+            <a class="btn btn-primary" href="#/mine"><i class="bi bi-ticket-detailed me-1"></i> Meus chamados</a>
+            <button type="button" class="btn btn-outline-primary" id="nt-outro"><i class="bi bi-plus-lg me-1"></i> Abrir um chamado</button>
+          </div>
+        </div></div>
+      </div></div>`;
+    document.getElementById('nt-outro').onclick = () => Views.newTicket(el);
   }
 
   // ---------- termômetro (urgência e prazo) ----------
@@ -1264,6 +1291,7 @@ Views.newTicket = async function newTicket(el) {
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
     if (catMode === 'simple') payload.simple_category_id = parseInt(pickedSimple, 10);
+    if (catMode === 'simple' && antesFeito[pickedSimple]) payload.antes_de_abrir = antesFeito[pickedSimple];
     else payload.category_id = parseInt(catSel.value, 10);
     if (chooseEntity) payload.entity_id = parseInt(entityId, 10);
     if (locSel.value) payload.location_id = parseInt(locSel.value, 10);

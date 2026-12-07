@@ -840,6 +840,24 @@ async function criarChamado(req, res) {
       }
     }
     await addHistory(ticketId, user.id, 'created', null, impact.name);
+    // (07/12/2026) Antes de abrir: o checklist da categoria que a pessoa fez (ou pulou, com o motivo). Os passos vêm
+    //   do cadastro da categoria (não do navegador); do navegador só a resposta de cada um. Aparece no chamado para o técnico.
+    const ad = req.body?.antes_de_abrir;
+    if (ad && typeof ad === 'object' && ['abriu', 'pulou'].includes(ad.resultado)) {
+      try {
+        const cc = (await query('SELECT id, name, antes_de_abrir FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0];
+        if (cc && ((cc.antes_de_abrir || {}).passos || []).length) {
+          const resp = Array.isArray(ad.passos) ? ad.passos : [];
+          const passos = cc.antes_de_abrir.passos.map((p, i) => ({ texto: p.texto, resposta: ['fiz', 'nao'].includes(resp[i]?.resposta) ? resp[i].resposta : null }));
+          await query(
+            `INSERT INTO checklist_resultados (category_id, categoria_nome, user_id, entity_id, location_id, resultado, passos, motivo, segundos, ticket_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [cc.id, cc.name, user.id, entId, locId || null, ad.resultado, JSON.stringify(passos),
+              ad.resultado === 'pulou' ? (String(ad.motivo || '').trim().slice(0, 300) || null) : null,
+              Math.min(36000, Math.max(0, parseInt(ad.segundos, 10) || 0)), ticketId]);
+        }
+      } catch { /* o chamado abre mesmo assim */ }
+    }
     const observadores = idsObservadores.length
       ? await adicionarObservadores({ id: ticketId, entity_id: entId, requester_id: user.id }, idsObservadores, user) : [];
 
@@ -961,6 +979,10 @@ router.get('/:id', async (req, res) => {
             (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes
      FROM manutencoes m JOIN assets a ON a.id = m.asset_id LEFT JOIN locations l ON l.id = m.location_id
      WHERE m.ticket_id = $1 ORDER BY m.id`, [id])).rows;
+  // (07/12/2026) o que o solicitante tentou antes de abrir (checklist da categoria)
+  const antesDeAbrir = (await query(
+    `SELECT r.resultado, r.passos, r.motivo, r.segundos, r.categoria_nome, r.created_at, u.name AS user_name
+       FROM checklist_resultados r LEFT JOIN users u ON u.id = r.user_id WHERE r.ticket_id = $1 ORDER BY r.id DESC LIMIT 1`, [id])).rows[0] || null;
   let requesterRating = null;
   if (seesRating) {
     const { rows } = await query(
@@ -979,6 +1001,7 @@ router.get('/:id', async (req, res) => {
       active: w.active, created_at: w.created_at, added_by: w.added_by, added_by_name: w.added_by_name })),
     materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
     manutencoes: manuts,
+    antes_de_abrir: antesDeAbrir,
     attachments: atts.rows,
     can: ticketAbilities(req.user, ticket),
   });

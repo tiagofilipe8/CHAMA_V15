@@ -250,3 +250,145 @@ const Avisos = (() => {
   return { verificar };
 })();
 window.Avisos = Avisos;
+
+// ---------------------------------------------------------------
+// Antes de abrir o chamado (07/12/2026): o checklist da categoria (Cadastros > Categorias > Antes de abrir).
+//   Cada passo é marcado "Fiz" ou "Não consegui"; passo com espera tem o botão de contar e só deixa marcar "Fiz" no fim.
+//   "Tentei tudo, abrir o chamado" só libera com todos os passos respondidos e depois do tempo mínimo. "Resolveu!" não
+//   abre chamado (conta como resolvido sozinho). "Não dá para tentar agora" pede o motivo. O X volta para escolher outra.
+//   ChecklistAntes.abrir(categoria, { teste }) -> Promise<{ resultado: 'resolveu'|'abriu'|'pulou', passos, motivo, segundos } | null>
+//   { teste: true } é a prévia do cadastro: nada é gravado.
+// ---------------------------------------------------------------
+const ChecklistAntes = (() => {
+  const fmtSeg = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const ativo = (c) => !!(c && c.antes_de_abrir && c.antes_de_abrir.ligado && (c.antes_de_abrir.passos || []).length);
+  // a foto vem com o login (cabeçalho), num endereço temporário do navegador
+  async function foto(img, arquivo, urls) {
+    try {
+      const r = await fetch(`/api/categories/checklist-foto/${encodeURIComponent(arquivo)}`, { headers: { Authorization: `Bearer ${API.token || ''}` } });
+      if (!r.ok) throw new Error('foto');
+      const u = URL.createObjectURL(await r.blob());
+      if (urls) urls.push(u);
+      img.src = u;
+    } catch { (img.closest('.chk-foto') || img).remove(); }
+  }
+  function abrir(cat, { teste = false } = {}) {
+    const cfg = cat.antes_de_abrir || {};
+    const passos = cfg.passos || [];
+    const resp = passos.map(() => null);
+    const inicio = Date.now();
+    return new Promise((fim) => {
+      const m = document.createElement('div');
+      m.className = 'modal fade';
+      m.tabIndex = -1;
+      m.setAttribute('aria-labelledby', 'chk-tit');
+      m.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content chk">
+        <div class="modal-header">
+          <div><h5 class="modal-title" id="chk-tit"><span class="chk-cat-ico" aria-hidden="true">${esc(cat.icon || '')}</span> Antes de abrir o chamado, tente isto</h5>
+            <small class="text-muted">${esc(cat.name || '')}${teste ? ' · prévia: nada é gravado' : ''}</small></div>
+          <button type="button" class="btn-close" data-chk="voltar" aria-label="Voltar e escolher outra categoria"></button></div>
+        <div class="modal-body">
+          ${cfg.intro ? `<p class="chk-intro">${esc(cfg.intro)}</p>` : ''}
+          <ol class="chk-passos">${passos.map((p, i) => `<li class="chk-passo" data-passo="${i}">
+            <span class="chk-n" aria-hidden="true">${i + 1}</span>
+            <div class="chk-corpo"><div class="chk-txt">${esc(p.texto).replace(/\n/g, '<br>')}</div>
+              ${p.foto ? `<div class="chk-foto"><img alt="Foto do passo ${i + 1}" data-foto="${esc(p.foto)}"></div>` : ''}
+              <div class="chk-acoes" role="group" aria-label="Passo ${i + 1}">
+                ${p.espera > 0 ? `<button type="button" class="btn btn-sm btn-outline-secondary chk-contar" data-contar="${i}"><i class="bi bi-stopwatch"></i> Contar ${fmtSeg(p.espera)}</button>` : ''}
+                <button type="button" class="btn btn-sm chk-fiz" data-resp="fiz" data-i="${i}" aria-pressed="false" ${p.espera > 0 ? 'disabled title="Conte o tempo primeiro"' : ''}><i class="bi bi-check-lg"></i> Fiz</button>
+                <button type="button" class="btn btn-sm chk-nao" data-resp="nao" data-i="${i}" aria-pressed="false"><i class="bi bi-x-lg"></i> Não consegui</button>
+              </div></div></li>`).join('')}</ol>
+          <div class="chk-pular" id="chk-pular" hidden>
+            <label class="form-label small fw-semibold" for="chk-motivo">Por que não dá para tentar agora?</label>
+            <textarea class="form-control form-control-sm" id="chk-motivo" rows="2" maxlength="300" placeholder="Ex.: o caixa parou e a loja está cheia; não tenho acesso ao modem"></textarea>
+            <div class="invalid-feedback">Escreva o motivo (o técnico vê no chamado).</div>
+            <div class="d-flex flex-wrap gap-2 mt-2"><button type="button" class="btn btn-sm btn-warning" data-chk="pular-ok">Abrir o chamado sem tentar</button>
+              <button type="button" class="btn btn-sm btn-link" data-chk="pular-volta">Voltar ao checklist</button></div>
+          </div>
+        </div>
+        <div class="modal-footer chk-rodape">
+          <button type="button" class="btn btn-link btn-sm me-auto px-0" data-chk="pular">Não dá para tentar agora</button>
+          <button type="button" class="btn btn-success" data-chk="resolveu"><i class="bi bi-emoji-smile"></i> Resolveu!</button>
+          <button type="button" class="btn btn-primary" data-chk="abrir" disabled></button>
+        </div></div></div>`;
+      document.body.appendChild(m);
+      const modal = new bootstrap.Modal(m, { backdrop: 'static', keyboard: false });
+      const urls = []; const relogios = [];
+      let saida = null;
+      const btAbrir = m.querySelector('[data-chk="abrir"]');
+      const segundos = () => Math.round((Date.now() - inicio) / 1000);
+      const respostas = () => passos.map((p, i) => ({ resposta: resp[i] }));
+      const atualizar = () => {
+        const faltam = resp.filter((r) => !r).length;
+        const falta = Math.max(0, (Number(cfg.tempo_minimo) || 0) - segundos());
+        btAbrir.disabled = faltam > 0 || falta > 0;
+        btAbrir.innerHTML = faltam > 0 ? `Responda todos os passos <small>(faltam ${faltam})</small>`
+          : falta > 0 ? `<i class="bi bi-hourglass-split"></i> Abrir o chamado em ${fmtSeg(falta)}` : '<i class="bi bi-send"></i> Tentei tudo, abrir o chamado';
+      };
+      relogios.push(setInterval(atualizar, 1000));
+      atualizar();
+      const sair = (r) => { saida = r; modal.hide(); };
+      m.addEventListener('click', (e) => {
+        const rb = e.target.closest('[data-resp]');
+        if (rb && !rb.disabled) {
+          const i = Number(rb.dataset.i);
+          resp[i] = rb.dataset.resp;
+          const li = m.querySelector(`[data-passo="${i}"]`);
+          li.classList.toggle('feito', resp[i] === 'fiz'); li.classList.toggle('falhou', resp[i] === 'nao');
+          li.querySelectorAll('[data-resp]').forEach((b) => { const on = b.dataset.resp === resp[i]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+          atualizar();
+          return;
+        }
+        const cb = e.target.closest('[data-contar]');
+        if (cb && !cb.disabled) {
+          const i = Number(cb.dataset.contar);
+          let resta = Number(passos[i].espera) || 0;
+          cb.disabled = true;
+          cb.innerHTML = `<i class="bi bi-stopwatch"></i> ${fmtSeg(resta)}`;
+          const r = setInterval(() => {
+            resta -= 1;
+            if (resta > 0) { cb.innerHTML = `<i class="bi bi-stopwatch"></i> ${fmtSeg(resta)}`; return; }
+            clearInterval(r);
+            cb.innerHTML = '<i class="bi bi-check2"></i> Tempo contado';
+            cb.classList.add('contou');
+            const fiz = m.querySelector(`[data-passo="${i}"] [data-resp="fiz"]`);
+            fiz.disabled = false; fiz.removeAttribute('title');
+          }, 1000);
+          relogios.push(r);
+          return;
+        }
+        const a = e.target.closest('[data-chk]');
+        if (!a) return;
+        const caixa = m.querySelector('#chk-pular');
+        const motivo = m.querySelector('#chk-motivo');
+        switch (a.dataset.chk) {
+          case 'voltar': sair(null); break;
+          case 'resolveu':
+            if (!teste && cat.id) API.post(`/categories/${cat.id}/antes-de-abrir/resultado`, { resultado: 'resolveu', passos: respostas(), segundos: segundos() }).catch(() => {});
+            sair({ resultado: 'resolveu', passos: respostas(), segundos: segundos() });
+            break;
+          case 'abrir': if (!btAbrir.disabled) sair({ resultado: 'abriu', passos: respostas(), segundos: segundos() }); break;
+          case 'pular': caixa.hidden = false; caixa.scrollIntoView({ block: 'nearest' }); motivo.focus(); break;
+          case 'pular-volta': caixa.hidden = true; break;
+          case 'pular-ok':
+            if (motivo.value.trim().length < 5) { motivo.classList.add('is-invalid'); motivo.focus(); break; }
+            sair({ resultado: 'pulou', motivo: motivo.value.trim(), passos: respostas(), segundos: segundos() });
+            break;
+          default:
+        }
+      });
+      m.querySelector('#chk-motivo').addEventListener('input', (e) => e.target.classList.remove('is-invalid'));
+      m.querySelectorAll('img[data-foto]').forEach((img) => foto(img, img.dataset.foto, urls));
+      m.addEventListener('shown.bs.modal', () => (m.querySelector('.chk-passo button:not([disabled])') || m.querySelector('[data-chk="resolveu"]')).focus());
+      m.addEventListener('hidden.bs.modal', () => {
+        relogios.forEach(clearInterval);
+        urls.forEach((u) => URL.revokeObjectURL(u));
+        m.remove();
+        fim(saida);
+      });
+      modal.show();
+    });
+  }
+  return { abrir, ativo, foto, fmtSeg };
+})();
+window.ChecklistAntes = ChecklistAntes;

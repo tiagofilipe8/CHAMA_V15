@@ -750,22 +750,159 @@ Views.adminCategories = async function adminCategories(el) {
         <button class="btn btn-primary btn-sm" id="btn-new-simple"><i class="bi bi-plus-lg"></i> Nova categoria</button>
       </div>
       <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
         <tbody>${simple.map((c) => `
           <tr>
             <td class="text-muted">${c.sort_order}</td>
             <td><span class="fs-5 me-1">${esc(c.icon || '')}</span><strong>${esc(c.name)}</strong>${c.requires_asset ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
               ${c.examples ? `<br><small class="text-muted">Ex.: ${esc(c.examples)}</small>` : ''}</td>
             <td><span class="badge text-bg-${c.open_tickets > 0 ? 'warning' : 'secondary'}">${c.open_tickets}</span></td>
+            <td class="cat-antes-cel">${(c.antes_de_abrir || {}).ligado ? `<span class="tg tg-green"><i class="bi bi-list-check"></i> ${c.antes_de_abrir.passos.length} passos</span>`
+              : ((c.antes_de_abrir || {}).passos || []).length ? '<span class="tg tg-gray">desligado</span>' : '<span class="text-muted">—</span>'}
+              <small class="d-block text-muted cat-antes-res" data-id="${c.id}"></small></td>
             <td>${c.active ? '<span class="tg tg-green">Ativa</span>' : '<span class="tg tg-gray">Inativa</span>'}</td>
-            <td class="text-end">
+            <td class="text-end text-nowrap">
+              <button class="btn btn-sm btn-outline-secondary cat-antes" data-id="${c.id}" title="Antes de abrir: checklist para a pessoa tentar sozinha"><i class="bi bi-list-check"></i></button>
               <button class="btn btn-sm btn-outline-primary cat-edit" data-id="${c.id}"><i class="bi bi-pencil"></i></button>
               <button class="btn btn-sm btn-outline-danger cat-del" data-id="${c.id}"><i class="bi bi-trash"></i></button>
             </td>
-          </tr>`).join('') || '<tr><td colspan="5" class="text-center py-4 text-muted">Nenhuma categoria.</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="6" class="text-center py-4 text-muted">Nenhuma categoria.</td></tr>'}</tbody>
       </table></div></div>`;
     body.querySelector('#btn-new-simple').onclick = () => openCatModal(null, 'simple', cats);
     wireRows(body, cats);
+    // Antes de abrir: o resumo dos últimos 30 dias em cada categoria e o editor do checklist
+    let resumo = {};
+    API.get('/categories/antes-de-abrir/resumo?dias=30').then((r) => {
+      resumo = r.categorias || {};
+      body.querySelectorAll('.cat-antes-res').forEach((s) => {
+        const x = resumo[s.dataset.id];
+        if (x) s.textContent = `30 dias: ${x.resolveu} resolveram sozinhos · ${x.abriu} abriram chamado${x.pulou ? ` · ${x.pulou} pularam` : ''}`;
+      });
+    }).catch(() => {});
+    body.querySelectorAll('.cat-antes').forEach((b) => b.addEventListener('click', () => {
+      const c = simple.find((x) => String(x.id) === b.dataset.id);
+      if (c) editarChecklist(c, resumo[String(c.id)], () => render());
+    }));
+  }
+
+  // (07/12/2026) Antes de abrir o chamado: o checklist da categoria. Vale também no Padrão (não muda a lista de categorias).
+  function editarChecklist(c, res, depois) {
+    const cfg = c.antes_de_abrir || {};
+    let passos = (cfg.passos || []).map((p) => ({ texto: p.texto || '', espera: p.espera || 0, foto: p.foto || null }));
+    if (!passos.length) passos = [{ texto: '', espera: 0, foto: null }];
+    const urls = [];
+    let emPrevia = false;
+    const m = document.createElement('div');
+    m.className = 'modal fade';
+    m.tabIndex = -1;
+    m.setAttribute('aria-labelledby', 'chk-ed-tit');
+    m.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="chk-ed-tit"><i class="bi bi-list-check me-1"></i> Antes de abrir: ${esc(c.icon || '')} ${esc(c.name)}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">Ao escolher esta categoria no Abrir chamado, a pessoa vê estes passos num pop-up e marca cada um: <b>Fiz</b> ou <b>Não consegui</b>.
+          O chamado só segue depois de responder tudo; <b>Resolveu!</b> não abre chamado. O que ela respondeu aparece no chamado para o técnico. A equipe de TI não vê o checklist.</p>
+        ${res ? `<div class="chk-ed-res mb-3"><i class="bi bi-graph-up"></i> Últimos 30 dias: <b>${res.resolveu}</b> resolveram sozinhos · <b>${res.abriu}</b> abriram chamado${res.pulou ? ` · <b>${res.pulou}</b> pularam` : ''}</div>` : ''}
+        <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="chk-ligado" ${cfg.ligado ? 'checked' : ''}>
+          <label class="form-check-label fw-semibold" for="chk-ligado">Mostrar o checklist antes de abrir o chamado</label></div>
+        <div class="mb-3"><label class="form-label small fw-semibold" for="chk-intro">Texto de abertura <span class="text-muted fw-normal">(opcional)</span></label>
+          <textarea class="form-control" id="chk-intro" rows="2" maxlength="500" placeholder="Ex.: Muitas vezes a internet volta em poucos minutos com estes passos.">${esc(cfg.intro || '')}</textarea></div>
+        <div class="small fw-semibold mb-1">Passos <span class="text-muted fw-normal">(até 15)</span></div>
+        <div id="chk-ed-passos"></div>
+        <button type="button" class="btn btn-sm btn-outline-primary mt-1" id="chk-mais"><i class="bi bi-plus-lg"></i> Adicionar passo</button>
+        <div class="row g-2 mt-3 align-items-center">
+          <div class="col-sm-5"><label class="form-label small fw-semibold mb-1" for="chk-tempo">Tempo mínimo com o pop-up aberto</label>
+            <div class="input-group input-group-sm"><input type="number" class="form-control" id="chk-tempo" min="0" max="600" value="${Number(cfg.tempo_minimo) || 0}"><span class="input-group-text">segundos</span></div></div>
+          <div class="col-sm-7 form-text">0 = sem tempo. O botão de abrir o chamado só libera depois desse tempo e de todos os passos respondidos. Num passo, "Esperar" mostra uma contagem (ex.: depois de reiniciar o modem).</div>
+        </div>
+        ${c.profile_id == null ? '<div class="form-text mt-2"><i class="bi bi-info-circle"></i> Vale também no perfil Padrão: o checklist não muda a lista de categorias.</div>' : ''}
+        <input type="file" id="chk-foto-in" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-secondary me-auto" id="chk-previa"><i class="bi bi-eye"></i> Ver como fica</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="chk-salvar">Salvar</button></div>
+    </div></div>`;
+    document.body.appendChild(m);
+    const modal = new bootstrap.Modal(m);
+    const caixa = m.querySelector('#chk-ed-passos');
+    const fotoIn = m.querySelector('#chk-foto-in');
+    let fotoDe = null;
+    const pintar = () => {
+      caixa.innerHTML = passos.map((p, i) => `<div class="chk-ed" data-i="${i}">
+        <span class="chk-ed-n">${i + 1}</span>
+        <div class="flex-grow-1">
+          <textarea class="form-control form-control-sm" data-campo="texto" rows="2" maxlength="400" aria-label="Passo ${i + 1}"
+            placeholder="Ex.: Confira se o cabo de rede atrás do computador está bem encaixado.">${esc(p.texto)}</textarea>
+          <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+            <label class="chk-ed-esp"><i class="bi bi-stopwatch"></i> Esperar <input type="number" class="form-control form-control-sm" data-campo="espera" min="0" max="900" value="${p.espera || 0}"> segundos</label>
+            ${p.foto ? `<span class="chk-ed-foto"><img data-foto="${esc(p.foto)}" alt="Foto do passo ${i + 1}"><button type="button" class="btn btn-sm btn-link text-danger p-0" data-tirafoto="${i}">tirar a foto</button></span>`
+              : `<button type="button" class="btn btn-sm btn-outline-secondary" data-pfoto="${i}"><i class="bi bi-image"></i> Foto</button>`}
+          </div>
+        </div>
+        <div class="chk-ed-mover">
+          <button type="button" class="btn btn-sm btn-light" data-sobe="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Subir o passo ${i + 1}"><i class="bi bi-arrow-up"></i></button>
+          <button type="button" class="btn btn-sm btn-light" data-desce="${i}" ${i === passos.length - 1 ? 'disabled' : ''} aria-label="Descer o passo ${i + 1}"><i class="bi bi-arrow-down"></i></button>
+          <button type="button" class="btn btn-sm btn-light text-danger" data-tira="${i}" aria-label="Tirar o passo ${i + 1}"><i class="bi bi-trash"></i></button>
+        </div></div>`).join('');
+      caixa.querySelectorAll('img[data-foto]').forEach((img) => ChecklistAntes.foto(img, img.dataset.foto, urls));
+      m.querySelector('#chk-mais').disabled = passos.length >= 15;
+    };
+    caixa.addEventListener('input', (e) => {
+      const campo = e.target.dataset.campo;
+      const i = Number(e.target.closest('[data-i]')?.dataset.i);
+      if (!campo || Number.isNaN(i)) return;
+      passos[i][campo] = campo === 'espera' ? Math.min(900, Math.max(0, parseInt(e.target.value, 10) || 0)) : e.target.value;
+    });
+    caixa.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const d = b.dataset;
+      if (d.sobe !== undefined) { const i = Number(d.sobe); [passos[i - 1], passos[i]] = [passos[i], passos[i - 1]]; pintar(); }
+      else if (d.desce !== undefined) { const i = Number(d.desce); [passos[i + 1], passos[i]] = [passos[i], passos[i + 1]]; pintar(); }
+      else if (d.tira !== undefined) { passos.splice(Number(d.tira), 1); if (!passos.length) passos.push({ texto: '', espera: 0, foto: null }); pintar(); }
+      else if (d.tirafoto !== undefined) { passos[Number(d.tirafoto)].foto = null; pintar(); }
+      else if (d.pfoto !== undefined) { fotoDe = Number(d.pfoto); fotoIn.click(); }
+    });
+    fotoIn.addEventListener('change', async () => {
+      const f = fotoIn.files[0]; fotoIn.value = '';
+      if (!f || fotoDe === null) return;
+      if (f.size > 5 * 1024 * 1024) { toast('A foto pode ter até 5 MB.', 'warning'); return; }
+      const fd = new FormData(); fd.append('foto', f);
+      try { const r = await API.post(`/categories/${c.id}/antes-de-abrir/foto`, fd, true); passos[fotoDe].foto = r.foto; pintar(); }
+      catch (e) { showError(e); }
+    });
+    m.querySelector('#chk-mais').onclick = () => { passos.push({ texto: '', espera: 0, foto: null }); pintar(); caixa.querySelector('.chk-ed:last-child textarea').focus(); };
+    const ler = () => ({
+      ligado: m.querySelector('#chk-ligado').checked,
+      intro: m.querySelector('#chk-intro').value.trim(),
+      tempo_minimo: Math.min(600, Math.max(0, parseInt(m.querySelector('#chk-tempo').value, 10) || 0)),
+      passos: passos.map((p) => ({ ...p, texto: String(p.texto || '').trim() })).filter((p) => p.texto.length >= 3),
+    });
+    m.querySelector('#chk-previa').onclick = () => {
+      const cfgPrevia = ler();
+      if (!cfgPrevia.passos.length) { toast('Escreva pelo menos um passo.', 'warning'); return; }
+      emPrevia = true;
+      m.addEventListener('hidden.bs.modal', async function previa() {
+        m.removeEventListener('hidden.bs.modal', previa);
+        await ChecklistAntes.abrir({ ...c, antes_de_abrir: { ...cfgPrevia, ligado: true } }, { teste: true });
+        emPrevia = false;
+        modal.show();
+      });
+      modal.hide();
+    };
+    m.querySelector('#chk-salvar').onclick = async () => {
+      const corpo = ler();
+      if (corpo.ligado && !corpo.passos.length) { toast('Escreva pelo menos um passo (com 3 letras ou mais) para ligar o checklist.', 'warning'); return; }
+      try {
+        await API.request('PUT', `/categories/${c.id}/antes-de-abrir`, corpo);
+        toast(corpo.ligado ? 'Checklist salvo e ligado: aparece antes de abrir o chamado.' : 'Checklist salvo (desligado).', 'success');
+        modal.hide();
+        depois();
+      } catch (e) { showError(e); }
+    };
+    m.addEventListener('hidden.bs.modal', () => { if (emPrevia) return; urls.forEach((u) => URL.revokeObjectURL(u)); m.remove(); });
+    pintar();
+    modal.show();
   }
 
   function renderComplex(body, cats) {
