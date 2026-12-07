@@ -643,7 +643,20 @@ async function criarChamado(req, res) {
   const cat = await resolveCategory(category_id, simple_category_id, perfilEnt);
   if (cat.error) return res.status(422).json({ error: cat.error });
   if (!cat.category_id) return res.status(422).json({ error: 'Escolha a categoria do chamado.' });
-  const catFlags = (await query('SELECT is_material, requires_asset, is_manutencao FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0] || {};
+  const catFlags = (await query('SELECT is_material, requires_asset, is_manutencao, extras FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0] || {};
+  // (07/12/2026) Materiais junto: categoria comum com a opção "Pedir materiais junto" (ex.: funcionário novo + o kit dele).
+  //   O texto da pessoa continua sendo a descrição e a lista dos itens vai embaixo; sem a opção, os itens são ignorados.
+  const materiaisJunto = !catFlags.is_material && !catFlags.is_manutencao && (materiaisOk.length > 0 || sugestoes.length > 0);
+  if (materiaisJunto) {
+    if (!(catFlags.extras && catFlags.extras.materiais)) {
+      materiaisOk = []; sugestoes.length = 0; description = obsOriginal;
+    } else {
+      if (!obsOriginal) return res.status(422).json({ error: 'Conte o que você precisa (os materiais vão junto).' });
+      const corte = description.lastIndexOf(`\n\nObservações: ${obsOriginal}`);
+      description = `${obsOriginal}\n\n${corte >= 0 ? description.slice(0, corte) : description}`;
+    }
+    if (!String(description || '').trim()) return res.status(422).json({ error: 'Conte o que está acontecendo.' });
+  }
   if (catFlags.is_material && !materiaisOk.length && !sugestoes.length) {
     return res.status(422).json({ error: 'Escolha pelo menos um material da lista.' });
   }
@@ -766,7 +779,7 @@ async function criarChamado(req, res) {
   if (!finalTitle) {
     const { rows: cn } = await query('SELECT name FROM categories WHERE id = $1',
       [cat.simple_category_id || cat.category_id]);
-    const first = materiaisOk.length
+    const first = materiaisOk.length && !materiaisJunto
       ? materiaisOk.map((m) => `${m.qtd}x ${m.name}`).join(', ')
       : String(description).trim().split(/\r?\n/)[0];
     finalTitle = `${cn[0] ? cn[0].name + ': ' : ''}${first.length > 70 ? first.slice(0, 70) + '…' : first}`.slice(0, 200);

@@ -776,9 +776,67 @@ Views.newTicket = async function newTicket(el) {
       x.classList.toggle('btn-primary', on); x.classList.toggle('btn-outline-secondary', !on); x.setAttribute('aria-pressed', String(on));
     });
     const c = catsData.find((x) => String(x.id) === pickedSimple) || {};
+    if (extraMat && extraCat !== pickedSimple) sairExtra();
     modoMaterial(!!c.is_material);
     modoManutencao(!!c.is_manutencao);
+    if (extraMat) document.getElementById('nt-mat-box').style.display = '';
+    pintarExtra(c);
     atualizarEquip();
+  }
+
+  // (07/12/2026) Opções extras da categoria: "Pedir materiais junto" (ex.: funcionário novo + o kit dele). O botão fica logo
+  //   abaixo do cartão escolhido e abre o catálogo da Requisição (no passo 3), já com o kit sugerido pela TI. Os itens entram
+  //   no mesmo chamado e seguem pelo pedido (Meus pedidos, rota, entrega).
+  let extraMat = false;
+  let extraCat = null;
+  function pintarExtra(c) {
+    document.getElementById('nt-extra')?.remove();
+    document.querySelectorAll('.nt-cat-grid.com-extra').forEach((g) => g.classList.remove('com-extra'));
+    const ex = c.extras || {};
+    if (!ex.materiais || c.is_material || c.is_manutencao) return;
+    const card = document.querySelector(`#nt-cat-box .nt-simple[data-id="${c.id}"]`);
+    if (!card) return;
+    const d = document.createElement('div');
+    d.id = 'nt-extra';
+    d.className = `nt-extra${extraMat ? ' on' : ''}`;
+    d.innerHTML = `<button type="button" class="btn btn-sm ${extraMat ? 'btn-outline-secondary' : 'btn-primary'}" id="nt-extra-bt" aria-expanded="${extraMat}" aria-controls="nt-mat-box">
+        <i class="bi ${extraMat ? 'bi-x-lg' : 'bi-bag-plus'}"></i> ${extraMat ? 'Não preciso de materiais' : 'Pedir materiais para isso'}</button>
+      <small>${extraMat ? 'Os materiais estão no passo 3, junto com a descrição.' : esc(ex.texto || 'Os itens entram neste mesmo chamado e você acompanha a entrega em Meus pedidos.')}</small>`;
+    card.after(d);
+    card.parentElement.classList.add('com-extra');
+    d.querySelector('#nt-extra-bt').addEventListener('click', async () => {
+      if (extraMat) sairExtra(); else await entrarExtra(c);
+      pintarExtra(c);
+    });
+  }
+  async function entrarExtra(c) {
+    const boxM = document.getElementById('nt-mat-box');
+    extraMat = true; extraCat = String(c.id);
+    boxM.style.display = '';
+    if (!materiais) {
+      boxM.innerHTML = '<div class="text-muted small">Carregando materiais...</div>';
+      try { materiais = await API.get('/materials'); } catch (e) { boxM.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`; extraMat = false; return; }
+    }
+    // o kit sugerido já vem marcado (toner e cabo pedem impressora ou metros: a pessoa escolhe)
+    ((c.extras || {}).kit || []).forEach((k) => {
+      const m = materiais.find((x) => String(x.id) === String(k.material_id));
+      if (m && !tipoDetalhe(m)) qtds[m.id] = Math.max(qtds[m.id] || 0, Number(k.quantity) || 1);
+    });
+    if (!boxM.querySelector('#nt-mat-lista')) montarCatalogo(); else pintarMateriais();
+    if (!document.getElementById('nt-extra-tit')) {
+      boxM.insertAdjacentHTML('beforebegin', `<div class="nt-extra-tit" id="nt-extra-tit"><i class="bi bi-bag-plus"></i> Materiais pedidos junto
+        <small>${((c.extras || {}).kit || []).length ? 'o kit sugerido já está marcado: tire ou acrescente o que precisar' : 'escolha no catálogo'} · entram neste chamado e você acompanha em Meus pedidos</small></div>`);
+    }
+    setTimeout(() => document.getElementById('nt-extra-tit')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+  function sairExtra() {
+    extraMat = false; extraCat = null;
+    Object.keys(qtds).forEach((k) => { delete qtds[k]; });
+    Object.keys(detalhes).forEach((k) => { delete detalhes[k]; });
+    sugestoes.length = 0;
+    document.getElementById('nt-mat-box').style.display = 'none';
+    document.getElementById('nt-extra-tit')?.remove();
+    if (materiais && document.getElementById('nt-mat-lista')) pintarMateriais();
   }
 
   // resolveu pelo checklist: não abre chamado
@@ -1297,9 +1355,10 @@ Views.newTicket = async function newTicket(el) {
     if (contatoZap) payload.contato_whatsapp = contatoZap;
     const observadores = obsPick.escolhidos();
     if (observadores.length) payload.observadores = observadores.map((p) => p.id);
-    if (ehMaterial) payload.materials = itens;
+    if (ehMaterial || (extraMat && itens.length)) payload.materials = itens;
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
-    if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
+    if ((ehMaterial || extraMat) && sugestoes.length) payload.sugestoes = sugestoes;
+    const pediuJunto = !ehMaterial && extraMat && (itens.length > 0 || sugestoes.length > 0);
     if (catMode === 'simple') payload.simple_category_id = parseInt(pickedSimple, 10);
     else payload.category_id = parseInt(catSel.value, 10);
     if (catMode === 'simple' && antesFeito[pickedSimple]) payload.antes_de_abrir = antesFeito[pickedSimple];
@@ -1333,6 +1392,7 @@ Views.newTicket = async function newTicket(el) {
             <p class="text-muted mb-1">Status: <b>${esc(LABELS.status[t.status] || '')}</b></p>
             <p class="text-muted">A equipe vai analisar e informar a previsão de atendimento.
               Você recebe um aviso a cada novidade.</p>
+            ${pediuJunto ? '<p class="mb-3 small"><i class="bi bi-bag-check me-1"></i>Os materiais foram pedidos junto: acompanhe a entrega em <a href="#/meus-pedidos">Meus pedidos</a>.</p>' : ''}
             ${observadores.length ? `<p class="mb-3 small"><i class="bi bi-eye me-1"></i>Também acompanham (recebem os avisos): <b>${observadores.map((p) => esc(p.name)).join(', ')}</b></p>` : ''}
             ${manutOk ? '<p class="mb-3"><span class="mt-tag mt-pedida"><i class="bi bi-tools"></i>A buscar para manutenção</span> Acompanhe o conserto do item em <a href="#/manutencao">Itens em manutenção</a>.</p>' : ''}
             <div class="d-flex flex-wrap gap-2 justify-content-center">
