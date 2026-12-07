@@ -1673,3 +1673,23 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('categoria_extras');
   END IF;
 END $marco$;
+
+-- =====================================================================
+-- O que cada categoria padrão pode incluir (07/12/2026, marco categoria_extras_padrao). Regra: liga onde quem abre já
+--   sabe do que precisa na hora; onde só a TI decide depois de olhar, fica desligado (o técnico usa "Adicionar item").
+--   Pedido de materiais: Impressora (toner, papel), Caixa/PDV (bobina, leitor), Relógio de ponto (bobina), Funcionário novo.
+--   Manutenção: Computador com problema, Impressora, Problemas elétricos (nobreak), Caixa/PDV e Câmeras.
+--   Só onde ninguém configurou ainda (extras vazio ou o formato antigo, com kit); o administrador muda na lista.
+-- =====================================================================
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'categoria_extras_padrao') THEN
+    UPDATE categories c SET extras = jsonb_build_object('materiais', v.mat, 'manutencao', v.man)
+      FROM (VALUES ('Computador com problema', false, true), ('Impressora ou impressão', true, true),
+                   ('Problemas elétricos (nobreak ou outros)', false, true), ('Caixa, PDV ou maquininha', true, true),
+                   ('Câmeras (CFTV)', false, true), ('Relógio de ponto', true, false), ('Funcionário novo ou que saiu', true, false))
+           AS v(nome, mat, man)
+     WHERE c.kind = 'simple' AND c.name = v.nome AND (c.extras IS NULL OR c.extras ? 'kit');
+    INSERT INTO schema_marcos (nome) VALUES ('categoria_extras_padrao');
+  END IF;
+END $marco$;
