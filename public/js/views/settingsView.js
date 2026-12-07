@@ -996,7 +996,7 @@ Views.adminCategories = async function adminCategories(el) {
           <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="c-req-asset" ${c && c.requires_asset ? 'checked' : ''}>
             <label class="form-check-label small" for="c-req-asset"><b>Manutenção:</b> pedir qual equipamento do inventário</label>
-            <div class="form-text mt-0">Quem abre escolhe o item pela etiqueta da Orcim, ou marca "Não se aplica" (ex.: mouse) ou "Não encontrei a etiqueta" (a equipe marca depois).</div>
+            <div class="form-text mt-0">Quem abre pode marcar o item pela etiqueta da Orcim, "Não se aplica" (ex.: mouse) ou "Não encontrei a etiqueta" (a equipe marca depois). Se não marcar nada, o chamado segue sem equipamento.</div>
           </div>
           ${c && (c.is_material || c.is_manutencao) ? '' : `
           <div class="cat-form-junto mb-2">

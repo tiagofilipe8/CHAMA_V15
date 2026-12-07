@@ -5457,3 +5457,7 @@ span.pd-cot-abrir { display: block; }
 /* inventário (07/12/2026): a frase embaixo dos títulos Ativo e Estoque de T.I. dizendo o que é cada um */
 .ig-tit .ig-tit-sub { flex: 1 0 100%; order: 99; display: block; margin-top: 3px; font-size: .78rem; font-weight: 400; line-height: 1.35;
   letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+/* Abrir chamado (07/12/2026): a escolha neutra do equipamento ("Clique caso deseje marcar a etiqueta") em cinza */
+#nt-equip.vazio { color: var(--muted); }
+#nt-equip.vazio option { color: var(--text); }

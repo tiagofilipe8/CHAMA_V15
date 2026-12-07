@@ -230,9 +230,9 @@ Views.newTicket = async function newTicket(el) {
                  <div id="nt-cal" class="mt-2" hidden></div>`)}
 
               <div class="mb-4 nt-equip d-none" id="nt-equip-box">
-                <label class="form-label fw-semibold mb-1" for="nt-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento? <span class="text-danger">*</span></label>
-                <select class="form-select" id="nt-equip"></select>
-                <div class="form-text">Procure a etiqueta da Orcim colada no equipamento (ex.: ORC-0101). Item sem etiqueta, como mouse, use "Não se aplica".</div>
+                <label class="form-label fw-semibold mb-1" for="nt-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento? <span class="text-muted fw-normal small">(opcional)</span></label>
+                <select class="form-select vazio" id="nt-equip" aria-describedby="nt-equip-ajuda"></select>
+                <div class="form-text" id="nt-equip-ajuda">Se quiser, marque o equipamento pela etiqueta da Orcim colada nele (ex.: ORC-0101). Se não marcar, o chamado segue do mesmo jeito.</div>
               </div>
 
               <details class="mb-4" id="nt-more">
@@ -1204,7 +1204,8 @@ Views.newTicket = async function newTicket(el) {
     } catch { sel.innerHTML = '<option value="">—</option>'; }
   }
 
-  // Categoria de manutenção: pede qual equipamento (com "Não se aplica" e "Não encontrei a etiqueta")
+  // Categoria que pede equipamento: a escolha padrão é neutra ("Clique caso deseje marcar a etiqueta", 07/12/2026) e o
+  //   sistema desconsidera; quem quiser marca o item pela etiqueta, "Não se aplica" ou "Não encontrei a etiqueta".
   let ativosCache = [];
   function categoriaPedeEquipamento() {
     const id = catMode === 'simple' ? pickedSimple : document.getElementById('nt-cat')?.value;
@@ -1222,7 +1223,7 @@ Views.newTicket = async function newTicket(el) {
     const opt = (a) => `<option value="${a.id}">${esc(a.asset_tag ? `${a.asset_tag} · ` : '')}${esc(a.name)}${a.location_name && !loc ? ` (${esc(a.location_name)})` : ''}</option>`;
     const aqui = ativosCache.filter((a) => loc && String(a.location_id) === String(loc));
     const outros = ativosCache.filter((a) => !(loc && String(a.location_id) === String(loc)));
-    sel.innerHTML = '<option value="">— escolha o equipamento —</option>'
+    sel.innerHTML = '<option value="">Clique caso deseje marcar a etiqueta</option>'
       + (aqui.length ? `<optgroup label="Neste local">${aqui.map(opt).join('')}</optgroup>` : '')
       + (outros.length ? `<optgroup label="${loc ? 'Outros locais' : 'Equipamentos'}">${outros.map(opt).join('')}</optgroup>` : '')
       + '<optgroup label="Sem etiqueta"><option value="nao_aplica">Não se aplica (item sem etiqueta, ex.: mouse, teclado)</option>'
@@ -1230,7 +1231,9 @@ Views.newTicket = async function newTicket(el) {
     // mantém o que a pessoa já escolheu; se ainda não escolheu, vem o item que abriu esta tela (ficha do item / Pedir manutenção)
     if (atual && [...sel.options].some((o) => o.value === atual)) sel.value = atual;
     else if (preAsset && [...sel.options].some((o) => o.value === String(preAsset))) sel.value = String(preAsset);
+    sel.classList.toggle('vazio', !sel.value);
   }
+  document.getElementById('nt-equip').addEventListener('change', (e) => e.target.classList.toggle('vazio', !e.target.value));
   document.getElementById('nt-location').addEventListener('change', atualizarEquip);
   document.getElementById('nt-location').addEventListener('change', () => pintarManut());
 
@@ -1362,7 +1365,6 @@ Views.newTicket = async function newTicket(el) {
     if (!pickedImpact) { erroNo(document.getElementById('nt-step-4'), 'Diga se isso está afetando a operação.'); return; }
     const pedeEquip = categoriaPedeEquipamento();
     const equipSel = document.getElementById('nt-equip');
-    if (pedeEquip && !equipSel.value) { erroNo(document.getElementById('nt-equip-box'), 'Escolha qual é o equipamento (ou "Não se aplica" / "Não encontrei a etiqueta").'); return; }
 
     const payload = {
       title,
@@ -1392,7 +1394,7 @@ Views.newTicket = async function newTicket(el) {
     if (ehManut) payload.asset_id = parseInt(manutSel.value, 10);
     else if (pedeEquip) {
       if (['nao_aplica', 'nao_encontrei'].includes(equipSel.value)) payload.asset_escolha = equipSel.value;
-      else payload.asset_id = parseInt(equipSel.value, 10);
+      else if (equipSel.value) payload.asset_id = parseInt(equipSel.value, 10);
     } else if (assetSel && assetSel.value) payload.asset_id = parseInt(assetSel.value, 10);
 
     const btn = document.getElementById('btn-submit');

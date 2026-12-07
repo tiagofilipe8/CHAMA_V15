@@ -660,7 +660,8 @@ async function criarChamado(req, res) {
   if (catFlags.is_material && !materiaisOk.length && !sugestoes.length) {
     return res.status(422).json({ error: 'Escolha pelo menos um material da lista.' });
   }
-  // Categoria de manutenção: precisa dizer qual equipamento (ou "não se aplica" / "não encontrei a etiqueta")
+  // Categoria que pede equipamento: o item pela etiqueta, "não se aplica" ou "não encontrei a etiqueta". Sem nada
+  //   (a escolha neutra "Clique caso deseje marcar a etiqueta", 07/12/2026), o chamado segue sem equipamento.
   const escolhaEquip = String(req.body?.asset_escolha || '');
   let assetPendente = false; let assetNaoAplica = false;
   // Solicitar manutenção: só equipamento com etiqueta (periféricos e consumíveis não entram).
@@ -686,7 +687,6 @@ async function criarChamado(req, res) {
   if (catFlags.requires_asset && !catFlags.is_manutencao && !asset_id) {
     if (escolhaEquip === 'nao_encontrei') assetPendente = true;
     else if (escolhaEquip === 'nao_aplica') assetNaoAplica = true;
-    else return res.status(422).json({ error: 'Escolha qual é o equipamento (ou "Não se aplica" / "Não encontrei a etiqueta").', asset_obrigatorio: true });
   }
 
   // Urgencia (obrigatoria). Compatibilidade: se vier so a prioridade antiga, converte.
