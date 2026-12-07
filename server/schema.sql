@@ -1697,3 +1697,34 @@ END $marco$;
 -- (07/12/2026) Manutenção: quem pede diz se precisa de um equipamento reserva enquanto o seu está no conserto
 --   (um posto não fica sem o computador do caixa ou a impressora). Aparece no chamado, em Meus pedidos e em Itens em manutenção.
 ALTER TABLE manutencoes ADD COLUMN IF NOT EXISTS precisa_reserva BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- =====================================================================
+-- PC de autoatendimento (07/12/2026, marco categoria_pc_autoatendimento): os totens onde o cliente faz o pedido ou tira a senha.
+--   Categoria simples nova (ao lado de "Caixa, PDV ou maquininha"), apontando para Hardware > Totem de autoatendimento,
+--   com "Pedido de materiais" (bobina) e "Manutenção" ligados. O checklist "Antes de abrir" já entra LIGADO: conferir os
+--   cabos atrás do totem (energia, monitor, USB da tela de toque, rede), o papel e reiniciar. O administrador muda o texto,
+--   os passos e as chaves em Cadastros > Categorias. Só entra se ainda não existir uma categoria com o mesmo nome.
+-- =====================================================================
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'categoria_pc_autoatendimento') THEN
+    INSERT INTO categories (name, icon, description, examples, sort_order, kind, maps_to_id, active, extras, antes_de_abrir)
+    SELECT 'PC de autoatendimento (totem)', '🖥️',
+           'O totem de autoatendimento está com a tela preta, travado, sem internet ou não imprime o pedido.',
+           'Tela preta; a tela de toque não responde; totem sem internet; não imprime a senha ou o pedido; sistema do totem travado',
+           9, 'simple', chama_ensure_category(ARRAY['Hardware', 'Totem de autoatendimento']), TRUE,
+           jsonb_build_object('materiais', true, 'manutencao', true),
+           jsonb_build_object(
+             'ligado', true, 'tempo_minimo', 0,
+             'intro', 'Muitos totens voltam a funcionar só com um cabo bem encaixado. Os cabos ficam atrás do totem (ou na portinha de trás): confira cada passo e marque o que fez. Se a portinha for trancada e você não tiver a chave, marque "Não consegui" nos passos dos cabos. Se não resolver, o chamado abre com tudo o que você já tentou.',
+             'passos', jsonb_build_array(
+               jsonb_build_object('texto', 'Confira a energia: o cabo da tomada do computador e o do monitor, e a tomada ou o filtro de linha (a luz do filtro deve estar acesa). O computador e o monitor estão com a luz ligada?', 'espera', 0),
+               jsonb_build_object('texto', 'Confira o cabo do monitor (HDMI ou VGA) nos dois lados: atrás do monitor e no computador. Tire e encaixe de novo, bem firme.', 'espera', 0),
+               jsonb_build_object('texto', 'Confira os cabos USB no computador: o da tela de toque e, se tiver, o da impressora e o do leitor de cartão ou de código. Tire e encaixe de novo.', 'espera', 0),
+               jsonb_build_object('texto', 'Confira o cabo de rede (a ponta de plástico com trava) no computador do totem e na tomada de rede ou no roteador. Aperte até ouvir o clique: a luzinha ao lado do cabo deve acender ou piscar.', 'espera', 0),
+               jsonb_build_object('texto', 'Se o totem imprime a senha ou o pedido, veja se tem papel (bobina) e se não ficou papel preso na impressora.', 'espera', 0),
+               jsonb_build_object('texto', 'Desligue o totem (pelo botão do computador ou tirando da tomada), espere 30 segundos e ligue de novo. Espere o sistema do totem abrir (uns 2 minutos) e teste.', 'espera', 120)))
+    WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.kind = 'simple' AND lower(c.name) = lower('PC de autoatendimento (totem)'));
+    INSERT INTO schema_marcos (nome) VALUES ('categoria_pc_autoatendimento');
+  END IF;
+END $marco$;
