@@ -14,12 +14,13 @@ router.get('/', requireAuth, async (req, res) => {
   const unread = await query(
     `SELECT count(*)::int AS c FROM inapp_notifications
      WHERE user_id = $1 AND is_read = FALSE`, [req.user.id]);
-  // "Meus chamados" com novidade: os que eu abri ou que estao comigo e tem notificacao nao lida
+  // "Meus chamados" com novidade: os que eu abri, que estao comigo ou que acompanho (observador) e tem notificacao nao lida
   const mine = await query(
     `SELECT DISTINCT n.ticket_id FROM inapp_notifications n
      JOIN tickets t ON t.id = n.ticket_id
      WHERE n.user_id = $1 AND n.is_read = FALSE AND n.link IS DISTINCT FROM '#/meus-pedidos'
-       AND (t.requester_id = $1 OR t.assigned_user_id = $1)`, [req.user.id]);
+       AND (t.requester_id = $1 OR t.assigned_user_id = $1
+            OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = $1))`, [req.user.id]);
   // "Meus pedidos" com novidade: pedidos de material meus que mudaram de situação (comprado, chegou, entregue...)
   const pedidos = await query(
     `SELECT DISTINCT n.ticket_id FROM inapp_notifications n

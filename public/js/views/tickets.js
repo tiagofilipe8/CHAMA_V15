@@ -341,6 +341,7 @@ Views.tickets = async function tickets(el, opts = {}) {
           ${needSoon ? `<span class="kflag need" title="Precisa até ${fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00')}"><i class="bi bi-calendar-event-fill"></i></span>` : ''}
           ${t.approval_status === 'pending' ? `<span class="kflag appr" title="Aguardando aprovação"><i class="bi bi-hourglass-split"></i></span>` : ''}
           ${t.asset_pendente ? '<span class="kflag need" title="Falta marcar o equipamento: o usuário não encontrou a etiqueta"><i class="bi bi-upc-scan"></i></span>' : ''}
+          ${(t.watcher_ids || []).map(String).includes(String((API.user || {}).id)) ? '<span class="kflag appr kobs" title="Você acompanha este chamado (observador)"><i class="bi bi-eye-fill"></i></span>' : ''}
           ${canDrag(t) ? `<button type="button" class="kmove" data-move="${t.id}" title="Mover para outra coluna" aria-label="Mover chamado ${esc(t.number)} para outra coluna"><i class="bi bi-arrow-left-right"></i></button>` : ''}
           ${t.assigned_name
             ? `<span class="kavatar" title="Técnico: ${esc(t.assigned_name)}">${esc(initials(t.assigned_name))}</span>`
@@ -357,7 +358,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     if (prefs.view === 'calendar') return renderCalendar(list, body);
     const cols = columns(list);
     if (!all.length) {
-      body.innerHTML = emptyState('Nenhum chamado por aqui', 'Abra um chamado em "Novo chamado".', 'bi-kanban');
+      body.innerHTML = emptyState('Nenhum chamado por aqui', opts.watching ? 'Quando alguém marcar você como observador de um chamado, ele aparece aqui.' : 'Abra um chamado em "Novo chamado".', 'bi-kanban');
       return;
     }
     // guarda onde a pessoa estava no quadro (coluna e rolagem) para não voltar ao começo
@@ -532,10 +533,13 @@ Views.tickets = async function tickets(el, opts = {}) {
   // lista: a chave (manutenção aberta do item) e a caixinha (itens do pedido que ainda não chegaram), como no score;
   //   pegam fogo se o chamado é de operação parada
   function icosChamado(t) {
-    if (typeof Urgencia === 'undefined' || (!t.manut_chamado && !t.entregas_pendentes)) return '';
+    // (07/12/2026) chamado que eu acompanho como observador: um olho
+    const olho = (t.watcher_ids || []).map(String).includes(String((API.user || {}).id))
+      ? '<span class="tk-icos"><i class="bi bi-eye tk-obs" title="Você acompanha este chamado (observador)"></i></span>' : '';
+    if (typeof Urgencia === 'undefined' || (!t.manut_chamado && !t.entregas_pendentes)) return olho;
     const parada = Number(t.priority) === 4 ? 1 : 0;
     const etapa = t.manut_chamado && window.MANUT_ETAPAS && MANUT_ETAPAS[t.manut_chamado] ? MANUT_ETAPAS[t.manut_chamado][0] : '';
-    return `<span class="tk-icos">${t.manut_chamado ? Urgencia.manutIcone({ n: 1, parada }, 18, `Manutenção do item: ${etapa}${parada ? ' · operação parada' : ''}`).replace(/<b>1<\/b>/, '') : ''}${t.entregas_pendentes ? Urgencia.caixaEntregas({ n: t.entregas_pendentes, parada }, 18, `${t.entregas_pendentes} item(ns) do pedido ainda para entregar${parada ? ' · operação parada' : ''}`) : ''}</span>`;
+    return `${olho}<span class="tk-icos">${t.manut_chamado ? Urgencia.manutIcone({ n: 1, parada }, 18, `Manutenção do item: ${etapa}${parada ? ' · operação parada' : ''}`).replace(/<b>1<\/b>/, '') : ''}${t.entregas_pendentes ? Urgencia.caixaEntregas({ n: t.entregas_pendentes, parada }, 18, `${t.entregas_pendentes} item(ns) do pedido ainda para entregar${parada ? ' · operação parada' : ''}`) : ''}</span>`;
   }
 
   // (04/12/2026) Lista: os resolvidos ficam numa aba própria, para a lista mostrar só o que ainda está em aberto.

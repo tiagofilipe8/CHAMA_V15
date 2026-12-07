@@ -121,6 +121,32 @@ Views.ticketDetail = function ticketDetail(id) {
       `${quemPediu ? esc(quemPediu) : '<span class="text-muted">nome não informado</span>'}${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}`,
       zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
         title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
+    // Observadores (07/12/2026): quem foi marcado para acompanhar (recebe os avisos). Todo mundo que vê o chamado marca mais gente;
+    //   tira: a própria pessoa (Sair), quem a marcou, quem abriu o chamado e a equipe
+    const obsLista = t.watchers || [];
+    const ehEu = (w) => String(w.id) === String(user.id);
+    const podeTirarObs = (w) => ehEu(w) || can.watchers_remove || String(w.added_by || '') === String(user.id);
+    const obsCard = t.exemplo ? '' : `
+      <div class="card panel-card mb-3 td-obs">
+        <div class="card-header d-flex align-items-center gap-2">
+          <span class="flex-grow-1"><i class="bi bi-eye me-1"></i> Observadores <span class="badge text-bg-secondary">${obsLista.length}</span></span>
+          ${can.watchers ? '<button type="button" class="btn btn-sm btn-outline-primary py-0" id="td-obs-add"><i class="bi bi-plus-lg"></i> Marcar</button>' : ''}
+        </div>
+        ${obsLista.length ? `<ul class="list-group list-group-flush">${obsLista.map((w) => `
+          <li class="list-group-item d-flex align-items-center gap-2 small td-obs-item">
+            <i class="bi bi-person-check text-primary"></i>
+            <span class="flex-grow-1">${esc(w.name)}${ehEu(w) ? ' <span class="text-muted">(você)</span>' : ''}${w.active === false ? ' <span class="text-muted">· inativo</span>' : ''}
+              <small class="d-block text-muted">${esc([w.papel, w.location_name].filter(Boolean).join(' · '))}${w.added_by_name ? ` · marcado por ${esc(w.added_by_name)}` : ''}</small></span>
+            ${podeTirarObs(w) ? `<button type="button" class="btn btn-sm btn-link p-0 td-obs-rm ${ehEu(w) ? '' : 'text-danger'}" data-id="${w.id}" data-nome="${esc(w.name)}"
+                title="${ehEu(w) ? 'Parar de acompanhar' : 'Tirar dos observadores'}">${ehEu(w) ? 'Sair' : '<i class="bi bi-x-lg"></i>'}</button>` : ''}
+          </li>`).join('')}</ul>`
+          : '<div class="card-body py-2 small text-muted">Ninguém marcado. Quem for marcado recebe os avisos deste chamado.</div>'}
+        ${can.watchers ? `<div class="card-body border-top py-2 d-none" id="td-obs-form">
+          ${ObsPicker.html('td-obs-pick', 'Digite o nome de quem vai acompanhar')}
+          <div class="d-flex gap-2 mt-2"><button type="button" class="btn btn-sm btn-primary" id="td-obs-ok"><i class="bi bi-eye me-1"></i>Marcar</button>
+            <button type="button" class="btn btn-sm btn-link" id="td-obs-cancel">Cancelar</button></div>
+        </div>` : ''}
+      </div>`;
     const respCard = `
       <div class="card panel-card mb-3 resp-card">
         <div class="card-header"><i class="bi bi-people me-1"></i> Responsáveis</div>
@@ -380,6 +406,8 @@ Views.ticketDetail = function ticketDetail(id) {
             </div>
           </div>
 
+          ${obsCard}
+
           ${Roles.isMaster(user) ? '<div class="text-end mb-3"><button type="button" class="btn btn-sm btn-link text-danger p-0" id="act-excluir"><i class="bi bi-trash"></i> Excluir chamado</button></div>' : ''}
           ${t.approval_status === 'pending' && !canClientApprove ? `
           <div class="alert alert-secondary small"><i class="bi bi-hourglass-split me-1"></i>
@@ -391,6 +419,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
     wireActions();
     wireModals();
+    wireObservadores();
 
     // links antigos (?resolve=1 / ?assign=1): abre a janela certa
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -428,6 +457,44 @@ Views.ticketDetail = function ticketDetail(id) {
 
     // ---------------- acoes ----------------
     function afterReload() { renderDetail(el, { silent: true }); }
+
+    // Observadores (07/12/2026): marcar mais gente, tirar (quem abriu, quem marcou, a equipe) e sair (a própria pessoa)
+    function wireObservadores() {
+      const form = el.querySelector('#td-obs-form');
+      let pick = null;
+      el.querySelector('#td-obs-add')?.addEventListener('click', () => {
+        form.classList.toggle('d-none');
+        if (!form.classList.contains('d-none')) {
+          if (!pick) pick = ObsPicker.montar(el.querySelector('#td-obs-pick'), { carregar: () => API.get(`/tickets/${t.id}/observadores/candidatos`) });
+          el.querySelector('#td-obs-pick-q').focus();
+        }
+      });
+      el.querySelector('#td-obs-cancel')?.addEventListener('click', () => { form.classList.add('d-none'); pick?.recarregar(); });
+      el.querySelector('#td-obs-ok')?.addEventListener('click', async (e) => {
+        const ids = pick ? pick.ids() : [];
+        if (!ids.length) { toast('Digite o nome e escolha quem vai acompanhar.', 'warning'); el.querySelector('#td-obs-pick-q')?.focus(); return; }
+        e.currentTarget.disabled = true;
+        try {
+          await API.post(`/tickets/${t.id}/watchers`, { user_ids: ids });
+          toast(ids.length === 1 ? 'Observador marcado: a pessoa vai receber os avisos.' : 'Observadores marcados: vão receber os avisos.', 'success');
+          afterReload();
+        } catch (err) { e.currentTarget.disabled = false; showError(err); }
+      });
+      el.querySelectorAll('.td-obs-rm').forEach((b) => b.addEventListener('click', async () => {
+        const eu = b.dataset.id === String(user.id);
+        const ok = await confirmDialog(eu
+          ? { title: 'Parar de acompanhar', body: 'Você deixa de receber os avisos deste chamado.', confirmText: 'Parar de acompanhar' }
+          : { title: 'Tirar observador', body: `${esc(b.dataset.nome)} deixa de receber os avisos deste chamado.`, confirmText: 'Tirar', danger: true });
+        if (!ok) return;
+        try {
+          await API.del(`/tickets/${t.id}/watchers/${b.dataset.id}`);
+          toast(eu ? 'Você parou de acompanhar este chamado.' : 'Observador tirado.', 'info');
+          // quem só via o chamado por ser observador perde o acesso: volta para Meus chamados
+          if (eu && !(await API.get(`/tickets/${t.id}`).then(() => true).catch(() => false))) { location.hash = '#/mine'; return; }
+          afterReload();
+        } catch (err) { showError(err); }
+      }));
+    }
 
     function wireActions() {
       const attInput = el.querySelector('#td-att-input');

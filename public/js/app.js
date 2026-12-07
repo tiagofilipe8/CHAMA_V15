@@ -127,6 +127,7 @@ function pageTitleFromPath() {
     '/tickets': 'Chamados',
     '/team-tickets': 'Chamados da Equipe',
     '/mine': 'Meus chamados',
+    '/watching': 'Acompanhando',
     '/meus-pedidos': 'Meus pedidos',
     '/feedback': 'Menu de feedback',
     '/feedback/relatorio': 'Relatório de feedback',
@@ -194,7 +195,8 @@ function pageDescFromPath() {
     '/rotas/nova': 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/tickets': listaTickets,
-    '/mine': 'Os chamados que você abriu e os que estão com você. O sininho marca os que tiveram novidade.',
+    '/mine': 'Os chamados que você abriu, os que estão com você e os que você acompanha (observador). O sininho marca os que tiveram novidade.',
+    '/watching': 'Chamados em que você foi marcado como observador: você recebe os avisos, mas não é o responsável.',
     '/feedback': 'Semanas de teste: escreva dúvidas, reclamações e sugestões sobre o sistema. Só o administrador mestre lê.',
     '/privacidade': 'Quais dados o sistema usa, para quê e os seus direitos (LGPD).',
     '/avisos': 'Pop-ups que aparecem na tela de todos: na hora, todo dia, toda semana ou todo mês. Só a equipe da ORCIM cadastra.',
@@ -571,7 +573,7 @@ const routes = [
   { re: /^#\/dashboard$/, view: () => Views.dashboard },
   { re: /^#\/tickets(\?.*)?$/, view: () => Views.tickets },
   { re: /^#\/team-tickets$/, view: () => (el) => Views.tickets(el, { team: true }) },
-  { re: /^#\/watching$/, view: () => () => { location.replace('#/mine'); } }, // observadores saíram do sistema
+  { re: /^#\/watching$/, view: () => (el) => Views.tickets(el, { watching: true }) }, // chamados que eu acompanho (observador)
   { re: /^#\/mine$/, view: () => (el) => Views.tickets(el, { mine: true }) },
   { re: /^#\/atendimento$/, view: () => Views.atendimento },
   { re: /^#\/causas$/, view: () => Views.causas },

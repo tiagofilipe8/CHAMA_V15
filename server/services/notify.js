@@ -139,7 +139,7 @@ async function logNotification({ ticketId, channel, event, recipient, subject, s
 }
 
 // Busca os envolvidos no chamado (requisitante, gestores da entidade,
-// tecnico atribuido e administradores)
+// tecnico atribuido, observadores e administradores)
 async function getParticipants(ticketId, entityId, excludeUserId = null) {
   const { rows } = await query(
     `SELECT DISTINCT u.id, u.name, u.email, u.phone, u.role, u.client_level
@@ -148,6 +148,7 @@ async function getParticipants(ticketId, entityId, excludeUserId = null) {
        u.id IN (SELECT requester_id FROM tickets WHERE id = $1)
        OR u.id IN (SELECT assigned_user_id FROM tickets WHERE id = $1)
        OR u.id IN (SELECT assigned_moderator_id FROM tickets WHERE id = $1)
+       OR u.id IN (SELECT user_id FROM ticket_watchers WHERE ticket_id = $1)
        OR (u.entity_id = $2 AND u.role = 'client' AND u.client_level >= 2)
        OR (u.role = 'client' AND u.client_level >= 2
            AND u.id IN (SELECT user_id FROM user_entities WHERE entity_id = $2))
@@ -373,16 +374,16 @@ async function estimateChanged(ticket, actor) {
   });
 }
 
-// Observador adicionado ao chamado
+// Observador adicionado ao chamado (07/12/2026: a partir daqui a pessoa recebe os avisos do chamado)
 async function watcherAdded(ticket, watcher, actor) {
   const s = await summary(ticket);
-  const { rows } = await query('SELECT id, name, email, phone, role FROM users WHERE id = $1', [watcher.id]);
+  const { rows } = await query('SELECT id, name, email, phone, role FROM users WHERE id = $1 AND active', [watcher.id]);
   if (!rows.length) return;
   await deliver({
     ticket, event: 'watcher.added', recipients: rows,
     title: () => `Você está acompanhando ${s.number}`,
     subject: () => `[Observador] ${s.number}`,
-    message: () => `${actor.name} adicionou você como observador(a) do chamado "${s.title}".`,
+    message: () => `${actor.name} marcou você para acompanhar o chamado "${s.title}". Você vai receber os avisos dele (mensagens, técnico, situação).`,
     ticketMsg: s,
   });
 }

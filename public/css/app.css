@@ -5110,3 +5110,27 @@ span.pd-cot-abrir { display: block; }
 .cat-pick-it:hover { border-color: var(--primary); }
 .cat-pick-it.on { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
 .cat-pick-vazio { grid-column: 1 / -1; font-size: .78rem; color: var(--muted); padding: 6px 2px; }
+
+/* Observadores do chamado (07/12/2026): campo com as pessoas marcadas (chips) e a lista de sugestões */
+.obs-pick { position: relative; }
+.obs-pick-campo { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-height: 40px; padding: .3rem .55rem;
+  border: 1px solid var(--border); border-radius: .5rem; background: var(--card); cursor: text; }
+.obs-pick-campo:focus-within { border-color: var(--primary); box-shadow: 0 0 0 .2rem var(--primary-soft); }
+.obs-pick-chips { display: contents; }
+.obs-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .12rem .2rem .12rem .55rem; border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary); font-size: .85rem; font-weight: 600; max-width: 100%; }
+.obs-chip > i { font-size: .8rem; }
+.obs-chip button { border: 0; background: none; color: inherit; padding: .1rem .3rem; line-height: 1; border-radius: 50%; font-size: .7rem; }
+.obs-chip button:hover, .obs-chip button:focus-visible { background: rgba(0, 0, 0, .1); }
+.obs-pick-q { flex: 1 1 200px; min-width: 120px; border: 0; outline: 0; background: transparent; color: var(--text); padding: .2rem 0; }
+.obs-pick-sug { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 320px; overflow: auto; padding: .25rem;
+  background: var(--card); border: 1px solid var(--border); border-radius: .5rem; box-shadow: 0 10px 28px rgba(15, 23, 42, .14); }
+.obs-pick-op { display: flex; align-items: center; gap: .6rem; width: 100%; text-align: left; border: 0; background: none; color: var(--text);
+  padding: .45rem .6rem; border-radius: .4rem; }
+.obs-pick-op > i { color: var(--muted); font-size: 1.05rem; }
+.obs-pick-op small { display: block; color: var(--muted); font-size: .78rem; }
+.obs-pick-op.on, .obs-pick-op:hover { background: var(--surface-2); }
+.obs-pick-op.on > i { color: var(--primary); }
+.obs-pick-vazio { padding: .5rem .6rem; color: var(--muted); font-size: .875rem; }
+.td-obs .obs-pick-sug { max-height: 240px; }
+.tk-obs { color: var(--primary); font-size: 1rem; }

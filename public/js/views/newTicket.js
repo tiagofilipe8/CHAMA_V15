@@ -22,6 +22,93 @@ function categoryOptions(cats) {
   return opts;
 }
 
+// ---------------------------------------------------------------
+// Observadores (07/12/2026): escolher pessoas para acompanhar o chamado (um usuário, o gestor ou alguém da ORCIM).
+//   Quem é marcado recebe os avisos do chamado e consegue abri-lo. Não é perfil nem permissão: todo mundo pode marcar.
+//   Usado no Abrir chamado e na página do chamado. ObsPicker.montar(caixa, { carregar }) devolve { ids, escolhidos, recarregar }.
+// ---------------------------------------------------------------
+const ObsPicker = {
+  html: (id, placeholder) => `<div class="obs-pick" id="${id}">
+      <div class="obs-pick-campo"><span class="obs-pick-chips"></span>
+        <input class="obs-pick-q" id="${id}-q" type="text" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
+               aria-controls="${id}-sug" placeholder="${esc(placeholder || 'Digite o nome de quem vai acompanhar')}"></div>
+      <div class="obs-pick-sug" id="${id}-sug" role="listbox" hidden></div></div>`,
+  montar(box, { carregar, aoMudar } = {}) {
+    const q = box.querySelector('.obs-pick-q');
+    const sug = box.querySelector('.obs-pick-sug');
+    const chips = box.querySelector('.obs-pick-chips');
+    const semAc = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    let lista = null; let escolhidos = []; let opcoes = []; let ativo = -1; let pedido = 0;
+    const fechar = () => { sug.hidden = true; q.setAttribute('aria-expanded', 'false'); ativo = -1; };
+    const pintarChips = () => {
+      chips.innerHTML = escolhidos.map((p) => `<span class="obs-chip" title="${esc([p.papel, p.location_name].filter(Boolean).join(' · '))}"><i class="bi bi-eye"></i>${esc(p.name)}
+        <button type="button" data-rm="${p.id}" aria-label="Tirar ${esc(p.name)}"><i class="bi bi-x-lg"></i></button></span>`).join('');
+      q.placeholder = escolhidos.length ? 'Marcar mais alguém' : (q.dataset.ph || q.placeholder);
+      if (aoMudar) aoMudar(escolhidos.slice());
+    };
+    q.dataset.ph = q.placeholder;
+    const marcarAtivo = () => sug.querySelectorAll('.obs-pick-op').forEach((b, i) => {
+      b.classList.toggle('on', i === ativo); b.setAttribute('aria-selected', String(i === ativo));
+      if (i === ativo) b.scrollIntoView({ block: 'nearest' });
+    });
+    const pintarSug = async () => {
+      if (lista === null) {
+        const meu = ++pedido;
+        sug.hidden = false; sug.innerHTML = '<div class="obs-pick-vazio">Carregando...</div>';
+        let l; try { l = await carregar(); } catch { l = []; }
+        if (meu !== pedido) return;
+        lista = Array.isArray(l) ? l : [];
+      }
+      const t = semAc(q.value.trim());
+      const ja = new Set(escolhidos.map((p) => String(p.id)));
+      opcoes = lista.filter((p) => !ja.has(String(p.id)) && (!t || semAc(`${p.name} ${p.location_name || ''} ${p.papel || ''}`).includes(t))).slice(0, 8);
+      ativo = t && opcoes.length ? 0 : -1;
+      sug.innerHTML = opcoes.length
+        ? opcoes.map((p, i) => `<button type="button" role="option" class="obs-pick-op" data-i="${i}" aria-selected="false">
+            <i class="bi ${p.orcim ? 'bi-person-gear' : 'bi-person'}"></i>
+            <span><b>${esc(p.name)}</b><small>${esc([p.papel, p.location_name].filter(Boolean).join(' · '))}</small></span></button>`).join('')
+        : `<div class="obs-pick-vazio">${!lista.length ? 'Ninguém para marcar aqui.' : t ? 'Ninguém com esse nome.' : 'Todo mundo já foi marcado.'}</div>`;
+      sug.hidden = false; q.setAttribute('aria-expanded', 'true');
+      marcarAtivo();
+    };
+    const escolher = (p) => { if (!p) return; escolhidos.push(p); q.value = ''; pintarChips(); fechar(); q.focus(); };
+    q.addEventListener('focus', pintarSug);
+    q.addEventListener('click', () => { if (sug.hidden) pintarSug(); });
+    q.addEventListener('input', pintarSug);
+    q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) fechar(); }, 150));
+    q.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (sug.hidden) { pintarSug(); return; }
+        if (!opcoes.length) return;
+        ativo = e.key === 'ArrowDown' ? (ativo + 1) % opcoes.length : (ativo <= 0 ? opcoes.length - 1 : ativo - 1);
+        marcarAtivo();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (ativo >= 0) escolher(opcoes[ativo]);
+      } else if (e.key === 'Escape') {
+        if (!sug.hidden) { e.preventDefault(); e.stopPropagation(); fechar(); }
+      } else if (e.key === 'Backspace' && !q.value && escolhidos.length) {
+        escolhidos.pop(); pintarChips(); pintarSug();
+      }
+    });
+    sug.addEventListener('mousedown', (e) => e.preventDefault()); // o clique na sugestão não tira o foco do campo
+    sug.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) escolher(opcoes[Number(b.dataset.i)]); });
+    box.querySelector('.obs-pick-campo').addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { escolhidos = escolhidos.filter((p) => String(p.id) !== rm.dataset.rm); pintarChips(); if (!sug.hidden) pintarSug(); return; }
+      if (document.activeElement === q) { if (sug.hidden) pintarSug(); } else q.focus();
+    });
+    return {
+      ids: () => escolhidos.map((p) => p.id),
+      escolhidos: () => escolhidos.slice(),
+      // a empresa mudou: busca a lista de novo e limpa quem foi marcado
+      recarregar() { lista = null; pedido += 1; escolhidos = []; pintarChips(); fechar(); },
+    };
+  },
+};
+window.ObsPicker = ObsPicker;
+
 Views.newTicket = async function newTicket(el) {
   const user = API.user || {};
   const myEntities = [user.entity_id, ...(user.extra_entity_ids || [])].filter(Boolean).map(String);
@@ -127,6 +214,12 @@ Views.newTicket = async function newTicket(el) {
                 <label class="form-label fw-semibold mb-1" for="nt-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento? <span class="text-danger">*</span></label>
                 <select class="form-select" id="nt-equip"></select>
                 <div class="form-text">Procure a etiqueta da Orcim colada no equipamento (ex.: ORC-0101). Item sem etiqueta, como mouse, use "Não se aplica".</div>
+              </div>
+
+              <div class="mb-4 nt-obs" id="nt-obs-box">
+                <label class="form-label fw-semibold mb-1" for="nt-obs-q"><i class="bi bi-eye me-1"></i>Quem mais vai acompanhar? <span class="text-muted fw-normal small">(opcional)</span></label>
+                ${ObsPicker.html('nt-obs', 'Digite o nome: um usuário, o gestor ou alguém da ORCIM')}
+                <div class="form-text">Quem você marcar vira <b>observador</b>: recebe os avisos deste chamado (mensagens, técnico, situação) e consegue abri-lo.</div>
               </div>
 
               <details class="mb-4" id="nt-more">
@@ -1043,9 +1136,15 @@ Views.newTicket = async function newTicket(el) {
     } catch { sel.innerHTML = '<option value="">— nenhum / não sei —</option>'; }
   }
 
+  // observadores: gente da empresa do chamado e a equipe da ORCIM (a lista muda com a empresa)
+  const obsPick = ObsPicker.montar(document.getElementById('nt-obs'), {
+    carregar: () => (currentEntity() ? API.get(`/tickets/observadores/candidatos?entity_id=${currentEntity()}`) : Promise.resolve([])),
+  });
+
   const onEntity = async () => {
     const id = currentEntity();
     pessoasPara = null; paraQuem = { tipo: 'local' };
+    obsPick.recarregar();
     await Promise.all([loadCategories(id), loadImpacts(id), loadLocations(id), loadAssets(id)]);
     updateWhere();
   };
@@ -1159,6 +1258,8 @@ Views.newTicket = async function newTicket(el) {
     if (neededCal.value) payload.needed_by = neededCal.value;
     if (contatoNome) payload.contato_nome = contatoNome;
     if (contatoZap) payload.contato_whatsapp = contatoZap;
+    const observadores = obsPick.escolhidos();
+    if (observadores.length) payload.observadores = observadores.map((p) => p.id);
     if (ehMaterial) payload.materials = itens;
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
@@ -1194,6 +1295,7 @@ Views.newTicket = async function newTicket(el) {
             <p class="text-muted mb-1">Status: <b>${esc(LABELS.status[t.status] || '')}</b></p>
             <p class="text-muted">A equipe vai analisar e informar a previsão de atendimento.
               Você recebe um aviso a cada novidade.</p>
+            ${observadores.length ? `<p class="mb-3 small"><i class="bi bi-eye me-1"></i>Também acompanham (recebem os avisos): <b>${observadores.map((p) => esc(p.name)).join(', ')}</b></p>` : ''}
             ${manutOk ? '<p class="mb-3"><span class="mt-tag mt-pedida"><i class="bi bi-tools"></i>A buscar para manutenção</span> Acompanhe o conserto do item em <a href="#/manutencao">Itens em manutenção</a>.</p>' : ''}
             <div class="d-flex flex-wrap gap-2 justify-content-center">
               <a class="btn btn-primary" href="#/tickets/${t.id}"><i class="bi bi-eye me-1"></i> Acompanhar chamado</a>

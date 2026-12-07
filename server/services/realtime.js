@@ -98,7 +98,7 @@ async function empresasQueVe(userId) {
 function emitTicket(ticket, event, payload) {
   if (!io || !ticket) return;
   const salas = ['role:admin', 'role:moderator', 'role:technician'];
-  [ticket.requester_id, ticket.assigned_user_id].filter(Boolean).forEach((id) => salas.push(`user:${id}`));
+  [ticket.requester_id, ticket.assigned_user_id, ...(ticket.watcher_ids || [])].filter(Boolean).forEach((id) => salas.push(`user:${id}`));
   if (ticket.entity_id) salas.push(`vecompany:${ticket.entity_id}`);
   io.to([...new Set(salas)].map(room)).emit(event, payload);
 }

@@ -62,22 +62,27 @@ function inScope(user, ticket) {
   return has(user, 'ticket.view_company') && canAccessEntity(user, ticket.entity_id);
 }
 
-// Observadores foram tirados do sistema (2026-11-23): ninguém vê um chamado por ser "observador".
-const isWatcher = () => false;
+// Observadores (voltaram em 07/12/2026): quem foi marcado para acompanhar abre o chamado, conversa nele e recebe os avisos.
+//   Não é perfil nem permissão: é só um lugar no chamado. Qualquer pessoa marca, ao abrir o chamado ou depois, na página dele.
+const isWatcher = (user, ticket) => !!ticket && Array.isArray(ticket.watcher_ids)
+  && ticket.watcher_ids.map(String).includes(String(user.id));
 const isRequester = (user, ticket) => !!ticket && String(ticket.requester_id) === String(user.id);
 const isAssigned = (user, ticket) => !!ticket && ticket.assigned_user_id != null
   && String(ticket.assigned_user_id) === String(user.id);
 
 function canViewTicket(user, ticket) {
   if (!ticket) return false;
-  return inScope(user, ticket) || isRequester(user, ticket) || isAssigned(user, ticket);
+  return inScope(user, ticket) || isRequester(user, ticket) || isAssigned(user, ticket) || isWatcher(user, ticket);
 }
 
 // Acoes sobre um chamado
 const canTriage = (u, t) => isMaster(u) || (has(u, 'ticket.triage') && inScope(u, t));
 const canAssign = (u, t) => isMaster(u) || (has(u, 'ticket.assign') && inScope(u, t));
 const canTake = (u, t) => has(u, 'ticket.take') && canViewTicket(u, t) && (!t.assigned_user_id || isAssigned(u, t));
-const canManageWatchers = () => false; // observadores tirados do sistema
+// marcar observadores: todo mundo que vê o chamado. Tirar alguém: quem abriu, quem vê pela empresa (ou todas) e o mestre;
+//   a própria pessoa sempre pode sair (rota DELETE /tickets/:id/watchers/:userId)
+const canManageWatchers = (u, t) => canViewTicket(u, t);
+const canRemoveWatchers = (u, t) => isMaster(u) || isRequester(u, t) || inScope(u, t);
 const canWork = (u, t) => has(u, 'ticket.work') && isAssigned(u, t);
 const canStatusAny = (u, t) => isMaster(u) || (has(u, 'ticket.status_any') && inScope(u, t));
 const canResolve = (u, t) => canStatusAny(u, t) || canWork(u, t);
@@ -105,6 +110,9 @@ function ticketAbilities(u, t) {
     manager_note: has(u, 'ticket.manager_note') && inScope(u, t),
     rating: has(u, 'ticket.rating'),
     estimate: canTriage(u, t) || canWork(u, t),
+    watchers: canManageWatchers(u, t),
+    watchers_remove: canRemoveWatchers(u, t),
+    watching: isWatcher(u, t),
   };
 }
 
@@ -245,7 +253,8 @@ function requireClientLevel(minLevel) {
 function scopeConditions(user, baseIdx = 1) {
   if (seesAll(user)) return { sql: '', params: [], next: baseIdx };
   const idx = baseIdx;
-  const mine = `(t.requester_id = $${idx} OR t.assigned_user_id = $${idx})`;
+  const mine = `(t.requester_id = $${idx} OR t.assigned_user_id = $${idx}
+    OR EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = $${idx}))`;
   if (has(user, 'ticket.view_company')) {
     return {
       sql: `(t.entity_id::text = ANY($${idx + 1}::text[]) OR ${mine})`,
@@ -294,6 +303,7 @@ module.exports = {
   canAssign,
   canTake,
   canManageWatchers,
+  canRemoveWatchers,
   canWork,
   canStatusAny,
   canResolve,

@@ -9,7 +9,7 @@ const { query, queryListas, withTransaction } = require('../db');
 const InvCat = require('../services/invCategorias');
 const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
-  isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canWork,
+  isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canWork,
   canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
   canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo,
 } = require('../middleware/auth');
@@ -191,6 +191,48 @@ function emitUpdate(ticket, s) {
   realtime.emitTicket(ticket, 'ticket:update', s);
 }
 
+// ---------------------------------------------------------------------
+// Observadores (voltaram em 07/12/2026): pessoas marcadas para acompanhar o chamado. Recebem os mesmos avisos
+//   de quem está envolvido (mensagens, técnico, situação, previsão) e conseguem abrir o chamado e conversar nele.
+//   Pode ser alguém da empresa do chamado (usuário ou gestor) ou da equipe da ORCIM.
+//   Não é perfil nem permissão: qualquer pessoa marca, ao abrir o chamado ou depois, na página dele.
+// ---------------------------------------------------------------------
+const EQUIPE_ORCIM = ['admin', 'moderator', 'technician'];
+const papelObservador = (u) => (u.role === 'admin' ? 'ORCIM' : u.role === 'moderator' ? 'ORCIM · Moderador'
+  : u.role === 'technician' ? 'ORCIM · Técnico' : (u.role === 'admin_local' || Number(u.client_level) >= 2) ? 'Gestor' : 'Usuário');
+// quem pode ser observador de um chamado da empresa: gente da empresa e a equipe da ORCIM (ids: só esses)
+async function candidatosObservador(entityId, ids = null) {
+  const { rows } = await query(
+    `SELECT u.id, u.name, u.role, u.client_level, l.name AS location_name
+       FROM users u LEFT JOIN locations l ON l.id = u.location_id
+      WHERE u.active AND ($2::bigint[] IS NULL OR u.id = ANY($2::bigint[]))
+        AND u.id NOT IN (SELECT user_id FROM integracao_chaves WHERE user_id IS NOT NULL)
+        AND (u.entity_id = $1 OR u.id IN (SELECT user_id FROM user_entities WHERE entity_id = $1)
+             OR u.role = ANY($3::text[]))
+      ORDER BY (u.role = ANY($3::text[])), (u.role = 'admin_local' OR (u.role = 'client' AND u.client_level >= 2)) DESC, u.name
+      LIMIT 500`, [entityId, ids, EQUIPE_ORCIM]);
+  return rows.map((u) => ({ id: u.id, name: u.name, location_name: u.location_name, papel: papelObservador(u), orcim: EQUIPE_ORCIM.includes(u.role) }));
+}
+// grava os observadores (só os válidos; quem abriu o chamado já recebe tudo) e deixa escrito no chamado
+async function adicionarObservadores(ticket, ids, actor) {
+  const validos = ids.length ? await candidatosObservador(ticket.entity_id, ids) : [];
+  const novos = [];
+  for (const w of validos) {
+    if (String(w.id) === String(ticket.requester_id)) continue;
+    const ins = await query(
+      `INSERT INTO ticket_watchers (ticket_id, user_id, added_by) VALUES ($1, $2, $3)
+       ON CONFLICT (ticket_id, user_id) DO NOTHING RETURNING id`, [ticket.id, w.id, actor.id]);
+    if (ins.rows.length) novos.push(w);
+  }
+  if (novos.length) {
+    const nomes = novos.map((w) => w.name).join(', ');
+    await addHistory(ticket.id, actor.id, 'watcher_added', null, nomes);
+    await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
+      [ticket.id, actor.id, `${actor.name} marcou ${nomes} para acompanhar o chamado (observador).`]);
+  }
+  return novos;
+}
+
 // Quem coordena (Administrador Mestre ou Moderador da ORCIM) vira o moderador do chamado ao fazer a triagem.
 //   O Técnico também faz triagem, mas não vira o moderador; o Gestor (empresa cliente) não faz triagem (02/12/2026)
 async function claimModerator(ticket, user) {
@@ -336,9 +378,12 @@ router.get('/', async (req, res) => {
   else if (assigned === 'none') frag(`t.assigned_user_id IS NULL`, []);
   if (requester === 'me') frag(`t.requester_id = ?`, req.user.id);
   else if (requester && /^\d+$/.test(requester)) frag(`t.requester_id = ?`, parseInt(requester, 10));
-  // "Meus chamados": os que eu abri e os que estao comigo (tecnico)
-  if (req.query.mine === 'me') frag(`(t.requester_id = ? OR t.assigned_user_id = ?)`, [req.user.id, req.user.id]);
-  if (watching === 'me') frag('FALSE', []); // observadores foram tirados do sistema
+  // "Meus chamados": os que eu abri, os que estao comigo (tecnico) e os que acompanho (observador)
+  if (req.query.mine === 'me') {
+    frag(`(t.requester_id = ? OR t.assigned_user_id = ?
+           OR EXISTS (SELECT 1 FROM ticket_watchers w3 WHERE w3.ticket_id = t.id AND w3.user_id = ?))`, [req.user.id, req.user.id, req.user.id]);
+  }
+  if (watching === 'me') frag(`EXISTS (SELECT 1 FROM ticket_watchers w2 WHERE w2.ticket_id = t.id AND w2.user_id = ?)`, req.user.id);
   if (q && /^#?\d+$/.test(String(q).trim())) {
     frag(`(t.id = ? OR t.number ILIKE ?)`, [parseInt(String(q).replace('#', ''), 10), `%${String(q).replace('#', '')}%`]);
   } else if (q) {
@@ -556,6 +601,9 @@ async function criarChamado(req, res) {
   }
   const user = req.user;
   if (!has(user, 'ticket.create')) return res.status(403).json({ error: 'Seu perfil não pode abrir chamados.' });
+  // observadores (opcional): pessoas da empresa ou da ORCIM que vão acompanhar este chamado
+  const idsObservadores = Array.isArray(req.body?.observadores)
+    ? [...new Set(req.body.observadores.map(String).filter((x) => /^\d+$/.test(x) && x !== String(user.id)))].slice(0, 20) : [];
   // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
   //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
   const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null;
@@ -792,9 +840,12 @@ async function criarChamado(req, res) {
       }
     }
     await addHistory(ticketId, user.id, 'created', null, impact.name);
+    const observadores = idsObservadores.length
+      ? await adicionarObservadores({ id: ticketId, entity_id: entId, requester_id: user.id }, idsObservadores, user) : [];
 
     const ticket = await loadTicket(ticketId);
     await notify.ticketCreated(ticket, await notify.summary(ticket));
+    for (const w of observadores) await notify.watcherAdded(ticket, w, user).catch(() => {});
 
     res.status(201).json({ ...decorate(ticket, user), manutencao_id: manutencaoId });
   } catch (err) {
@@ -802,6 +853,66 @@ async function criarChamado(req, res) {
   }
 }
 router.post('/', criarChamado);
+
+// ---------------------------------------------------------------------
+// Observadores (07/12/2026)
+//   GET    /tickets/observadores/candidatos?entity_id=  -> quem pode ser marcado ao abrir um chamado dessa empresa
+//   GET    /tickets/:id/observadores/candidatos          -> o mesmo, para um chamado (sem quem já acompanha)
+//   POST   /tickets/:id/watchers { user_ids: [...] }     -> marca para acompanhar (avisa cada um)
+//   DELETE /tickets/:id/watchers/:userId                 -> tira (a própria pessoa também pode sair)
+// ---------------------------------------------------------------------
+router.get('/observadores/candidatos', async (req, res) => {
+  const ent = String(req.query.entity_id || req.user.entity_id || '');
+  if (!/^\d+$/.test(ent)) return res.json([]);
+  if (!canAccessEntity(req.user, ent)) return res.status(403).json({ error: 'Acesso negado a esta empresa.' });
+  res.json((await candidatosObservador(ent)).filter((u) => String(u.id) !== String(req.user.id)));
+});
+
+router.get('/:id/observadores/candidatos', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canManageWatchers(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+  const fora = new Set([ticket.requester_id, ...(ticket.watcher_ids || [])].filter(Boolean).map(String));
+  res.json((await candidatosObservador(ticket.entity_id)).filter((u) => !fora.has(String(u.id))));
+});
+
+router.post('/:id/watchers', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  const user = req.user;
+  if (!canManageWatchers(user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+  const ids = [...new Set([...(Array.isArray(req.body?.user_ids) ? req.body.user_ids : []), req.body?.user_id]
+    .filter((x) => x != null).map(String).filter((x) => /^\d+$/.test(x)))].slice(0, 20);
+  if (!ids.length) return res.status(422).json({ error: 'Escolha quem vai acompanhar.' });
+  const novos = await adicionarObservadores(ticket, ids, user);
+  if (!novos.length) return res.status(422).json({ error: 'Essa pessoa já acompanha o chamado ou não pode acompanhá-lo (precisa ser da empresa do chamado ou da ORCIM).' });
+  const updated = await loadTicket(ticket.id);
+  for (const w of novos) await notify.watcherAdded(updated, w, user).catch(() => {});
+  emitUpdate(updated, await notify.summary(updated));
+  res.status(201).json({ ok: true, adicionados: novos });
+});
+
+router.delete('/:id/watchers/:userId', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  const user = req.user;
+  const proprio = String(req.params.userId) === String(user.id);
+  // tira: a própria pessoa (sai), quem a marcou, quem abriu o chamado, quem vê pela empresa e o mestre
+  const marcouEle = !proprio && /^\d+$/.test(String(req.params.userId)) && (await query(
+    'SELECT 1 FROM ticket_watchers WHERE ticket_id = $1 AND user_id = $2 AND added_by = $3', [ticket.id, req.params.userId, user.id])).rows.length > 0;
+  if (!proprio && !marcouEle && !canRemoveWatchers(user, ticket)) return res.status(403).json({ error: 'Só quem abriu o chamado ou quem marcou essa pessoa pode tirá-la.' });
+  if (!/^\d+$/.test(String(req.params.userId))) return res.status(404).json({ error: 'Observador não encontrado.' });
+  const { rows } = await query(
+    `DELETE FROM ticket_watchers w USING users u
+     WHERE w.ticket_id = $1 AND w.user_id = $2 AND u.id = w.user_id RETURNING u.name`, [ticket.id, req.params.userId]);
+  if (!rows.length) return res.status(404).json({ error: 'Observador não encontrado.' });
+  await addHistory(ticket.id, user.id, 'watcher_removed', rows[0].name, null);
+  await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
+    [ticket.id, user.id, proprio ? `${user.name} deixou de acompanhar o chamado.` : `${user.name} tirou ${rows[0].name} dos observadores.`]);
+  // a tela de quem saiu também atualiza (o chamado carregado antes ainda tem a pessoa)
+  emitUpdate(ticket, await notify.summary(await loadTicket(ticket.id)));
+  res.json({ ok: true });
+});
 
 // ---------------------------------------------------------------------
 // Detalhe do chamado
@@ -827,9 +938,9 @@ router.get('/:id', async (req, res) => {
            LEFT JOIN users u ON u.id = h.user_id
            WHERE h.ticket_id = $1 ${seesRating ? '' : "AND h.action <> 'resolution'"}
            ORDER BY h.created_at ASC, h.id ASC`, [id]),
-    query(`SELECT w.user_id AS id, u.name, u.role, u.client_level, l.name AS location_name, w.created_at
+    query(`SELECT w.user_id AS id, u.name, u.role, u.client_level, u.active, l.name AS location_name, w.created_at, w.added_by, ab.name AS added_by_name
            FROM ticket_watchers w JOIN users u ON u.id = w.user_id
-           LEFT JOIN locations l ON l.id = u.location_id
+           LEFT JOIN locations l ON l.id = u.location_id LEFT JOIN users ab ON ab.id = w.added_by
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name,
@@ -864,7 +975,8 @@ router.get('/:id', async (req, res) => {
     messages: messages.rows,
     status_history: history.rows,
     history: events.rows,
-    watchers: [], // observadores foram tirados do sistema
+    watchers: watchers.rows.map((w) => ({ id: w.id, name: w.name, location_name: w.location_name, papel: papelObservador(w),
+      active: w.active, created_at: w.created_at, added_by: w.added_by, added_by_name: w.added_by_name })),
     materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
     manutencoes: manuts,
     attachments: atts.rows,
