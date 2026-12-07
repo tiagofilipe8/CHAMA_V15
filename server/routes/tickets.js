@@ -644,7 +644,7 @@ async function criarChamado(req, res) {
   if (cat.error) return res.status(422).json({ error: cat.error });
   if (!cat.category_id) return res.status(422).json({ error: 'Escolha a categoria do chamado.' });
   const catFlags = (await query('SELECT is_material, requires_asset, is_manutencao, extras FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0] || {};
-  // (07/12/2026) Materiais junto: categoria comum com a opção "Pedir materiais junto" (ex.: funcionário novo + o kit dele).
+  // (07/12/2026) Materiais junto: categoria comum com a chave "Pedido de materiais" ligada (ex.: funcionário novo + o que ele vai usar).
   //   O texto da pessoa continua sendo a descrição e a lista dos itens vai embaixo; sem a opção, os itens são ignorados.
   const materiaisJunto = !catFlags.is_material && !catFlags.is_manutencao && (materiaisOk.length > 0 || sugestoes.length > 0);
   if (materiaisJunto) {
@@ -666,9 +666,13 @@ async function criarChamado(req, res) {
   // Solicitar manutenção: só equipamento com etiqueta (periféricos e consumíveis não entram).
   //   Vale o equipamento do local ou o que está com a própria pessoa (ex.: notebook de quem roda os postos).
   let manutAsset = null;
-  if (catFlags.is_manutencao) {
-    const a = /^\d+$/.test(String(asset_id || '')) ? (await query('SELECT id, name, asset_tag, status, entity_id, location_id, controle, type, responsible_user_id FROM assets WHERE id = $1', [asset_id])).rows[0] : null;
+  // (07/12/2026) Manutenção junto: categoria comum com a chave "Manutenção" ligada (o equipamento vem em manutencao_junto)
+  const idManut = catFlags.is_manutencao ? asset_id
+    : (catFlags.extras && catFlags.extras.manutencao && !catFlags.is_material ? req.body?.manutencao_junto?.asset_id : null);
+  if (catFlags.is_manutencao || idManut) {
+    const a = /^\d+$/.test(String(idManut || '')) ? (await query('SELECT id, name, asset_tag, status, entity_id, location_id, controle, type, responsible_user_id FROM assets WHERE id = $1', [idManut])).rows[0] : null;
     if (!a) return res.status(422).json({ error: 'Escolha o equipamento que precisa de manutenção.', asset_obrigatorio: true });
+    if (!catFlags.is_manutencao && String(a.entity_id) !== String(entId)) return res.status(422).json({ error: 'Esse equipamento não é da empresa do chamado.' });
     if (!ehEquipamento(a)) return res.status(422).json({ error: 'Só equipamentos com etiqueta (computador, notebook, impressora...) entram em manutenção. Periféricos e consumíveis você pede em Requisição de materiais.' });
     if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse equipamento não está em uso (descartado, extraviado ou ainda não chegou).' });
     const fixo = localFixo(user);
@@ -774,6 +778,7 @@ async function criarChamado(req, res) {
     if (String(a.rows[0].entity_id) !== String(entId)) return res.status(422).json({ error: 'Ativo não pertence à entidade do chamado' });
     finalAssetId = asset_id;
   }
+  if (!finalAssetId && manutAsset) finalAssetId = manutAsset.id; // manutenção junto: o chamado fica com o equipamento
   // Titulo opcional: sem titulo, usa a categoria + o inicio da descricao
   let finalTitle = String(title || '').trim().slice(0, 200);
   if (!finalTitle) {

@@ -5197,11 +5197,13 @@ span.pd-cot-abrir { display: block; }
 /* Quem pediu: o cargo ao lado do nome (07/12/2026) */
 .td-cargo { color: var(--muted); font-weight: 400; }
 
-/* Opções extras da categoria (07/12/2026): o botão "Pedir materiais para isso" logo abaixo do cartão escolhido */
+/* O que o chamado pode incluir (07/12/2026): os botões logo abaixo do cartão da categoria escolhida */
 .nt-cat-grid.com-extra { grid-auto-flow: row dense; }
-.nt-extra { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; padding: .55rem .75rem;
-  border: 1px dashed var(--primary); border-radius: .6rem; background: var(--primary-soft); }
-.nt-extra small { color: var(--text); opacity: .85; flex: 1 1 220px; }
-.nt-extra.on { border-style: solid; }
-.nt-extra-tit { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .5rem; font-weight: 600; color: var(--primary); margin: .25rem 0 .5rem; scroll-margin-top: 90px; }
-.nt-extra-tit small { color: var(--muted); font-weight: 400; }
+.nt-extra { grid-column: 1 / -1; padding: .6rem .8rem; border: 1px dashed var(--primary); border-radius: .6rem; background: var(--primary-soft); }
+.nt-extra-tit { font-size: .8rem; font-weight: 600; color: var(--primary); margin-bottom: .4rem; }
+.nt-extra-bts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.nt-extra-bts > .btn { background: var(--card); }
+.nt-extra-it { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .6rem; flex: 1 1 100%; padding: .45rem .6rem; border-radius: .5rem; background: var(--card); border: 1px solid var(--border); font-size: .9rem; }
+.nt-extra-it > i { color: var(--primary); }
+.nt-extra-it > span { flex: 1 1 200px; }
+.cat-junto-cel .form-check-label { white-space: nowrap; }

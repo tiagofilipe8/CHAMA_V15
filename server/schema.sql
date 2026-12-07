@@ -1658,19 +1658,17 @@ BEGIN
 END $marco$;
 
 -- =====================================================================
--- Opções extras da categoria (07/12/2026, marco categoria_extras): "Pedir materiais junto". Numa categoria comum
---   (ex.: Funcionário novo ou que saiu), o Abrir chamado mostra logo abaixo do cartão o botão "Pedir materiais para isso":
---   abre o catálogo da Requisição de materiais, já com o kit sugerido pela TI, e os itens entram no mesmo chamado
---   (Meus pedidos, Pedidos, rota e entrega). O texto da pessoa continua sendo a descrição; a lista vai embaixo.
---   categories.extras = { materiais, texto, kit: [{ material_id, quantity }] }
---   "Funcionário novo ou que saiu" já vem com a opção ligada (sem kit: a TI monta em Cadastros > Categorias).
+-- O que o chamado pode incluir (07/12/2026, marco categoria_extras): em Cadastros > Categorias, cada categoria tem duas
+--   chaves, "Pedido de materiais" e "Manutenção". Ligadas, o Abrir chamado mostra logo abaixo do cartão da categoria os
+--   botões para incluir um pedido de materiais (catálogo) e/ou a manutenção de um equipamento no mesmo chamado.
+--   Os itens seguem pelo pedido (Meus pedidos, Pedidos, rota e entrega); a manutenção abre junto (Itens em manutenção).
+--   categories.extras = { materiais, manutencao }. "Funcionário novo ou que saiu" já vem com "Pedido de materiais" ligado.
 -- =====================================================================
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS extras JSONB;
 DO $marco$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'categoria_extras') THEN
-    UPDATE categories SET extras = jsonb_build_object('materiais', true, 'kit', '[]'::jsonb,
-      'texto', 'Vai entrar alguém? Já peça o que a pessoa vai precisar (computador, mouse, headset...).')
+    UPDATE categories SET extras = jsonb_build_object('materiais', true, 'manutencao', false)
      WHERE kind = 'simple' AND name = 'Funcionário novo ou que saiu' AND extras IS NULL;
     INSERT INTO schema_marcos (nome) VALUES ('categoria_extras');
   END IF;

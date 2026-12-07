@@ -510,3 +510,65 @@ const CatalogoAbas = {
   },
 };
 window.CatalogoAbas = CatalogoAbas;
+
+// ---------------------------------------------------------------
+// (07/12/2026) Janela para escolher itens do catálogo com a quantidade (as 3 abas, categorias e busca do CatalogoAbas).
+//   Usada no Abrir chamado ("Incluir pedido de materiais" numa categoria que permite).
+//   PedidoItens.escolher({ titulo, texto, itens: [{ m, qtd }] }) -> Promise<[{ m, qtd }] | null (cancelou)>
+// ---------------------------------------------------------------
+const PedidoItens = {
+  escolher({ titulo = 'Pedido de materiais', texto = '', itens = [] } = {}) {
+    return new Promise((fim) => {
+      const escolhidos = itens.map((x) => ({ m: x.m, qtd: x.qtd }));
+      let saida = null;
+      const md = document.createElement('div');
+      md.className = 'modal fade';
+      md.tabIndex = -1;
+      md.setAttribute('aria-labelledby', 'pi-tit');
+      md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="pi-tit"><i class="bi bi-bag-plus me-1"></i> ${esc(titulo)}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body">
+          ${texto ? `<p class="small text-muted mb-2">${esc(texto)}</p>` : ''}
+          <div id="pi-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
+          <div class="ai-lista mt-3" id="pi-lista" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="pi-ok"><i class="bi bi-check-lg me-1"></i> Incluir no chamado</button></div>
+      </div></div>`;
+      document.body.appendChild(md);
+      const modal = new bootstrap.Modal(md);
+      const lista = md.querySelector('#pi-lista');
+      const ok = md.querySelector('#pi-ok');
+      const pintar = () => {
+        lista.innerHTML = escolhidos.length ? `<div class="ai-tit">No pedido</div>${escolhidos.map((x, i) => `
+          <div class="ai-it"><i class="bi ${matIcone(x.m)}"></i><span class="flex-grow-1">${esc(x.m.name)}<small>${esc((MAT_TIPOS[x.m.tipo] || {}).nome || '')}</small></span>
+            <span class="ai-qtd"><button type="button" data-menos="${i}" aria-label="Menos um">−</button><input type="number" min="1" max="999" value="${x.qtd}" data-qtd="${i}" aria-label="Quantidade de ${esc(x.m.name)}"><button type="button" data-mais="${i}" aria-label="Mais um">+</button></span>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-tira="${i}" aria-label="Tirar ${esc(x.m.name)}"><i class="bi bi-x-lg"></i></button></div>`).join('')}`
+          : '<div class="ai-vazio"><i class="bi bi-hand-index"></i> Clique num item do catálogo para pôr no pedido.</div>';
+        ok.disabled = !escolhidos.length;
+      };
+      lista.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-menos],[data-mais],[data-tira]');
+        if (!b) return;
+        if (b.dataset.tira !== undefined) escolhidos.splice(Number(b.dataset.tira), 1);
+        else { const x = escolhidos[Number(b.dataset.menos ?? b.dataset.mais)]; x.qtd = Math.min(999, Math.max(1, x.qtd + (b.dataset.mais !== undefined ? 1 : -1))); }
+        pintar();
+      });
+      lista.addEventListener('change', (e) => {
+        const inp = e.target.closest('[data-qtd]');
+        if (inp) { escolhidos[Number(inp.dataset.qtd)].qtd = Math.min(999, Math.max(1, parseInt(inp.value, 10) || 1)); pintar(); }
+      });
+      CatalogoAbas.ligar(md.querySelector('#pi-cat'), (mat) => {
+        const ja = escolhidos.find((x) => String(x.m.id) === String(mat.id));
+        if (ja) ja.qtd = Math.min(999, ja.qtd + 1); else escolhidos.push({ m: mat, qtd: 1 });
+        pintar();
+      }, { vazio: 'Nada aqui. Se o item não está no catálogo, conte na descrição do chamado.' });
+      pintar();
+      ok.addEventListener('click', () => { saida = escolhidos; modal.hide(); });
+      md.addEventListener('hidden.bs.modal', () => { md.remove(); fim(saida); });
+      modal.show();
+    });
+  },
+};
+window.PedidoItens = PedidoItens;

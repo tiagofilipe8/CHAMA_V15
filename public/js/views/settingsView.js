@@ -750,24 +750,28 @@ Views.adminCategories = async function adminCategories(el) {
         <button class="btn btn-primary btn-sm" id="btn-new-simple"><i class="bi bi-plus-lg"></i> Nova categoria</button>
       </div>
       <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Pode incluir no chamado <i class="bi bi-info-circle text-muted" title="Ligado, aparece um botão logo abaixo da categoria no Abrir chamado para incluir um pedido de materiais e/ou a manutenção de um equipamento no mesmo chamado"></i></th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
         <tbody>${simple.map((c) => `
           <tr>
             <td class="text-muted">${c.sort_order}</td>
-            <td><span class="fs-5 me-1">${esc(c.icon || '')}</span><strong>${esc(c.name)}</strong>${c.requires_asset ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}${(c.extras || {}).materiais ? ` <span class="tg tg-blue" title="Botão Pedir materiais para isso no Abrir chamado"><i class="bi bi-bag-plus"></i> pede materiais junto${(c.extras.kit || []).length ? ` · kit de ${c.extras.kit.length}` : ''}</span>` : ''}
+            <td><span class="fs-5 me-1">${esc(c.icon || '')}</span><strong>${esc(c.name)}</strong>${c.requires_asset ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
               ${c.examples ? `<br><small class="text-muted">Ex.: ${esc(c.examples)}</small>` : ''}</td>
             <td><span class="badge text-bg-${c.open_tickets > 0 ? 'warning' : 'secondary'}">${c.open_tickets}</span></td>
+            <td class="cat-junto-cel">${c.is_material || c.is_manutencao ? '<span class="text-muted small">já é um pedido</span>' : `
+              <div class="form-check form-switch m-0"><input class="form-check-input cat-junto" type="checkbox" role="switch" id="cj-mat-${c.id}" data-id="${c.id}" data-campo="materiais" ${(c.extras || {}).materiais ? 'checked' : ''}>
+                <label class="form-check-label small" for="cj-mat-${c.id}"><i class="bi bi-bag-plus"></i> Pedido de materiais</label></div>
+              <div class="form-check form-switch m-0"><input class="form-check-input cat-junto" type="checkbox" role="switch" id="cj-man-${c.id}" data-id="${c.id}" data-campo="manutencao" ${(c.extras || {}).manutencao ? 'checked' : ''}>
+                <label class="form-check-label small" for="cj-man-${c.id}"><i class="bi bi-tools"></i> Manutenção</label></div>`}</td>
             <td class="cat-antes-cel">${(c.antes_de_abrir || {}).ligado ? `<span class="tg tg-green"><i class="bi bi-list-check"></i> ${c.antes_de_abrir.passos.length} passos</span>`
               : ((c.antes_de_abrir || {}).passos || []).length ? '<span class="tg tg-gray">desligado</span>' : '<span class="text-muted">—</span>'}
               <small class="d-block text-muted cat-antes-res" data-id="${c.id}"></small></td>
             <td>${c.active ? '<span class="tg tg-green">Ativa</span>' : '<span class="tg tg-gray">Inativa</span>'}</td>
             <td class="text-end text-nowrap">
               <button class="btn btn-sm btn-outline-secondary cat-antes" data-id="${c.id}" title="Antes de abrir: checklist para a pessoa tentar sozinha"><i class="bi bi-list-check"></i></button>
-              ${c.is_material || c.is_manutencao ? '' : `<button class="btn btn-sm btn-outline-secondary cat-extras" data-id="${c.id}" title="Opções extras: pedir materiais junto (com kit sugerido)"><i class="bi bi-bag-plus"></i></button>`}
               <button class="btn btn-sm btn-outline-primary cat-edit" data-id="${c.id}"><i class="bi bi-pencil"></i></button>
               <button class="btn btn-sm btn-outline-danger cat-del" data-id="${c.id}"><i class="bi bi-trash"></i></button>
             </td>
-          </tr>`).join('') || '<tr><td colspan="6" class="text-center py-4 text-muted">Nenhuma categoria.</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="7" class="text-center py-4 text-muted">Nenhuma categoria.</td></tr>'}</tbody>
       </table></div></div>`;
     body.querySelector('#btn-new-simple').onclick = () => openCatModal(null, 'simple', cats);
     wireRows(body, cats);
@@ -784,88 +788,21 @@ Views.adminCategories = async function adminCategories(el) {
       const c = simple.find((x) => String(x.id) === b.dataset.id);
       if (c) editarChecklist(c, resumo[String(c.id)], () => render());
     }));
-    body.querySelectorAll('.cat-extras').forEach((b) => b.addEventListener('click', () => {
-      const c = simple.find((x) => String(x.id) === b.dataset.id);
-      if (c) editarExtras(c, () => render());
+    // o que o chamado pode incluir: liga e desliga na hora (vale também no Padrão)
+    body.querySelectorAll('.cat-junto').forEach((ch) => ch.addEventListener('change', async () => {
+      const c = simple.find((x) => String(x.id) === ch.dataset.id);
+      if (!c) return;
+      const novo = { ...(c.extras || {}), [ch.dataset.campo]: ch.checked };
+      const corpo = { materiais: !!novo.materiais, manutencao: !!novo.manutencao };
+      ch.disabled = true;
+      try {
+        c.extras = await API.request('PUT', `/categories/${c.id}/extras`, corpo);
+        toast(`${c.name}: ${ch.dataset.campo === 'materiais' ? 'pedido de materiais' : 'manutenção'} ${ch.checked ? 'ligado' : 'desligado'}.`, 'success');
+      } catch (e) { ch.checked = !ch.checked; showError(e); }
+      ch.disabled = false;
     }));
   }
 
-  // (07/12/2026) Opções extras: "Pedir materiais junto" (o botão abaixo da categoria no Abrir chamado) e o kit sugerido,
-  //   que já vem marcado no catálogo (a pessoa tira ou acrescenta). Vale também no Padrão.
-  function editarExtras(c, depois) {
-    const ex = c.extras || {};
-    const kit = []; // { m, qtd }
-    const m = document.createElement('div');
-    m.className = 'modal fade';
-    m.tabIndex = -1;
-    m.setAttribute('aria-labelledby', 'ex-tit');
-    m.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title" id="ex-tit"><i class="bi bi-bag-plus me-1"></i> Opções extras: ${esc(c.icon || '')} ${esc(c.name)}</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body">
-        <div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" id="ex-mat" ${ex.materiais ? 'checked' : ''}>
-          <label class="form-check-label fw-semibold" for="ex-mat">Pedir materiais junto</label></div>
-        <p class="small text-muted">No Abrir chamado, logo abaixo desta categoria, aparece o botão <b>Pedir materiais para isso</b>: abre o catálogo da Requisição de materiais
-          e os itens entram no mesmo chamado (Meus pedidos, Pedidos, rota e entrega). A descrição continua sendo o texto da pessoa.</p>
-        <div class="mb-3"><label class="form-label small fw-semibold" for="ex-texto">Texto embaixo do botão <span class="text-muted fw-normal">(opcional)</span></label>
-          <input class="form-control" id="ex-texto" maxlength="160" value="${esc(ex.texto || '')}" placeholder="Ex.: Vai entrar alguém? Já peça o que a pessoa vai precisar."></div>
-        <div class="small fw-semibold mb-1">Kit sugerido <span class="text-muted fw-normal">(opcional: já vem marcado, a pessoa ajusta)</span></div>
-        <div id="ex-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
-        <div class="ai-lista mt-3" id="ex-lista" aria-live="polite"></div>
-        <div class="form-text">Toner e cabo pedem impressora ou metros na hora: não entram no kit.</div>
-      </div>
-      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <button type="button" class="btn btn-primary" id="ex-salvar">Salvar</button></div>
-    </div></div>`;
-    document.body.appendChild(m);
-    const modal = new bootstrap.Modal(m);
-    const lista = m.querySelector('#ex-lista');
-    const pedeDetalhe = (mat) => /toner|cartucho|cilindro|drum|unidade de imagem|fotocondutor/i.test(mat.name) || (mat.tipo === 'periferico' && /\bcabo/i.test(mat.name));
-    const pintar = () => {
-      lista.innerHTML = kit.length ? `<div class="ai-tit">No kit</div>${kit.map((x, i) => `
-        <div class="ai-it"><i class="bi ${matIcone(x.m)}"></i><span class="flex-grow-1">${esc(x.m.name)}<small>${esc((MAT_TIPOS[x.m.tipo] || {}).nome || '')}</small></span>
-          <span class="ai-qtd"><button type="button" data-menos="${i}" aria-label="Menos um">−</button><input type="number" min="1" max="99" value="${x.qtd}" data-qtd="${i}" aria-label="Quantidade de ${esc(x.m.name)}"><button type="button" data-mais="${i}" aria-label="Mais um">+</button></span>
-          <button type="button" class="btn btn-sm btn-link text-danger p-0" data-tira="${i}" aria-label="Tirar ${esc(x.m.name)}"><i class="bi bi-x-lg"></i></button></div>`).join('')}`
-        : '<div class="ai-vazio"><i class="bi bi-hand-index"></i> Sem kit: clique num item do catálogo para pôr no kit.</div>';
-    };
-    lista.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-menos],[data-mais],[data-tira]');
-      if (!b) return;
-      if (b.dataset.tira !== undefined) kit.splice(Number(b.dataset.tira), 1);
-      else { const x = kit[Number(b.dataset.menos ?? b.dataset.mais)]; x.qtd = Math.min(99, Math.max(1, x.qtd + (b.dataset.mais !== undefined ? 1 : -1))); }
-      pintar();
-    });
-    lista.addEventListener('change', (e) => {
-      const inp = e.target.closest('[data-qtd]');
-      if (inp) { kit[Number(inp.dataset.qtd)].qtd = Math.min(99, Math.max(1, parseInt(inp.value, 10) || 1)); pintar(); }
-    });
-    API.get('/materials').then((ms) => {
-      const ativos = (ms || []).filter((x) => x.active !== false);
-      (ex.kit || []).forEach((k) => { const mat = ativos.find((x) => String(x.id) === String(k.material_id)); if (mat) kit.push({ m: mat, qtd: Number(k.quantity) || 1 }); });
-      pintar();
-      CatalogoAbas.montar(m.querySelector('#ex-cat'), ativos, {
-        vazio: 'Nada aqui. Se o item não está no catálogo, cadastre em Cadastros > Materiais.',
-        aoEscolher: (mat) => {
-          if (pedeDetalhe(mat)) { toast('Toner e cabo pedem impressora ou metros na hora: não entram no kit.', 'warning'); return; }
-          const ja = kit.find((x) => String(x.m.id) === String(mat.id));
-          if (ja) ja.qtd = Math.min(99, ja.qtd + 1); else kit.push({ m: mat, qtd: 1 });
-          pintar();
-        },
-      });
-    }).catch(() => { m.querySelector('#ex-cat').innerHTML = '<div class="text-muted small">Não deu para carregar o catálogo.</div>'; });
-    pintar();
-    m.querySelector('#ex-salvar').onclick = async () => {
-      const corpo = { materiais: m.querySelector('#ex-mat').checked, texto: m.querySelector('#ex-texto').value.trim(), kit: kit.map((x) => ({ material_id: x.m.id, quantity: x.qtd })) };
-      try {
-        await API.request('PUT', `/categories/${c.id}/extras`, corpo);
-        toast(corpo.materiais ? 'Salvo: o botão Pedir materiais para isso aparece nesta categoria.' : 'Salvo (sem pedir materiais junto).', 'success');
-        modal.hide();
-        depois();
-      } catch (e) { showError(e); }
-    };
-    m.addEventListener('hidden.bs.modal', () => m.remove());
-    modal.show();
-  }
 
   // (07/12/2026) Antes de abrir o chamado: o checklist da categoria. Vale também no Padrão (não muda a lista de categorias).
   function editarChecklist(c, res, depois) {

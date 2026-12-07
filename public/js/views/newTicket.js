@@ -776,67 +776,75 @@ Views.newTicket = async function newTicket(el) {
       x.classList.toggle('btn-primary', on); x.classList.toggle('btn-outline-secondary', !on); x.setAttribute('aria-pressed', String(on));
     });
     const c = catsData.find((x) => String(x.id) === pickedSimple) || {};
-    if (extraMat && extraCat !== pickedSimple) sairExtra();
     modoMaterial(!!c.is_material);
     modoManutencao(!!c.is_manutencao);
-    if (extraMat) document.getElementById('nt-mat-box').style.display = '';
     pintarExtra(c);
     atualizarEquip();
   }
 
-  // (07/12/2026) Opções extras da categoria: "Pedir materiais junto" (ex.: funcionário novo + o kit dele). O botão fica logo
-  //   abaixo do cartão escolhido e abre o catálogo da Requisição (no passo 3), já com o kit sugerido pela TI. Os itens entram
-  //   no mesmo chamado e seguem pelo pedido (Meus pedidos, rota, entrega).
-  let extraMat = false;
-  let extraCat = null;
+  // (07/12/2026) O que o chamado pode incluir (Cadastros > Categorias, chaves "Pedido de materiais" e "Manutenção"):
+  //   logo abaixo do cartão escolhido aparecem os botões. Materiais: o catálogo numa janela (PedidoItens) e os itens
+  //   entram no mesmo chamado (Meus pedidos, rota, entrega). Manutenção: escolher o equipamento (a mesma janela de
+  //   Solicitar manutenção) e a manutenção abre junto com o chamado. Trocar de categoria ou de empresa limpa.
+  let juntoCat = null;
+  let itensJunto = []; // [{ m, qtd }]
+  let manutJunto = ''; // id do equipamento
+  function limparJunto() { juntoCat = null; itensJunto = []; manutJunto = ''; document.getElementById('nt-extra')?.remove(); }
+  const equipsDoChamado = () => ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
   function pintarExtra(c) {
     document.getElementById('nt-extra')?.remove();
     document.querySelectorAll('.nt-cat-grid.com-extra').forEach((g) => g.classList.remove('com-extra'));
     const ex = c.extras || {};
-    if (!ex.materiais || c.is_material || c.is_manutencao) return;
+    const comum = !c.is_material && !c.is_manutencao;
+    const podeMat = comum && !!ex.materiais;
+    const podeMan = comum && !!ex.manutencao;
+    if (juntoCat !== String(c.id)) { itensJunto = []; manutJunto = ''; juntoCat = String(c.id); }
+    if (!podeMat && !podeMan) return;
     const card = document.querySelector(`#nt-cat-box .nt-simple[data-id="${c.id}"]`);
     if (!card) return;
+    const eq = manutJunto ? ativosCache.find((a) => String(a.id) === manutJunto) : null;
     const d = document.createElement('div');
     d.id = 'nt-extra';
-    d.className = `nt-extra${extraMat ? ' on' : ''}`;
-    d.innerHTML = `<button type="button" class="btn btn-sm ${extraMat ? 'btn-outline-secondary' : 'btn-primary'}" id="nt-extra-bt" aria-expanded="${extraMat}" aria-controls="nt-mat-box">
-        <i class="bi ${extraMat ? 'bi-x-lg' : 'bi-bag-plus'}"></i> ${extraMat ? 'Não preciso de materiais' : 'Pedir materiais para isso'}</button>
-      <small>${extraMat ? 'Os materiais estão no passo 3, junto com a descrição.' : esc(ex.texto || 'Os itens entram neste mesmo chamado e você acompanha a entrega em Meus pedidos.')}</small>`;
+    d.className = 'nt-extra';
+    d.innerHTML = `<div class="nt-extra-tit"><i class="bi bi-plus-circle"></i> Este chamado também pode incluir:</div>
+      <div class="nt-extra-bts">
+        ${podeMat ? (itensJunto.length ? `<div class="nt-extra-it"><i class="bi bi-bag-check"></i>
+            <span><b>Pedido de materiais:</b> ${itensJunto.map((x) => `${x.qtd}× ${esc(x.m.name)}`).join(', ')}</span>
+            <button type="button" class="btn btn-sm btn-link p-0" data-junto="mat">Alterar</button>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="mat-tira">Tirar</button></div>`
+          : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="mat"><i class="bi bi-bag-plus"></i> Incluir pedido de materiais</button>') : ''}
+        ${podeMan ? (eq ? `<div class="nt-extra-it"><i class="bi bi-tools"></i>
+            <span><b>Manutenção:</b> ${esc(eq.name)}${eq.asset_tag ? ` <span class="nt-me-etq">${esc(eq.asset_tag)}</span>` : ''}</span>
+            <button type="button" class="btn btn-sm btn-link p-0" data-junto="man">Trocar</button>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="man-tira">Tirar</button></div>`
+          : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="man"><i class="bi bi-tools"></i> Incluir manutenção de equipamento</button>') : ''}
+      </div>`;
     card.after(d);
     card.parentElement.classList.add('com-extra');
-    d.querySelector('#nt-extra-bt').addEventListener('click', async () => {
-      if (extraMat) sairExtra(); else await entrarExtra(c);
+    d.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-junto]');
+      if (!b) return;
+      const acao = b.dataset.junto;
+      if (acao === 'mat') {
+        const r = await PedidoItens.escolher({ titulo: `Pedido de materiais: ${c.name}`, itens: itensJunto,
+          texto: 'Escolha no catálogo o que vai junto com este chamado. Os itens seguem pelo pedido e você acompanha a entrega em Meus pedidos.' });
+        if (r) itensJunto = r;
+      } else if (acao === 'mat-tira') itensJunto = [];
+      else if (acao === 'man-tira') manutJunto = '';
+      else if (acao === 'man') {
+        equipsManut = equipsDoChamado();
+        const campo = document.getElementById('nt-manut-equip');
+        campo.value = manutJunto;
+        abrirEscolhaManut();
+        const mm = [...document.querySelectorAll('.nt-me-modal')].pop();
+        if (mm) {
+          await new Promise((ok) => mm.addEventListener('hidden.bs.modal', ok, { once: true }));
+          manutJunto = campo.value || manutJunto;
+          campo.value = '';
+        }
+      }
       pintarExtra(c);
     });
-  }
-  async function entrarExtra(c) {
-    const boxM = document.getElementById('nt-mat-box');
-    extraMat = true; extraCat = String(c.id);
-    boxM.style.display = '';
-    if (!materiais) {
-      boxM.innerHTML = '<div class="text-muted small">Carregando materiais...</div>';
-      try { materiais = await API.get('/materials'); } catch (e) { boxM.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`; extraMat = false; return; }
-    }
-    // o kit sugerido já vem marcado (toner e cabo pedem impressora ou metros: a pessoa escolhe)
-    ((c.extras || {}).kit || []).forEach((k) => {
-      const m = materiais.find((x) => String(x.id) === String(k.material_id));
-      if (m && !tipoDetalhe(m)) qtds[m.id] = Math.max(qtds[m.id] || 0, Number(k.quantity) || 1);
-    });
-    if (!boxM.querySelector('#nt-mat-lista')) montarCatalogo(); else pintarMateriais();
-    if (!document.getElementById('nt-extra-tit')) {
-      boxM.insertAdjacentHTML('beforebegin', `<div class="nt-extra-tit" id="nt-extra-tit"><i class="bi bi-bag-plus"></i> Materiais pedidos junto
-        <small>${((c.extras || {}).kit || []).length ? 'o kit sugerido já está marcado: tire ou acrescente o que precisar' : 'escolha no catálogo'} · entram neste chamado e você acompanha em Meus pedidos</small></div>`);
-    }
-    setTimeout(() => document.getElementById('nt-extra-tit')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-  }
-  function sairExtra() {
-    extraMat = false; extraCat = null;
-    Object.keys(qtds).forEach((k) => { delete qtds[k]; });
-    Object.keys(detalhes).forEach((k) => { delete detalhes[k]; });
-    sugestoes.length = 0;
-    document.getElementById('nt-mat-box').style.display = 'none';
-    document.getElementById('nt-extra-tit')?.remove();
-    if (materiais && document.getElementById('nt-mat-lista')) pintarMateriais();
   }
 
   // resolveu pelo checklist: não abre chamado
@@ -1238,6 +1246,7 @@ Views.newTicket = async function newTicket(el) {
     const id = currentEntity();
     pessoasPara = null; paraQuem = { tipo: 'local' };
     obsPick.recarregar();
+    limparJunto();
     await Promise.all([loadCategories(id), loadImpacts(id), loadLocations(id), loadAssets(id)]);
     updateWhere();
   };
@@ -1355,10 +1364,12 @@ Views.newTicket = async function newTicket(el) {
     if (contatoZap) payload.contato_whatsapp = contatoZap;
     const observadores = obsPick.escolhidos();
     if (observadores.length) payload.observadores = observadores.map((p) => p.id);
-    if (ehMaterial || (extraMat && itens.length)) payload.materials = itens;
+    if (ehMaterial) payload.materials = itens;
+    else if (itensJunto.length) payload.materials = itensJunto.map((x) => ({ material_id: x.m.id, quantity: x.qtd }));
+    if (!ehManut && manutJunto) payload.manutencao_junto = { asset_id: parseInt(manutJunto, 10) };
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
-    if ((ehMaterial || extraMat) && sugestoes.length) payload.sugestoes = sugestoes;
-    const pediuJunto = !ehMaterial && extraMat && (itens.length > 0 || sugestoes.length > 0);
+    if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
+    const pediuJunto = !ehMaterial && itensJunto.length > 0;
     if (catMode === 'simple') payload.simple_category_id = parseInt(pickedSimple, 10);
     else payload.category_id = parseInt(catSel.value, 10);
     if (catMode === 'simple' && antesFeito[pickedSimple]) payload.antes_de_abrir = antesFeito[pickedSimple];
