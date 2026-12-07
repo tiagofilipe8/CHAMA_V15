@@ -5,7 +5,7 @@
 // Menu lateral montado a partir das permissoes do perfil
 //  - no topo: Abrir chamado (destaque) e Meus chamados (com sininho de novidade)
 //  - Atendimento: chamados, painel, score de urgência e rotas
-//  - Relatórios: causas e notas, relatórios em PDF
+//  - Relatórios: causas e notas, autoatendimento (07/12/2026), relatórios em PDF
 //  - Equipamentos: o Inventário (modo jogo) e as outras abas do modo jogo
 //  - Locais: localizacoes (empresa > posto)
 //  - Cadastros: usuarios, empresas, materiais, categorias
@@ -82,6 +82,8 @@ function buildNav(u) {
   // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
   const relatorios = [];
   if (can('dashboard.view') && can('ticket.rating')) relatorios.push({ href: '#/causas', icon: 'bi-clipboard-data', label: 'Causas e notas' });
+  // (07/12/2026) Autoatendimento: quem resolveu sem abrir chamado (Antes de abrir), pedidos incluídos, reserva e observadores
+  if (can('dashboard.view')) relatorios.push({ href: '#/autoatendimento', icon: 'bi-stars', label: 'Autoatendimento' });
   if (can('dashboard.view')) relatorios.push({ href: '#/relatorios', icon: 'bi-file-earmark-pdf', label: 'Relatórios em PDF' });
   grupo('Relatórios', 'g-rel', relatorios);
 
@@ -140,6 +142,7 @@ function pageTitleFromPath() {
     '/atendimento': 'Meu atendimento',
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
+    '/autoatendimento': 'Autoatendimento e pedidos junto',
     '/urgencia': 'Score de urgência',
     '/rotas': 'Rotas',
     '/rotas/nova': /editar=/.test(location.hash) ? 'Editar rota' : 'Montar rota',
@@ -191,6 +194,7 @@ function pageDescFromPath() {
     '/atendimento': 'O chamado que você está atendendo agora e a sua fila, do mais urgente para o menos urgente.',
     '/causas': 'Por que abrem e por que fecham os chamados, e a nota de cada local e usuário com a TI.',
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
+    '/autoatendimento': 'Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.',
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
     '/rotas': ['admin', 'moderator', 'technician'].includes(u.role)
       ? 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.'
@@ -420,7 +424,7 @@ function moduloAtual() {
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
   if (p.startsWith('/feedback')) return ['Feedback', 'tg-amber', 'bi-megaphone'];
-  if (p.startsWith('/causas') || p.startsWith('/relatorios')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
+  if (p.startsWith('/causas') || p.startsWith('/relatorios') || p.startsWith('/autoatendimento')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
   return ['Atendimento', 'tg-blue', 'bi-headset'];
 }
 // ---------------- Migalhas (você está em: Início › Grupo › Página › Detalhe) ----------------
@@ -581,6 +585,7 @@ const routes = [
   { re: /^#\/atendimento$/, view: () => Views.atendimento },
   { re: /^#\/causas$/, view: () => Views.causas },
   { re: /^#\/relatorios$/, view: () => Views.relatorios },
+  { re: /^#\/autoatendimento$/, view: () => Views.autoatendimento },
   { re: /^#\/urgencia$/, view: () => Views.urgencia },
   { re: /^#\/rotas(\?.*)?$/, view: () => Views.rotas },
   { re: /^#\/rotas\/nova(\?.*)?$/, view: () => Views.rotaNova },

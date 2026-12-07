@@ -119,6 +119,9 @@ const Ajuda = (() => {
       ['causas-ver', 'Ver por que os chamados abrem', 'As causas por posto e por razão.'],
       ['causas-notas', 'Ver as notas', 'Como os atendimentos foram avaliados.'],
     ],
+    '#/autoatendimento': [
+      ['auto-ler', 'Ler o autoatendimento', 'Quem resolveu sem abrir chamado, os pedidos incluídos em outros chamados, o reserva e os observadores.'],
+    ],
     '#/relatorios': [
       ['rel-pdf', 'Gerar um relatório em PDF', 'Escolher o período e baixar.'],
       ['rel-autoatendimento', 'Ver quem resolveu sem abrir chamado', 'O Antes de abrir, os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.'],

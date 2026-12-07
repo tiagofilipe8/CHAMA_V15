@@ -443,6 +443,15 @@
     { alvo: '#rl-ver', titulo: 'Prévia', texto: 'Veja antes de baixar.' },
     { alvo: '#rl-pdf', titulo: 'Baixar PDF', texto: 'O relatório pronto para mandar ou imprimir.' },
   ]);
+  // (07/12/2026) Relatórios > Autoatendimento: os mesmos dados na tela
+  def('auto-ler', [
+    { ir: '#/autoatendimento', alvo: '.au-filtros', titulo: 'Período, empresa e posto', texto: 'Escolha o período (30 dias, 90 dias, este mês...) e, se quiser, uma empresa ou um posto. A tela lembra a escolha.' },
+    { alvo: ['#au-antes', '#au-corpo'], titulo: 'Resolvidos sem abrir chamado', texto: 'O checklist <b>Antes de abrir</b>: quantos resolveram sozinhos, por categoria (verde: resolveu; amarelo: abriu; vermelho: pulou) e por pessoa, com os <b>gestores</b> destacados.' },
+    { alvo: ['#au-antes', '#au-corpo'], titulo: 'Onde o checklist falha', texto: 'Os passos que mais deram <b>Não consegui</b> (vale reescrever ou pôr uma foto) e por que pularam.' },
+    { alvo: ['#au-incluidos', '#au-corpo'], titulo: 'Pedidos incluídos', texto: 'Materiais e manutenção pedidos dentro de um chamado comum e o que a TI adicionou depois. O número do chamado abre ele.' },
+    { alvo: ['#au-reserva', '#au-corpo'], titulo: 'Reserva e observadores', texto: 'Quem precisou de equipamento reserva e quem foi marcado para acompanhar os chamados.' },
+    { alvo: '#au-pdf', titulo: 'Em PDF', texto: '<b>Baixar em PDF</b> abre os Relatórios em PDF já com estas seções e o mesmo período.' },
+  ]);
   // (07/12/2026) o grupo "Autoatendimento e pedidos junto" do relatório
   def('rel-autoatendimento', [
     { ir: '#/relatorios', alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Autoatendimento e pedidos junto', texto: 'Marque este grupo para o relatório trazer as funções novas.' },
