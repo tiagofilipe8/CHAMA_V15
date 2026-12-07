@@ -997,7 +997,16 @@ Views.adminCategories = async function adminCategories(el) {
             <input class="form-check-input" type="checkbox" id="c-req-asset" ${c && c.requires_asset ? 'checked' : ''}>
             <label class="form-check-label small" for="c-req-asset"><b>Manutenção:</b> pedir qual equipamento do inventário</label>
             <div class="form-text mt-0">Quem abre escolhe o item pela etiqueta da Orcim, ou marca "Não se aplica" (ex.: mouse) ou "Não encontrei a etiqueta" (a equipe marca depois).</div>
-          </div>` : `
+          </div>
+          ${c && (c.is_material || c.is_manutencao) ? '' : `
+          <div class="cat-form-junto mb-2">
+            <div class="small fw-semibold mb-1">Este chamado pode incluir</div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="c-junto-mat" ${c && (c.extras || {}).materiais ? 'checked' : ''}>
+              <label class="form-check-label small" for="c-junto-mat"><i class="bi bi-bag-plus"></i> Pedido de materiais</label></div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="c-junto-man" ${c && (c.extras || {}).manutencao ? 'checked' : ''}>
+              <label class="form-check-label small" for="c-junto-man"><i class="bi bi-tools"></i> Manutenção de equipamento</label></div>
+            <div class="form-text mt-0">Ligado, aparece um botão logo abaixo desta categoria no Abrir chamado para incluir o pedido no mesmo chamado. Também liga e desliga direto na lista.</div>
+          </div>`}` : `
           <div class="mb-2"><label class="form-label small">Categoria pai</label>
             <select class="form-select" id="c-parent">
               <option value="">— raiz —</option>
@@ -1031,8 +1040,11 @@ Views.adminCategories = async function adminCategories(el) {
       }
       if (!c) { body.kind = kind; body.profile_id = perfilSel; }
       try {
-        if (c) await API.patch('/categories/' + c.id, body);
-        else await API.post('/categories', body);
+        const salva = c ? await API.patch('/categories/' + c.id, body) : await API.post('/categories', body);
+        // o que o chamado pode incluir (pedido de materiais / manutenção) vai junto
+        const jm = m.querySelector('#c-junto-mat'); const jn = m.querySelector('#c-junto-man');
+        const idCat = (salva && salva.id) || (c && c.id);
+        if (jm && jn && idCat) await API.request('PUT', `/categories/${idCat}/extras`, { materiais: jm.checked, manutencao: jn.checked });
         modal.hide();
         toast('Categoria salva.', 'success');
         await carregarPerfis();
