@@ -3859,7 +3859,7 @@ label.ro-lv-item { cursor: pointer; }
 .nav-novos { margin-left: auto; font-size: .64rem; font-weight: 700; background: #f59e0b; color: #1f2937; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .nav-novos.d-none { display: none !important; }
 
-/* cores dos inventários: Ativo (verde), Estoque de T.I. (azul), Estoque da ORCIM (roxo) */
+/* cores dos inventários: Ativo (verde), Estoque de T.I. (azul), Estoque da ORCIM (papelão, como o submenu e a aba) */
 .ig-inv[data-tipo] { --inv: #16a34a; border-top: 4px solid var(--inv); }
 .ig-inv[data-tipo="estoque"] { --inv: #2563eb; }
 .ig-inv[data-tipo="orcim"] { --inv: #7c3aed; }
@@ -5369,7 +5369,7 @@ span.pd-cot-abrir { display: block; }
 [data-bs-theme="dark"] :is(.form-control, .form-select):focus, [data-bs-theme="dark"] .obs-pick-campo:focus-within { background-color: #101c29; border-color: var(--primary); box-shadow: 0 0 0 .2rem rgba(43, 184, 148, .28); }
 [data-bs-theme="dark"] .form-control:disabled, [data-bs-theme="dark"] .form-select:disabled { background-color: #151f2a; color: var(--muted); }
 /* o que está escolhido: verde */
-[data-bs-theme="dark"] .nav-item.active { background: rgba(43, 184, 148, .24); color: #fff; box-shadow: inset 3px 0 0 #3fd1ae; }
+[data-bs-theme="dark"] .nav-item.active:not([class*="g-"]) { background: rgba(43, 184, 148, .24); color: #fff; box-shadow: inset 3px 0 0 #3fd1ae; }
 [data-bs-theme="dark"] .seg { border-color: var(--campo-borda); background: var(--campo); }
 [data-bs-theme="dark"] .seg button { background: var(--campo); color: var(--muted); }
 [data-bs-theme="dark"] .seg button + button { border-left-color: var(--campo-borda); }
@@ -5394,3 +5394,62 @@ span.pd-cot-abrir { display: block; }
 [data-bs-theme="dark"] .dropdown-menu { background: var(--surface-2); border-color: var(--border); }
 [data-bs-theme="dark"] .dropdown-item:hover, [data-bs-theme="dark"] .dropdown-item:focus { background: var(--surface-3); color: #fff; }
 [data-bs-theme="dark"] .list-group-item { background: var(--card); border-color: var(--border); color: var(--text); }
+
+/* =====================================================================
+   MODO ESCURO QUENTE (07/12/2026): o mesmo modo escuro em cinza quente (tons de pedra e café), com menos azul.
+   Liga no botão do tema (Claro, Escuro, Escuro quente). No <html>: data-bs-theme="dark" + data-tema="quente".
+   As regras de baixo trocam as poucas cores frias fixas do modo escuro pelas equivalentes quentes.
+   ===================================================================== */
+[data-bs-theme="dark"][data-tema="quente"] {
+  --bg: #0d0b09; --side: #15120f; --card: #221d18; --surface-2: #2d2721; --surface-3: #3a322b; --border: #4b4138;
+  --text: #f5efe7; --muted: #c2b6a7; --ink: #fffaf2; --dark-2: #3a322b;
+  --campo: #13100d; --campo-borda: #645849;
+  --primary-soft: rgba(43, 184, 148, .17);
+  --bs-body-bg: #0d0b09; --bs-body-color: #f5efe7; --bs-border-color: #4b4138; --bs-border-color-translucent: rgba(194, 182, 167, .22);
+  --bs-secondary-bg: #2d2721; --bs-tertiary-bg: #2d2721; --bs-secondary-color: #c2b6a7; --bs-emphasis-color: #fffaf2;
+  --c-gray-bg: rgba(168, 154, 138, .24); --c-gray-tx: #e8dfd4;
+}
+[data-bs-theme="dark"][data-tema="quente"] .sidebar { color: #e0d6ca; }
+[data-bs-theme="dark"][data-tema="quente"] .topbar { background: #1a1612; }
+[data-bs-theme="dark"][data-tema="quente"] :is(.form-control, .form-select):focus, [data-bs-theme="dark"][data-tema="quente"] .obs-pick-campo:focus-within { background-color: #1b1712; }
+[data-bs-theme="dark"][data-tema="quente"] .form-control:disabled, [data-bs-theme="dark"][data-tema="quente"] .form-select:disabled { background-color: #1d1914; }
+[data-bs-theme="dark"][data-tema="quente"] .form-control::placeholder, [data-bs-theme="dark"][data-tema="quente"] .form-select::placeholder { color: #a69a8c; }
+[data-bs-theme="dark"][data-tema="quente"] .form-check-input:not(:checked) { background-color: #2d2721; border-color: #75685a; }
+[data-bs-theme="dark"][data-tema="quente"] .seg button:hover:not(.active) { background: #201b16; }
+[data-bs-theme="dark"][data-tema="quente"] .btn-outline-secondary { --bs-btn-color: #e0d6ca; --bs-btn-border-color: #64584b; --bs-btn-hover-bg: #3a322b; --bs-btn-hover-border-color: #7d6f60; --bs-btn-disabled-color: #a59a8d; }
+[data-bs-theme="dark"][data-tema="quente"] .table > thead > tr > th { color: #ddd3c6; }
+[data-bs-theme="dark"][data-tema="quente"] .table > :not(caption) > * > * { border-bottom-color: #3d352d; }
+[data-bs-theme="dark"][data-tema="quente"] .kcol { background: #14110e; border-color: #332c25; }
+[data-bs-theme="dark"][data-tema="quente"] .nt-simple:not(.btn-primary):hover, [data-bs-theme="dark"][data-tema="quente"] .choice-card:not(.sel):hover { border-color: #7d6f60; }
+[data-bs-theme="dark"][data-tema="quente"] .nav-ajuda { color: #c2b6a7; }
+[data-bs-theme="dark"][data-tema="quente"] :is(.nt-cat-ico, .cat-emoji, .chk-cat-ico) { background: #eee6db; }
+[data-bs-theme="dark"][data-tema="quente"] .ig { --ig-sb: #3f372f; --ig-sb-h: #5a4f44; }
+[data-bs-theme="dark"][data-tema="quente"] .ig .ig-slot[class*="g-"]:not(.vazio) { background: color-mix(in srgb, var(--g) 13%, #1a1612); }
+[data-bs-theme="dark"][data-tema="quente"] .ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 18%, #1a1612); }
+[data-bs-theme="dark"][data-tema="quente"] .ur-manut > b { color: #ddd3c6; }
+[data-bs-theme="dark"][data-tema="quente"] .pd-cancelado { color: #b3a797; }
+[data-bs-theme="dark"][data-tema="quente"] .cal-day.past, [data-bs-theme="dark"][data-tema="quente"] .cal-day:disabled { color: #7a6f63; }
+
+/* o ícone de cada tema no botão (Claro, Escuro, Escuro quente) */
+#btn-tema .bi-sun-fill { color: #f59e0b; }
+#btn-tema .bi-moon-stars-fill { color: #818cf8; }
+#btn-tema .bi-cup-hot-fill { color: #fb923c; }
+
+/* Estoque da ORCIM em papelão (07/12/2026): o painel do Estoque da ORCIM, os filtros dele (Todos, Livre, Separado...) e as marcas "na ORCIM"
+   ficam no mesmo tom de papelão do submenu Estoque da ORCIM e da aba (antes eram roxos). */
+.ig-inv[data-tipo="orcim"] { --inv: #9a6b33; }
+[data-bs-theme="dark"] .ig-inv[data-tipo="orcim"] { --inv: #d6a76a; }
+.ig-situ button.on { background: #f3e6cf; border-color: #d9bb8c; color: #6b4a26; }
+.ig-situ button.on small { background: #fff; color: #6b4a26; }
+[data-bs-theme="dark"] .ig-situ button.on { background: rgba(201, 160, 106, .2); border-color: rgba(214, 167, 106, .55); color: #f0d9b5; }
+[data-bs-theme="dark"] .ig-situ button.on small { background: rgba(0, 0, 0, .28); color: #f0d9b5; }
+.pd-tag.lv-orcim, .it-local.it-orcim { background: #f3e6cf; color: #6b4a26; border-color: #e2cba4; }
+[data-bs-theme="dark"] .pd-tag.lv-orcim, [data-bs-theme="dark"] .it-local.it-orcim { background: rgba(201, 160, 106, .2); color: #f0d9b5; border-color: rgba(214, 167, 106, .45); }
+.ig-abas .ig-orcim { background: #f3e6cf; color: #6b4a26; border-color: transparent; }
+.ig-abas .ig-orcim.on { background: #8a5a2b; color: #fff8ec; box-shadow: none; }
+[data-bs-theme="dark"] .ig-abas .ig-orcim { background: #4a3720; color: #f3d9b1; }
+[data-bs-theme="dark"] .ig-abas .ig-orcim.on { background: #c49a5e; color: #2b1a08; }
+
+/* (07/12/2026) Estoque da ORCIM no menu: escolhido em papelão (como o ícone e a aba), nos 3 temas */
+#side-nav .nav-item.cor-orcim.active { background: rgba(201, 160, 106, .26); box-shadow: inset 3px 0 0 #d6a76a; color: #fff; }
+#side-nav .nav-item.cor-orcim.active > i { color: #e8c48f; }

@@ -501,11 +501,34 @@ function marcarModulo() {
   if (desc) desc.textContent = pageDescFromPath();
 }
 
-// Modo escuro: guardado no navegador
+// Tema: Claro, Escuro e Escuro quente (cinza quente, 07/12/2026), guardado no navegador ('tema': light | dark | quente).
+//   O Escuro quente é o mesmo modo escuro (data-bs-theme="dark") com data-tema="quente": só as cores mudam (app.css).
+//   Cada clique no botão do tema passa para o próximo (sem menu); o ícone do botão mostra o tema de agora.
+const TEMAS = { light: ['Claro', 'bi-sun-fill'], dark: ['Escuro', 'bi-moon-stars-fill'], quente: ['Escuro quente', 'bi-cup-hot-fill'] };
+function temaAtual() {
+  try { const t = localStorage.getItem('tema'); if (TEMAS[t]) return t; } catch { /* sem armazenamento */ }
+  return document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
+}
 function aplicarTema(tema) {
-  document.documentElement.setAttribute('data-bs-theme', tema);
+  if (!TEMAS[tema]) tema = 'light';
+  document.documentElement.setAttribute('data-bs-theme', tema === 'light' ? 'light' : 'dark');
+  if (tema === 'quente') document.documentElement.setAttribute('data-tema', 'quente'); else document.documentElement.removeAttribute('data-tema');
   const b = document.getElementById('btn-tema');
-  if (b) b.innerHTML = tema === 'dark' ? '<i class="bi bi-sun-fill"></i>' : '<i class="bi bi-moon-stars-fill"></i>';
+  if (b) {
+    b.innerHTML = `<i class="bi ${TEMAS[tema][1]}"></i>`;
+    const ordem = Object.keys(TEMAS);
+    const prox = TEMAS[ordem[(ordem.indexOf(tema) + 1) % ordem.length]][0];
+    b.title = `Tema: ${TEMAS[tema][0]} (clique para ${prox})`;
+    b.setAttribute('aria-label', `Tema: ${TEMAS[tema][0]}. Clique para mudar para ${prox}`);
+    b.dataset.tema = tema;
+  }
+}
+// cada clique passa para o próximo tema: Claro -> Escuro -> Escuro quente -> Claro
+function alternarTema() {
+  const ordem = Object.keys(TEMAS);
+  const novo = ordem[(ordem.indexOf(temaAtual()) + 1) % ordem.length];
+  try { localStorage.setItem('tema', novo); } catch { /* sem armazenamento */ }
+  aplicarTema(novo);
 }
 
 // ---------------- Celular: barra de abas embaixo ----------------
@@ -1027,12 +1050,8 @@ async function boot() {
 
   // eventos do shell
   document.getElementById('btn-logout').onclick = logout;
-  aplicarTema(document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light');
-  document.getElementById('btn-tema').onclick = () => {
-    const novo = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem('tema', novo); } catch {}
-    aplicarTema(novo);
-  };
+  aplicarTema(temaAtual());
+  document.getElementById('btn-tema').onclick = alternarTema;
   // o "?" discreto ao lado da lua: o tutorial inicial (os menus do perfil), quando a pessoa quiser
   if (window.TutorialInicial) TutorialInicial.ligar();
   document.getElementById('btn-side-toggle').onclick = (ev) => {
