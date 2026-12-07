@@ -845,17 +845,23 @@ async function criarChamado(req, res) {
     let manutencaoId = null;
     if (manutAsset) {
       const problema = String(req.body?.description || description || '').trim().slice(0, 2000) || 'Manutenção pedida pelo chamado';
+      // (07/12/2026) precisa de um equipamento reserva enquanto este está no conserto? (Solicitar manutenção ou manutenção junto)
+      const precisaReserva = catFlags.is_manutencao ? req.body?.reserva === true : req.body?.manutencao_junto?.reserva === true;
       const mt = await query(
-        `INSERT INTO manutencoes (asset_id, ticket_id, entity_id, location_id, problema, estado_antes, pedido_por, etapas, status_at, status_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, jsonb_build_object('pedida', now()), now(), $7) RETURNING id`,
-        [manutAsset.id, ticketId, manutAsset.entity_id, manutAsset.location_id, problema, manutAsset.status, user.id]);
+        `INSERT INTO manutencoes (asset_id, ticket_id, entity_id, location_id, problema, estado_antes, pedido_por, etapas, status_at, status_by, precisa_reserva)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, jsonb_build_object('pedida', now()), now(), $7, $8) RETURNING id`,
+        [manutAsset.id, ticketId, manutAsset.entity_id, manutAsset.location_id, problema, manutAsset.status, user.id, precisaReserva]);
+      if (precisaReserva) {
+        await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
+          [ticketId, user.id, `${user.name} precisa de um equipamento reserva enquanto o ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''} estiver no conserto.`]);
+      }
       manutencaoId = mt.rows[0].id;
       await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'Maintenance','manutencao',$3)`,
         [manutAsset.id, user.id, `Manutenção pedida (chamado #${ticketId}): ${problema.slice(0, 200)}`]);
       const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
       for (const r of equipe.rows) {
-        await notify.createInApp(r.id, `Pedido de manutenção: ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''}`,
-          problema.slice(0, 200), ticketId, '#/manutencao').catch(() => {});
+        await notify.createInApp(r.id, `Pedido de manutenção: ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''}${precisaReserva ? ' · precisa de reserva' : ''}`,
+          `${precisaReserva ? 'Precisa de um equipamento reserva enquanto este estiver no conserto. ' : ''}${problema.slice(0, 200)}`, ticketId, '#/manutencao').catch(() => {});
       }
     }
     await addHistory(ticketId, user.id, 'created', null, impact.name);
@@ -993,7 +999,7 @@ router.get('/:id', async (req, res) => {
   ]);
   // manutenção do item pedida por este chamado: a linha do tempo aparece na página do chamado
   const manuts = (await query(
-    `SELECT m.id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at, m.asset_id, m.location_id,
+    `SELECT m.id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at, m.asset_id, m.location_id, m.precisa_reserva,
             a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity, l.name AS location_name,
             (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes
      FROM manutencoes m JOIN assets a ON a.id = m.asset_id LEFT JOIN locations l ON l.id = m.location_id

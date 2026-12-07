@@ -52,6 +52,7 @@ Views.manutencao = async function manutencao(el) {
     return `<div class="card panel-card mt-card mt-card-${esc(m.status)}" data-id="${m.id}">
       <div class="mt-card-cab">${Item.titulo(item, { manut: false, estado: false })}${manutTag(m.status)}</div>
       <div class="mt-problema"><i class="bi bi-chat-left-text"></i> ${esc(m.problema)}</div>
+      ${m.precisa_reserva && !MANUT_FIM.includes(m.status) ? `<div class="mt-1">${ManutUI.reserva()}</div>` : ''}
       <div class="mt-meta">pedido por ${esc(m.pedido_por_name || '—')} em ${quando(m.created_at)}
         ${m.ticket_id ? ` · <a href="#/tickets/${m.ticket_id}">chamado ${ingresso(m.ticket_id)}</a>` : ''}
         ${m.previsao && !fim ? ` · <b>volta prevista: ${quando(`${String(m.previsao).slice(0, 10)}T12:00:00`)}</b>` : ''}</div>

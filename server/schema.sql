@@ -1693,3 +1693,7 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('categoria_extras_padrao');
   END IF;
 END $marco$;
+
+-- (07/12/2026) Manutenção: quem pede diz se precisa de um equipamento reserva enquanto o seu está no conserto
+--   (um posto não fica sem o computador do caixa ou a impressora). Aparece no chamado, em Meus pedidos e em Itens em manutenção.
+ALTER TABLE manutencoes ADD COLUMN IF NOT EXISTS precisa_reserva BOOLEAN NOT NULL DEFAULT FALSE;

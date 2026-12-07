@@ -385,6 +385,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
       location_id: m.location_id, location_name: m.location_name, entity_id: m.entity_id, entity_name: m.entity_name, manut_vezes: m.manut_vezes };
     box.innerHTML = `<div class="ig-det-it">${Item.titulo(item, { manut: false, estado: false })} ${manutTag(m.status)}</div>
       <div class="ig-det-info"><i class="bi bi-chat-left-text"></i> ${esc(m.problema)} · pedido por ${esc(m.pedido_por_name || '—')}${m.ticket_id ? ` · <a href="#/tickets/${m.ticket_id}">chamado ${ingresso(m.ticket_id)}</a>` : ''}${m.previsao && !FINAIS.includes(m.status) ? ` · volta prevista ${Jogo.dia(m.previsao)}` : ''}${m.solucao ? `<br><i class="bi bi-wrench-adjustable"></i> ${esc(m.solucao)}` : ''}</div>
+      ${m.precisa_reserva && !MANUT_FIM.includes(m.status) ? `<div class="ig-det-info">${ManutUI.reserva()}</div>` : ''}
       <div class="ig-det-bt"><a class="btn btn-sm ig-bt" href="#/inventory/${m.asset_id}"><i class="bi bi-box-arrow-up-right"></i> Ficha do item</a>
         ${d.pode_atender && !FINAIS.includes(m.status) ? `<label class="ig-det-prev">Volta prevista <input type="date" class="form-control form-control-sm" data-prev value="${m.previsao ? String(m.previsao).slice(0, 10) : ''}"></label>` : ''}</div>`;
     box.querySelector('[data-prev]')?.addEventListener('change', async (e) => {

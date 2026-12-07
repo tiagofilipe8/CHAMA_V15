@@ -180,6 +180,14 @@ Views.newTicket = async function newTicket(el) {
                    <button type="button" class="nt-manut-escolha" id="nt-manut-btn" aria-haspopup="dialog"></button>
                    <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Requisição de materiais</b>.</div>
                    <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
+                   <div class="nt-reserva" role="radiogroup" aria-labelledby="nt-reserva-tit">
+                     <div class="nt-reserva-tit" id="nt-reserva-tit"><i class="bi bi-arrow-left-right"></i> Precisa de um equipamento reserva enquanto este está no conserto?</div>
+                     <div class="nt-reserva-ops">
+                       <label class="nt-reserva-op"><input type="radio" name="nt-reserva" value="nao" checked> <span>Não, dá para ficar sem</span></label>
+                       <label class="nt-reserva-op"><input type="radio" name="nt-reserva" value="sim"> <span>Sim, preciso de um reserva</span></label>
+                     </div>
+                     <div class="form-text mt-1">A TI leva um equipamento parecido para usar enquanto o seu estiver no conserto.</div>
+                   </div>
                  </div>
                  <div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
                  <div id="nt-para-box" class="nt-para mb-2" style="display:none"></div>
@@ -789,7 +797,8 @@ Views.newTicket = async function newTicket(el) {
   let juntoCat = null;
   let itensJunto = []; // [{ m, qtd }]
   let manutJunto = ''; // id do equipamento
-  function limparJunto() { juntoCat = null; itensJunto = []; manutJunto = ''; document.getElementById('nt-extra')?.remove(); }
+  let reservaJunto = false; // precisa de um equipamento reserva enquanto este está no conserto
+  function limparJunto() { juntoCat = null; itensJunto = []; manutJunto = ''; reservaJunto = false; document.getElementById('nt-extra')?.remove(); }
   const equipsDoChamado = () => ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
   function pintarExtra(c) {
     document.getElementById('nt-extra')?.remove();
@@ -798,7 +807,7 @@ Views.newTicket = async function newTicket(el) {
     const comum = !c.is_material && !c.is_manutencao;
     const podeMat = comum && !!ex.materiais;
     const podeMan = comum && !!ex.manutencao;
-    if (juntoCat !== String(c.id)) { itensJunto = []; manutJunto = ''; juntoCat = String(c.id); }
+    if (juntoCat !== String(c.id)) { itensJunto = []; manutJunto = ''; reservaJunto = false; juntoCat = String(c.id); }
     if (!podeMat && !podeMan) return;
     const card = document.querySelector(`#nt-cat-box .nt-simple[data-id="${c.id}"]`);
     if (!card) return;
@@ -816,11 +825,14 @@ Views.newTicket = async function newTicket(el) {
         ${podeMan ? (eq ? `<div class="nt-extra-it"><i class="bi bi-tools"></i>
             <span><b>Manutenção:</b> ${esc(eq.name)}${eq.asset_tag ? ` <span class="nt-me-etq">${esc(eq.asset_tag)}</span>` : ''}</span>
             <button type="button" class="btn btn-sm btn-link p-0" data-junto="man">Trocar</button>
-            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="man-tira">Tirar</button></div>`
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="man-tira">Tirar</button>
+            <label class="nt-extra-res"><input type="checkbox" class="form-check-input" data-reserva ${reservaJunto ? 'checked' : ''}>
+              Precisa de um equipamento reserva enquanto este está no conserto</label></div>`
           : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="man"><i class="bi bi-tools"></i> Incluir manutenção de equipamento</button>') : ''}
       </div>`;
     card.after(d);
     card.parentElement.classList.add('com-extra');
+    d.querySelector('[data-reserva]')?.addEventListener('change', (e) => { reservaJunto = e.target.checked; });
     d.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-junto]');
       if (!b) return;
@@ -830,7 +842,7 @@ Views.newTicket = async function newTicket(el) {
           texto: 'Escolha no catálogo o que vai junto com este chamado. Os itens seguem pelo pedido e você acompanha a entrega em Meus pedidos.' });
         if (r) itensJunto = r;
       } else if (acao === 'mat-tira') itensJunto = [];
-      else if (acao === 'man-tira') manutJunto = '';
+      else if (acao === 'man-tira') { manutJunto = ''; reservaJunto = false; }
       else if (acao === 'man') {
         equipsManut = equipsDoChamado();
         const campo = document.getElementById('nt-manut-equip');
@@ -1366,7 +1378,9 @@ Views.newTicket = async function newTicket(el) {
     if (observadores.length) payload.observadores = observadores.map((p) => p.id);
     if (ehMaterial) payload.materials = itens;
     else if (itensJunto.length) payload.materials = itensJunto.map((x) => ({ material_id: x.m.id, quantity: x.qtd }));
-    if (!ehManut && manutJunto) payload.manutencao_junto = { asset_id: parseInt(manutJunto, 10) };
+    if (!ehManut && manutJunto) payload.manutencao_junto = { asset_id: parseInt(manutJunto, 10), reserva: reservaJunto };
+    if (ehManut) payload.reserva = document.querySelector('input[name="nt-reserva"]:checked')?.value === 'sim';
+    const pediuReserva = ehManut ? payload.reserva : (!!manutJunto && reservaJunto);
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
     const pediuJunto = !ehMaterial && itensJunto.length > 0;
@@ -1405,7 +1419,7 @@ Views.newTicket = async function newTicket(el) {
               Você recebe um aviso a cada novidade.</p>
             ${pediuJunto ? '<p class="mb-3 small"><i class="bi bi-bag-check me-1"></i>Os materiais foram pedidos junto: acompanhe a entrega em <a href="#/meus-pedidos">Meus pedidos</a>.</p>' : ''}
             ${observadores.length ? `<p class="mb-3 small"><i class="bi bi-eye me-1"></i>Também acompanham (recebem os avisos): <b>${observadores.map((p) => esc(p.name)).join(', ')}</b></p>` : ''}
-            ${manutOk ? '<p class="mb-3"><span class="mt-tag mt-pedida"><i class="bi bi-tools"></i>A buscar para manutenção</span> Acompanhe o conserto do item em <a href="#/manutencao">Itens em manutenção</a>.</p>' : ''}
+            ${manutOk ? `<p class="mb-3"><span class="mt-tag mt-pedida"><i class="bi bi-tools"></i>A buscar para manutenção</span> Acompanhe o conserto do item em <a href="#/manutencao">Itens em manutenção</a>.${pediuReserva ? '<br><i class="bi bi-arrow-left-right"></i> A TI vai levar um equipamento reserva para você usar enquanto isso.' : ''}</p>` : ''}
             <div class="d-flex flex-wrap gap-2 justify-content-center">
               <a class="btn btn-primary" href="#/tickets/${t.id}"><i class="bi bi-eye me-1"></i> Acompanhar chamado</a>
               <button type="button" class="btn btn-outline-primary" id="nt-outro"><i class="bi bi-plus-lg me-1"></i> Abrir outro chamado</button>

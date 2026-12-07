@@ -189,6 +189,8 @@ const ManutUI = {
       return `<li class="${cls}"><span class="mp-bola"><i class="bi ${ic}"></i></span><small>${curto}</small>${quando(k, i)}</li>`;
     }).join('')}</ol>`;
   },
+  // (07/12/2026) quem pediu precisa de um equipamento reserva enquanto este está no conserto
+  reserva: () => '<span class="mt-reserva" title="A TI leva um equipamento parecido para usar enquanto este estiver no conserto (dá para mandar pelo Adicionar item do chamado)"><i class="bi bi-arrow-left-right"></i> Precisa de equipamento reserva</span>',
   // op: { problema: mostra o que a pessoa contou (padrão sim), link: nome do item abre a ficha }
   item(m, op = {}) {
     const fim = MANUT_FIM.includes(m.status);
@@ -203,6 +205,7 @@ const ManutUI = {
         <small class="text-muted d-block">${esc(MANUT_FRASE[m.status] || '')}${m.status_at && m.status !== 'pedida' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}</small>
         ${op.problema !== false && m.problema ? `<small class="mt-txt"><i class="bi bi-chat-left-text"></i> ${esc(m.problema)}</small>` : ''}
         ${m.solucao ? `<small class="mt-txt mt-sol"><i class="bi bi-wrench-adjustable"></i> ${esc(m.solucao)}</small>` : ''}
+        ${m.precisa_reserva && !fim ? ManutUI.reserva() : ''}
         ${prev}</div>
       ${ManutUI.linhaTempo(m)}
     </div>`;

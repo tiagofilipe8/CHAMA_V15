@@ -35,7 +35,7 @@ function escopo(u, params) {
   return sql;
 }
 
-const CAMPOS = `m.id, m.asset_id, m.ticket_id, m.entity_id, m.location_id, m.problema, m.status, m.etapas, m.previsao, m.solucao,
+const CAMPOS = `m.id, m.asset_id, m.ticket_id, m.entity_id, m.location_id, m.problema, m.status, m.etapas, m.previsao, m.solucao, m.precisa_reserva,
        m.pedido_por, m.created_at, m.status_at, a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity,
        l.name AS location_name, l.latitude, l.longitude, e.name AS entity_name, u.name AS pedido_por_name,
        t.title AS ticket_title, t.status AS ticket_status, t.priority AS ticket_priority,
@@ -60,7 +60,7 @@ router.get('/', async (req, res) => {
 //   novidade = aviso não lido de mudança de etapa (o mesmo sininho de "Meus pedidos")
 router.get('/minhas', async (req, res) => {
   const { rows } = await query(
-    `SELECT m.id, m.ticket_id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at,
+    `SELECT m.id, m.ticket_id, m.status, m.etapas, m.previsao, m.solucao, m.problema, m.created_at, m.status_at, m.precisa_reserva,
             m.asset_id, a.name, a.asset_tag, a.type, a.status AS asset_status, a.controle, a.quantity, m.entity_id, m.location_id, l.name AS location_name,
             t.title AS ticket_title, t.status AS ticket_status, t.priority AS ticket_priority, ua.name AS assigned_name,
             (SELECT count(*)::int FROM manutencoes mv WHERE mv.asset_id = m.asset_id AND mv.status <> 'cancelada') AS manut_vezes,
