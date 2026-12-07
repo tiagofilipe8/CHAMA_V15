@@ -316,8 +316,14 @@ Views.ticketDetail = function ticketDetail(id) {
           </div>` : ''}
           ${(t.materials || []).length ? `
           <div class="card panel-card mb-3 ${pedidoNovo ? 'atencao pisca-3' : ''}">
-            <div class="card-header"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</div>
+            <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
+              ${can.add_items && !t.exemplo ? '<button type="button" class="btn btn-sm btn-outline-primary py-0 td-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>' : ''}</div>
             <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'inventory.secrets'), locais: [] })).join('')}</div>
+          </div>` : can.add_items && !t.exemplo ? `
+          <div class="td-item-dica mb-3">
+            <i class="bi bi-box-seam"></i>
+            <span>Precisa de uma peça ou item para resolver? Peça aqui: entra no pedido deste chamado e o solicitante acompanha em Meus pedidos.</span>
+            <button type="button" class="btn btn-sm btn-outline-primary td-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>
           </div>` : ''}
 
           <div class="card panel-card mb-3">
@@ -420,6 +426,7 @@ Views.ticketDetail = function ticketDetail(id) {
     wireActions();
     wireModals();
     wireObservadores();
+    el.querySelectorAll('.td-add-item').forEach((b) => b.addEventListener('click', () => adicionarItens()));
 
     // links antigos (?resolve=1 / ?assign=1): abre a janela certa
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -457,6 +464,69 @@ Views.ticketDetail = function ticketDetail(id) {
 
     // ---------------- acoes ----------------
     function afterReload() { renderDetail(el, { silent: true }); }
+
+    // (07/12/2026) Adicionar item: a TI pede a peça no próprio chamado, pelo catálogo (as 3 abas e as categorias).
+    //   Escolhe um ou mais itens, ajusta a quantidade e manda: entram no pedido deste chamado (Meus pedidos, Pedidos, rota).
+    function adicionarItens() {
+      const escolhidos = []; // { m, qtd }
+      const m = document.createElement('div');
+      m.className = 'modal fade';
+      m.tabIndex = -1;
+      m.setAttribute('aria-labelledby', 'ai-tit');
+      m.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="ai-tit"><i class="bi bi-box-seam me-1"></i> Adicionar item ao chamado ${esc(t.number)}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body">
+          <p class="small text-muted mb-2">Escolha no catálogo. O item entra no pedido deste chamado e segue o caminho normal: comprar, separar, rota e entrega.
+            ${esc(t.requester_name || 'O solicitante')} é avisado e acompanha em Meus pedidos.</p>
+          <div id="ai-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
+          <div class="ai-lista mt-3" id="ai-lista" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="ai-ok" disabled><i class="bi bi-plus-lg me-1"></i> Adicionar ao chamado</button></div>
+      </div></div>`;
+      document.body.appendChild(m);
+      const modal = new bootstrap.Modal(m);
+      const lista = m.querySelector('#ai-lista');
+      const ok = m.querySelector('#ai-ok');
+      const pintar = () => {
+        lista.innerHTML = escolhidos.length ? `<div class="ai-tit">Para pedir</div>${escolhidos.map((x, i) => `
+          <div class="ai-it"><i class="bi ${matIcone(x.m)}"></i><span class="flex-grow-1">${esc(x.m.name)}<small>${esc((MAT_TIPOS[x.m.tipo] || {}).nome || '')}</small></span>
+            <span class="ai-qtd"><button type="button" data-menos="${i}" aria-label="Menos um">−</button><input type="number" min="1" max="999" value="${x.qtd}" data-qtd="${i}" aria-label="Quantidade de ${esc(x.m.name)}"><button type="button" data-mais="${i}" aria-label="Mais um">+</button></span>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-tira="${i}" aria-label="Tirar ${esc(x.m.name)}"><i class="bi bi-x-lg"></i></button></div>`).join('')}`
+          : '<div class="ai-vazio"><i class="bi bi-hand-index"></i> Clique num item do catálogo para pôr no pedido.</div>';
+        ok.disabled = !escolhidos.length;
+        ok.innerHTML = `<i class="bi bi-plus-lg me-1"></i> Adicionar ${escolhidos.length > 1 ? `${escolhidos.length} itens` : 'ao chamado'}`;
+      };
+      lista.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-menos],[data-mais],[data-tira]');
+        if (!b) return;
+        if (b.dataset.tira !== undefined) escolhidos.splice(Number(b.dataset.tira), 1);
+        else { const x = escolhidos[Number(b.dataset.menos ?? b.dataset.mais)]; x.qtd = Math.min(999, Math.max(1, x.qtd + (b.dataset.mais !== undefined ? 1 : -1))); }
+        pintar();
+      });
+      lista.addEventListener('change', (e) => {
+        const inp = e.target.closest('[data-qtd]');
+        if (inp) { escolhidos[Number(inp.dataset.qtd)].qtd = Math.min(999, Math.max(1, parseInt(inp.value, 10) || 1)); pintar(); }
+      });
+      CatalogoAbas.ligar(m.querySelector('#ai-cat'), (mat) => {
+        const ja = escolhidos.find((x) => String(x.m.id) === String(mat.id));
+        if (ja) ja.qtd = Math.min(999, ja.qtd + 1); else escolhidos.push({ m: mat, qtd: 1 });
+        pintar();
+      }, { vazio: 'Nada aqui. Se o item não está no catálogo, cadastre em Cadastros > Materiais.' });
+      pintar();
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        try {
+          await API.post(`/tickets/${t.id}/materials`, { itens: escolhidos.map((x) => ({ material_id: x.m.id, quantity: x.qtd })) });
+          toast(escolhidos.length > 1 ? 'Itens adicionados ao pedido do chamado.' : 'Item adicionado ao pedido do chamado.', 'success');
+          modal.hide();
+          afterReload();
+        } catch (e) { ok.disabled = false; showError(e); }
+      });
+      m.addEventListener('hidden.bs.modal', () => m.remove());
+      modal.show();
+    }
 
     // Observadores (07/12/2026): marcar mais gente, tirar (quem abriu, quem marcou, a equipe) e sair (a própria pessoa)
     function wireObservadores() {

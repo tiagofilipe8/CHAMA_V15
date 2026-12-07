@@ -9,7 +9,7 @@ const { query, queryListas, withTransaction } = require('../db');
 const InvCat = require('../services/invCategorias');
 const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
-  isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canWork,
+  isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canAddItems, canWork,
   canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
   canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo,
 } = require('../middleware/auth');
@@ -1984,6 +1984,53 @@ async function atualizarItemPedido(req, res, forcar = {}) {
 }
 
 // Situação (e o que mais vier junto: preço, posto, destino)
+// ---------------------------------------------------------------------
+// (07/12/2026) Adicionar item a um chamado já aberto: a TI viu que o problema precisa de uma peça (o mouse falhando
+//   precisa de outro, o PDV de um leitor novo) e pede no próprio chamado, sem o usuário abrir outro. O item entra no
+//   pedido deste chamado e segue o caminho normal (comprar, separar, rota, entrega); o solicitante é avisado e acompanha
+//   em Meus pedidos, e o administrador mestre vê em Pedidos.
+//   POST /tickets/:id/materials { itens: [{ material_id, quantity }] }
+// ---------------------------------------------------------------------
+router.post('/:id/materials', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  const user = req.user;
+  if (!canAddItems(user, ticket)) {
+    return res.status(403).json({ error: [6, 7].includes(Number(ticket.status)) ? 'O chamado já foi fechado ou cancelado.' : 'Só a equipe de TI que atende o chamado adiciona itens.' });
+  }
+  const pedidos = (Array.isArray(req.body?.itens) ? req.body.itens : [])
+    .map((i) => ({ id: parseInt(i?.material_id, 10), qtd: parseInt(i?.quantity, 10) }))
+    .filter((i) => i.id > 0 && i.qtd > 0 && i.qtd <= 999).slice(0, 30);
+  if (!pedidos.length) return res.status(422).json({ error: 'Escolha pelo menos um item do catálogo.' });
+  const { rows: mats } = await query('SELECT id, name, unit, tipo, asset_type FROM materials WHERE active AND id = ANY($1::bigint[])', [pedidos.map((p) => p.id)]);
+  const porId = new Map(mats.map((m) => [String(m.id), m]));
+  const itens = pedidos.filter((p) => porId.has(String(p.id))).map((p) => ({ ...porId.get(String(p.id)), qtd: p.qtd }));
+  if (!itens.length) return res.status(422).json({ error: 'Esses itens não estão mais no catálogo.' });
+  for (const m of itens) {
+    const tipo = m.tipo || 'periferico';
+    await query(
+      `INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, tipo, asset_type, destino, status_at, status_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), $9)`,
+      [ticket.id, m.id, m.name, m.unit || null, m.qtd, tipo, InvCat.doMaterial(tipo, m.asset_type), tipo === 'consumivel' ? 'nenhum' : null, user.id]);
+  }
+  const lista = itens.map((m) => `${m.qtd} ${m.unit || 'un'} · ${m.name}`).join(', ');
+  await addHistory(ticket.id, user.id, 'materials_added', null, lista);
+  await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
+    [ticket.id, user.id, `${user.name} pediu para este chamado: ${lista}. Acompanhe a entrega em Meus pedidos.`]);
+  // o solicitante (no sininho de Meus pedidos) e o administrador mestre, que cuida das compras
+  if (String(ticket.requester_id) !== String(user.id)) {
+    await notify.createInApp(ticket.requester_id, `Item pedido para o seu chamado #${ticket.id}`,
+      `${user.name} pediu: ${lista}. Você acompanha a entrega em Meus pedidos.`, ticket.id, '#/meus-pedidos').catch(() => {});
+  }
+  const mestres = await query(`SELECT id FROM users WHERE active AND role = 'admin' AND id <> $1 AND id <> $2`, [user.id, ticket.requester_id]);
+  for (const r of mestres.rows) {
+    await notify.createInApp(r.id, `Item novo no pedido do chamado #${ticket.id}`, `${user.name} pediu: ${lista}.`, ticket.id, '#/pedidos').catch(() => {});
+  }
+  const updated = await loadTicket(ticket.id);
+  emitUpdate(updated, await notify.summary(updated));
+  res.status(201).json({ ok: true, adicionados: itens.length });
+});
+
 router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req, res));
 // Só preço, posto, destino ou categoria do equipamento (sem mudar a situação)
 router.patch('/:id/materials/:mid', (req, res) => { const { status, ...resto } = req.body || {}; req.body = resto; return atualizarItemPedido(req, res); });

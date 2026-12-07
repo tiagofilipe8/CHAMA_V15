@@ -1570,3 +1570,34 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('catalogo_por_categorias');
   END IF;
 END $marco$;
+
+-- =====================================================================
+-- Categorias padrão novas (07/12/2026, marco categorias_pdv_cameras_ponto). Poucas categorias, largas: o detalhe vai
+--   na descrição do chamado. Só entram as que mudam quem atende ou como: Caixa/PDV e maquininha (o que mais para
+--   um posto), câmeras (CFTV, também pedido de imagem gravada), relógio de ponto (aparelho próprio, afeta o RH) e
+--   funcionário novo ou que saiu (não é erro: é uma lista de acessos para criar ou bloquear). Cada uma aponta para a
+--   sua categoria detalhada (a equipe vê). Só entra o que ainda não existe com o mesmo nome; o administrador muda a
+--   ordem e o texto em Cadastros > Categorias. "Sistema ou programa" deixa de citar o PDV nos exemplos (se ainda
+--   forem os de fábrica).
+-- =====================================================================
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'categorias_pdv_cameras_ponto') THEN
+    INSERT INTO categories (name, icon, description, examples, sort_order, kind, maps_to_id, active)
+    SELECT v.name, v.icon, v.description, v.examples, v.ord, 'simple', chama_ensure_category(v.path), TRUE
+    FROM (VALUES
+      ('Caixa, PDV ou maquininha', '💳', 'O caixa não abre, a maquininha não passa cartão ou o cupom não imprime.',
+       'PDV travado; maquininha sem sinal; Pix não confirma; leitor de código não lê; gaveta não abre', 9, ARRAY['Software', 'Caixa / PDV']),
+      ('Câmeras (CFTV)', '📹', 'Câmera sem imagem, gravador parado ou pedido de imagem gravada.',
+       'Câmera preta; DVR não grava; ver a câmera pelo celular; imagem gravada de um dia', 10, ARRAY['Infraestrutura', 'Câmeras (CFTV)']),
+      ('Relógio de ponto', '🕐', 'O ponto não registra, travou ou está sem papel.',
+       'Não lê a digital; horário errado; sem bobina; não exporta as batidas', 11, ARRAY['Hardware', 'Relógio de ponto']),
+      ('Funcionário novo ou que saiu', '👤', 'Preparar os acessos e o computador de quem chegou, ou bloquear os acessos de quem saiu.',
+       'Criar e-mail e senha do sistema; liberar o PDV; bloquear os acessos do ex-funcionário', 12, ARRAY['Suporte', 'Funcionário novo ou desligado'])
+    ) AS v(name, icon, description, examples, ord, path)
+    WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.kind = 'simple' AND lower(c.name) = lower(v.name));
+    UPDATE categories SET examples = 'Sistema não abre; programa travando; erro ao salvar'
+     WHERE kind = 'simple' AND name = 'Sistema ou programa' AND examples = 'PDV com erro; sistema não abre; programa travando';
+    INSERT INTO schema_marcos (nome) VALUES ('categorias_pdv_cameras_ponto');
+  END IF;
+END $marco$;

@@ -466,7 +466,7 @@ const CatalogoAbas = {
       ...cats.map((c) => `<button type="button" class="${atual === c.chave ? 'on' : ''}" data-cat="${esc(c.chave)}"><i class="bi ${esc(c.icone || 'bi-box')}"></i> ${esc(c.nome)} <small>${c.n}</small></button>`)].join('');
   },
   // o seletor completo (abas, busca, categorias e a grade) dentro de box; aoEscolher(material) ao clicar num item
-  montar(box, materiais, { aoEscolher, tipo } = {}) {
+  montar(box, materiais, { aoEscolher, tipo, vazio } = {}) {
     let t = CatalogoAbas.TIPOS.includes(tipo) ? tipo : 'equipamento';
     let cat = '';
     box.innerHTML = `<div class="cat-pick">
@@ -483,7 +483,7 @@ const CatalogoAbas = {
       const lista = materiais.filter((m) => (q ? CatalogoAbas.semAcento(`${m.name} ${m.description || ''}`).includes(q) : m.tipo === t && (!cat || CatalogoAbas.catDe(m) === cat)));
       box.querySelector('.cat-pick-grade').innerHTML = lista.length
         ? lista.map((m) => `<button type="button" class="cat-pick-it" data-cp-mat="${m.id}" title="${esc(m.description || m.name)}"><i class="bi ${matIcone(m)}"></i><span>${esc(m.name)}</span></button>`).join('')
-        : '<div class="cat-pick-vazio">Nada aqui. Se não está no catálogo, preencha os campos abaixo.</div>';
+        : `<div class="cat-pick-vazio">${vazio || 'Nada aqui. Se não está no catálogo, preencha os campos abaixo.'}</div>`;
     };
     box.addEventListener('click', (e) => {
       const tb = e.target.closest('[data-cp-tipo]');
@@ -503,9 +503,9 @@ const CatalogoAbas = {
   // a caixa "Escolher do catálogo" das janelas de cadastro (abre o seletor quando o catálogo chega)
   caixa: (id) => `<details class="cat-pick-box mb-3" open><summary><i class="bi bi-grid-3x3-gap"></i> Escolher do catálogo
       <small class="text-muted fw-normal">preenche o nome, a categoria e como é contado</small></summary><div id="${id}"></div></details>`,
-  ligar(box, aoEscolher) {
+  ligar(box, aoEscolher, opcoes = {}) {
     if (!box) return;
-    API.get('/materials').then((ms) => CatalogoAbas.montar(box, (ms || []).filter((x) => x.active !== false), { aoEscolher }))
+    API.get('/materials').then((ms) => CatalogoAbas.montar(box, (ms || []).filter((x) => x.active !== false), { aoEscolher, ...opcoes }))
       .catch(() => { box.innerHTML = '<div class="text-muted small">Não deu para carregar o catálogo.</div>'; });
   },
 };

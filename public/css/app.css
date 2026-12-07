@@ -5134,3 +5134,18 @@ span.pd-cot-abrir { display: block; }
 .obs-pick-vazio { padding: .5rem .6rem; color: var(--muted); font-size: .875rem; }
 .td-obs .obs-pick-sug { max-height: 240px; }
 .tk-obs { color: var(--primary); font-size: 1rem; }
+
+/* Adicionar item ao chamado (07/12/2026): a dica na página do chamado e a lista "Para pedir" da janela */
+.td-item-dica { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .6rem .8rem; border: 1px dashed var(--border);
+  border-radius: .6rem; color: var(--muted); font-size: .875rem; background: var(--surface-2); }
+.td-item-dica > i { font-size: 1.1rem; color: var(--primary); }
+.td-item-dica > span { flex: 1 1 220px; }
+.ai-tit { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: .35rem; }
+.ai-it { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: .5rem; margin-bottom: .35rem; background: var(--card); }
+.ai-it > i { font-size: 1.15rem; color: var(--primary); }
+.ai-it small { display: block; color: var(--muted); font-size: .75rem; }
+.ai-qtd { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: .45rem; overflow: hidden; }
+.ai-qtd button { border: 0; background: var(--surface-2); color: var(--text); width: 30px; height: 30px; font-weight: 700; }
+.ai-qtd input { width: 52px; height: 30px; border: 0; text-align: center; background: var(--card); color: var(--text); -moz-appearance: textfield; }
+.ai-qtd input::-webkit-outer-spin-button, .ai-qtd input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ai-vazio { color: var(--muted); font-size: .875rem; padding: .5rem 0; }

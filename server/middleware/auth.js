@@ -93,6 +93,10 @@ const canEditTicket = (u, t) => canTriage(u, t) || canWork(u, t)
   || (isRequester(u, t) && t.status === 1 && has(u, 'ticket.create'));
 const canMessage = (u, t) => canViewTicket(u, t);
 const canInternal = (u) => has(u, 'ticket.internal');
+// (07/12/2026) Adicionar item ao pedido do chamado: a TI que atende (triagem, quem resolve, quem cadastra equipamentos
+//   da empresa), enquanto o chamado não foi fechado nem cancelado. O solicitante não: ele pede em Requisição de materiais.
+const canAddItems = (u, t) => !!t && ![6, 7].includes(Number(t.status))
+  && (canTriage(u, t) || canResolve(u, t) || (has(u, 'inventory.manage') && inScope(u, t)));
 
 // Resumo para a tela do chamado (botoes que aparecem)
 function ticketAbilities(u, t) {
@@ -111,6 +115,7 @@ function ticketAbilities(u, t) {
     rating: has(u, 'ticket.rating'),
     estimate: canTriage(u, t) || canWork(u, t),
     watchers: canManageWatchers(u, t),
+    add_items: canAddItems(u, t),
     watchers_remove: canRemoveWatchers(u, t),
     watching: isWatcher(u, t),
   };
@@ -303,6 +308,7 @@ module.exports = {
   canAssign,
   canTake,
   canManageWatchers,
+  canAddItems,
   canRemoveWatchers,
   canWork,
   canStatusAny,
