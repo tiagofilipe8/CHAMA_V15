@@ -515,7 +515,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const nomeAba = aba === 'todos' ? 'Todos' : nomeCat(aba);
     // estrutura de inventário de jogo: uma fileira de ícones (categorias), o nome da categoria escolhida
     // embaixo, os tipos e, no rodapé, quantos itens aparecem de quantos tem
-    box.innerHTML = `<div class="ig-tit">${tit}</div>${abasSitu}
+    // (07/12/2026) uma frase curta embaixo do título dizendo o que é cada inventário (só Ativo e Estoque de T.I.)
+    const subTit = lado === 'ativo'
+      ? 'O que está em uso no local agora: computadores, impressoras, celulares e outros equipamentos do dia a dia.'
+      : daOrcim ? '' : 'O que está guardado no local, pronto para usar quando precisar. Tirar daqui para usar é dar baixa, com o motivo.';
+    box.innerHTML = `<div class="ig-tit">${tit}${subTit ? `<small class="ig-tit-sub">${subTit}</small>` : ''}</div>${abasSitu}
       <div class="ig-abas">
         <div class="ig-abas-l1 ig-icones" role="tablist" aria-label="Categorias">
           <button type="button" role="tab" aria-selected="${aba === 'todos'}" data-aba="todos" class="${aba === 'todos' ? 'on' : ''}" title="Todos" aria-label="Todos"><i class="bi bi-grid-3x3-gap-fill"></i></button>

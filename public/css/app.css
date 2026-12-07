@@ -5453,3 +5453,7 @@ span.pd-cot-abrir { display: block; }
 /* (07/12/2026) Estoque da ORCIM no menu: escolhido em papelão (como o ícone e a aba), nos 3 temas */
 #side-nav .nav-item.cor-orcim.active { background: rgba(201, 160, 106, .26); box-shadow: inset 3px 0 0 #d6a76a; color: #fff; }
 #side-nav .nav-item.cor-orcim.active > i { color: #e8c48f; }
+
+/* inventário (07/12/2026): a frase embaixo dos títulos Ativo e Estoque de T.I. dizendo o que é cada um */
+.ig-tit .ig-tit-sub { flex: 1 0 100%; order: 99; display: block; margin-top: 3px; font-size: .78rem; font-weight: 400; line-height: 1.35;
+  letter-spacing: 0; text-transform: none; color: var(--muted); }
