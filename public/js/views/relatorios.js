@@ -25,6 +25,13 @@ const REL_GRUPOS = [
     ['problemas', 'Maiores problemas de cada posto'],
     ['custos', 'Custo de T.I. e prejuízo por posto', 'valores'],
   ] },
+  // (07/12/2026) as funções novas: o checklist "Antes de abrir", os pedidos incluídos, o reserva e os observadores
+  { id: 'na', titulo: 'Autoatendimento e pedidos junto', icon: 'bi-stars', secoes: [
+    ['antes_abrir', 'Resolvidos sem abrir chamado (Antes de abrir)'],
+    ['incluidos', 'Pedidos incluídos em outros chamados'],
+    ['reserva', 'Manutenções com equipamento reserva'],
+    ['observadores', 'Observadores dos chamados'],
+  ] },
   { id: 'iv', titulo: 'Inventário e Estoque de T.I.', icon: 'bi-hdd-stack', req: 'inventario', secoes: [
     ['inv_ativo', 'Inventário ativo da empresa'],
     ['inv_periodo', 'Custo do inventário no período'],
@@ -533,6 +540,69 @@ const RelDoc = (() => {
   };
 
   // ---- documento ----
+  // ---- (07/12/2026) Autoatendimento e pedidos junto ----
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  const contarPor = (rows, k) => Object.entries((rows || []).reduce((m, x) => { const c = x[k] || '—'; m[c] = (m[c] || 0) + 1; return m; }, {}))
+    .sort((a, b) => b[1] - a[1]).map(([rot, v]) => ({ rot, v }));
+  const etapaManut = (s) => (window.MANUT_ETAPAS && MANUT_ETAPAS[s] ? MANUT_ETAPAS[s][0] : s);
+  const equipTxt = (m) => esc(`${m.equipamento || '—'}${m.asset_tag ? ` (${m.asset_tag})` : ''}`);
+  S.antes_abrir = (d, r, bs) => {
+    const cats = d.aa_categorias || []; const pes = d.aa_pessoas || [];
+    const tot = { resolveu: somar(cats, 'resolveu'), abriu: somar(cats, 'abriu'), pulou: somar(cats, 'pulou') };
+    const usos = tot.resolveu + tot.abriu + tot.pulou;
+    const gestores = pes.filter((p) => p.perfil === 'Gestor');
+    const serie = (res) => Object.fromEntries((d.aa_serie || []).filter((x) => x.resultado === res).map((x) => [String(x.balde).slice(0, 10), Number(x.n) || 0]));
+    return sec('antes_abrir', 'bi-list-check', 'Resolvidos sem abrir chamado (Antes de abrir)',
+      'O checklist "Antes de abrir" das categorias: quem resolveu sozinho (não abriu chamado), quem tentou e abriu, e quem pulou dizendo o motivo.',
+      !usos ? '<p class="rl-vazio">Ninguém passou por um checklist no período. Os checklists são ligados em Cadastros &gt; Categorias.</p>'
+        : kpis([[num(usos), 'vezes que o checklist abriu'], [num(tot.resolveu), `resolveram sozinhos (${pct(tot.resolveu, usos)})`, 'bom'],
+          [num(tot.abriu), 'tentaram e abriram chamado'], [num(tot.pulou), 'pularam, com o motivo', tot.pulou ? 'medio' : ''],
+          [num(somar(gestores, 'resolveu')), 'resolvidos por gestores']])
+        + colunas(bs, [{ nome: 'Resolveram sozinhos', cor: 'var(--rl-c1)', valores: serie('resolveu') }, { nome: 'Abriram chamado', cor: 'var(--rl-c3)', valores: serie('abriu') },
+          { nome: 'Pularam', cor: 'var(--rl-c4)', valores: serie('pulou') }])
+        + `<h3>Por categoria</h3>${tabela([['Categoria'], ['Resolveram sozinhos', 'rl-num'], ['Abriram chamado', 'rl-num'], ['Pularam', 'rl-num'], ['Resolvido sem chamado', 'rl-num']],
+          cats.map((c) => [esc(c.nome), num(c.resolveu), num(c.abriu), num(c.pulou), pct(c.resolveu, c.resolveu + c.abriu + c.pulou)]))}`
+        + `<h3>Quem resolveu sozinho</h3>${tabela([['Pessoa'], ['Perfil'], ['Posto'], ['Resolveu sozinho', 'rl-num'], ['Abriu chamado', 'rl-num'], ['Pulou', 'rl-num']],
+          pes.map((p) => [esc(p.pessoa || '—'), p.perfil === 'Gestor' ? '<b>Gestor</b>' : esc(p.perfil), ondeTxt(p), num(p.resolveu), num(p.abriu), num(p.pulou)]))}`
+        + ((d.aa_passos || []).length ? `<h3>Passos que mais deram "Não consegui"</h3>${barras(d.aa_passos.map((x) => ({ rot: `${x.categoria}: ${x.passo}`, v: x.n })), { cor: 'var(--rl-c4)', max: 10 })}` : '')
+        + ((d.aa_pulos || []).length ? `<h3>Por que pularam</h3>${tabela([['Quando'], ['Pessoa'], ['Posto'], ['Categoria'], ['Motivo'], ['Chamado']],
+          d.aa_pulos.map((x) => [dataHoraBR(x.created_at), esc(x.pessoa || '—'), ondeTxt(x), esc(x.categoria || '—'), esc(x.motivo || '—'), x.ticket_id ? `#${x.ticket_id}` : '—']))}` : ''));
+  };
+  S.incluidos = (d) => {
+    const mat = d.inc_materiais || []; const man = d.inc_manut || []; const add = d.inc_adicionados || [];
+    return sec('incluidos', 'bi-bag-plus', 'Pedidos incluídos em outros chamados',
+      'Materiais e manutenções pedidos dentro de um chamado comum (as chaves "Pode incluir no chamado" das categorias) e os itens que a TI pediu depois, pelo Adicionar item.',
+      kpis([[num(mat.length), 'chamados com materiais na abertura'], [num(somar(mat, 'itens')), 'itens pedidos assim'], [num(man.length), 'manutenções incluídas'],
+        [num(add.length), 'vezes que a TI adicionou itens']])
+      + (mat.length || man.length ? `<div class="rl-2col"><div><h3>Materiais, por categoria</h3>${barras(contarPor(mat, 'categoria'))}</div>
+        <div><h3>Manutenção, por categoria</h3>${barras(contarPor(man, 'categoria'), { cor: 'var(--rl-c2)' })}</div></div>` : '')
+      + (mat.length ? `<h3>Materiais pedidos na abertura</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Posto'], ['Itens']],
+        mat.map((t) => [`#${t.id}`, esc(t.title), esc(t.categoria || '—'), ondeTxt(t), esc(t.lista || '—')]))}` : '')
+      + (man.length ? `<h3>Manutenções incluídas</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Equipamento'], ['Etapa'], ['Reserva']],
+        man.map((m) => [`#${m.ticket_id}`, esc(m.title), esc(m.categoria || '—'), equipTxt(m), esc(etapaManut(m.status)), m.precisa_reserva ? 'Sim' : '—']))}` : '')
+      + (add.length ? `<h3>Itens que a TI adicionou depois</h3>${tabela([['Quando'], ['#'], ['Chamado'], ['Posto'], ['Quem pediu'], ['Itens']],
+        add.map((x) => [dataHoraBR(x.created_at), `#${x.ticket_id}`, esc(x.title), ondeTxt(x), esc(x.tecnico || '—'), esc(x.itens || '—')]))}` : '')
+      + (!mat.length && !man.length && !add.length ? '<p class="rl-vazio">Nada no período.</p>' : ''));
+  };
+  S.reserva = (d) => {
+    const L = d.reserva || []; const tot = (d.reserva_total || [])[0] || {};
+    const abertas = L.filter((m) => !['devolvida', 'sem_conserto', 'cancelada'].includes(m.status));
+    return sec('reserva', 'bi-arrow-left-right', 'Manutenções com equipamento reserva',
+      'Quem pediu manutenção e precisava de um equipamento reserva enquanto o seu estava no conserto (as que ainda estão abertas entram mesmo se pedidas antes do período).',
+      kpis([[num(tot.com_reserva || 0), 'pediram reserva no período'], [num(tot.total || 0), 'manutenções pedidas no período'],
+        [pct(tot.com_reserva || 0, tot.total || 0), 'precisaram de reserva'], [num(abertas.length), 'ainda no conserto', abertas.length ? 'medio' : '']])
+      + tabela([['Pedido em'], ['#'], ['Equipamento'], ['Posto'], ['Etapa']],
+        L.map((m) => [dataBR(m.created_at), m.ticket_id ? `#${m.ticket_id}` : '—', equipTxt(m), ondeTxt(m), esc(etapaManut(m.status))]),
+        { vazio: 'Ninguém pediu equipamento reserva no período.' }));
+  };
+  S.observadores = (d) => {
+    const tot = (d.obs_total || [])[0] || {}; const P = d.obs_pessoas || [];
+    return sec('observadores', 'bi-eye', 'Observadores dos chamados', 'Pessoas marcadas para acompanhar um chamado: recebem os avisos dele e conseguem abri-lo.',
+      kpis([[num(tot.chamados || 0), 'chamados com observador'], [num(tot.marcacoes || 0), 'pessoas marcadas'], [pct(tot.chamados || 0, tot.abertos || 0), 'dos chamados abertos no período']])
+      + tabela([['Pessoa'], ['Perfil'], ['Chamados que acompanhou', 'rl-num']], P.map((p) => [esc(p.pessoa), p.perfil === 'Gestor' ? '<b>Gestor</b>' : esc(p.perfil), num(p.n)]),
+        { vazio: 'Ninguém foi marcado como observador no período.' }));
+  };
+
   function montar(r, ordem, id = {}) {
     const bs = baldes(r.periodo);
     const d = r.dados || {};

@@ -57,7 +57,14 @@ const Exemplo = (() => {
       awaiting_evaluation: false, avaliacao_nota: null, avaliacao_comentario: null, requester_rating: null,
       asset_id: null, asset_name: null, asset_tag: null, asset_nao_aplica: true, asset_pendente: false,
       paused_at: null, pause_reason: null, pause_until: null, closed_by_requester: false, via_whatsapp: false,
-      origem: null, id_externo: null, entregas_pendentes: 0, manutencoes: [], materials: [], attachments: [], watchers: [], watcher_ids: [],
+      origem: null, id_externo: null, entregas_pendentes: 0, manutencoes: [], materials: [], attachments: [],
+      // (07/12/2026) para os tutoriais dos fluxos novos: um observador e o checklist "Antes de abrir" que quem pediu fez
+      watchers: [{ id: '0', name: 'Gestor de exemplo', papel: 'Gestor', location_name: null, added_by_name: pedinte.name, active: true }], watcher_ids: [],
+      antes_de_abrir: { resultado: 'abriu', categoria_nome: 'Impressora ou impressão', user_name: pedinte.name, segundos: 240, passos: [
+        { texto: 'A impressora está ligada? Veja se tem papel na bandeja e se não ficou papel preso.', resposta: 'fiz' },
+        { texto: 'Confira os cabos: o da tomada e o cabo USB ou de rede, bem encaixados.', resposta: 'fiz' },
+        { texto: 'Desligue a impressora, espere 30 segundos e ligue de novo.', resposta: 'fiz' },
+        { texto: 'No computador, cancele os documentos parados na fila e mande imprimir de novo.', resposta: 'nao' }] },
       exemplo: true,
     };
     const equipeVe = equipe();
@@ -68,6 +75,7 @@ const Exemplo = (() => {
       resolve: daEquipe && (pode('ticket.status_any') || (comigo && pode('ticket.work'))),
       needs_approval: !pode('ticket.resolve_direct'), approve: !daEquipe || qual === 'aprovar', cancel: pode('ticket.cancel'),
       internal_notes: daEquipe && pode('ticket.internal'), manager_note: pode('ticket.manager_note'), rating: pode('ticket.rating'), estimate: daEquipe,
+      add_items: daEquipe && status < 6, watchers: false, watchers_remove: false,
     };
     const msg = (id, kind, quem, papel, content, h) => ({ id: String(id), ticket_id: String(ID), user_id: String(quem.id ?? 0), kind, content, new_status: null,
       created_at: horasAtras(h), autor_externo: null, id_externo: null, author_name: quem.name, author_role: papel, author_level: 1,

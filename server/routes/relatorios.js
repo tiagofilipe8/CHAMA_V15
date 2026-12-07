@@ -11,6 +11,10 @@ const { requireAuth, scopeConditions, has, entityIdsOf } = require('../middlewar
 //     - notas dos postos e causas de fechamento: ticket.rating
 //     - valores em dinheiro: inventory.secrets
 //     - inventário e Estoque de T.I.: stock.report
+//   (07/12/2026) Autoatendimento e pedidos junto: o checklist "Antes de abrir" (quem resolveu sem abrir chamado, por
+//     categoria e por pessoa, os passos com "Não consegui" e por que pularam), os pedidos incluídos em outros chamados
+//     (materiais e manutenção na abertura; itens que a TI adicionou depois), as manutenções com equipamento reserva e os
+//     observadores.
 //   Itens da ORCIM (sem empresa) ficam fora, como nas outras telas das empresas.
 // ---------------------------------------------------------------------
 const router = express.Router();
@@ -21,6 +25,7 @@ const SECOES = [
   'req_posto', 'comprados', 'entregues', 'pendentes',
   'estrelas', 'problemas', 'custos',
   'inv_ativo', 'inv_periodo', 'estoque',
+  'antes_abrir', 'incluidos', 'reserva', 'observadores',
 ];
 
 const UN = "(CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)";
@@ -306,6 +311,69 @@ router.get('/', async (req, res) => {
         FROM stock_movements m WHERE m.kind = 'withdraw' AND m.created_at >= $1::date AND m.created_at < ($2::date + 1) ${fM}
         GROUP BY 1 ORDER BY 1`, pM);
     }
+  }
+
+  // ===================== Autoatendimento e pedidos junto (07/12/2026) =====================
+  const PERFIL_U = `CASE WHEN u.role IN ('admin','moderator','technician') THEN 'ORCIM'
+    WHEN u.role = 'admin_local' OR u.client_level >= 2 THEN 'Gestor' WHEN u.id IS NULL THEN '—' ELSE 'Usuário' END`;
+  const CAT_T = 'LEFT JOIN categories sc ON sc.id = t.simple_category_id LEFT JOIN categories c ON c.id = t.category_id';
+  if (querSecao('antes_abrir')) {
+    // o checklist guarda a empresa e o local de quem fez: os filtros valem por eles
+    const pR = []; let fR = '';
+    if (ents !== null) { pR.push(ents); fR += ` AND r.entity_id::text = ANY($${pR.length}::text[])`; }
+    if (entityId) { pR.push(entityId); fR += ` AND r.entity_id = $${pR.length}`; }
+    if (locationId) { pR.push(locationId); fR += ` AND r.location_id = $${pR.length}`; }
+    pR.push(per.de); const rDe = pR.length; pR.push(per.ate); const rAte = pR.length;
+    const W = `r.created_at >= $${rDe}::date AND r.created_at < ($${rAte}::date + 1)${fR}`;
+    const CONTA = `count(*) FILTER (WHERE r.resultado = 'resolveu')::int AS resolveu, count(*) FILTER (WHERE r.resultado = 'abriu')::int AS abriu,
+      count(*) FILTER (WHERE r.resultado = 'pulou')::int AS pulou`;
+    q('aa_categorias', `SELECT COALESCE(c.name, r.categoria_nome, '—') AS nome, ${CONTA}
+      FROM checklist_resultados r LEFT JOIN categories c ON c.id = r.category_id WHERE ${W} GROUP BY 1 ORDER BY resolveu DESC, nome`, pR);
+    q('aa_pessoas', `SELECT u.name AS pessoa, ${PERFIL_U} AS perfil, COALESCE(l.name, 'Sem local') AS posto, e.name AS empresa, ${CONTA}
+      FROM checklist_resultados r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN locations l ON l.id = r.location_id LEFT JOIN entities e ON e.id = r.entity_id
+      WHERE ${W} GROUP BY u.id, u.name, u.role, u.client_level, l.name, e.name ORDER BY resolveu DESC, pessoa LIMIT 150`, pR);
+    q('aa_serie', `SELECT ${balde('r.created_at')} AS balde, r.resultado, count(*)::int AS n FROM checklist_resultados r WHERE ${W} GROUP BY 1, 2`, pR);
+    q('aa_passos', `SELECT COALESCE(r.categoria_nome, '—') AS categoria, p->>'texto' AS passo, count(*)::int AS n
+      FROM checklist_resultados r CROSS JOIN LATERAL jsonb_array_elements(r.passos) p
+      WHERE p->>'resposta' = 'nao' AND ${W} GROUP BY 1, 2 ORDER BY n DESC, 1 LIMIT 12`, pR);
+    q('aa_pulos', `SELECT r.created_at, u.name AS pessoa, COALESCE(l.name, 'Sem local') AS posto, e.name AS empresa, r.categoria_nome AS categoria, r.motivo, r.ticket_id
+      FROM checklist_resultados r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN locations l ON l.id = r.location_id LEFT JOIN entities e ON e.id = r.entity_id
+      WHERE r.resultado = 'pulou' AND ${W} ORDER BY r.created_at DESC LIMIT 40`, pR);
+  }
+  if (querSecao('incluidos')) {
+    // materiais pedidos na abertura de um chamado comum: a lista entra na descrição ("Requisição de materiais:")
+    q('inc_materiais', `SELECT t.id, t.title, t.created_at, e.name AS empresa, ${POSTO_T} AS posto, COALESCE(sc.name, c.name) AS categoria,
+        (SELECT COALESCE(sum(tm.quantity), 0)::int FROM ticket_materials tm WHERE tm.ticket_id = t.id) AS itens,
+        (SELECT string_agg(tm.quantity || '× ' || tm.name, ', ' ORDER BY tm.id) FROM ticket_materials tm WHERE tm.ticket_id = t.id) AS lista
+      FROM tickets t ${JOIN_T} ${CAT_T}
+      WHERE t.status <> 7 AND ${noPeriodo('t.created_at')} ${fT} AND NOT COALESCE(sc.is_material, c.is_material, FALSE)
+        AND position(E'\\n\\nRequisição de materiais:' IN COALESCE(t.description, '')) > 0
+      ORDER BY t.created_at DESC LIMIT 300`, pT);
+    q('inc_manut', `SELECT m.id, t.id AS ticket_id, t.title, m.created_at, m.status, m.precisa_reserva, e.name AS empresa, ${POSTO_T} AS posto,
+        COALESCE(sc.name, c.name) AS categoria, a.name AS equipamento, a.asset_tag
+      FROM manutencoes m JOIN tickets t ON t.id = m.ticket_id ${JOIN_T} ${CAT_T} JOIN assets a ON a.id = m.asset_id
+      WHERE ${noPeriodo('m.created_at')} ${fT} AND NOT COALESCE(sc.is_manutencao, c.is_manutencao, FALSE)
+      ORDER BY m.created_at DESC LIMIT 300`, pT);
+    q('inc_adicionados', `SELECT h.created_at, t.id AS ticket_id, t.title, e.name AS empresa, ${POSTO_T} AS posto, u.name AS tecnico, h.new_value AS itens
+      FROM ticket_history h JOIN tickets t ON t.id = h.ticket_id ${JOIN_T} LEFT JOIN users u ON u.id = h.user_id
+      WHERE h.action = 'materials_added' AND ${noPeriodo('h.created_at')} ${fT}
+      ORDER BY h.created_at DESC LIMIT 300`, pT);
+  }
+  if (querSecao('reserva')) {
+    q('reserva', `SELECT m.id, m.ticket_id, m.created_at, m.status, e.name AS empresa, ${POSTO_T} AS posto, a.name AS equipamento, a.asset_tag
+      FROM manutencoes m JOIN tickets t ON t.id = m.ticket_id ${JOIN_T} JOIN assets a ON a.id = m.asset_id
+      WHERE m.precisa_reserva AND (${noPeriodo('m.created_at')} OR m.status NOT IN ('devolvida','sem_conserto','cancelada')) ${fT}
+      ORDER BY m.created_at DESC LIMIT 300`, pT);
+    q('reserva_total', `SELECT count(*)::int AS total, count(*) FILTER (WHERE m.precisa_reserva)::int AS com_reserva
+      FROM manutencoes m JOIN tickets t ON t.id = m.ticket_id WHERE m.status <> 'cancelada' AND ${noPeriodo('m.created_at')} ${fT}`, pT);
+  }
+  if (querSecao('observadores')) {
+    q('obs_total', `SELECT count(DISTINCT w.ticket_id)::int AS chamados, count(*)::int AS marcacoes,
+        (SELECT count(*)::int FROM tickets t WHERE t.status <> 7 AND ${noPeriodo('t.created_at')} ${fT}) AS abertos
+      FROM ticket_watchers w JOIN tickets t ON t.id = w.ticket_id WHERE ${noPeriodo('w.created_at')} ${fT}`, pT);
+    q('obs_pessoas', `SELECT u.name AS pessoa, ${PERFIL_U} AS perfil, count(*)::int AS n
+      FROM ticket_watchers w JOIN tickets t ON t.id = w.ticket_id JOIN users u ON u.id = w.user_id
+      WHERE ${noPeriodo('w.created_at')} ${fT} GROUP BY u.id, u.name, u.role, u.client_level ORDER BY n DESC, pessoa LIMIT 30`, pT);
   }
 
   try {

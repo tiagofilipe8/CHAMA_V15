@@ -138,7 +138,7 @@ Views.ticketDetail = function ticketDetail(id) {
     const obsLista = t.watchers || [];
     const ehEu = (w) => String(w.id) === String(user.id);
     const podeTirarObs = (w) => ehEu(w) || can.watchers_remove || String(w.added_by || '') === String(user.id);
-    const obsCard = t.exemplo ? '' : `
+    const obsCard = `
       <div class="card panel-card mb-3 td-obs">
         <div class="card-header d-flex align-items-center gap-2">
           <span class="flex-grow-1"><i class="bi bi-eye me-1"></i> Observadores <span class="badge text-bg-secondary">${obsLista.length}</span></span>
@@ -332,7 +332,7 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
               ${can.add_items && !t.exemplo ? '<button type="button" class="btn btn-sm btn-outline-primary py-0 td-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>' : ''}</div>
             <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'inventory.secrets'), locais: [] })).join('')}</div>
-          </div>` : can.add_items && !t.exemplo ? `
+          </div>` : can.add_items ? `
           <div class="td-item-dica mb-3">
             <i class="bi bi-box-seam"></i>
             <span>Precisa de uma peça ou item para resolver? Peça aqui: entra no pedido deste chamado e o solicitante acompanha em Meus pedidos.</span>

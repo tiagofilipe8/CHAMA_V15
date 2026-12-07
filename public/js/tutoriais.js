@@ -5,6 +5,8 @@
 //   tem chamado), o balão explica do mesmo jeito.
 // (03/12/2026) Mais passos e mais processos. Quando o tutorial precisa de um chamado (ou de uma rota) e a pessoa não
 //   tem nenhum que sirva, entra um exemplo de mentira só na tela dela (exemplo.js); nada é salvo e ele some ao sair.
+// (07/12/2026) Fluxos novos: Antes de abrir (checklist), incluir pedido no mesmo chamado, observadores, cargo, equipamento
+//   reserva, Adicionar item, o que a pessoa tentou, catálogo em 3 abas, chamados sem data, chaves e checklist das categorias.
 // ---------------------------------------------------------------
 (() => {
   //   passos pode ser uma função: monta na hora, conforme o perfil de quem vê
@@ -78,7 +80,7 @@
   def('feedback-teste', [
     { ir: '#/feedback', alvo: ['.fb-testes-card', '#fb-teste-novo'], titulo: 'Os testes', texto: 'Em <b>Testes</b> ficam os testes do sistema: os que estão acontecendo, os próximos e os encerrados, com quantos feedbacks cada um recebeu.' },
     { alvo: '#fb-teste-novo', titulo: 'Novo teste', texto: '<b>Novo teste</b>: o nome, o dia em que começa, o dia em que termina e o que testar (aparece no aviso do dia).' },
-    { alvo: '#nav-feedback', titulo: 'No menu', texto: 'Enquanto o teste dura, o nome e as datas dele aparecem aqui no menu para todos, com o dia do teste (ex.: dia 2 de 5).', antes: () => { if (window.matchMedia('(max-width: 992px)').matches) document.body.classList.add('sidebar-open'); } },
+    { alvo: '#nav-feedback', titulo: 'No menu', texto: 'O menu de feedback só aparece enquanto o teste dura, com o nome e as datas dele (ex.: dia 2 de 5). Quando o teste acaba, ele some para todos; só o administrador mestre continua vendo.', antes: () => { if (window.matchMedia('(max-width: 992px)').matches) document.body.classList.add('sidebar-open'); } },
     { alvo: ['#fb-form', '.fb-intro'], titulo: 'O aviso do dia', texto: 'Em cada aparelho, uma vez por dia, abre um aviso do teste com o caminho para mandar feedback e o <b>?</b> de cada menu. Cada feedback guarda em qual teste foi escrito; o relatório em PDF filtra por teste.', antes: () => document.body.classList.remove('sidebar-open') },
   ]);
 
@@ -104,13 +106,38 @@
   // ---------- Abrir chamado ----------
   def('chamado-abrir', [
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
-    { alvo: '#nt-contato', titulo: 'Seu nome e WhatsApp', texto: 'Os dois são opcionais. Com o WhatsApp com DDD, o técnico fala com você direto, sem precisar ligar para o local.' },
-    { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
+    { alvo: '#nt-contato', titulo: 'Seu nome, cargo e WhatsApp', texto: 'Os três são opcionais e ficam salvos neste aparelho. Com o WhatsApp com DDD, o técnico fala com você direto; o cargo (gerente, caixa, frentista...) ajuda ele a saber com quem está falando.' },
+    { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
+    { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.' },
     { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
     { alvo: ['#nt-pick-photo', '#nt-pick-files'], titulo: 'Foto ajuda muito', texto: 'Uma foto da tela com erro ou do equipamento já adianta o atendimento.' },
     { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b> (não dá para trabalhar ou vender). A TI atende primeiro o que está parado: use Operação parada só quando for mesmo.' },
     { alvo: '#nt-step-5', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe. O calendário mostra os dias mais cheios da TI.' },
+    { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A equipe de TI recebe na hora e você recebe o número do chamado. Acompanhe em <b>Meus chamados</b>: cada novidade acende o sininho.' },
+  ]);
+  // (07/12/2026) o checklist "Antes de abrir" da categoria
+  def('chamado-antes', [
+    { ir: '#/new', antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Antes de abrir, tente isto', texto: 'Em algumas categorias (ex.: Internet ou rede, Impressora), ao escolher abre um checklist com coisas fáceis: apertar os cabos, ver as luzes do equipamento, reiniciar. Muitas vezes resolve em poucos minutos.' },
+    { alvo: '#nt-cat-box', titulo: 'Fiz ou Não consegui', texto: 'Marque cada passo. Passo com espera tem a contagem (ex.: depois de reiniciar o modem). O botão de abrir o chamado só libera depois de responder todos.' },
+    { alvo: '#nt-cat-box', titulo: 'Resolveu?', texto: '<b>Resolveu!</b> fecha sem abrir chamado. Se não resolveu, <b>Tentei tudo, abrir o chamado</b>: o técnico já vê o que você tentou e não precisa perguntar de novo.' },
+    { alvo: '#nt-cat-box', titulo: 'Não dá para tentar agora', texto: 'Se não dá (ex.: o caixa parou e a loja está cheia), <b>Não dá para tentar agora</b> e diga o motivo: o chamado abre e o técnico vê o motivo. O <b>X</b> volta para escolher outra categoria.' },
+  ]);
+  // (07/12/2026) incluir pedido de materiais ou manutenção numa categoria comum
+  const escolherJunto = () => {
+    if (document.getElementById('nt-extra')) return;
+    const b = [...document.querySelectorAll('#nt-cat-box .nt-simple')].find((x) => /Funcionário novo/i.test(x.textContent));
+    if (b) b.click();
+  };
+  def('chamado-incluir', [
+    { ir: '#/new', antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Categorias que deixam incluir', texto: 'Algumas categorias deixam pedir junto, no mesmo chamado, <b>materiais</b> (ex.: o computador e o mouse do funcionário novo, o toner da impressora) ou a <b>manutenção</b> de um equipamento (ex.: a impressora que não liga).' },
+    { antes: escolherJunto, alvo: ['#nt-extra', '#nt-cat-box'], titulo: 'Logo abaixo da categoria', texto: '<b>Incluir pedido de materiais</b> abre o catálogo (3 abas) para escolher os itens e a quantidade. <b>Incluir manutenção de equipamento</b> escolhe o equipamento pela etiqueta.' },
+    { alvo: ['#nt-extra', '#nt-cat-box'], titulo: 'Tudo no mesmo chamado', texto: 'Os itens seguem pelo pedido (Meus pedidos, rota e entrega) e a manutenção abre junto. Na manutenção, marque se precisa de um <b>equipamento reserva</b> enquanto o seu está no conserto. Para tirar, <b>Tirar</b>.' },
+  ]);
+  // (07/12/2026) observadores ao abrir
+  def('chamado-observador', [
+    { ir: '#/new', alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Digite o nome de um colega, do gestor ou de alguém da ORCIM e escolha na lista. Dá para marcar mais de um.' },
+    { alvo: '#nt-obs-box', titulo: 'O que a pessoa recebe', texto: 'Os mesmos avisos de quem abriu (mensagens, técnico, situação), e o chamado aparece em <b>Meus chamados</b> dela com um olho. Depois de aberto, o cartão <b>Observadores</b> do chamado mostra quem acompanha.' },
   ]);
   def('chamado-depois', [
     { ir: listaEx(meus), alvo: ['#tickets-body [data-id]', '#tickets-body'], titulo: 'O seu chamado', texto: 'Depois de enviar, ele aparece aqui como <b>Novo</b>. Clique para abrir.' },
@@ -120,13 +147,15 @@
   ]);
   def('chamado-material', [
     { ir: '#/new', antes: escolherEmpresa, alvo: '.nt-cat-mat', titulo: 'Requisição de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Requisição de materiais</b>.' },
-    { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>: a TI avalia.' },
+    { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: ['.nt-mat-tipos', '#nt-mat-box'], titulo: 'Três abas', texto: '<b>Equipamentos</b>, <b>Periféricos</b> e <b>Consumíveis</b>, cada uma com as suas categorias (mouse, teclado, cabos, toner, papel...). A aba escolhida fica lembrada. A busca procura nas 3.' },
+    { alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>: a TI avalia.' },
     { alvo: '#nt-desc', titulo: 'Observação', texto: 'Opcional: modelo, cor, para quem é... O texto vai junto do pedido.' },
     { alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
   ]);
   def('chamado-manutencao', [
     { ir: '#/new', antes: escolherEmpresa, alvo: '.nt-cat-manut', titulo: 'Solicitar manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Solicitar manutenção</b>.' },
     { antes: abrirSe('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em Requisição de materiais.' },
+    { alvo: ['.nt-reserva', '#nt-manut-box'], titulo: 'Precisa de um reserva?', texto: 'Se não dá para ficar sem o equipamento (ex.: o computador do caixa), marque <b>Sim, preciso de um reserva</b>: a TI leva um parecido para você usar enquanto o seu está no conserto.' },
     { alvo: '#nt-desc', titulo: 'O que está acontecendo', texto: 'Tela quebrada, não liga, precisa de revisão... Se puder, mande uma foto.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A TI busca o equipamento numa rota, conserta e devolve. Você acompanha em <b>Meus pedidos › Pedidos de manutenção</b>: a buscar, retirado, em conserto, pronto, voltando e devolvido.' },
   ]);
@@ -140,6 +169,11 @@
     { ir: listaEx(meus), alvo: '#tickets-body', titulo: 'Os seus chamados', texto: 'Cada um com a situação: Novo, Atribuído, Em andamento, Em pausa, Resolvido ou Fechado. O sininho no menu acende quando algum muda.' },
     { alvo: '[data-view="calendar"]', titulo: 'Calendário', texto: 'Os chamados pelo dia em que você precisa. O sininho marca o que mudou desde a última vez.' },
     { alvo: '#tb-toggle', titulo: 'Filtros', texto: 'Por situação, urgência e local.' },
+  ]);
+  // (07/12/2026) observador: os chamados que eu acompanho
+  def('meus-observar', [
+    { ir: listaEx(meus), alvo: '#tickets-body', titulo: 'Os que você acompanha', texto: 'Quando alguém marca você como <b>observador</b>, o chamado aparece aqui em <b>Meus chamados</b> com um olho e você recebe os avisos dele (mensagens, técnico, situação).' },
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.resp-card'], titulo: 'Sair', texto: 'No cartão <b>Observadores</b> do chamado, <b>Sair</b> para de receber os avisos. Quem só via o chamado por ser observador deixa de vê-lo.' },
   ]);
   def('meus-conversa', [
     { ir: listaEx(meus, 'comigo'), alvo: '#tickets-body', titulo: 'Abra o chamado', texto: 'Clique no chamado para ver a conversa com a TI.' },
@@ -218,6 +252,19 @@
     { alvo: ['#act-pause', '.resp-card'], titulo: 'Pausar', texto: '<b>Pausar</b> quando depende de peça, fornecedor, de quem abriu ou de uma visita: diga o motivo e até quando. Em pausa não conta no Score de urgência.' },
     { alvo: ['#act-resolve', '.resp-card'], titulo: 'Fechar', texto: 'Quando terminar, <b>Fechar chamado</b> com o que foi feito e a causa.' },
   ]);
+  // (07/12/2026) observadores, o que a pessoa tentou antes de abrir e Adicionar item
+  def('tickets-observadores', [
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.resp-card'], titulo: 'Observadores', texto: 'Quem foi marcado para acompanhar: recebe os mesmos avisos de quem abriu e consegue abrir o chamado. Mostra quem marcou cada um.' },
+    { alvo: ['.td-obs', '.resp-card'], titulo: 'Marcar e tirar', texto: '<b>Marcar</b> busca pelo nome (pessoas da empresa e a equipe da ORCIM). Tiram: quem abriu, quem marcou e quem vê os chamados da empresa; a própria pessoa pode <b>Sair</b>.' },
+  ]);
+  def('tickets-antes', [
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-antes', '.conversa-card'], titulo: 'O que já tentaram', texto: 'Se a categoria tem o checklist <b>Antes de abrir</b>, este cartão mostra cada passo: ✓ fez, ✗ não conseguiu. Não precisa perguntar se já reiniciou.', falta: 'O cartão aparece nos chamados de categorias com o checklist ligado.' },
+    { alvo: ['.td-antes', '.conversa-card'], titulo: 'E se pulou', texto: 'Se a pessoa disse que não dava para tentar, o cartão fica amarelo com o motivo (ex.: o caixa parou e a loja está cheia).' },
+  ]);
+  def('tickets-item', [
+    { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: ['.td-add-item', '.resp-card'], titulo: 'Adicionar item', texto: 'Viu que o problema precisa de uma peça? <b>Adicionar item</b> abre o catálogo (3 abas): escolha os itens e a quantidade.' },
+    { alvo: ['.td-add-item', '.resp-card'], titulo: 'Segue pelo pedido', texto: 'O item entra no pedido deste chamado (Pedidos, rota e entrega) e quem abriu é avisado em Meus pedidos. Serve também para mandar o <b>equipamento reserva</b> de uma manutenção.' },
+  ]);
   def('tickets-vistas', [
     { ir: listaEx('#/tickets'), alvo: '[data-view="list"]', titulo: 'Lista', texto: 'Uma linha por chamado, para achar rápido.' },
     { alvo: '[data-view="board"]', titulo: 'Quadro', texto: 'Uma coluna por situação. Arraste o cartão para outra coluna para mudar o chamado (no celular, segure antes de arrastar).' },
@@ -232,6 +279,7 @@
   def('tickets-calendario', [
     { ir: '#/tickets', antes: clicar('[data-view="calendar"]'), alvo: '#tickets-body', titulo: 'Calendário', texto: 'Cada dia com as bolinhas da urgência dos chamados.' },
     { alvo: ['#tickets-body select', '#tickets-body'], titulo: 'Por posto', texto: 'Escolha o posto na lista da direita: aparecem a chave (manutenção), a caixinha (entregas), os chamados abertos e o fogo do score.' },
+    { alvo: ['.tcal-semdata', '#tickets-body'], titulo: 'Sem data', texto: 'Ao lado do calendário, os chamados sem a data escolhida (ex.: sem "Precisa até"), do mais urgente para o menos. Clique para abrir.', falta: 'A coluna aparece quando tem chamado sem a data escolhida.' },
   ]);
   def('equipe-ver', [
     { ir: '#/team-tickets', alvo: ['#tickets-body', '#view'], titulo: 'Chamados da equipe', texto: 'O que as pessoas da sua equipe abriram, para acompanhar.' },
@@ -328,7 +376,7 @@
   ]);
   def('inv-novo', [
     { ir: telaEx('item', INV), antes: fecharFicha, alvo: ['#ig-lado', '#ig-locais'], titulo: 'Escolha o local', texto: 'Ou a pessoa que vai ficar com o item.' },
-    { alvo: '#ig-novo-bt', titulo: 'Novo item', texto: 'Já vem com o local (ou a pessoa) escolhido. Equipamento pede os campos técnicos da categoria; o item tem sempre um local ou uma pessoa.' },
+    { alvo: '#ig-novo-bt', titulo: 'Novo item', texto: 'Já vem com o local (ou a pessoa) escolhido. No topo, <b>Escolher do catálogo</b> (3 abas) preenche o nome, a categoria e como é contado. Equipamento pede os campos técnicos da categoria.' },
   ]);
 
   // ---------- Pedidos ----------
@@ -354,7 +402,7 @@
 
   // ---------- Estoque da ORCIM ----------
   def('orcim-registrar2', [
-    { ir: telaEx('orcim', ORC), alvo: '#ig-novo-bt', titulo: 'Registrar item', texto: 'Cadastra um item no Estoque da ORCIM, livre para os postos.' },
+    { ir: telaEx('orcim', ORC), alvo: '#ig-novo-bt', titulo: 'Registrar item', texto: 'Cadastra um item no Estoque da ORCIM, livre para os postos. <b>Escolher do catálogo</b> (3 abas: equipamentos, periféricos e consumíveis) já preenche o nome e a categoria.' },
   ]);
   def('orcim-enviar2', [
     { ir: telaEx('orcim', ORC), antes: () => { fecharFicha(); clicar('[data-orcaba="livre"]')(); }, alvo: ['#ig-estoque .ig-grade', '#ig-estoque'], titulo: 'Os itens livres', texto: 'Na aba <b>Livre</b>, o que a ORCIM tem.' },
@@ -394,6 +442,13 @@
     { alvo: ['#rl-ent', '#rl-posto'], titulo: 'Empresa e local', texto: 'Tudo ou só uma empresa ou local.' },
     { alvo: '#rl-ver', titulo: 'Prévia', texto: 'Veja antes de baixar.' },
     { alvo: '#rl-pdf', titulo: 'Baixar PDF', texto: 'O relatório pronto para mandar ou imprimir.' },
+  ]);
+  // (07/12/2026) o grupo "Autoatendimento e pedidos junto" do relatório
+  def('rel-autoatendimento', [
+    { ir: '#/relatorios', alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Autoatendimento e pedidos junto', texto: 'Marque este grupo para o relatório trazer as funções novas.' },
+    { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Resolvidos sem abrir chamado', texto: 'Quantas vezes o checklist <b>Antes de abrir</b> resolveu sozinho, por categoria e por pessoa (gestores destacados), os passos que mais deram "Não consegui" e por que pularam.' },
+    { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'E os outros', texto: 'Os pedidos incluídos em outros chamados (materiais, manutenção e o que a TI adicionou depois), as manutenções com <b>equipamento reserva</b> e os <b>observadores</b>.' },
+    { alvo: '#rl-ver', titulo: 'Prévia', texto: 'Veja na tela e baixe o PDF.' },
   ]);
   def('chat-conversar', [
     { ir: '#/chat', alvo: '#view', titulo: 'Conversas', texto: 'Mande mensagem para uma pessoa ou um grupo da equipe.' },
@@ -446,7 +501,15 @@
   ]);
   def('cat-criar', [
     { ir: '#/admin/categories', alvo: '#op-chips', titulo: 'Perfis de opções', texto: 'Cada empresa usa um perfil com as categorias do Abrir chamado.' },
-    { alvo: ['#cat-tabs', '#cat-tab-body'], titulo: 'Categorias e opções', texto: 'As categorias e as opções de cada uma.' },
+    { alvo: ['#cat-tabs', '#cat-tab-body'], titulo: 'Categorias e opções', texto: 'As categorias e as opções de cada uma. No perfil Padrão a lista não muda; as chaves "Pode incluir no chamado" e o checklist "Antes de abrir" funcionam em qualquer perfil.' },
+  ]);
+  def('cat-incluir', [
+    { ir: '#/admin/categories', alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Pode incluir no chamado', texto: 'Duas chaves por categoria: <b>Pedido de materiais</b> e <b>Manutenção</b>. Ligadas, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.' },
+    { alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Quando ligar', texto: 'Ligue onde quem abre já sabe do que precisa (o toner da impressora, o kit do funcionário novo, o nobreak para o conserto). Onde só a TI decide depois de olhar, deixe desligado: o técnico usa <b>Adicionar item</b> no chamado.' },
+  ]);
+  def('cat-checklist', [
+    { ir: '#/admin/categories', alvo: ['.cat-antes', '#cat-tab-body'], titulo: 'Antes de abrir', texto: 'O botão de checklist de cada categoria monta os passos fáceis que a pessoa tenta antes de abrir (com foto e espera, se precisar) e o tempo mínimo com o pop-up aberto.' },
+    { alvo: ['.cat-antes-cel', '#cat-tab-body'], titulo: 'Ligar e acompanhar', texto: 'A coluna <b>Antes de abrir</b> mostra se está ligado e, nos últimos 30 dias, quantos resolveram sozinhos, abriram chamado ou pularam. <b>Ver como fica</b> mostra o pop-up sem gravar nada.' },
   ]);
   def('perfis-ajustar', [
     { ir: '#/admin/roles', alvo: ['#view table', '#view'], titulo: 'As permissões', texto: 'Marque o que cada perfil pode ver e fazer.' },

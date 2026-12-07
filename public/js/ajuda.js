@@ -8,6 +8,9 @@
 //   (03/12/2026) Mais processos: depois de abrir, encerrar e reabrir; triagem, conversa e nota interna, situação e
 //   pausa, pedidos do SGO; os chamados de cada parada da rota e reagendar; situação dos feedbacks; CNPJ e usuário do
 //   local; conferir o SGO. Sem um chamado ou uma rota para mostrar, o tutorial usa um exemplo só na tela da pessoa.
+//   (07/12/2026) Fluxos novos: checklist "Antes de abrir", incluir pedido de materiais ou manutenção no mesmo chamado,
+//   observadores, cargo de quem pede, equipamento reserva, Adicionar item, catálogo em 3 abas, chamados sem data ao
+//   lado do calendário, as chaves e o checklist das categorias e o relatório de quem resolveu sem abrir chamado.
 // ---------------------------------------------------------------
 const Ajuda = (() => {
   // chave: o endereço do menu sem o "?..." (ou um nome especial: abrir-chamado, meus-chamados)
@@ -18,13 +21,16 @@ const Ajuda = (() => {
       ['feedback-ler', 'Ler os feedbacks', 'Tudo o que mandaram, com a versão do sistema (só o administrador mestre).', 'mestre'],
       ['feedback-situacao', 'Marcar lido, em análise, implementado ou recusado', 'Organizar os feedbacks e ligar ou desligar o menu.', 'mestre'],
       ['feedback-relatorio', 'Exportar o relatório em PDF', 'Por período e versão, separado pelo que foi implementado, está em análise, ainda não foi e foi recusado.', 'mestre'],
-      ['feedback-teste', 'Criar um teste', 'O nome e os dias do teste: aparece no menu e num aviso por dia.', 'mestre'],
+      ['feedback-teste', 'Criar um teste', 'O nome e os dias do teste: o menu só aparece nesses dias, com o nome e as datas.', 'mestre'],
     ],
     'abrir-chamado': [
-      ['chamado-abrir', 'Abrir um chamado', 'O local, seu nome e WhatsApp (opcionais), o assunto, descrever o que você precisa e enviar.'],
+      ['chamado-abrir', 'Abrir um chamado', 'O local, seu nome, cargo e WhatsApp (opcionais), o assunto, descrever o que você precisa e enviar.'],
+      ['chamado-antes', 'Tentar resolver antes de abrir', 'Em algumas categorias aparece um checklist rápido: se resolver, nem precisa abrir o chamado.'],
+      ['chamado-incluir', 'Incluir um pedido no mesmo chamado', 'Em algumas categorias (ex.: Funcionário novo) dá para pedir materiais ou manutenção junto.'],
+      ['chamado-observador', 'Marcar quem mais vai acompanhar', 'Um colega, o gestor ou alguém da ORCIM recebe os avisos do chamado.'],
       ['chamado-depois', 'O que acontece depois de enviar', 'As etapas do chamado, a conversa e o encerrar.'],
-      ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens para o local do chamado.'],
-      ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta e pedir o conserto.'],
+      ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens: o catálogo em 3 abas (equipamentos, periféricos e consumíveis).'],
+      ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta, pedir o conserto e, se precisar, um equipamento reserva.'],
       ['chamado-anexos', 'Mandar foto ou arquivo', 'Tirar a foto do problema ou anexar um arquivo.'],
     ],
     'meus-chamados': [
@@ -33,6 +39,7 @@ const Ajuda = (() => {
       ['meus-avaliar', 'Aprovar a solução', 'Conferir o que a TI fez e aprovar ou reprovar.'],
       ['meus-encerrar', 'Encerrar: resolvi ou não preciso mais', 'Avisar a TI para não ir à toa, com o motivo.'],
       ['meus-reabrir', 'Reabrir um chamado', 'O problema voltou depois de fechado (até 3 dias).'],
+      ['meus-observar', 'Chamados que você acompanha', 'Quando alguém marca você como observador: o olho na lista, os avisos e o Sair.'],
     ],
     '#/meus-pedidos': [
       ['pedidos-acompanhar', 'Acompanhar um pedido de material', 'Ver se já foi separado, quando sai na rota e quando chega.'],
@@ -51,8 +58,11 @@ const Ajuda = (() => {
       ['tickets-conversa', 'Conversar, chamar no WhatsApp e nota interna', 'Falar com quem abriu (no chamado ou no WhatsApp que ela deixou) ou só com a equipe.', 'equipe'],
       ['tickets-situacao', 'Mudar a situação e pausar', 'Em andamento, em pausa com motivo e fechar.', 'ticket.work'],
       ['tickets-sgo', 'Pedidos que vêm do SGO', 'O selo, quem pediu e o chamado perdido (sem local).', 'equipe'],
+      ['tickets-observadores', 'Observadores do chamado', 'Quem acompanha o chamado, marcar mais gente e tirar.'],
+      ['tickets-antes', 'Ver o que a pessoa tentou antes de abrir', 'O checklist que ela respondeu (ou o motivo de pular).', 'equipe'],
+      ['tickets-item', 'Pedir uma peça dentro do chamado', 'O Adicionar item: a peça (ou o equipamento reserva) entra no pedido do mesmo chamado.', 'equipe'],
       ['tickets-vistas', 'Trocar a vista', 'Lista, quadro ou calendário de necessidade.'],
-      ['tickets-calendario', 'Usar o calendário por posto', 'Filtrar o calendário e ver entregas e manutenções de cada posto.'],
+      ['tickets-calendario', 'Usar o calendário por posto', 'Filtrar por posto, ver entregas e manutenções e os chamados sem data, ao lado.'],
     ],
     '#/team-tickets': [
       ['equipe-ver', 'Ver os chamados da equipe', 'Acompanhar o que a sua equipe abriu.'],
@@ -84,7 +94,7 @@ const Ajuda = (() => {
       ['inv-baixa', 'Tirar um item do estoque', 'Arrastar para o Ativo ou dar baixa pela ficha, dizendo o motivo.', 'stock.withdraw'],
       ['inv-etiqueta', 'Preencher a etiqueta da ORCIM', 'Quando o item ainda não tem a etiqueta colada.', 'inventory.manage'],
       ['inv-manutencao', 'Pedir manutenção de um item', 'Abrir o chamado de conserto a partir do item.'],
-      ['inv-novo', 'Cadastrar um item novo', 'O botão Novo item já vem com o local escolhido.', 'inventory.manage'],
+      ['inv-novo', 'Cadastrar um item novo', 'O botão Novo item já vem com o local escolhido; "Escolher do catálogo" preenche o nome e a categoria.', 'inventory.manage'],
     ],
     '#/pedidos': [
       ['pedidos-lista', 'Ler a lista de pedidos', 'Cada chamado numa linha: abra para ver os itens.'],
@@ -94,7 +104,7 @@ const Ajuda = (() => {
       ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.', 'equipe'],
     ],
     '#/inventario-teste/orcim': [
-      ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo.'],
+      ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo, com o catálogo em 3 abas.'],
       ['orcim-enviar2', 'Mandar um item para um posto (sem chamado)', 'Arrastar para o local na lista. Para um chamado, Separar no pedido.'],
       ['orcim-separado2', 'Ver a situação de cada item', 'Todos, Livre, Separado, Em conserto e Chegando; o selo no item diz a situação.'],
     ],
@@ -111,6 +121,7 @@ const Ajuda = (() => {
     ],
     '#/relatorios': [
       ['rel-pdf', 'Gerar um relatório em PDF', 'Escolher o período e baixar.'],
+      ['rel-autoatendimento', 'Ver quem resolveu sem abrir chamado', 'O Antes de abrir, os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.'],
     ],
     '#/chat': [
       ['chat-conversar', 'Conversar com a equipe', 'Mandar mensagem para uma pessoa ou um grupo.'],
@@ -134,6 +145,8 @@ const Ajuda = (() => {
     ],
     '#/admin/categories': [
       ['cat-criar', 'Criar uma categoria de chamado', 'E as opções que aparecem ao abrir o chamado.'],
+      ['cat-incluir', 'Ligar pedido de materiais e manutenção', 'As chaves "Pode incluir no chamado" de cada categoria.'],
+      ['cat-checklist', 'Montar o checklist Antes de abrir', 'Os passos fáceis que a pessoa tenta antes de abrir o chamado.'],
     ],
     '#/admin/roles': [
       ['perfis-ajustar', 'Ajustar as permissões de um perfil', 'O que cada perfil pode ver e fazer.'],
