@@ -107,13 +107,13 @@
   def('chamado-abrir', [
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
     { alvo: '#nt-contato', titulo: 'Seu nome, cargo e WhatsApp', texto: 'Os três são opcionais e ficam salvos neste aparelho. Com o WhatsApp com DDD, o técnico fala com você direto; o cargo (gerente, caixa, frentista...) ajuda ele a saber com quem está falando.' },
+    { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
     { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
     { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.' },
     { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
     { alvo: ['#nt-pick-photo', '#nt-pick-files'], titulo: 'Foto ajuda muito', texto: 'Uma foto da tela com erro ou do equipamento já adianta o atendimento.' },
     { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b> (não dá para trabalhar ou vender). A TI atende primeiro o que está parado: use Operação parada só quando for mesmo.' },
     { alvo: '#nt-step-5', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe. O calendário mostra os dias mais cheios da TI.' },
-    { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A equipe de TI recebe na hora e você recebe o número do chamado. Acompanhe em <b>Meus chamados</b>: cada novidade acende o sininho.' },
   ]);
   // (07/12/2026) o checklist "Antes de abrir" da categoria

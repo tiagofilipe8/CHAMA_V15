@@ -168,6 +168,11 @@ Views.newTicket = async function newTicket(el) {
                 <div class="col-12 form-text mt-1">Com o WhatsApp (DDD e celular), o técnico fala com você direto, sem precisar ligar para o local; o cargo ajuda ele a saber com quem está falando.
                   <span class="nt-contato-salvo d-none" id="nt-contato-salvo">Preenchido com o que ficou salvo neste aparelho ·
                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="nt-contato-limpar">não sou eu, limpar</button></span></div>
+              </div>
+              <div class="nt-obs mt-3" id="nt-obs-box">
+                <label class="form-label small mb-1" for="nt-obs-q"><i class="bi bi-eye me-1"></i>Quem mais vai acompanhar? <span class="text-muted">(opcional)</span></label>
+                ${ObsPicker.html('nt-obs', 'Digite o nome: um usuário, o gestor ou alguém da ORCIM')}
+                <div class="form-text">Quem você marcar vira <b>observador</b>: recebe os avisos deste chamado (mensagens, técnico, situação) e consegue abri-lo.</div>
               </div>`)}
 
               ${step(2, 'Do que você precisa?', 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
@@ -228,12 +233,6 @@ Views.newTicket = async function newTicket(el) {
                 <label class="form-label fw-semibold mb-1" for="nt-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento? <span class="text-danger">*</span></label>
                 <select class="form-select" id="nt-equip"></select>
                 <div class="form-text">Procure a etiqueta da Orcim colada no equipamento (ex.: ORC-0101). Item sem etiqueta, como mouse, use "Não se aplica".</div>
-              </div>
-
-              <div class="mb-4 nt-obs" id="nt-obs-box">
-                <label class="form-label fw-semibold mb-1" for="nt-obs-q"><i class="bi bi-eye me-1"></i>Quem mais vai acompanhar? <span class="text-muted fw-normal small">(opcional)</span></label>
-                ${ObsPicker.html('nt-obs', 'Digite o nome: um usuário, o gestor ou alguém da ORCIM')}
-                <div class="form-text">Quem você marcar vira <b>observador</b>: recebe os avisos deste chamado (mensagens, técnico, situação) e consegue abri-lo.</div>
               </div>
 
               <details class="mb-4" id="nt-more">

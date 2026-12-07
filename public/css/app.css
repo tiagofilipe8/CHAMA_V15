@@ -5339,3 +5339,58 @@ span.pd-cot-abrir { display: block; }
 .au-tab td { font-size: .86rem; }
 .au-vazio { color: var(--muted); font-size: .88rem; margin: .25rem 0; }
 .au-etq { font-size: .72rem; padding: .05rem .35rem; border-radius: .3rem; background: var(--surface-3); color: var(--muted); }
+
+/* =====================================================================
+   MODO ESCURO v2: mais contraste e cores mais separadas (07/12/2026)
+   - 4 níveis bem distintos: fundo da página (o mais escuro) < menu lateral < cartões (com sombra) < cabeçalhos e caixas
+   - campos de digitar mais escuros que o cartão, com borda clara: parecem campo
+   - o que está escolhido fica verde (menu, abas, botões de vista e período), cabeçalho de tabela destacado
+   - etiquetas e situações com cores mais vivas e mais diferentes entre si
+   ===================================================================== */
+[data-bs-theme="dark"] {
+  --bg: #070b10; --side: #0e141b; --card: #182330; --surface-2: #223142; --surface-3: #2c3e53; --border: #3b5168;
+  --text: #f0f4f8; --muted: #b0bdcc; --ink: #ffffff;
+  --campo: #0e1620; --campo-borda: #4a6380;
+  --bs-body-bg: #070b10; --bs-body-color: #f0f4f8; --bs-border-color: #3b5168; --bs-secondary-bg: #223142; --bs-tertiary-bg: #223142; --bs-secondary-color: #b0bdcc;
+  --c-blue-bg: rgba(59, 130, 246, .26);  --c-blue-tx: #a8caff;
+  --c-violet-bg: rgba(139, 92, 246, .3); --c-violet-tx: #d6c8ff;
+  --c-teal-bg: rgba(43, 184, 148, .26);  --c-teal-tx: #8ef0d4;
+  --c-amber-bg: rgba(245, 158, 11, .26); --c-amber-tx: #ffd86b;
+  --c-green-bg: rgba(34, 197, 94, .26);  --c-green-tx: #9df5bd;
+  --c-gray-bg: rgba(148, 163, 184, .24); --c-gray-tx: #dde5ee;
+  --c-red-bg: rgba(239, 68, 68, .28);    --c-red-tx: #ffb4b4;
+}
+/* cartões destacados do fundo; cabeçalho de cartão num tom acima */
+[data-bs-theme="dark"] .panel-card, [data-bs-theme="dark"] .card { background: var(--card); border-color: var(--border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 24px rgba(0, 0, 0, .45); }
+[data-bs-theme="dark"] .panel-card .card-header, [data-bs-theme="dark"] .card > .card-header { background: var(--surface-2); border-bottom-color: var(--border); color: var(--ink); }
+[data-bs-theme="dark"] .topbar { background: #101822; border-bottom-color: var(--border); }
+/* campos */
+[data-bs-theme="dark"] :is(.form-control, .form-select, .obs-pick-campo, .input-group-text) { background-color: var(--campo); border-color: var(--campo-borda); color: var(--text); }
+[data-bs-theme="dark"] :is(.form-control, .form-select):focus, [data-bs-theme="dark"] .obs-pick-campo:focus-within { background-color: #101c29; border-color: var(--primary); box-shadow: 0 0 0 .2rem rgba(43, 184, 148, .28); }
+[data-bs-theme="dark"] .form-control:disabled, [data-bs-theme="dark"] .form-select:disabled { background-color: #151f2a; color: var(--muted); }
+/* o que está escolhido: verde */
+[data-bs-theme="dark"] .nav-item.active { background: rgba(43, 184, 148, .24); color: #fff; box-shadow: inset 3px 0 0 #3fd1ae; }
+[data-bs-theme="dark"] .seg { border-color: var(--campo-borda); background: var(--campo); }
+[data-bs-theme="dark"] .seg button { background: var(--campo); color: var(--muted); }
+[data-bs-theme="dark"] .seg button + button { border-left-color: var(--campo-borda); }
+[data-bs-theme="dark"] .seg button:hover:not(.active) { background: #172331; color: var(--text); }
+[data-bs-theme="dark"] .seg button.active { background: var(--primary-fill); color: #fff; }
+[data-bs-theme="dark"] .nav-tabs { border-bottom-color: var(--border); }
+[data-bs-theme="dark"] .nav-tabs .nav-link { color: var(--muted); }
+[data-bs-theme="dark"] .nav-tabs .nav-link.active { background: var(--card); color: #5fe0bc; border-color: var(--border) var(--border) var(--card); }
+/* tabelas */
+[data-bs-theme="dark"] .table > thead > tr > th { background: var(--surface-2); color: #c9d4e1; border-bottom-color: var(--border); }
+[data-bs-theme="dark"] .table > :not(caption) > * > * { border-bottom-color: #2f4256; }
+[data-bs-theme="dark"] .table-hover > tbody > tr:hover > *, [data-bs-theme="dark"] .table > tbody > tr:hover > * { --bs-table-bg-state: rgba(255, 255, 255, .06); }
+/* quadro de chamados e cartões de escolha */
+[data-bs-theme="dark"] .kcol { background: #0f1822; border-color: #243447; }
+[data-bs-theme="dark"] .kcard { background: var(--card); border-color: var(--border); }
+[data-bs-theme="dark"] .nt-simple:not(.btn-primary), [data-bs-theme="dark"] .choice-card:not(.sel) { background: var(--card); border-color: var(--border); }
+[data-bs-theme="dark"] .nt-simple:not(.btn-primary):hover, [data-bs-theme="dark"] .choice-card:not(.sel):hover { background: var(--surface-2); border-color: #5a7592; }
+[data-bs-theme="dark"] .nt-local, [data-bs-theme="dark"] .nt-extra-it, [data-bs-theme="dark"] .au-kpi { background: var(--surface-2); border-color: var(--border); }
+/* menus suspensos e janelas */
+[data-bs-theme="dark"] .modal-content { background: var(--card); border: 1px solid var(--border); box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+[data-bs-theme="dark"] .modal-header, [data-bs-theme="dark"] .modal-footer { border-color: var(--border); }
+[data-bs-theme="dark"] .dropdown-menu { background: var(--surface-2); border-color: var(--border); }
+[data-bs-theme="dark"] .dropdown-item:hover, [data-bs-theme="dark"] .dropdown-item:focus { background: var(--surface-3); color: #fff; }
+[data-bs-theme="dark"] .list-group-item { background: var(--card); border-color: var(--border); color: var(--text); }
