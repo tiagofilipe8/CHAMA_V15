@@ -754,7 +754,7 @@ Views.adminCategories = async function adminCategories(el) {
         <tbody>${simple.map((c) => `
           <tr>
             <td class="text-muted">${c.sort_order}</td>
-            <td><span class="fs-5 me-1">${esc(c.icon || '')}</span><strong>${esc(c.name)}</strong>${c.requires_asset ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
+            <td><span class="cat-emoji me-1" aria-hidden="true">${esc(c.icon || '📌')}</span><strong>${esc(c.name)}</strong>${c.requires_asset ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
               ${c.examples ? `<br><small class="text-muted">Ex.: ${esc(c.examples)}</small>` : ''}</td>
             <td><span class="badge text-bg-${c.open_tickets > 0 ? 'warning' : 'secondary'}">${c.open_tickets}</span></td>
             <td class="cat-junto-cel">${c.is_material || c.is_manutencao ? '<span class="text-muted small">já é um pedido</span>' : `

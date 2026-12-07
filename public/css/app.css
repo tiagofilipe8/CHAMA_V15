@@ -5207,3 +5207,61 @@ span.pd-cot-abrir { display: block; }
 .nt-extra-it > i { color: var(--primary); }
 .nt-extra-it > span { flex: 1 1 200px; }
 .cat-junto-cel .form-check-label { white-space: nowrap; }
+
+/* =====================================================================
+   MODO ESCURO: mais contraste (07/12/2026)
+   - fundo e cartões mais separados, bordas que aparecem, texto e texto secundário mais claros
+   - o verde forte continua nos textos e linhas (lê bem no escuro); onde ele é FUNDO com letra branca
+     (botões, chips marcados, "Abrir chamado", categoria escolhida) usa um verde mais fechado (--primary-fill),
+     que dá o contraste mínimo de leitura (4,5:1) com o branco
+   ===================================================================== */
+[data-bs-theme="dark"] {
+  --bg: #0b1219; --card: #172230; --surface-2: #1e2a38; --surface-3: #283748; --border: #36495e;
+  --text: #edf2f7; --muted: #aab7c7; --ink: #f5f8fb;
+  --primary-fill: #13806a; --primary-fill-2: #0f6e5a;
+  --bs-body-color: #edf2f7; --bs-body-bg: #0b1219; --bs-border-color: #36495e; --bs-border-color-translucent: rgba(170, 183, 199, .22);
+  --bs-secondary-bg: #1e2a38; --bs-tertiary-bg: #1e2a38; --bs-secondary-color: #aab7c7; --bs-emphasis-color: #f8fafc;
+}
+[data-bs-theme="dark"] .btn-primary {
+  --bs-btn-color: #fff; --bs-btn-hover-color: #fff; --bs-btn-active-color: #fff; --bs-btn-disabled-color: #fff;
+  --bs-btn-bg: var(--primary-fill); --bs-btn-border-color: var(--primary-fill);
+  --bs-btn-hover-bg: var(--primary-fill-2); --bs-btn-hover-border-color: var(--primary-fill-2);
+  --bs-btn-active-bg: var(--primary-fill-2); --bs-btn-active-border-color: var(--primary-fill-2);
+  --bs-btn-disabled-bg: var(--primary-fill); --bs-btn-disabled-border-color: var(--primary-fill);
+}
+[data-bs-theme="dark"] .btn-outline-primary { --bs-btn-hover-bg: var(--primary-fill); --bs-btn-hover-border-color: var(--primary-fill); --bs-btn-hover-color: #fff;
+  --bs-btn-active-bg: var(--primary-fill-2); --bs-btn-active-border-color: var(--primary-fill-2); --bs-btn-active-color: #fff; }
+[data-bs-theme="dark"] .btn-outline-danger { --bs-btn-color: #fb8a8a; --bs-btn-border-color: rgba(251, 138, 138, .55); --bs-btn-hover-bg: #b42334; --bs-btn-hover-border-color: #b42334; --bs-btn-hover-color: #fff; --bs-btn-disabled-color: #fb8a8a; --bs-btn-disabled-border-color: rgba(251, 138, 138, .4); }
+[data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: #c9d3df; --bs-btn-border-color: #4a5f75; --bs-btn-hover-bg: #2c3c4e; --bs-btn-hover-border-color: #5b7189; --bs-btn-hover-color: #fff; }
+[data-bs-theme="dark"] .bg-primary, [data-bs-theme="dark"] .text-bg-primary { background-color: var(--primary-fill) !important; color: #fff !important; }
+[data-bs-theme="dark"] :is(.tb-n, .tb-ativo:hover, .cg-filtros button.on, .cg-cel.hoje .cg-d, .op-chip.on, .ch-n, .ur-base-num,
+  .mp-tempo li.agora .mp-bola, .ig-log-bt b, .ig-log-bt.on, .nt-me-item.achou .nt-me-etq, .ig-bt.ig-novo-bt, .av-dia input:checked + span,
+  .chk-ed-n, .fab-novo.show, .tab-mais) { background: var(--primary-fill); border-color: var(--primary-fill); color: #fff; }
+[data-bs-theme="dark"] :is(.nav-cta, .avatar, .btn-login) { background: linear-gradient(135deg, #168d72, var(--primary-fill)) !important; color: #fff; }
+/* a categoria escolhida no Abrir chamado (cartão cheio de verde): os textos pequenos dela mais claros */
+[data-bs-theme="dark"] .nt-simple.btn-primary .nt-cat-desc, [data-bs-theme="dark"] .nt-simple.btn-primary .nt-cat-ex { color: #fff; opacity: 1; }
+[data-bs-theme="dark"] :is(.nt-mat-cats, .cat-pick-cats) button.on small { color: #b9f5e4; opacity: 1; }
+/* cores de texto do Bootstrap mais vivas no escuro */
+[data-bs-theme="dark"] .text-success { color: #4ade80 !important; }
+[data-bs-theme="dark"] .text-danger { color: #fb8a8a !important; }
+[data-bs-theme="dark"] .text-warning { color: #fbbf24 !important; }
+[data-bs-theme="dark"] .text-info { color: #67e8f9 !important; }
+[data-bs-theme="dark"] .text-muted, [data-bs-theme="dark"] .form-text { color: var(--muted) !important; }
+[data-bs-theme="dark"] .form-control::placeholder, [data-bs-theme="dark"] .form-select::placeholder { color: #8e9db0; opacity: 1; }
+[data-bs-theme="dark"] .form-control, [data-bs-theme="dark"] .form-select { border-color: #3d5268; }
+[data-bs-theme="dark"] .form-check-input:not(:checked) { background-color: #223041; border-color: #5b7189; }
+[data-bs-theme="dark"] .panel-card, [data-bs-theme="dark"] .card { border-color: var(--border); }
+/* o "?" ao lado de cada menu e os contadores das abas marcadas */
+[data-bs-theme="dark"] .nav-ajuda { color: #aab7c7; opacity: .7; }
+[data-bs-theme="dark"] :is(.nt-mat-tipos, .cat-pick-abas) button.on small { color: #b9f5e4; opacity: 1; }
+[data-bs-theme="dark"] .ig-loc.sel .bi-geo-alt-fill { color: #ff9aa9; }
+
+/* Ícone (emoji) de cada categoria num quadradinho (07/12/2026): os emojis escuros (💻 🖨️ 📄 📹) somiam no modo escuro.
+   No escuro o quadradinho é claro; no claro, cinza bem leve. */
+.nt-cat-ico, .cat-emoji, .chk-cat-ico { display: inline-grid; place-items: center; flex: 0 0 auto; line-height: 1; border-radius: 10px; background: var(--surface-2); }
+.nt-cat-ico { width: 42px; height: 42px; font-size: 1.4rem; }
+.nt-pedir-grid .nt-cat-ico { width: 50px; height: 50px; font-size: 1.75rem; }
+.cat-emoji { width: 34px; height: 34px; font-size: 1.15rem; border-radius: 8px; vertical-align: middle; }
+.chk-cat-ico { width: 34px; height: 34px; font-size: 1.2rem; border-radius: 8px; }
+.nt-simple.btn-primary .nt-cat-ico { background: rgba(255, 255, 255, .92); }
+[data-bs-theme="dark"] :is(.nt-cat-ico, .cat-emoji, .chk-cat-ico) { background: #e4ebf2; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); }
