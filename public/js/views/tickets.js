@@ -497,13 +497,32 @@ Views.tickets = async function tickets(el, opts = {}) {
   Views.tickets._calState = Views.tickets._calState || {};
   if (!CAL_DATAS[prefs.calDate]) prefs.calDate = 'needed';
 
+  // (07/12/2026) Os chamados sem a data escolhida (ex.: sem "Precisa até") ficam numa coluna própria, ao lado do
+  //   calendário: em aberto primeiro, o mais urgente em cima e, no mesmo nível, o mais antigo. Clicar abre o chamado.
+  //   Os filtros de cima valem também aqui; em tela estreita a coluna vai para baixo do calendário.
+  const cartaoSemData = (t) => `<a class="tcal-semdata-it ${URGENCY_TONE[t.priority] || 'u-req'}${Number(t.status) >= 5 ? ' fechado' : ''}" href="#/tickets/${t.id}">
+      <span class="tcal-semdata-top">${ingresso(t.number || `#${t.id}`)}<small class="tcal-semdata-urg">${esc(t.impact_name || LABELS.priority[t.priority] || '')}</small>
+        <small class="ms-auto text-muted" title="Aberto em ${esc(fmt.dateTime(t.created_at))}">${fmt.timeAgo(t.created_at)}</small></span>
+      <span class="tcal-semdata-tit">${esc(t.title)}</span>
+      <small class="text-muted">${esc([t.location_name, LABELS.status[t.status], t.assigned_name ? `com ${t.assigned_name}` : 'sem técnico'].filter(Boolean).join(' · '))}</small></a>`;
   function renderCalendar(list, body) {
     const dataEscolhida = CAL_DATAS[prefs.calDate];
-    const semData = list.filter((t) => !diaLocal(dataEscolhida.get(t))).length;
+    const semData = list.filter((t) => !diaLocal(dataEscolhida.get(t)))
+      .sort((a, b) => Number(Number(a.status) >= 5) - Number(Number(b.status) >= 5) || Number(b.priority) - Number(a.priority)
+        || new Date(a.created_at) - new Date(b.created_at));
+    const abertosSem = semData.filter((t) => Number(t.status) < 5).length;
     body.innerHTML = `
-      <div class="card panel-card"><div class="card-body"><div id="tcal-cg"></div>
-        ${semData ? `<div class="cg-resumo"><i class="bi bi-info-circle"></i> ${semData} chamado(s) sem "${dataEscolhida.label.toLowerCase()}" não aparecem no calendário.</div>` : ''}
-      </div></div>`;
+      <div class="tcal${semData.length ? ' com-sem-data' : ''}">
+        <div class="card panel-card tcal-cal"><div class="card-body"><div id="tcal-cg"></div></div></div>
+        ${semData.length ? `<aside class="card panel-card tcal-semdata" aria-labelledby="tcal-semdata-tit">
+          <div class="card-header d-flex align-items-center gap-2"><i class="bi bi-calendar-x"></i>
+            <span class="flex-grow-1" id="tcal-semdata-tit">Sem "${esc(dataEscolhida.label)}"</span>
+            <span class="badge text-bg-secondary" title="${abertosSem} em aberto">${semData.length}</span></div>
+          <div class="tcal-semdata-dica">${prefs.calDate === 'needed' ? 'Quem abriu não disse para quando precisa: não aparecem no calendário.' : 'Não aparecem no calendário.'}
+            ${abertosSem < semData.length ? ` ${abertosSem} em aberto.` : ''}</div>
+          <div class="tcal-semdata-lista">${semData.map(cartaoSemData).join('')}</div>
+        </aside>` : ''}
+      </div>`;
     CalendarUI.grade(body.querySelector('#tcal-cg'), {
       state: Views.tickets._calState,
       load: () => list,
