@@ -31,9 +31,10 @@ async function openAssetModal(asset, cb, padrao = {}) {
   m.innerHTML = `<div class="modal-dialog modal-lg"><div class="modal-content">
     <div class="modal-header"><h6>${isEdit?'Editar item':'Novo item'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
+      ${isEdit ? '' : CatalogoAbas.caixa('a-cat')}
       <div class="row">
         <div class="col-md-8 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="a-name" value="${esc(up(a?.name).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="a-type">${Object.entries(INV_TYPES).map(([k,v])=>`<option value="${k}" ${a?.type===k?'selected':''}>${v}</option>`).join('')}</select></div>
+        <div class="col-md-4 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="a-type">${InvCat.opcoes(a?.type)}</select></div>
       </div>
       <!-- as duas etiquetas: qualquer uma acha o item (no SGO o gerente digita a que estiver no equipamento) -->
       <div class="row">
@@ -223,7 +224,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
   m.querySelector('#a-type').addEventListener('change', (e) => {
     m.querySelector('#a-acesso').classList.toggle('d-none', !INV_COM_ACESSO.includes(e.target.value));
     // periférico novo, sem etiqueta: sugere contar por quantidade
-    if (!isEdit && e.target.value === 'PERIPHERAL' && !m.querySelector('#a-tag').value.trim() && !m.querySelector('#a-tag-emp').value.trim()) { m.querySelector('#a-controle').value = 'quantidade'; m.querySelector('#a-controle').dispatchEvent(new Event('change')); }
+    if (!isEdit && INV_GRUPO[e.target.value] && INV_GRUPO[e.target.value] !== 'equipamento' && !m.querySelector('#a-tag').value.trim() && !m.querySelector('#a-tag-emp').value.trim()) { m.querySelector('#a-controle').value = 'quantidade'; m.querySelector('#a-controle').dispatchEvent(new Event('change')); }
   });
   // campos técnicos conforme a categoria (os que já têm valor continuam à vista)
   const pintarTec = () => {
@@ -235,6 +236,14 @@ async function openAssetModal(asset, cb, padrao = {}) {
   };
   pintarTec();
   m.querySelector('#a-type').addEventListener('change', pintarTec);
+  // item novo: escolher do catálogo (3 abas e as categorias) preenche o nome, a categoria e como é contado
+  if (!isEdit) {
+    CatalogoAbas.ligar(m.querySelector('#a-cat'), (x) => {
+      m.querySelector('#a-name').value = String(x.name || '').toUpperCase();
+      const tp = m.querySelector('#a-type'); tp.value = CatalogoAbas.catDe(x); tp.dispatchEvent(new Event('change'));
+      const ctl = m.querySelector('#a-controle'); ctl.value = x.tipo === 'equipamento' ? 'unidade' : 'quantidade'; ctl.dispatchEvent(new Event('change'));
+    });
+  }
   m.querySelector('#a-controle').addEventListener('change', (e) => {
     const q = e.target.value === 'quantidade';
     m.querySelector('#a-qtd-box').classList.toggle('d-none', !q);

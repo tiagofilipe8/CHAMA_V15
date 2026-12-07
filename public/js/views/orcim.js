@@ -222,9 +222,10 @@ function orcimAbrirItem(a, depois) {
   m.innerHTML = `<div class="modal-dialog modal-lg"><div class="modal-content">
     <div class="modal-header"><h6><i class="bi bi-boxes me-1"></i> ${a ? 'Editar item da ORCIM' : 'Registrar item no Estoque da ORCIM'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
+      ${a ? '' : CatalogoAbas.caixa('o-cat')}
       <div class="row">
         <div class="col-md-6 mb-2"><label class="form-label small">Nome *</label><input class="form-control inv-upper" id="o-name" value="${esc(a?.name || '')}" placeholder="Ex.: MONITOR 24&quot; DELL"></div>
-        <div class="col-md-3 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="o-type">${Object.entries(INV_TYPES).map(([k, v]) => `<option value="${k}" ${(a?.type || 'COMPUTER') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="col-md-3 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="o-type">${InvCat.opcoes(a?.type || 'COMPUTER')}</select></div>
         <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="o-status">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${(a?.status || 'STOCK') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       </div>
       <div class="row">
@@ -259,7 +260,15 @@ function orcimAbrirItem(a, depois) {
     const un = m.querySelector('#o-un'); if (un) un.textContent = q ? 'por unidade' : '';
   };
   ctl.addEventListener('change', trocar);
-  m.querySelector('#o-type').addEventListener('change', (e) => { if (!a && e.target.value === 'PERIPHERAL') { ctl.value = 'quantidade'; trocar(); } });
+  // item novo: equipamento é por unidade; periférico e consumível, por quantidade
+  m.querySelector('#o-type').addEventListener('change', (e) => { if (!a && INV_GRUPO[e.target.value]) { ctl.value = INV_GRUPO[e.target.value] === 'equipamento' ? 'unidade' : 'quantidade'; trocar(); } });
+  if (!a) {
+    CatalogoAbas.ligar(m.querySelector('#o-cat'), (x) => {
+      m.querySelector('#o-name').value = String(x.name || '').toUpperCase();
+      m.querySelector('#o-type').value = CatalogoAbas.catDe(x);
+      ctl.value = x.tipo === 'equipamento' ? 'unidade' : 'quantidade'; trocar();
+    });
+  }
   m.querySelector('#o-save').onclick = async () => {
     const v = (s) => m.querySelector(s).value.trim();
     const b = { name: v('#o-name'), type: v('#o-type'), status: v('#o-status'), controle: ctl.value, manufacturer: v('#o-man'), model: v('#o-model'), serial_number: v('#o-serial'), notes: v('#o-notes') };

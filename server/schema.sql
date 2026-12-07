@@ -1476,3 +1476,97 @@ UPDATE materials SET asset_type = 'CONSUMIVEL' WHERE tipo = 'consumivel' AND ass
 
 -- (04/12/2026) Pedidos: cotações de preço do item (equipamento): [{ loja, preco, link, escolhida }]; a escolhida vira o preço
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS cotacoes JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- =====================================================================
+-- Catálogo por categorias (07/12/2026): periféricos e consumíveis ganham categorias com ícone (antes, uma só para cada tipo),
+--   e equipamentos ganham "Câmera de segurança". Os materiais e os itens do inventário que estavam na categoria genérica
+--   passam para a certa pelo nome, e entram produtos novos em cada categoria. Nada que o administrador já mudou é mexido.
+-- =====================================================================
+DO $marco$
+DECLARE r RECORD;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'catalogo_por_categorias') THEN
+    INSERT INTO inv_categorias (chave, nome, icone, grupo, ordem) VALUES
+      ('CAMERA', 'Câmera de segurança', 'bi-camera-video', 'equipamento', 85),
+      ('MOUSE', 'Mouse', 'bi-mouse2', 'periferico', 110),
+      ('TECLADO', 'Teclado', 'bi-keyboard', 'periferico', 120),
+      ('CABO', 'Cabos', 'bi-plug', 'periferico', 130),
+      ('ADAPTADOR', 'Adaptadores e hubs', 'bi-usb-symbol', 'periferico', 140),
+      ('AUDIO', 'Fone e caixa de som', 'bi-headset', 'periferico', 150),
+      ('WEBCAM', 'Webcam', 'bi-webcam', 'periferico', 160),
+      ('PDV', 'Caixa / PDV (leitor, gaveta)', 'bi-upc-scan', 'periferico', 170),
+      ('ENERGIA', 'Energia (fonte, carregador, filtro)', 'bi-lightning-charge', 'periferico', 180),
+      ('ARMAZENAMENTO', 'Pendrive e HD', 'bi-device-hdd', 'periferico', 190),
+      ('TONER', 'Toner e cartuchos', 'bi-droplet-half', 'consumivel', 210),
+      ('PAPEL', 'Papel e bobinas', 'bi-receipt', 'consumivel', 220),
+      ('ETIQUETA', 'Etiquetas e ribbon', 'bi-tags', 'consumivel', 230),
+      ('PILHA', 'Pilhas e baterias', 'bi-battery-half', 'consumivel', 240),
+      ('LIMPEZA', 'Limpeza', 'bi-stars', 'consumivel', 250),
+      ('INSTALACAO', 'Rede e instalação', 'bi-ethernet', 'consumivel', 260),
+      ('MANUT_CONS', 'Manutenção (pasta térmica)', 'bi-thermometer-half', 'consumivel', 270)
+    ON CONFLICT DO NOTHING;
+    -- a genérica de cada tipo vira "Outros" e vai para o fim (só se ainda tem o nome de fábrica)
+    UPDATE inv_categorias SET nome = 'Outros periféricos', ordem = 199, updated_at = now() WHERE chave = 'PERIPHERAL' AND nome = 'Periférico / acessório';
+    UPDATE inv_categorias SET nome = 'Outros consumíveis', ordem = 299, updated_at = now() WHERE chave = 'CONSUMIVEL' AND nome = 'Consumível';
+    -- quem estava na genérica vai para a categoria certa pelo nome (a primeira regra que bater vale)
+    FOR r IN SELECT * FROM (VALUES
+        (1, 'CAMERA', 'OTHER', 'c[aâ]mera de seguran|cftv|\mdvr\M|\mnvr\M'),
+        (2, 'TECLADO', 'PERIPHERAL', 'teclado'),
+        (3, 'MOUSE', 'PERIPHERAL', 'mouse'),
+        (4, 'ADAPTADOR', 'PERIPHERAL', 'adaptador|conversor|\mhub\M|extensor|splitter'),
+        (5, 'ENERGIA', 'PERIPHERAL', 'carregador|\mfonte\M|extens[aã]o|filtro de linha|r[ée]gua'),
+        (6, 'CABO', 'PERIPHERAL', '\mcabo'),
+        (7, 'AUDIO', 'PERIPHERAL', '\mfone|headset|caixa de som|microfone'),
+        (8, 'WEBCAM', 'PERIPHERAL', 'webcam'),
+        (9, 'PDV', 'PERIPHERAL', 'leitor|gaveta|pin ?pad'),
+        (10, 'ARMAZENAMENTO', 'PERIPHERAL', 'pen ?drive|hd externo|\mssd\M|cart[aã]o de mem'),
+        (11, 'ETIQUETA', 'CONSUMIVEL', 'etiqueta|ribbon'),
+        (12, 'TONER', 'CONSUMIVEL', 'toner|cartucho|tinta|cilindro|drum|unidade de imagem|refil'),
+        (13, 'PAPEL', 'CONSUMIVEL', 'papel|bobina'),
+        (14, 'PILHA', 'CONSUMIVEL', 'pilha|bateria'),
+        (15, 'LIMPEZA', 'CONSUMIVEL', '[aá]lcool|isoprop|flanela|limpa|\mpano\M|ar comprimido'),
+        (16, 'INSTALACAO', 'CONSUMIVEL', 'rj ?45|conector|abra[cç]adeira|fita isolante|canaleta|dupla face'),
+        (17, 'MANUT_CONS', 'CONSUMIVEL', 'pasta t[eé]rmica')
+      ) AS v(ord, chave, generica, padrao) ORDER BY ord
+    LOOP
+      IF EXISTS (SELECT 1 FROM inv_categorias WHERE chave = r.chave) THEN
+        UPDATE materials SET asset_type = r.chave WHERE asset_type = r.generica AND name ~* r.padrao;
+        UPDATE assets SET type = r.chave WHERE type = r.generica AND name ~* r.padrao;
+      END IF;
+    END LOOP;
+    -- produtos novos em cada categoria (só entra o que ainda não existe com nome parecido)
+    INSERT INTO materials (name, unit, description, sort_order, tipo, asset_type, icone)
+    SELECT v.name, v.unit, v.descr, v.ord, v.tipo, v.tp, v.icone FROM (VALUES
+      ('Computador all-in-one', 'un', 'Computador com a tela junto (caixa, escritório).', 38, 'equipamento', 'COMPUTER', 'bi-pc-display', 'all.?in.?one'),
+      ('DVR / NVR (gravador das câmeras)', 'un', 'Grava as imagens das câmeras de segurança.', 39, 'equipamento', 'CAMERA', 'bi-hdd-network', '\mdvr\M|\mnvr\M'),
+      ('Modem / ONU de internet', 'un', 'Aparelho da operadora que traz a internet ao local.', 40, 'equipamento', 'NETWORK_DEVICE', 'bi-router', 'modem|\monu\M'),
+      ('Mouse pad', 'un', 'Base para o mouse.', 50, 'periferico', 'MOUSE', 'bi-mouse2', 'mouse ?pad'),
+      ('Capa protetora de teclado', 'un', 'Capa de silicone para o teclado do caixa (poeira e líquidos).', 51, 'periferico', 'TECLADO', 'bi-keyboard', 'capa.*teclado'),
+      ('Cabo DisplayPort', 'un', 'Cabo de vídeo para monitores mais novos.', 52, 'periferico', 'CABO', 'bi-plug', 'displayport'),
+      ('Cabo serial (RS-232)', 'un', 'Cabo de impressora fiscal ou balança antiga.', 53, 'periferico', 'CABO', 'bi-plug', 'serial|rs.?232'),
+      ('Cabo de impressora USB (A-B)', 'un', 'Cabo USB da impressora (ponta quadrada).', 54, 'periferico', 'CABO', 'bi-plug', 'usb.*a.?b|impressora usb'),
+      ('Hub USB', 'un', 'Aumenta o número de portas USB.', 55, 'periferico', 'ADAPTADOR', 'bi-usb-symbol', '\mhub\M'),
+      ('Adaptador USB-serial', 'un', 'Liga equipamento serial (impressora, balança) numa porta USB.', 56, 'periferico', 'ADAPTADOR', 'bi-usb-symbol', 'usb.?serial'),
+      ('Adaptador Wi-Fi USB', 'un', 'Coloca Wi-Fi em computador que não tem.', 57, 'periferico', 'ADAPTADOR', 'bi-wifi', 'wi.?fi usb|adaptador wi'),
+      ('Headset USB', 'un', 'Fone com microfone para atendimento e reuniões.', 58, 'periferico', 'AUDIO', 'bi-headset', 'headset usb'),
+      ('Leitor de código de barras sem fio', 'un', 'Leitor do caixa sem fio.', 59, 'periferico', 'PDV', 'bi-upc-scan', 'leitor.*sem fio'),
+      ('PIN pad / leitor de cartão', 'un', 'Onde o cliente passa o cartão e digita a senha (TEF).', 60, 'periferico', 'PDV', 'bi-credit-card', 'pin ?pad'),
+      ('Fonte de alimentação 12V', 'un', 'Fonte de roteador, câmera ou switch (informe a tensão).', 61, 'periferico', 'ENERGIA', 'bi-lightning-charge', '\mfonte\M'),
+      ('Carregador de celular', 'un', 'Carregador com cabo (informe o tipo de conector).', 62, 'periferico', 'ENERGIA', 'bi-lightning-charge', 'carregador de celular'),
+      ('Pendrive', 'un', 'Para levar arquivos (informe o tamanho).', 63, 'periferico', 'ARMAZENAMENTO', 'bi-usb-drive', 'pen ?drive'),
+      ('HD externo', 'un', 'Para cópia de segurança dos arquivos.', 64, 'periferico', 'ARMAZENAMENTO', 'bi-device-hdd', 'hd externo'),
+      ('SSD', 'un', 'Disco para deixar o computador mais rápido.', 65, 'periferico', 'ARMAZENAMENTO', 'bi-device-ssd', '\mssd\M'),
+      ('Cartucho de tinta', 'un', 'Cartucho de impressora jato de tinta (informe o modelo).', 70, 'consumivel', 'TONER', 'bi-droplet', 'cartucho de tinta'),
+      ('Tinta para impressora tanque (refil)', 'frasco', 'Garrafa de tinta da impressora com tanque.', 71, 'consumivel', 'TONER', 'bi-droplet-half', 'refil|tanque'),
+      ('Etiqueta de gôndola (preço)', 'rolo', 'Etiquetas de preço da prateleira.', 72, 'consumivel', 'ETIQUETA', 'bi-tags', 'g[oô]ndola'),
+      ('Bateria 9V', 'un', 'Para microfone sem fio e outros aparelhos.', 73, 'consumivel', 'PILHA', 'bi-battery-half', '\m9 ?v\M'),
+      ('Spray de ar comprimido', 'un', 'Tira o pó de teclados e computadores.', 74, 'consumivel', 'LIMPEZA', 'bi-wind', 'ar comprimido'),
+      ('Limpa contatos', 'un', 'Spray para limpar contatos e conectores.', 75, 'consumivel', 'LIMPEZA', 'bi-stars', 'limpa contato'),
+      ('Canaleta', 'barra', 'Esconde e organiza os fios na parede.', 76, 'consumivel', 'INSTALACAO', 'bi-ethernet', 'canaleta'),
+      ('Fita dupla face', 'rolo', 'Para fixar canaleta e equipamentos leves.', 77, 'consumivel', 'INSTALACAO', 'bi-ethernet', 'dupla face')
+    ) AS v(name, unit, descr, ord, tipo, tp, icone, chave)
+    WHERE EXISTS (SELECT 1 FROM inv_categorias c WHERE c.chave = v.tp)
+      AND NOT EXISTS (SELECT 1 FROM materials m WHERE m.name ~* v.chave OR lower(m.name) = lower(v.name));
+    INSERT INTO schema_marcos (nome) VALUES ('catalogo_por_categorias');
+  END IF;
+END $marco$;

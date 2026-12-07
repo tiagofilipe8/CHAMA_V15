@@ -435,3 +435,78 @@ window.matFotoUrl = matFotoUrl; window.matIcone = matIcone;
 // detalhe da linha do pedido: a metragem do cabo ou a impressora do toner / cilindro
 const matDetalhe = (m) => (m && m.detalhe ? `<span class="mt-det" title="${esc(m.detalhe)}"><i class="bi ${/impressora/i.test(m.detalhe) ? 'bi-printer' : 'bi-rulers'}"></i>${esc(m.detalhe)}</span>` : '');
 window.matDetalhe = matDetalhe;
+
+// ---------------------------------------------------------------
+// Catálogo em 3 abas (Equipamentos, Periféricos, Consumíveis) e, em cada aba, as categorias com ícone (07/12/2026).
+//   No Abrir chamado (pedido de material) e quando a ORCIM cadastra um item (Novo item e Registrar no Estoque da ORCIM).
+// ---------------------------------------------------------------
+// as categorias no <select>, separadas pelos 3 tipos
+InvCat.opcoes = (sel) => ['equipamento', 'periferico', 'consumivel'].map((g) => {
+  const cs = InvCat.lista.filter((c) => c.grupo === g);
+  return cs.length ? `<optgroup label="${MAT_TIPOS[g].plural}">${cs.map((c) => `<option value="${esc(c.chave)}" ${c.chave === sel ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</optgroup>` : '';
+}).join('');
+const CatalogoAbas = {
+  TIPOS: ['equipamento', 'periferico', 'consumivel'],
+  catDe: (m) => m.asset_type || InvCat.padraoDoTipo(m.tipo),
+  semAcento: (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+  // as categorias do tipo que têm material, na ordem do cadastro, com quantos materiais cada uma tem
+  categorias(materiais, tipo) {
+    const conta = {};
+    materiais.filter((m) => m.tipo === tipo).forEach((m) => { const k = CatalogoAbas.catDe(m); conta[k] = (conta[k] || 0) + 1; });
+    const conhecidas = InvCat.lista.filter((c) => conta[c.chave]).map((c) => ({ ...c, n: conta[c.chave] }));
+    const resto = Object.keys(conta).filter((k) => !conhecidas.some((c) => c.chave === k))
+      .map((k) => ({ chave: k, nome: INV_TYPES[k] || 'Outros', icone: INV_ICONES[k] || 'bi-box', n: conta[k] }));
+    return [...conhecidas, ...resto];
+  },
+  // os botões das categorias ("Todas" + cada uma); com uma categoria só, não precisa
+  chips(cats, atual) {
+    if (cats.length < 2) return '';
+    const total = cats.reduce((s, c) => s + c.n, 0);
+    return [`<button type="button" class="${!atual ? 'on' : ''}" data-cat=""><i class="bi bi-grid"></i> Todas <small>${total}</small></button>`,
+      ...cats.map((c) => `<button type="button" class="${atual === c.chave ? 'on' : ''}" data-cat="${esc(c.chave)}"><i class="bi ${esc(c.icone || 'bi-box')}"></i> ${esc(c.nome)} <small>${c.n}</small></button>`)].join('');
+  },
+  // o seletor completo (abas, busca, categorias e a grade) dentro de box; aoEscolher(material) ao clicar num item
+  montar(box, materiais, { aoEscolher, tipo } = {}) {
+    let t = CatalogoAbas.TIPOS.includes(tipo) ? tipo : 'equipamento';
+    let cat = '';
+    box.innerHTML = `<div class="cat-pick">
+      <div class="cat-pick-topo"><div class="cat-pick-abas" role="tablist" aria-label="Tipo de item">${CatalogoAbas.TIPOS.map((k) => `<button type="button" role="tab" data-cp-tipo="${k}"><i class="bi ${MAT_TIPOS[k].icone}"></i> ${MAT_TIPOS[k].plural} <small>${materiais.filter((m) => m.tipo === k).length}</small></button>`).join('')}</div>
+        <div class="cat-pick-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" placeholder="Buscar no catálogo" autocomplete="off" aria-label="Buscar no catálogo"></div></div>
+      <div class="cat-pick-cats" role="group" aria-label="Categoria"></div><div class="cat-pick-grade"></div></div>`;
+    const inp = box.querySelector('input');
+    const desenhar = () => {
+      const q = CatalogoAbas.semAcento(inp.value.trim());
+      box.querySelectorAll('[data-cp-tipo]').forEach((b) => b.classList.toggle('on', !q && b.dataset.cpTipo === t));
+      const cats = CatalogoAbas.categorias(materiais, t);
+      if (cat && !cats.some((c) => c.chave === cat)) cat = '';
+      box.querySelector('.cat-pick-cats').innerHTML = q ? '<span class="cat-pick-dica"><i class="bi bi-search"></i> Buscando nos 3 tipos</span>' : CatalogoAbas.chips(cats, cat);
+      const lista = materiais.filter((m) => (q ? CatalogoAbas.semAcento(`${m.name} ${m.description || ''}`).includes(q) : m.tipo === t && (!cat || CatalogoAbas.catDe(m) === cat)));
+      box.querySelector('.cat-pick-grade').innerHTML = lista.length
+        ? lista.map((m) => `<button type="button" class="cat-pick-it" data-cp-mat="${m.id}" title="${esc(m.description || m.name)}"><i class="bi ${matIcone(m)}"></i><span>${esc(m.name)}</span></button>`).join('')
+        : '<div class="cat-pick-vazio">Nada aqui. Se não está no catálogo, preencha os campos abaixo.</div>';
+    };
+    box.addEventListener('click', (e) => {
+      const tb = e.target.closest('[data-cp-tipo]');
+      if (tb) { t = tb.dataset.cpTipo; cat = ''; inp.value = ''; desenhar(); return; }
+      const cb = e.target.closest('[data-cat]');
+      if (cb) { cat = cb.dataset.cat; desenhar(); return; }
+      const mb = e.target.closest('[data-cp-mat]');
+      if (!mb) return;
+      box.querySelectorAll('.cat-pick-it.on').forEach((x) => x.classList.remove('on'));
+      mb.classList.add('on');
+      const m = materiais.find((x) => String(x.id) === mb.dataset.cpMat);
+      if (m && aoEscolher) aoEscolher(m);
+    });
+    inp.addEventListener('input', desenhar);
+    desenhar();
+  },
+  // a caixa "Escolher do catálogo" das janelas de cadastro (abre o seletor quando o catálogo chega)
+  caixa: (id) => `<details class="cat-pick-box mb-3" open><summary><i class="bi bi-grid-3x3-gap"></i> Escolher do catálogo
+      <small class="text-muted fw-normal">preenche o nome, a categoria e como é contado</small></summary><div id="${id}"></div></details>`,
+  ligar(box, aoEscolher) {
+    if (!box) return;
+    API.get('/materials').then((ms) => CatalogoAbas.montar(box, (ms || []).filter((x) => x.active !== false), { aoEscolher }))
+      .catch(() => { box.innerHTML = '<div class="text-muted small">Não deu para carregar o catálogo.</div>'; });
+  },
+};
+window.CatalogoAbas = CatalogoAbas;

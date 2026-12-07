@@ -176,7 +176,10 @@ Views.newTicket = async function newTicket(el) {
   let materiais = null;
   const qtds = {};
   const sugestoes = []; // { name, quantity, tipo } — itens que não estavam na lista
-  let filtroTipo = '';
+  // as 3 abas do catálogo (a escolhida fica lembrada neste navegador) e a categoria dentro da aba ('' = todas)
+  let filtroTipo = 'equipamento';
+  try { const tp = localStorage.getItem('nt_mat_tipo'); if (['equipamento', 'periferico', 'consumivel'].includes(tp)) filtroTipo = tp; } catch { /* padrão */ }
+  let filtroCat = '';
   // os materiais em lista por padrão (a grade continua no botão ao lado); a escolha da pessoa fica guardada
   let vistaMat = 'lista';
   try { vistaMat = localStorage.getItem('nt_mat_vista2') || 'lista'; } catch { /* padrão */ }
@@ -280,8 +283,8 @@ Views.newTicket = async function newTicket(el) {
         <div class="nt-mat-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="nt-mat-q" placeholder="Buscar item (ex.: toner, mouse, notebook)" autocomplete="off"></div>
         <div class="seg nt-mat-vista" role="group" aria-label="Ver como"><button type="button" data-vista="grade" title="Ver em grade" aria-label="Ver em grade"><i class="bi bi-grid-3x3-gap-fill"></i></button><button type="button" data-vista="lista" title="Ver em lista" aria-label="Ver em lista"><i class="bi bi-list-ul"></i></button></div>
       </div>
-      <div class="nt-mat-tipos" role="group" aria-label="Tipo de material">${[['', 'Todos', 'bi-grid'], ...Object.entries(MAT_TIPOS).map(([k, v]) => [k, v.plural, v.icone])]
-        .map(([k, n, ic]) => `<button type="button" data-tipo="${k}"><i class="bi ${ic}"></i> ${n} <small>${conta(k)}</small></button>`).join('')}</div>
+      <div class="nt-mat-tipos" role="tablist" aria-label="Tipo de material">${Object.entries(MAT_TIPOS).map(([k, v]) => `<button type="button" role="tab" data-tipo="${k}"><i class="bi ${v.icone}"></i> ${v.plural} <small>${conta(k)}</small></button>`).join('')}</div>
+      <div class="nt-mat-cats" id="nt-mat-cats" role="group" aria-label="Categoria"></div>
       <div id="nt-mat-lista"></div>
       <div class="nt-mat-sugerir"><span>Não encontrou o que precisa?</span>
         <button type="button" class="btn btn-sm btn-outline-primary" id="nt-sug-bt"><i class="bi bi-lightbulb"></i> Sugerir um item</button></div>
@@ -298,7 +301,13 @@ Views.newTicket = async function newTicket(el) {
       vistaMat = b.dataset.vista; try { localStorage.setItem('nt_mat_vista2', vistaMat); } catch { /* ok */ }
       pintarMateriais();
     }));
-    boxM.querySelectorAll('[data-tipo]').forEach((b) => b.addEventListener('click', () => { filtroTipo = b.dataset.tipo; pintarMateriais(); }));
+    boxM.querySelectorAll('[data-tipo]').forEach((b) => b.addEventListener('click', () => {
+      filtroTipo = b.dataset.tipo; filtroCat = '';
+      try { localStorage.setItem('nt_mat_tipo', filtroTipo); } catch { /* ok */ }
+      boxM.querySelector('#nt-mat-q').value = ''; // trocar de aba sai da busca
+      pintarMateriais();
+    }));
+    boxM.querySelector('#nt-mat-cats').addEventListener('click', (e) => { const c = e.target.closest('[data-cat]'); if (!c) return; filtroCat = c.dataset.cat; pintarMateriais(); });
     boxM.querySelector('#nt-sug-bt').addEventListener('click', () => {
       const f = boxM.querySelector('#nt-sug-form');
       f.classList.toggle('d-none');
@@ -344,10 +353,16 @@ Views.newTicket = async function newTicket(el) {
     const lista = boxM.querySelector('#nt-mat-lista');
     if (!lista) return;
     boxM.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('active', b.dataset.vista === vistaMat));
-    boxM.querySelectorAll('[data-tipo]').forEach((b) => b.classList.toggle('on', b.dataset.tipo === filtroTipo));
     const texto = boxM.querySelector('#nt-mat-q').value.trim();
     const q = semAcento(texto);
-    const ver = materiais.filter((m) => (!filtroTipo || m.tipo === filtroTipo) && (!q || semAcento(`${m.name} ${m.description || ''}`).includes(q)));
+    // buscando: procura nos 3 tipos; sem busca: a aba escolhida e, dentro dela, a categoria
+    boxM.querySelectorAll('[data-tipo]').forEach((b) => b.classList.toggle('on', !q && b.dataset.tipo === filtroTipo));
+    const cats = CatalogoAbas.categorias(materiais, filtroTipo);
+    if (filtroCat && !cats.some((c) => c.chave === filtroCat)) filtroCat = '';
+    const caixaCats = boxM.querySelector('#nt-mat-cats');
+    if (caixaCats) caixaCats.innerHTML = q ? '<span class="cat-pick-dica"><i class="bi bi-search"></i> Buscando em equipamentos, periféricos e consumíveis</span>' : CatalogoAbas.chips(cats, filtroCat);
+    const ver = materiais.filter((m) => (q ? semAcento(`${m.name} ${m.description || ''}`).includes(q)
+      : m.tipo === filtroTipo && (!filtroCat || CatalogoAbas.catDe(m) === filtroCat)));
     if (!materiais.length) lista.innerHTML = '<div class="nt-mat-vazio">Nenhum material cadastrado ainda. Use "Sugerir um item".</div>';
     else if (!ver.length) lista.innerHTML = `<div class="nt-mat-vazio"><i class="bi bi-search"></i> Nada encontrado${texto ? ` para "<b>${esc(texto)}</b>"` : ''}. Sugira o item aqui embaixo.</div>`;
     else if (vistaMat === 'grade') {
