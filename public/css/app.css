@@ -473,7 +473,7 @@ body {
 .kcard header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .kurg {
   display: inline-flex; align-items: center; gap: 5px; min-width: 0;
-  font-size: .72rem; font-weight: 600; color: color-mix(in srgb, var(--u) 72%, #000);
+  font-size: .72rem; font-weight: 600; color: color-mix(in srgb, var(--u) 60%, #000);
   background: color-mix(in srgb, var(--u) 14%, var(--card)); border-radius: 999px; padding: 1px 8px 1px 6px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -691,7 +691,7 @@ body.in-preview .sidebar { box-shadow: inset -4px 0 0 #6b3fa0; }
 .cal-list li > a:hover { border-color: #b9c6d2; }
 .cal-list li.closed > a { opacity: .6; }
 .cal-li-top { display: flex; justify-content: space-between; gap: 6px; font-size: .72rem; }
-.cal-li-urg { font-weight: 600; color: color-mix(in srgb, var(--u) 72%, #000); }
+.cal-li-urg { font-weight: 600; color: color-mix(in srgb, var(--u) 60%, #000); }
 .cal-li-num { color: var(--muted); white-space: nowrap; }
 .cal-li-title { display: block; font-weight: 600; font-size: .88rem; color: var(--ink); margin: 2px 0; }
 .cal-li-meta { display: block; font-size: .75rem; color: var(--muted); }
@@ -5461,3 +5461,10 @@ span.pd-cot-abrir { display: block; }
 /* Abrir chamado (07/12/2026): a escolha neutra do equipamento ("Clique caso deseje marcar a etiqueta") em cinza */
 #nt-equip.vazio { color: var(--muted); }
 #nt-equip.vazio option { color: var(--text); }
+
+/* ETIQUETA DE URGENCIA NO ESCURO (07/12/2026): no Escuro e no Escuro quente a etiqueta de urgencia do cartao do quadro
+   e da lista do dia no calendario clareia a cor da urgencia (no claro ela escurece). Antes, Operacao parada e Requisicao
+   ficavam vermelho e azul escuros sobre o fundo escuro, dificeis de ler. No claro a mistura com preto passou de 72% para 60% de cor,
+   para Operacao prejudicada (amarelo) e Parada iminente (laranja) passarem de 4,5:1. */
+[data-bs-theme="dark"] .kurg { color: color-mix(in srgb, var(--u) 45%, #fff); background: color-mix(in srgb, var(--u) 24%, var(--card)); }
+[data-bs-theme="dark"] .cal-li-urg { color: color-mix(in srgb, var(--u) 45%, #fff); }
