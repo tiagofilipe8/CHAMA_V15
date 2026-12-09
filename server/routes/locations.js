@@ -34,7 +34,12 @@ router.get('/', async (req, res) => {
             (SELECT count(*)::int FROM users u WHERE u.location_id = l.id) AS users_count,
             (SELECT u.username FROM users u WHERE u.location_id = l.id AND u.role = 'client' AND u.name = l.name
               ORDER BY u.id LIMIT 1) AS posto_username,
-            (SELECT count(*)::int FROM tickets t WHERE t.location_id = l.id AND t.status NOT IN (6,7)) AS open_tickets
+            (SELECT count(*)::int FROM tickets t WHERE t.location_id = l.id AND t.status NOT IN (6,7)) AS open_tickets,
+            -- (09/12/2026) as contas de setor ligadas ao local: perfil Usuário, ativas, fora a conta do próprio posto
+            COALESCE((SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'username', u.username) ORDER BY u.name)
+                        FROM users u
+                       WHERE u.location_id = l.id AND u.active AND u.role = 'client' AND COALESCE(u.client_level, 1) <> 2
+                         AND u.name <> l.name), '[]'::json) AS setores
      FROM locations l JOIN entities e ON e.id = l.entity_id
      ${where}
      ORDER BY e.name, l.name`, params);

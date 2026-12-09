@@ -1336,6 +1336,11 @@ Views.adminLocations = async function adminLocations(el) {
         ${ents.map((e) => `<option value="${e.id}" ${String(e.id) === entityFilter ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
       </select>
       <input class="form-control form-control-sm" id="l-busca" style="max-width:240px" placeholder="Buscar localização...">
+      <select class="form-select form-select-sm" id="l-cnpj" style="max-width:190px" aria-label="Filtrar por CNPJ">
+        <option value="">Com e sem CNPJ</option>
+        <option value="com">Só os com CNPJ</option>
+        <option value="sem">Só os sem CNPJ</option>
+      </select>
       <label class="form-check-label small d-flex align-items-center gap-1 ms-1"><input class="form-check-input mt-0" type="checkbox" id="l-inativas"> Mostrar inativas</label>
       <button class="btn btn-primary btn-sm ms-auto" id="btn-new-loc"><i class="bi bi-geo-alt"></i> Nova localização</button>
     </div></div>
@@ -1365,13 +1370,18 @@ Views.adminLocations = async function adminLocations(el) {
   const pintar = () => {
     const busca = (document.getElementById('l-busca').value || '').trim().toLowerCase();
     const inativas = document.getElementById('l-inativas').checked;
+    // (09/12/2026) filtro por CNPJ; a busca acha também pelo CNPJ e pelo nome dos setores
+    const fCnpj = document.getElementById('l-cnpj').value;
+    const soDig = (v) => String(v || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
     const lista = todas.filter((l) => (inativas || l.active)
-      && (!busca || [l.name, l.cep, l.address, l.city].some((v) => String(v || '').toLowerCase().includes(busca))));
+      && (!fCnpj || (fCnpj === 'com' ? !!l.cnpj : !l.cnpj))
+      && (!busca || [l.name, l.cep, l.address, l.city, ...(l.setores || []).map((s) => s.name)].some((v) => String(v || '').toLowerCase().includes(busca))
+        || (soDig(busca).length >= 3 && soDig(l.cnpj).includes(soDig(busca)))));
     const porEmpresa = new Map();
     // empresas sem localização também aparecem (para criar a primeira), quando não há busca
     // (empresas desativadas só aparecem com "Mostrar inativas")
     ents.filter((e) => (!entityFilter || String(e.id) === String(entityFilter)) && (inativas || e.active !== false))
-      .forEach((e) => { if (!busca) porEmpresa.set(String(e.id), { e, locs: [] }); });
+      .forEach((e) => { if (!busca && !fCnpj) porEmpresa.set(String(e.id), { e, locs: [] }); });
     const inativasDe = (id) => todas.filter((l) => String(l.entity_id) === String(id) && !l.active).length;
     lista.forEach((l) => {
       const k = String(l.entity_id);
@@ -1385,7 +1395,7 @@ Views.adminLocations = async function adminLocations(el) {
           ${e.logo ? `<img src="${esc(e.logo)}" class="loc-emp-logo" alt="">` : '<span class="loc-emp-ico"><i class="bi bi-building"></i></span>'}
           <div class="flex-grow-1 min-w-0">
             <div class="loc-emp-nome">${esc(e.name)}</div>
-            <div class="small text-muted">${locs.length} localização(ões)${locs.length ? ` · ${locs.reduce((s, l) => s + (l.open_tickets || 0), 0)} chamado(s) aberto(s)` : ''}</div>
+            <div class="small text-muted">${locs.length} localização(ões)${locs.length ? ` · <b>${locs.filter((l) => l.cnpj).length}</b> com CNPJ · ${locs.reduce((s, l) => s + (l.setores || []).length, 0)} conta(s) de setor · ${locs.reduce((s, l) => s + (l.open_tickets || 0), 0)} chamado(s) aberto(s)` : ''}</div>
           </div>
           <button class="btn btn-sm btn-outline-primary l-nova" data-ent="${e.id}"><i class="bi bi-plus-lg"></i> Localização</button>
         </div>
@@ -1395,11 +1405,13 @@ Views.adminLocations = async function adminLocations(el) {
             <div class="loc-info">
               <div><b>${esc(l.name)}</b>${l.active ? '' : ' <span class="tg tg-gray">Inativa</span>'}</div>
               <div class="small text-muted">${esc([l.address, l.cep ? `CEP ${l.cep}` : '', [l.city, l.state].filter(Boolean).join('/')].filter(Boolean).join(' · ') || 'sem endereço')}</div>
-              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : ''}
+              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : '<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> sem CNPJ</div>'}
+              ${(l.setores || []).length ? `<div class="small loc-setores" title="Contas do perfil Usuário com este local no cadastro (fora a conta do próprio posto)"><i class="bi bi-diagram-3"></i> <b>${l.setores.length} ${l.setores.length === 1 ? 'setor' : 'setores'}:</b> ${l.setores.map((s) => esc(s.name)).join(', ')}</div>` : ''}
             </div>
             <div class="loc-tags">
               ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-gray" title="Sem latitude/longitude"><i class="bi bi-map"></i>sem mapa</span>'}
               ${l.posto_username ? `<span class="tg tg-teal" title="Acesso do posto"><i class="bi bi-shop"></i>@${esc(l.posto_username)}</span>` : ''}
+              ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : ''}
               <span class="tg tg-gray" title="Usuários ligados"><i class="bi bi-people"></i>${l.users_count}</span>
               <span class="tg ${l.open_tickets ? 'tg-amber' : 'tg-gray'}" title="Chamados abertos"><i class="bi bi-journal-text"></i>${l.open_tickets}</span>
             </div>
@@ -1436,6 +1448,7 @@ Views.adminLocations = async function adminLocations(el) {
   document.getElementById('l-entity').addEventListener('change', (ev) => { entityFilter = ev.target.value; load(); });
   document.getElementById('l-busca').addEventListener('input', pintar);
   document.getElementById('l-inativas').addEventListener('change', pintar);
+  document.getElementById('l-cnpj').addEventListener('change', pintar);
   document.getElementById('btn-new-loc').onclick = () => openModal(null);
 
   function openModal(l, entPre) {
