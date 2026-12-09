@@ -15,8 +15,9 @@ const TesteInternet = (() => {
   const mediana = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
   const aparelho = () => (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'celular' : 'computador');
   // (09/12/2026) a conexão: só vale a rede do posto (Wi-Fi ou cabo). O celular Android diz qual é (navigator.connection);
-  //   nos dados móveis (4G/5G) o teste não começa. No computador e no iPhone o navegador não diz: a pessoa marca
-  //   (fica lembrado neste aparelho). Vai para o histórico como "detectado" ou "informado".
+  //   nos dados móveis (4G/5G) o teste não começa. No computador e no iPhone o navegador não diz: a pessoa marca Wi-Fi,
+  //   cabo ou "Não sei" (fica lembrado neste aparelho); o sistema não supõe nada. Vai para o histórico como "detectado",
+  //   "informado" ou "não sabe", junto com o aparelho (celular ou computador/notebook).
   const rede = () => navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
   const tipoDetectado = () => { const t = (rede() || {}).type; return t === 'wifi' ? 'wifi' : t === 'ethernet' ? 'cabo' : t === 'cellular' ? 'movel' : ''; };
   const CONEXAO = { wifi: ['bi-wifi', 'Wi-Fi do posto', 'Wi-Fi'], cabo: ['bi-ethernet', 'Cabo de rede', 'Cabo'], movel: ['bi-reception-4', 'Dados móveis (4G/5G)', 'Dados móveis'] };
@@ -144,7 +145,9 @@ const TesteInternet = (() => {
     const rd = REDE[r.rede] ? `, ${REDE[r.rede][2]}${r.provedor ? ` (${r.provedor})` : ''}` : '';
     const nao = r.conexao === 'movel' ? 'Feito nos dados móveis: não vale para a internet do posto.'
       : r.rede === 'diferente' ? 'Feito fora da rede do posto: não vale para a internet do posto.' : veredito(r)[2];
-    return `Teste de internet em ${quando}${r.conexao ? ` (${CONEXAO[r.conexao][1]}${rd})` : ''}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${nao}`;
+    const lig = r.conexao ? ` ${{ wifi: 'no Wi-Fi do posto', cabo: 'no cabo de rede', movel: 'nos dados móveis (4G/5G)' }[r.conexao]}` : '';
+    const cx = `${r.aparelho === 'celular' ? 'celular' : 'computador/notebook'}${lig}${rd}`;
+    return `Teste de internet em ${quando} (${cx}): download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${nao}`;
   };
   // a frase que aparece no fim do teste sobre a rede
   const fraseRede = (res, provedor) => {
@@ -199,8 +202,13 @@ const TesteInternet = (() => {
     const uid = Math.random().toString(36).slice(2, 7);
     let escolhida = '';
     try { escolhida = localStorage.getItem('ti_conexao') || ''; } catch { /* sem armazenamento */ }
-    if (!['wifi', 'cabo'].includes(escolhida)) escolhida = '';
-    const conexaoAgora = () => { const d = tipoDetectado(); return d ? { conexao: d, como: 'detectado' } : escolhida ? { conexao: escolhida, como: 'informado' } : null; };
+    if (!['wifi', 'cabo', 'nao_sei'].includes(escolhida)) escolhida = '';
+    const conexaoAgora = () => {
+      const d = tipoDetectado();
+      if (d) return { conexao: d, como: 'detectado' };
+      if (escolhida === 'nao_sei') return { conexao: null, como: 'nao_sei' };
+      return escolhida ? { conexao: escolhida, como: 'informado' } : null;
+    };
     function pintarConexao() {
       const box = $('conexao'); const d = tipoDetectado(); const bt = $('comecar');
       if (d === 'movel') {
@@ -210,9 +218,9 @@ const TesteInternet = (() => {
       } else {
         box.innerHTML = `<div class="ti-con-perg"><span class="ti-con-tit">Como este aparelho está ligado à internet?</span>
           <div class="ti-con-ops" role="radiogroup" aria-label="Como este aparelho está ligado à internet">
-            ${['wifi', 'cabo'].map((k) => `<label class="ti-con-op"><input type="radio" name="ti-con-${uid}" value="${k}" ${escolhida === k ? 'checked' : ''}><i class="bi ${CONEXAO[k][0]}"></i><span>${CONEXAO[k][1]}</span></label>`).join('')}
+            ${[['wifi', CONEXAO.wifi[0], 'Wi-Fi'], ['cabo', CONEXAO.cabo[0], 'Cabo'], ['nao_sei', 'bi-question-circle', 'Não sei']].map(([k, ic, rot]) => `<label class="ti-con-op"><input type="radio" name="ti-con-${uid}" value="${k}" ${escolhida === k ? 'checked' : ''}><i class="bi ${ic}"></i><span>${rot}</span></label>`).join('')}
           </div>
-          <small>No 4G/5G do celular o teste não vale: tem que ser a rede do posto.</small></div>`;
+          <small>Se não souber, marque <b>Não sei</b>. No 4G/5G do celular o teste não vale: tem que ser a rede do posto.</small></div>`;
         box.querySelectorAll('input').forEach((i) => i.addEventListener('change', () => {
           escolhida = i.value;
           try { localStorage.setItem('ti_conexao', escolhida); } catch { /* sem armazenamento */ }
@@ -249,7 +257,7 @@ const TesteInternet = (() => {
         // a conexão no fim: se o aparelho passou para os dados móveis no meio, o teste não conta
         const movelNoFim = tipoDetectado() === 'movel';
         const con = movelNoFim ? { conexao: 'movel', como: 'detectado' } : (conexaoAgora() || con0);
-        ultimo = { ping, down, up, conexao: con.conexao };
+        ultimo = { ping, down, up, conexao: con.conexao, aparelho: aparelho() };
         const [cls, ic, frase, nivel] = veredito(ultimo);
         const v = $('veredito');
         v.className = `ti-veredito ${movelNoFim ? 'media' : cls}`;
@@ -281,7 +289,7 @@ const TesteInternet = (() => {
           }
         }
         const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        status(`${gravou ? `Pronto: gravado no histórico às ${hora} (${CONEXAO[con.conexao][2]}).` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado && !movelNoFim && resRede !== 'diferente' ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
+        status(`${gravou ? `Pronto: gravado no histórico às ${hora}${con.conexao ? ` (${CONEXAO[con.conexao][2]})` : ''}.` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado && !movelNoFim && resRede !== 'diferente' ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
         if (gravou && opts.aoGravar) opts.aoGravar();
       } catch (e) {
         console.warn('[teste-internet]', e); // ajuda a TI a ver o motivo no console do navegador

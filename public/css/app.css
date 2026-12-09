@@ -5608,7 +5608,7 @@ span.pd-cot-abrir { display: block; }
 .ti-con-aviso .bi { font-size: 1.15rem; margin-top: 1px; }
 .ti-con-perg { font-size: .86rem; }
 .ti-con-tit { display: block; font-weight: 600; margin-bottom: 6px; }
-.ti-con-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ti-con-ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
 .ti-con-op { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; }
 .ti-con-op:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
 .ti-con-op input { accent-color: var(--primary); }
@@ -5676,3 +5676,8 @@ span.pd-cot-abrir { display: block; }
 /* (09/12/2026) Testes feitos: o aviso de que o IP só é visto pela equipe da ORCIM */
 .ci-hist-nota { display: block; color: var(--muted); font-size: .74rem; margin-top: 2px; }
 .ci-hist-nota .bi { margin-right: 3px; }
+/* (09/12/2026) "Não sei" a conexão e a contagem por aparelho e por conexão */
+.ci-con-nao-sei { color: var(--muted); }
+.ci-con-nao-sei .bi { color: var(--muted); }
+.ci-resumo-cont { flex-basis: 100%; }
+.ci-tab td[data-rot="Quem"] small { white-space: nowrap; }

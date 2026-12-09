@@ -495,7 +495,7 @@
   // (09/12/2026) Consulta Operacional
   def('ci-testar', [
     { ir: '#/consulta/internet', alvo: '.ci-teste', titulo: 'Testar agora', texto: 'O local já vem com o do seu cadastro. Clique em <b>Começar</b>: mede a resposta, o download e o upload deste aparelho em uns 20 segundos.' },
-    { alvo: '.ti-conexao', titulo: 'Wi-Fi ou cabo', texto: 'Só vale a rede do posto: o <b>Wi-Fi</b> ou o <b>cabo</b>. No celular Android o sistema vê sozinho; no computador, marque como ele está ligado. Nos dados móveis (4G/5G) o teste não vale.' },
+    { alvo: '.ti-conexao', titulo: 'Wi-Fi ou cabo', texto: 'Só vale a rede do posto: o <b>Wi-Fi</b> ou o <b>cabo</b>. No celular Android o sistema vê sozinho; no computador, marque Wi-Fi, cabo ou <b>Não sei</b>. Nos dados móveis (4G/5G) o teste não vale. O relatório separa os testes no celular e no computador/notebook.' },
     { alvo: '.ci-hist', titulo: 'Fica gravado', texto: 'Cada teste entra em <b>Testes feitos</b> com a data, o local, quem fez e a conexão (Wi-Fi ou cabo). Assim dá para comparar a internet do local em dias diferentes.' },
     { alvo: ['.ci-rede-box', '.ci-hist'], titulo: 'É a rede do posto?', texto: 'A Central confere se o teste foi feito na <b>rede do posto</b>, pelo IP e pela operadora. O primeiro teste de quem é do posto registra a rede; fora dela, o teste não conta. A TI confirma ou esquece a rede registrada.' },
   ]);

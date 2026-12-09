@@ -60,6 +60,13 @@ Views.consultaInternet = async function consultaInternet(el) {
   const localDoTeste = () => (selLocal ? selLocal.value : String((locFixo || {}).id || user.location_id || '')) || null;
 
   const media = (rows, k) => (rows.length ? rows.reduce((s, r) => s + Number(r[k] || 0), 0) / rows.length : 0);
+  // (09/12/2026) quantos foram no computador/notebook e no celular, e no cabo, no Wi-Fi ou sem saber
+  const conta = (rows) => {
+    const n = (f) => rows.filter(f).length;
+    const partes = [[n((r) => r.aparelho !== 'celular'), 'no computador/notebook'], [n((r) => r.aparelho === 'celular'), 'no celular']].filter((p) => p[0]).map((p) => `<b>${p[0]}</b> ${p[1]}`);
+    const lig = [[n((r) => r.conexao === 'cabo'), 'no cabo'], [n((r) => r.conexao === 'wifi'), 'no Wi-Fi'], [n((r) => !r.conexao), 'sem saber a conexão']].filter((p) => p[0]).map((p) => `<b>${p[0]}</b> ${p[1]}`);
+    return `${partes.join(', ')} · ${lig.join(', ')}`;
+  };
   const diaCurto = (d) => new Date(d).toLocaleDateString('pt-BR');
   const diaHora = (d) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
@@ -105,6 +112,7 @@ Views.consultaInternet = async function consultaInternet(el) {
     const fora = naSemana.length - semana.length;
     el.querySelector('#ci-resumo').innerHTML = semana.length || fora
       ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste válido' : 'testes válidos'} nos últimos 7 dias${fora ? ` (${fora} fora da média: dados móveis ou fora da rede do posto)` : ''}</span>
+         ${semana.length ? `<span class="ci-resumo-cont">${conta(semana)}</span>` : ''}
          <span>média: <b>${TesteInternet.num(media(semana, 'down_mbps'))}</b> Mbps de download, <b>${TesteInternet.num(media(semana, 'up_mbps'))}</b> de upload, <b>${Math.round(media(semana, 'ping_ms'))}</b> ms de resposta</span>`
       : '';
     const variosLocais = new Set(rows.map((r) => String(r.location_id || ''))).size > 1;
@@ -114,8 +122,8 @@ Views.consultaInternet = async function consultaInternet(el) {
         <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : ''}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small></td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
-          <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
-          <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : '<span class="text-muted">—</span>'}
+          <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador/notebook'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
+          <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
           <td class="text-end text-nowrap" data-rot="Download (Mbps)"><b>${TesteInternet.num(Number(r.down_mbps))}</b></td>
           <td class="text-end text-nowrap" data-rot="Upload (Mbps)">${TesteInternet.num(Number(r.up_mbps))}</td>
