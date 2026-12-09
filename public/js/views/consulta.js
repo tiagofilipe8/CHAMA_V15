@@ -12,6 +12,8 @@ const soHora = (s) => (s ? new Date(s).toLocaleTimeString('pt-BR', { hour: '2-di
 Views.consultaInternet = async function consultaInternet(el) {
   const user = API.user || {};
   const equipe = Roles.isStaff(user);
+  // (09/12/2026) a equipe da ORCIM (Mestre, Moderador, Técnico) corrige e exclui testes
+  const orcim = ['admin', 'moderator', 'technician'].includes(user.role);
   el.innerHTML = '<div class="text-muted p-3">Carregando...</div>';
   // locsTeste: onde a pessoa pode dizer que está (todos os locais da empresa); locs: os do filtro do histórico (os que ela vê)
   let locsTeste = [];
@@ -66,7 +68,8 @@ Views.consultaInternet = async function consultaInternet(el) {
   // (09/12/2026) quantos foram no computador/notebook e no celular, e no cabo, no Wi-Fi ou sem saber
   const conta = (rows) => {
     const n = (f) => rows.filter(f).length;
-    const partes = [[n((r) => r.aparelho !== 'celular'), 'no computador/notebook'], [n((r) => r.aparelho === 'celular'), 'no celular']].filter((p) => p[0]).map((p) => `<b>${p[0]}</b> ${p[1]}`);
+    const partes = [[n((r) => r.aparelho === 'pc'), 'no PC'], [n((r) => r.aparelho === 'notebook'), 'no notebook'], [n((r) => r.aparelho === 'celular'), 'no celular'],
+      [n((r) => !['pc', 'notebook', 'celular'].includes(r.aparelho)), 'no computador (PC ou notebook)']].filter((p) => p[0]).map((p) => `<b>${p[0]}</b> ${p[1]}`);
     const lig = [[n((r) => r.conexao === 'cabo'), 'no cabo'], [n((r) => r.conexao === 'wifi'), 'no Wi-Fi'], [n((r) => !r.conexao), 'sem saber a conexão']].filter((p) => p[0]).map((p) => `<b>${p[0]}</b> ${p[1]}`);
     return `${partes.join(', ')} · ${lig.join(', ')}`;
   };
@@ -101,6 +104,7 @@ Views.consultaInternet = async function consultaInternet(el) {
     }));
   }
 
+  let linhas = []; // as linhas mostradas (para o lápis da ORCIM achar o teste)
   async function carregarLista() {
     pintarRede();
     const fl = el.querySelector('#ci-f-loc');
@@ -118,22 +122,67 @@ Views.consultaInternet = async function consultaInternet(el) {
          ${semana.length ? `<span class="ci-resumo-cont">${conta(semana)}</span>` : ''}
          <span>média: <b>${TesteInternet.num(media(semana, 'down_mbps'))}</b> Mbps de download, <b>${TesteInternet.num(media(semana, 'up_mbps'))}</b> de upload, <b>${Math.round(media(semana, 'ping_ms'))}</b> ms de resposta</span>`
       : '';
+    linhas = rows;
     const variosLocais = new Set(rows.map((r) => String(r.location_id || ''))).size > 1;
+    const comoRot = { detectado: 'detectado', informado: 'informado', corrigido: 'corrigido' };
     el.querySelector('#ci-lista').innerHTML = rows.length ? `
       <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
-        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th>Conexão e rede</th><th class="text-end">Download<small class="d-block">Mbps</small></th><th class="text-end">Upload<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
-        <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : ''}>
+        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th>Aparelho</th><th>Conexão e rede</th><th class="text-end">Velocidade<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
+        <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; const ap = TesteInternet.APARELHO[r.aparelho] || TesteInternet.APARELHO.computador; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : ''}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small></td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
-          <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<span title="computador de mesa ou notebook"><i class="bi bi-pc-display"></i> computador</span>'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
-          <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
+          <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : ''}</td>
+          <td class="text-nowrap" data-rot="Aparelho"><span class="ci-ap" title="${esc(ap[2])}"><i class="bi ${ap[0]}"></i> ${ap[1]}</span></td>
+          <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${comoRot[r.conexao_como] || 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
-          <td class="text-end text-nowrap" data-rot="Download (Mbps)"><b>${TesteInternet.num(Number(r.down_mbps))}</b></td>
-          <td class="text-end text-nowrap" data-rot="Upload (Mbps)">${TesteInternet.num(Number(r.up_mbps))}</td>
+          <td class="text-end text-nowrap" data-rot="Velocidade (Mbps)"><span title="download (receber)"><i class="bi bi-arrow-down"></i> <b>${TesteInternet.num(Number(r.down_mbps))}</b></span><small class="d-block text-muted" title="upload (enviar)"><i class="bi bi-arrow-up"></i> ${TesteInternet.num(Number(r.up_mbps))}</small></td>
           <td class="text-end text-nowrap" data-rot="Resposta (ms)">${r.ping_ms}</td>
-          <td class="text-nowrap" data-rot="Resultado"><span class="tg ${cor}">${rot}</span></td></tr>`; }).join('')}</tbody>
+          <td class="text-nowrap" data-rot="Resultado"><span class="tg ${cor}">${rot}</span>${orcim ? `<button type="button" class="btn btn-link btn-sm ci-editar" data-editar="${r.id}" title="Corrigir ou excluir este teste (equipe da ORCIM)" aria-label="Corrigir ou excluir este teste"><i class="bi bi-pencil"></i></button>` : ''}${r.editado_em ? `<small class="d-block text-muted" title="${esc(`corrigido por ${r.editado_por_nome || 'ORCIM'} em ${diaHora(r.editado_em)}`)}">corrigido</small>` : ''}</td></tr>`; }).join('')}</tbody>
       </table></div>`
       : '<div class="ci-vazio"><i class="bi bi-speedometer2"></i><span>Nenhum teste ainda. Faça o primeiro ao lado: fica gravado aqui com a data e o local.</span></div>';
+    el.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => editarTeste(linhas.find((x) => String(x.id) === b.dataset.editar))));
+  }
+
+  // (09/12/2026) a equipe da ORCIM corrige a conexão e o aparelho de um teste, ou exclui o teste
+  function editarTeste(r) {
+    if (!r) return;
+    document.getElementById('ci-ed-modal')?.remove();
+    const conAtual = r.conexao || (r.conexao_como === 'nao_sei' ? 'nao_sei' : '');
+    const apAtual = TesteInternet.APARELHO[r.aparelho] ? r.aparelho : 'computador';
+    const op = (nome, v, ic, rot, atual) => `<label class="ti-con-op"><input type="radio" name="${nome}" value="${v}" ${atual === v ? 'checked' : ''}><i class="bi ${ic}"></i><span>${rot}</span></label>`;
+    const m = document.createElement('div');
+    m.className = 'modal fade'; m.id = 'ci-ed-modal'; m.tabIndex = -1; m.setAttribute('aria-labelledby', 'ci-ed-tit');
+    m.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="ci-ed-tit"><i class="bi bi-pencil"></i> Corrigir o teste</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <p class="small text-muted mb-3">${esc(r.user_name || '—')} · ${r.location_name ? esc(r.location_name) : 'sem local'} · ${diaHora(r.created_at)} · ${TesteInternet.num(Number(r.down_mbps))} Mbps</p>
+        <div class="mb-3"><div class="form-label small fw-semibold">Conexão</div>
+          <div class="ti-con-ops ci-ed-ops" role="radiogroup" aria-label="Conexão">${op('ci-ed-con', 'wifi', 'bi-wifi', 'Wi-Fi', conAtual)}${op('ci-ed-con', 'cabo', 'bi-ethernet', 'Cabo', conAtual)}${op('ci-ed-con', 'movel', 'bi-reception-4', 'Dados móveis', conAtual)}${op('ci-ed-con', 'nao_sei', 'bi-question-circle', 'Não sei', conAtual)}</div>
+          <small class="text-muted">Nos dados móveis o teste não conta (fica desconsiderado).</small></div>
+        <div><div class="form-label small fw-semibold">Aparelho</div>
+          <div class="ti-con-ops ci-ed-ops" role="radiogroup" aria-label="Aparelho">${op('ci-ed-ap', 'pc', 'bi-pc-display', 'PC', apAtual)}${op('ci-ed-ap', 'notebook', 'bi-laptop', 'Notebook', apAtual)}${op('ci-ed-ap', 'celular', 'bi-phone', 'Celular', apAtual)}${op('ci-ed-ap', 'computador', 'bi-display', 'Não sei', apAtual)}</div></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-danger me-auto" id="ci-ed-excluir"><i class="bi bi-trash"></i> Excluir o teste</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="ci-ed-salvar"><i class="bi bi-check2"></i> Salvar</button>
+      </div></div></div>`;
+    document.body.appendChild(m);
+    const modal = new bootstrap.Modal(m);
+    m.addEventListener('hidden.bs.modal', () => m.remove());
+    m.querySelector('#ci-ed-salvar').addEventListener('click', async () => {
+      const con = (m.querySelector('input[name="ci-ed-con"]:checked') || {}).value;
+      const ap = (m.querySelector('input[name="ci-ed-ap"]:checked') || {}).value;
+      const body = {}; if (con) body.conexao = con; if (ap) body.aparelho = ap;
+      try { await API.patch(`/consulta/internet/${r.id}`, body); modal.hide(); toast('Teste corrigido.', 'success'); carregarLista(); } catch (e) { toast(e.message || 'Não deu para salvar.', 'danger'); }
+    });
+    m.querySelector('#ci-ed-excluir').addEventListener('click', async () => {
+      modal.hide();
+      const sim = await confirmDialog({ title: 'Excluir este teste?', body: `O teste de ${esc(r.user_name || '—')} em ${diaHora(r.created_at)} sai do histórico de vez. Não dá para desfazer.`, confirmText: 'Excluir', danger: true });
+      if (!sim) return;
+      try { await API.del(`/consulta/internet/${r.id}`); toast('Teste excluído.', 'success'); carregarLista(); } catch (e) { toast(e.message || 'Não deu para excluir.', 'danger'); }
+    });
+    modal.show();
   }
   el.querySelector('#ci-f-loc')?.addEventListener('change', carregarLista);
 

@@ -1807,3 +1807,8 @@ CREATE TABLE IF NOT EXISTS locais_rede (
 CREATE INDEX IF NOT EXISTS locais_rede_loc_idx ON locais_rede (location_id);
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS rede_resultado TEXT;
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS provedor TEXT;
+
+-- (09/12/2026) Teste de internet: a equipe da ORCIM corrige a conexão e o aparelho de um teste (ou exclui o teste).
+--   aparelho: celular | notebook | pc | computador (PC ou notebook, sem saber qual); conexao_como ganha 'corrigido'
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS editado_por BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS editado_em TIMESTAMPTZ;

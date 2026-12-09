@@ -18,6 +18,8 @@ router.use(requireAuth);
 const NIVEIS = ['ruim', 'media', 'boa', 'rapida'];
 // (09/12/2026) a conexão do aparelho: só vale o Wi-Fi do posto ou o cabo; nos dados móveis (4G/5G) o teste é desconsiderado
 const CONEXOES = ['wifi', 'cabo', 'movel'];
+// o aparelho: celular, notebook, PC ou computador (PC ou notebook, quando o navegador não deixa saber)
+const APARELHOS = ['celular', 'notebook', 'pc', 'computador'];
 const numOk = (v, max) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= max;
 
 // filtro do que a pessoa pode ver (null = tudo)
@@ -40,11 +42,12 @@ router.get('/internet', async (req, res) => {
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
   const { rows } = await query(
     `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.rede_resultado, t.provedor, t.created_at,
-            t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name
+            t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name, t.editado_em, ed.name AS editado_por_nome
        FROM testes_internet t
        LEFT JOIN locations l ON l.id = t.location_id
        LEFT JOIN entities e ON e.id = t.entity_id
        LEFT JOIN users u ON u.id = t.user_id
+       LEFT JOIN users ed ON ed.id = t.editado_por
       ${where}
       ORDER BY t.created_at DESC LIMIT 150`, params);
   res.json(rows);
@@ -76,10 +79,40 @@ router.post('/internet', async (req, res) => {
     `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado, rede_resultado, provedor)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id, created_at, location_id, conexao, desconsiderado, rede_resultado, provedor`,
     [u.id, entId, locId, Number(b.down_mbps).toFixed(2), Number(b.up_mbps).toFixed(2), Math.round(Number(b.ping_ms)), b.nivel,
-      ['computador', 'celular'].includes(b.aparelho) ? b.aparelho : null, b.origem === 'chamado' ? 'chamado' : 'menu',
+      APARELHOS.includes(b.aparelho) ? b.aparelho : null, b.origem === 'chamado' ? 'chamado' : 'menu',
       b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null),
       b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor]);
   res.status(201).json(t);
+});
+
+// PATCH /api/consulta/internet/:id  { conexao: wifi|cabo|movel|nao_sei, aparelho: celular|notebook|pc|computador }
+//   (09/12/2026) só a equipe da ORCIM corrige um teste; fica marcado quem corrigiu e quando
+router.patch('/internet/:id', async (req, res) => {
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM corrige um teste.' });
+  const b = req.body || {};
+  const { rows: [t] } = await query('SELECT id, conexao, conexao_como, aparelho, rede_resultado FROM testes_internet WHERE id = $1', [req.params.id]);
+  if (!t) return res.status(404).json({ error: 'Teste não encontrado.' });
+  let { conexao, conexao_como: como, aparelho } = t;
+  if (b.conexao !== undefined) {
+    if (b.conexao === 'nao_sei') { conexao = null; como = 'nao_sei'; } else if (CONEXOES.includes(b.conexao)) { conexao = b.conexao; como = 'corrigido'; } else return res.status(400).json({ error: 'Conexão inválida.' });
+  }
+  if (b.aparelho !== undefined) {
+    if (!APARELHOS.includes(b.aparelho)) return res.status(400).json({ error: 'Aparelho inválido.' });
+    aparelho = b.aparelho;
+  }
+  const { rows: [n] } = await query(
+    `UPDATE testes_internet SET conexao = $2, conexao_como = $3, aparelho = $4, desconsiderado = (COALESCE($2::text, '') = 'movel' OR COALESCE(rede_resultado, '') = 'diferente'),
+            editado_por = $5, editado_em = now() WHERE id = $1 RETURNING id, conexao, conexao_como, aparelho, desconsiderado`,
+    [t.id, conexao, como, aparelho, req.user.id]);
+  res.json(n);
+});
+
+// DELETE /api/consulta/internet/:id — (09/12/2026) só a equipe da ORCIM exclui um teste
+router.delete('/internet/:id', async (req, res) => {
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM exclui um teste.' });
+  const { rows: [t] } = await query('DELETE FROM testes_internet WHERE id = $1 RETURNING id', [req.params.id]);
+  if (!t) return res.status(404).json({ error: 'Teste não encontrado.' });
+  res.json({ ok: true });
 });
 
 // ---------- a rede conhecida de cada posto (09/12/2026) ----------

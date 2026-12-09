@@ -20,6 +20,14 @@ const TesteInternet = (() => {
   //   "informado" ou "não sabe", junto com o aparelho (celular ou computador/notebook).
   const rede = () => navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
   const tipoDetectado = () => { const t = (rede() || {}).type; return t === 'wifi' ? 'wifi' : t === 'ethernet' ? 'cabo' : t === 'cellular' ? 'movel' : ''; };
+  // (09/12/2026) o aparelho: [ícone, rótulo, explicação]. O celular vem do navegador; o notebook, da bateria (fora da
+  //   tomada ou sem estar cheia); um PC e um notebook na tomada e cheio parecem iguais para o navegador: "Computador".
+  const APARELHO = {
+    celular: ['bi-phone', 'Celular', 'celular ou tablet'],
+    notebook: ['bi-laptop', 'Notebook', 'notebook (o sistema viu a bateria)'],
+    pc: ['bi-pc-display', 'PC', 'computador de mesa'],
+    computador: ['bi-display', 'Computador', 'PC ou notebook na tomada: o navegador não deixa saber qual'],
+  };
   const CONEXAO = { wifi: ['bi-wifi', 'Wi-Fi do posto', 'Wi-Fi'], cabo: ['bi-ethernet', 'Cabo de rede', 'Cabo'], movel: ['bi-reception-4', 'Dados móveis (4G/5G)', 'Dados móveis'] };
 
   // resposta: 8 pedidos vazios seguidos; o primeiro abre a conexão e não conta; desconta o tempo do servidor
@@ -146,7 +154,7 @@ const TesteInternet = (() => {
     const nao = r.conexao === 'movel' ? 'Feito nos dados móveis: não vale para a internet do posto.'
       : r.rede === 'diferente' ? 'Feito fora da rede do posto: não vale para a internet do posto.' : veredito(r)[2];
     const lig = r.conexao ? ` ${{ wifi: 'no Wi-Fi do posto', cabo: 'no cabo de rede', movel: 'nos dados móveis (4G/5G)' }[r.conexao]}` : '';
-    const cx = `${r.aparelho === 'celular' ? 'celular' : 'computador/notebook'}${lig}${rd}`;
+    const cx = `${{ celular: 'celular', notebook: 'notebook', pc: 'PC' }[r.aparelho] || 'computador'}${lig}${rd}`;
     return `Teste de internet em ${quando} (${cx}): download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${nao}`;
   };
   // a frase que aparece no fim do teste sobre a rede
@@ -199,6 +207,10 @@ const TesteInternet = (() => {
     const barra = (p) => { $('barra').style.width = `${Math.round(p * 100)}%`; };
     const mostrar = (k, v, ativo) => { const el = $(k); el.querySelector('.ti-num').textContent = v; el.classList.toggle('ativo', !!ativo); };
     let ultimo = null; let atual = null;
+    let aparelhoAtual = aparelho();
+    if (aparelhoAtual === 'computador' && navigator.getBattery) {
+      navigator.getBattery().then((bt) => { if (!bt.charging || bt.level < 1) aparelhoAtual = 'notebook'; }).catch(() => {});
+    }
     const uid = Math.random().toString(36).slice(2, 7);
     let escolhida = '';
     try { escolhida = localStorage.getItem('ti_conexao') || ''; } catch { /* sem armazenamento */ }
@@ -257,7 +269,7 @@ const TesteInternet = (() => {
         // a conexão no fim: se o aparelho passou para os dados móveis no meio, o teste não conta
         const movelNoFim = tipoDetectado() === 'movel';
         const con = movelNoFim ? { conexao: 'movel', como: 'detectado' } : (conexaoAgora() || con0);
-        ultimo = { ping, down, up, conexao: con.conexao, aparelho: aparelho() };
+        ultimo = { ping, down, up, conexao: con.conexao, aparelho: aparelhoAtual };
         const [cls, ic, frase, nivel] = veredito(ultimo);
         const v = $('veredito');
         v.className = `ti-veredito ${movelNoFim ? 'media' : cls}`;
@@ -273,7 +285,7 @@ const TesteInternet = (() => {
         }
         let gravou = false; let resp = null;
         try {
-          resp = await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: opts.origem || 'menu', location_id: loc || null, conexao: con.conexao, conexao_como: con.como, ip_publico: t.ip || null });
+          resp = await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelhoAtual, origem: opts.origem || 'menu', location_id: loc || null, conexao: con.conexao, conexao_como: con.como, ip_publico: t.ip || null });
           gravou = true;
         } catch { /* sem gravar */ }
         const resRede = resp && resp.rede_resultado;
@@ -353,6 +365,6 @@ const TesteInternet = (() => {
     modal.show();
   }
 
-  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, num };
+  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, APARELHO, num };
 })();
 window.TesteInternet = TesteInternet;

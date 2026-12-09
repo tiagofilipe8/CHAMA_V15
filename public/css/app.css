@@ -5681,3 +5681,9 @@ span.pd-cot-abrir { display: block; }
 .ci-con-nao-sei .bi { color: var(--muted); }
 .ci-resumo-cont { flex-basis: 100%; }
 .ci-tab td[data-rot="Quem"] small { white-space: nowrap; }
+/* (09/12/2026) Teste de internet: coluna Aparelho e o lápis da equipe da ORCIM (corrigir ou excluir um teste) */
+.ci-ap { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.ci-ap .bi { color: var(--primary); }
+.ci-editar { padding: 0 4px !important; margin-left: 4px; color: var(--muted); vertical-align: middle; min-height: 0 !important; }
+.ci-editar:hover { color: var(--primary); }
+.ci-ed-ops { grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); }
