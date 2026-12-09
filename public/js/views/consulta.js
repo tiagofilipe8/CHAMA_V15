@@ -43,7 +43,8 @@ Views.consultaInternet = async function consultaInternet(el) {
       </div></div>
       <div class="card panel-card ci-hist"><div class="card-body">
         <div class="ci-hist-topo">
-          <h5 class="ci-tit mb-0"><i class="bi bi-clock-history"></i> Testes feitos</h5>
+          <div><h5 class="ci-tit mb-0"><i class="bi bi-clock-history"></i> Testes feitos</h5>
+          <small class="ci-hist-nota"><i class="bi bi-eye-slash"></i> O IP da internet só é visto pela equipe da ORCIM, nunca pelo pessoal da empresa.</small></div>
           ${locs.length > 1 ? `<select class="form-select form-select-sm" id="ci-f-loc" aria-label="Filtrar por local">
               <option value="">${perm || !equipe ? 'Todos os seus locais' : 'Todos os locais'}</option>
               ${locs.map((l) => `<option value="${l.id}">${esc(nomeLoc(l))}</option>`).join('')}

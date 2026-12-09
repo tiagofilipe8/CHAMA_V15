@@ -5673,3 +5673,6 @@ span.pd-cot-abrir { display: block; }
 .ci-rede-txt { flex: 1; min-width: 0; font-size: .86rem; }
 .ci-rede-acoes { display: flex; gap: 6px; flex: none; }
 .ci-rede-conf { color: #10a070; }
+/* (09/12/2026) Testes feitos: o aviso de que o IP só é visto pela equipe da ORCIM */
+.ci-hist-nota { display: block; color: var(--muted); font-size: .74rem; margin-top: 2px; }
+.ci-hist-nota .bi { margin-right: 3px; }

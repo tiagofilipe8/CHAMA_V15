@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal } = require('../middleware/auth');
+const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal, ehEquipeOrcim } = require('../middleware/auth');
 const sefaz = require('../services/sefaz');
 const rede = require('../services/rede');
 
@@ -92,7 +92,9 @@ async function localVisivel(u, locId) {
   return atendeLocal(u, l.id);
 }
 
-// GET /api/consulta/rede?location_id=  — a rede conhecida do posto (o IP só para a equipe da ORCIM)
+// GET /api/consulta/rede?location_id=  — a rede conhecida do posto
+//   (09/12/2026) o IP só é visto pelos funcionários da ORCIM, NUNCA pelo pessoal da empresa: para Gestor, Usuário e o
+//   usuário do local o campo ip nem vai na resposta (a operadora e o resultado continuam).
 router.get('/rede', async (req, res) => {
   const locId = Number(req.query.location_id);
   if (!locId) return res.status(400).json({ error: 'Informe o local.' });
@@ -100,13 +102,13 @@ router.get('/rede', async (req, res) => {
   const { rows } = await query(
     `SELECT r.id, r.ip, r.asn, r.provedor, r.primeiro_visto, r.ultimo_visto, r.testes, r.confirmado_ti, r.confirmado_em, u.name AS confirmado_por_nome
        FROM locais_rede r LEFT JOIN users u ON u.id = r.confirmado_por WHERE r.location_id = $1 ORDER BY r.id`, [locId]);
-  const equipe = seesAll(req.user);
-  res.json({ equipe, redes: rows.map((r) => (equipe ? r : { ...r, ip: undefined })) });
+  const equipe = ehEquipeOrcim(req.user);
+  res.json({ equipe, redes: rows.map((r) => { if (equipe) return r; const { ip, ...semIp } = r; return semIp; }) });
 });
 
 // POST /api/consulta/rede/:id/confirmar — a TI confirma que é a rede do posto
 router.post('/rede/:id/confirmar', async (req, res) => {
-  if (!seesAll(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM confirma a rede do posto.' });
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM confirma a rede do posto.' });
   const { rows: [r] } = await query('UPDATE locais_rede SET confirmado_ti = true, confirmado_por = $2, confirmado_em = now() WHERE id = $1 RETURNING id', [req.params.id, req.user.id]);
   if (!r) return res.status(404).json({ error: 'Rede não encontrada.' });
   res.json({ ok: true });
@@ -114,7 +116,7 @@ router.post('/rede/:id/confirmar', async (req, res) => {
 
 // DELETE /api/consulta/rede/:id — a TI esquece a rede (o próximo teste de quem é do posto registra de novo)
 router.delete('/rede/:id', async (req, res) => {
-  if (!seesAll(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM muda a rede do posto.' });
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM muda a rede do posto.' });
   const { rows: [r] } = await query('DELETE FROM locais_rede WHERE id = $1 RETURNING id', [req.params.id]);
   if (!r) return res.status(404).json({ error: 'Rede não encontrada.' });
   res.json({ ok: true });

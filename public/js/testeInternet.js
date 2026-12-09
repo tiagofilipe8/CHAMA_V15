@@ -186,7 +186,7 @@ const TesteInternet = (() => {
     <button type="button" class="btn btn-outline-secondary d-none" data-ti="copiar"><i class="bi bi-clipboard"></i> Copiar resultado</button>
     <button type="button" class="btn btn-outline-primary d-none" data-ti="chamado"><i class="bi bi-journal-plus"></i> Colocar no chamado</button>
     <button type="button" class="btn btn-primary" data-ti="comecar"><i class="bi bi-play-fill"></i> Começar</button>`;
-  const notaHtml = () => '<div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida. A Central também confere se é a rede do posto, pelo IP público e pela operadora (no Registro.br, o registro oficial de IPs do Brasil); o IP fica guardado só como a rede conhecida do posto.</div>';
+  const notaHtml = () => '<div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida. A Central também confere se é a rede do posto, pelo IP público e pela operadora (no Registro.br, o registro oficial de IPs do Brasil); o IP fica guardado só como a rede conhecida do posto e só a equipe da ORCIM vê.</div>';
 
   // liga os botões e roda o teste dentro de "raiz" (a janela ou o cartão da tela)
   //   opts: localDoTeste() -> id do local (ou null), origem 'menu' | 'chamado', aoGravar(), noChamado (mostra "Colocar no chamado"), aoColocar()

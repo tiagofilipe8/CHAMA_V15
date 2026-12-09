@@ -300,6 +300,9 @@ const atendeLocal = (u, locId) => { const l = locaisPermitidos(u); return l === 
 // compatibilidade: o primeiro local permitido (0 = nenhum; null = sem limite)
 // (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (a etiqueta "Local"
 //   em Cadastros > Usuários). Fica sempre no próprio local (ex.: o teste de internet é sempre do local dele).
+// (09/12/2026) funcionário da ORCIM (a equipe de TI): Administrador Mestre, Moderador ou Técnico. Gestor, Usuário e
+//   o usuário do local são o pessoal da empresa. Ex.: o IP da internet do posto só aparece para a equipe da ORCIM.
+const ehEquipeOrcim = (u) => !!u && ['admin', 'moderator', 'technician'].includes(u.role);
 const ehUsuarioDoLocal = (u) => isClient(u) && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim();
 const localFixo = (u) => { const l = locaisPermitidos(u); return l === null ? null : (l[0] || 0); };
 
@@ -309,6 +312,7 @@ module.exports = {
   locaisPermitidos,
   atendeLocal,
   ehUsuarioDoLocal,
+  ehEquipeOrcim,
   isMaster,
   isLocalAdmin,
   isModerator,
