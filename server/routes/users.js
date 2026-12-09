@@ -277,7 +277,7 @@ router.patch('/:id', async (req, res) => {
 //   Vê e muda: a própria conta do setor e quem gerencia usuários (da mesma empresa, se tiver o escopo da empresa).
 // ---------------------------------------------------------------------
 const SQL_CONTA_SETOR = `u.role = 'client' AND COALESCE(u.client_level, 1) <> 2 AND u.location_id IS NOT NULL
-  AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '')`;
+  AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '') AND NOT EXISTS (SELECT 1 FROM setor_pessoas spx WHERE spx.user_id = u.id)`;
 async function setorDe(req, res) {
   const id = req.params.id;
   if (!/^\d+$/.test(String(id))) { res.status(400).json({ error: 'Conta inválida.' }); return null; }
@@ -291,7 +291,8 @@ async function setorDe(req, res) {
 }
 router.get('/:id/pessoas', async (req, res) => {
   const s = await setorDe(req, res); if (!s) return;
-  const { rows } = await query('SELECT id, nome FROM setor_pessoas WHERE setor_user_id = $1 ORDER BY lower(nome)', [s.id]);
+  const { rows } = await query(`SELECT sp.id, sp.nome, sp.user_id, lu.username, lu.client_level, lu.active FROM setor_pessoas sp LEFT JOIN users lu ON lu.id = sp.user_id
+     WHERE sp.setor_user_id = $1 ORDER BY lower(sp.nome)`, [s.id]);
   res.json({ eh_setor: s.eh_setor, pessoas: rows });
 });
 router.post('/:id/pessoas', async (req, res) => {
@@ -300,13 +301,32 @@ router.post('/:id/pessoas', async (req, res) => {
   const nome = String((req.body || {}).nome || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   if (nome.length < 2) return res.status(400).json({ error: 'Escreva o nome da pessoa.' });
   await query('INSERT INTO setor_pessoas (setor_user_id, nome) VALUES ($1, $2) ON CONFLICT (setor_user_id, (lower(nome))) DO NOTHING', [s.id, nome]);
-  const { rows } = await query('SELECT id, nome FROM setor_pessoas WHERE setor_user_id = $1 ORDER BY lower(nome)', [s.id]);
+  const { rows } = await query(`SELECT sp.id, sp.nome, sp.user_id, lu.username, lu.client_level, lu.active FROM setor_pessoas sp LEFT JOIN users lu ON lu.id = sp.user_id
+     WHERE sp.setor_user_id = $1 ORDER BY lower(sp.nome)`, [s.id]);
   res.status(201).json({ eh_setor: true, pessoas: rows });
 });
+// (09/12/2026) liga (ou desliga) o login de uma pessoa do setor: { user_id } ou { user_id: null }. Só quem gerencia usuários.
+router.patch('/:id/pessoas/:pid', async (req, res) => {
+  const s = await setorDe(req, res); if (!s) return;
+  if (!canManageUsers(req.user)) return res.status(403).json({ error: 'Só quem gerencia usuários dá acesso às pessoas do setor.' });
+  const uid = (req.body || {}).user_id;
+  if (uid) {
+    const { rows: [lu] } = await query("SELECT id, entity_id, role FROM users WHERE id = $1", [uid]);
+    if (!lu || lu.role !== 'client' || String(lu.entity_id) !== String(s.entity_id)) return res.status(422).json({ error: 'O login precisa ser de um Usuário ou Gestor da mesma empresa do setor.' });
+    const { rows: [ja] } = await query('SELECT id FROM setor_pessoas WHERE user_id = $1 AND id <> $2', [uid, req.params.pid]);
+    if (ja) return res.status(409).json({ error: 'Esse login já está ligado a outra pessoa.' });
+  }
+  await query('UPDATE setor_pessoas SET user_id = $1 WHERE id = $2 AND setor_user_id = $3', [uid || null, req.params.pid, s.id]);
+  const { rows } = await query(`SELECT sp.id, sp.nome, sp.user_id, lu.username, lu.client_level, lu.active FROM setor_pessoas sp LEFT JOIN users lu ON lu.id = sp.user_id
+     WHERE sp.setor_user_id = $1 ORDER BY lower(sp.nome)`, [s.id]);
+  res.json({ eh_setor: s.eh_setor, pessoas: rows });
+});
+
 router.delete('/:id/pessoas/:pid', async (req, res) => {
   const s = await setorDe(req, res); if (!s) return;
   await query('DELETE FROM setor_pessoas WHERE id = $1 AND setor_user_id = $2', [req.params.pid, s.id]);
-  const { rows } = await query('SELECT id, nome FROM setor_pessoas WHERE setor_user_id = $1 ORDER BY lower(nome)', [s.id]);
+  const { rows } = await query(`SELECT sp.id, sp.nome, sp.user_id, lu.username, lu.client_level, lu.active FROM setor_pessoas sp LEFT JOIN users lu ON lu.id = sp.user_id
+     WHERE sp.setor_user_id = $1 ORDER BY lower(sp.nome)`, [s.id]);
   res.json({ eh_setor: s.eh_setor, pessoas: rows });
 });
 

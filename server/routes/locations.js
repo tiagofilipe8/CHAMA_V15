@@ -40,7 +40,7 @@ router.get('/', async (req, res) => {
                                                         'pessoas', (SELECT count(*)::int FROM setor_pessoas sp WHERE sp.setor_user_id = u.id)) ORDER BY u.name)
                         FROM users u
                        WHERE u.location_id = l.id AND u.active AND u.role = 'client' AND COALESCE(u.client_level, 1) <> 2
-                         AND u.name <> l.name), '[]'::json) AS setores
+                         AND u.name <> l.name AND NOT EXISTS (SELECT 1 FROM setor_pessoas spx WHERE spx.user_id = u.id)), '[]'::json) AS setores
      FROM locations l JOIN entities e ON e.id = l.entity_id
      ${where}
      ORDER BY e.name, l.name`, params);

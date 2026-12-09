@@ -257,7 +257,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <i class="bi bi-exclamation-triangle-fill"></i><span class="ig-loc-nome">Sem local nem pessoa<small>diga onde cada um fica</small></span><span class="ig-loc-n"><span>${n}</span></span></button>`;
   }
   // (09/12/2026) conta de setor: perfil Usuário com local no cadastro, que não é a conta do próprio posto (vai na aba Setores)
-  const ehSetor = (p) => p.role === 'client' && Number(p.client_level) !== 2 && !!p.location_id
+  const ehSetor = (p) => p.role === 'client' && Number(p.client_level) !== 2 && !!p.location_id && !p.pessoa_de_setor
     && String(p.name || '').trim() !== String(p.location_name || '').trim();
   // quantos itens ficam com a pessoa (usuário cadastrado ou só o nome)
   const itensDaPessoa = (eid, uid, nome) => cont.pessoas.filter((p) => String(p.entity_id) === String(eid)

@@ -148,7 +148,8 @@ router.get('/pessoas', requireInv, async (req, res) => {
   if (!canAccessEntity(req.user, ent)) return res.status(403).json({ error: 'Acesso negado a esta entidade' });
   const { rows } = await query(
     `SELECT u.id, u.name, u.role, u.client_level, u.location_id, u.phone, l.name AS location_name,
-            COALESCE((SELECT json_agg(sp.nome ORDER BY lower(sp.nome)) FROM setor_pessoas sp WHERE sp.setor_user_id = u.id), '[]'::json) AS pessoas_setor
+            COALESCE((SELECT json_agg(sp.nome ORDER BY lower(sp.nome)) FROM setor_pessoas sp WHERE sp.setor_user_id = u.id), '[]'::json) AS pessoas_setor,
+            EXISTS (SELECT 1 FROM setor_pessoas spx WHERE spx.user_id = u.id) AS pessoa_de_setor
        FROM users u LEFT JOIN locations l ON l.id = u.location_id
      WHERE u.active AND (u.entity_id = $1 OR EXISTS (SELECT 1 FROM user_entities ue WHERE ue.user_id = u.id AND ue.entity_id = $1))
      ORDER BY u.name`, [ent]);
@@ -203,7 +204,7 @@ async function lerDono(b, atual) {
   if (uid) {
     if (!/^\d+$/.test(String(uid))) return { erro: 'Pessoa inválida.' };
     const u = (await query(`SELECT u.id, u.name, (u.role = 'client' AND COALESCE(u.client_level, 1) <> 2 AND u.location_id IS NOT NULL
-        AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '')) AS eh_setor FROM users u WHERE u.id = $1`, [uid])).rows[0];
+        AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '') AND NOT EXISTS (SELECT 1 FROM setor_pessoas spx WHERE spx.user_id = u.id)) AS eh_setor FROM users u WHERE u.id = $1`, [uid])).rows[0];
     if (!u) return { erro: 'Essa pessoa não está cadastrada.' };
     // mantém a pessoa do setor que já estava (se a conta não mudou), ou a que veio agora
     const pessoa = !u.eh_setor ? null : pessoaSetor !== undefined ? pessoaSetor

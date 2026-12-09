@@ -1119,7 +1119,7 @@ Views.newTicket = async function newTicket(el) {
   }
   // (09/12/2026) conta de setor (perfil Usuário ligada a um local, que não é a conta do próprio posto): o campo vira
   //   "Setor" e já vem com o nome da conta (dá para mudar); o nome pede quem do setor está abrindo
-  const contaDeSetor = user.role === 'client' && Number(user.client_level) !== 2 && !!user.location_id && !Roles.ehUsuarioDoLocal(user);
+  const contaDeSetor = Roles.ehContaDeSetor(user); // (09/12/2026) a conta de uma pessoa do setor (login próprio) não é setor
   const preencherSetor = () => {
     if (!contaDeSetor) return;
     const c = document.getElementById('nt-contato-cargo');

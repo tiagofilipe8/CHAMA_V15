@@ -155,6 +155,7 @@ function publicUser(row) {
     extra_entity_ids: row.extra_entity_ids || [],
     locais_alcance: row.locais_alcance || 'um',
     extra_location_ids: row.extra_location_ids || [],
+    pessoa_de_setor: !!row.pessoa_de_setor,
     permissions: isMaster(row) ? ALL_KEYS.slice() : aplicarFixas(roleKeyOf(row), row.permissions),
     preview: row.preview || null,
     active: row.active,
@@ -169,6 +170,7 @@ const USER_SELECT = `
                    FROM user_entities ue WHERE ue.user_id = u.id), '{}') AS extra_entity_ids,
          COALESCE((SELECT array_agg(ul.location_id ORDER BY ul.location_id)
                    FROM user_locations ul WHERE ul.user_id = u.id), '{}') AS extra_location_ids,
+         EXISTS (SELECT 1 FROM setor_pessoas spu WHERE spu.user_id = u.id) AS pessoa_de_setor,
          COALESCE((SELECT array_agg(rp.permission ORDER BY rp.permission) FROM role_permissions rp
                    WHERE rp.allowed AND rp.role_key = CASE WHEN u.role = 'client'
                          THEN (CASE WHEN u.client_level = 2 THEN 'manager' ELSE 'user' END)

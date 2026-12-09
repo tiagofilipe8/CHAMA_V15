@@ -1854,3 +1854,8 @@ CREATE TABLE IF NOT EXISTS setor_pessoas (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS setor_pessoas_nome_uni ON setor_pessoas (setor_user_id, lower(nome));
+
+-- (09/12/2026) A pessoa do setor pode ter login próprio (Usuário ou Gestor): setor_pessoas.user_id liga o nome à conta.
+--   Essa conta é de uma pessoa, não de um setor (fica fora da regra "perfil Usuário ligado ao local").
+ALTER TABLE setor_pessoas ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS setor_pessoas_user_uni ON setor_pessoas (user_id) WHERE user_id IS NOT NULL;

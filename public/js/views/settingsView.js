@@ -1398,6 +1398,97 @@ Views.adminLocations = async function adminLocations(el) {
   let todas = [];
   const linkMapa = (l) => (l.latitude != null && l.longitude != null
     ? `https://www.openstreetmap.org/?mlat=${encodeURIComponent(l.latitude)}&mlon=${encodeURIComponent(l.longitude)}#map=17/${encodeURIComponent(l.latitude)}/${encodeURIComponent(l.longitude)}` : null);
+  // (09/12/2026) acordeão de cada local: os setores (contas ligadas ao local) e, em cada setor, as pessoas
+  const locAbertos = new Set(); const setAbertos = new Set(); const pessoasCache = new Map();
+  const podeUsuarios = Roles.isMaster(u) || Roles.can(u, 'users.manage');
+  const painelSetores = (l) => `<div class="lsp" data-painel="${l.id}">
+      <div class="lsp-topo"><span><i class="bi bi-diagram-3"></i> <b>Setores</b> de ${esc(l.name)}</span>
+        ${podeUsuarios ? `<button type="button" class="btn btn-sm btn-outline-primary lsp-novo" data-loc="${l.id}"><i class="bi bi-plus-lg"></i> Novo setor</button>` : ''}</div>
+      ${(l.setores || []).length ? l.setores.map((s) => {
+        const ab = setAbertos.has(String(s.id)); const ps = pessoasCache.get(String(s.id));
+        return `<div class="lsp-setor ${ab ? 'aberto' : ''}">
+          <button type="button" class="lsp-cab" data-abre-setor="${s.id}" aria-expanded="${ab}"><i class="bi bi-chevron-right lsp-seta"></i><i class="bi bi-diagram-3-fill lsp-ico"></i><b>${esc(s.name)}</b><small>@${esc(s.username || '')}</small>
+            <span class="tg tg-gray ms-auto" title="Pessoas do setor"><i class="bi bi-person"></i>${ps ? ps.length : (s.pessoas || 0)}</span></button>
+          ${ab ? `<div class="lsp-corpo">${!ps ? '<small class="text-muted">Carregando…</small>' : `
+            ${ps.length ? ps.map((p) => `<div class="lsp-pessoa"><i class="bi bi-person"></i><span class="lsp-nome">${esc(p.nome)}</span>
+                ${p.user_id ? `<span class="tg ${Number(p.client_level) === 2 ? 'tg-violet' : 'tg-blue'}" title="Tem login próprio"><i class="bi bi-key"></i>${Number(p.client_level) === 2 ? 'Gestor' : 'Usuário'} · @${esc(p.username || '')}</span>`
+                  : podeUsuarios ? `<button type="button" class="btn btn-sm btn-link lsp-acesso" data-setor="${s.id}" data-pid="${p.id}" data-loc="${l.id}"><i class="bi bi-key"></i> Dar acesso</button>`
+                    : '<small class="text-muted">usa a conta do setor</small>'}
+                <button type="button" class="sp-x lsp-tirar ms-auto" data-setor="${s.id}" data-pid="${p.id}" title="Tirar do setor${p.user_id ? ' (o login dela continua)' : ''}" aria-label="Tirar ${esc(p.nome)}"><i class="bi bi-x"></i></button></div>`).join('')
+              : '<small class="text-muted d-block mb-1">Ninguém neste setor ainda.</small>'}
+            <div class="input-group input-group-sm lsp-add"><input class="form-control lsp-input" data-setor="${s.id}" maxlength="120" placeholder="Nome da pessoa (ex.: Kelvyn)"><button type="button" class="btn btn-outline-primary lsp-incluir" data-setor="${s.id}"><i class="bi bi-plus-lg"></i> Incluir</button></div>
+            <small class="text-muted d-block mt-1">Sem login, a pessoa usa a conta do setor. Com "Dar acesso", ganha login próprio de Usuário ou Gestor.</small>`}</div>` : ''}
+        </div>`;
+      }).join('') : '<div class="small text-muted">Nenhum setor neste local ainda.</div>'}
+    </div>`;
+  // janela simples com campos (novo setor e dar acesso)
+  const janela = ({ titulo, ajuda, campos, botao, salvar }) => {
+    const md = document.createElement('div');
+    md.className = 'modal fade'; md.tabIndex = -1;
+    md.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">${titulo}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">${ajuda ? `<p class="small text-muted">${ajuda}</p>` : ''}<div class="row g-2">${campos.map((c) => `<div class="${c.col || 'col-12'}">
+        <label class="form-label small mb-1" for="jm-${c.id}">${c.label}</label>
+        ${c.opcoes ? `<select class="form-select" id="jm-${c.id}">${c.opcoes.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`
+          : `<input class="form-control" id="jm-${c.id}" type="${c.type || 'text'}" value="${esc(c.value || '')}" placeholder="${esc(c.placeholder || '')}" ${c.readonly ? 'readonly' : ''} autocomplete="${c.type === 'password' ? 'new-password' : 'off'}">`}</div>`).join('')}</div></div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button type="button" class="btn btn-primary" id="jm-ok">${botao}</button></div>
+    </div></div>`;
+    document.body.appendChild(md);
+    const bm = new bootstrap.Modal(md);
+    md.querySelector('#jm-ok').addEventListener('click', async () => {
+      const v = Object.fromEntries(campos.map((c) => [c.id, md.querySelector(`#jm-${c.id}`).value.trim()]));
+      const b = md.querySelector('#jm-ok'); b.disabled = true;
+      try { if (await salvar(v) !== false) bm.hide(); } catch (e) { showError(e); } finally { b.disabled = false; }
+    });
+    md.addEventListener('hidden.bs.modal', () => md.remove());
+    bm.show();
+  };
+  const camposLogin = () => [
+    { id: 'username', label: 'Usuário (login) *', col: 'col-sm-6', placeholder: 'ex.: escritoriopalhaseca' },
+    { id: 'password', label: 'Senha *', type: 'password', col: 'col-sm-6', placeholder: 'mínimo 6 caracteres' },
+    { id: 'email', label: `E-mail ${Roles.isMaster(u) ? '(opcional)' : '*'}`, col: 'col-sm-6' },
+    { id: 'phone', label: `WhatsApp ${Roles.isMaster(u) ? '(opcional)' : '*'}`, col: 'col-sm-6', placeholder: '(31) 98765-4321' },
+  ];
+  const novoSetor = (l) => janela({
+    titulo: `<i class="bi bi-diagram-3"></i> Novo setor em ${esc(l.name)}`,
+    ajuda: 'A conta do setor fica ligada a este local. Várias pessoas podem usar o mesmo login do setor; o nome de cada uma fica em Pessoas do setor.',
+    campos: [{ id: 'name', label: 'Nome do setor *', placeholder: 'ex.: Escritório Central, Segurança do trabalho' }, ...camposLogin()],
+    botao: 'Criar setor',
+    salvar: async (v) => {
+      if (!v.name) { toast('Escreva o nome do setor.', 'warning'); return false; }
+      if (v.name.toLowerCase() === String(l.name).trim().toLowerCase()) { toast('Use o nome do setor (ex.: Escritório Central), não o do local.', 'warning'); return false; }
+      await API.post('/users', { name: v.name, username: v.username, password: v.password, email: v.email || undefined, phone: v.phone ? v.phone.replace(/\D/g, '') : undefined,
+        role: 'client', client_level: 1, entity_id: l.entity_id, location_id: l.id, locais_alcance: 'um' });
+      toast(`Setor ${v.name} criado em ${l.name}.`, 'success');
+      locAbertos.add(String(l.id)); load();
+      return true;
+    },
+  });
+  const darAcesso = (sid, pid, l) => {
+    const p = (pessoasCache.get(String(sid)) || []).find((x) => String(x.id) === String(pid));
+    if (!p) return;
+    janela({
+      titulo: `<i class="bi bi-key"></i> Login próprio para ${esc(p.nome)}`,
+      ajuda: 'A pessoa continua no setor e ganha login próprio. Gestor vê os chamados e o inventário da empresa; Usuário vê os próprios.',
+      campos: [{ id: 'nome', label: 'Pessoa', value: p.nome, readonly: true, col: 'col-sm-6' },
+        { id: 'nivel', label: 'Acesso *', col: 'col-sm-6', opcoes: [['1', 'Usuário'], ['2', 'Gestor']] }, ...camposLogin()],
+      botao: 'Criar login',
+      salvar: async (v) => {
+        const r = await API.post('/users', { name: p.nome, username: v.username, password: v.password, email: v.email || undefined, phone: v.phone ? v.phone.replace(/\D/g, '') : undefined,
+          role: 'client', client_level: Number(v.nivel) === 2 ? 2 : 1, entity_id: l.entity_id, location_id: l.id, locais_alcance: 'um' });
+        const rr = await API.patch(`/users/${sid}/pessoas/${pid}`, { user_id: r.user.id });
+        pessoasCache.set(String(sid), rr.pessoas || []); pintar();
+        toast(`${p.nome} agora tem login (${Number(v.nivel) === 2 ? 'Gestor' : 'Usuário'}).`, 'success');
+        return true;
+      },
+    });
+  };
+  const atualizarContagem = (sid) => { todas.forEach((l) => (l.setores || []).forEach((s) => { if (String(s.id) === String(sid)) s.pessoas = (pessoasCache.get(String(sid)) || []).length; })); };
+  const incluirPessoa = async (sid) => {
+    const inp = document.querySelector(`.lsp-input[data-setor="${sid}"]`); const nome = (inp && inp.value.trim()) || '';
+    if (nome.length < 2) { inp?.focus(); return; }
+    try { const r = await API.post(`/users/${sid}/pessoas`, { nome }); pessoasCache.set(String(sid), r.pessoas || []); atualizarContagem(sid); pintar(); document.querySelector(`.lsp-input[data-setor="${sid}"]`)?.focus(); } catch (e) { showError(e); }
+  };
   // (09/12/2026) sem local: sem endereço e sem as coordenadas do mapa
   const semLocal = (l) => ![l.address, l.cep, l.city].some(Boolean) && (l.latitude == null || l.longitude == null);
   const pintar = () => {
@@ -1438,21 +1529,22 @@ Views.adminLocations = async function adminLocations(el) {
             <div class="loc-info">
               <div><b>${esc(l.name)}</b>${l.active ? '' : ' <span class="tg tg-gray">Inativa</span>'}</div>
               ${[l.address, l.cep, l.city].some(Boolean) ? `<div class="small text-muted">${esc([l.address, l.cep ? `CEP ${l.cep}` : '', [l.city, l.state].filter(Boolean).join('/')].filter(Boolean).join(' · '))}</div>` : '<div class="small text-danger"><i class="bi bi-x-lg"></i> sem endereço</div>'}
-              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : '<div class="small text-danger loc-cnpj"><i class="bi bi-x-lg"></i> sem CNPJ</div>'}
+              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : ''}
               ${(l.setores || []).length ? `<div class="small loc-setores" title="Contas do perfil Usuário com este local no cadastro (fora a conta do próprio posto)"><i class="bi bi-diagram-3"></i> <b>${l.setores.length} ${l.setores.length === 1 ? 'setor' : 'setores'}:</b> ${l.setores.map((s) => `${esc(s.name)}${s.pessoas ? ` <small class="text-muted">(${s.pessoas} ${s.pessoas === 1 ? 'pessoa' : 'pessoas'})</small>` : ''}`).join(', ')}</div>` : ''}
             </div>
             <div class="loc-tags">
-              ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-red" title="Sem latitude/longitude"><i class="bi bi-x-lg"></i>sem mapa</span>'}
+              ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-red" title="Sem latitude/longitude"><i class="bi bi-map"></i>sem mapa</span>'}
               ${l.posto_username ? `<span class="tg tg-teal" title="Acesso do posto"><i class="bi bi-shop"></i>@${esc(l.posto_username)}</span>` : ''}
-              ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : '<span class="tg tg-red" title="Sem CNPJ cadastrado"><i class="bi bi-x-lg"></i>sem CNPJ</span>'}
+              ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : '<span class="tg tg-red" title="Sem CNPJ cadastrado"><i class="bi bi-patch-check"></i>sem CNPJ</span>'}
               <span class="tg tg-gray" title="Usuários ligados"><i class="bi bi-people"></i>${l.users_count}</span>
               <span class="tg ${l.open_tickets ? 'tg-amber' : 'tg-gray'}" title="Chamados abertos"><i class="bi bi-journal-text"></i>${l.open_tickets}</span>
             </div>
             <div class="loc-acoes">
+              <button type="button" class="btn btn-sm btn-outline-secondary l-set ${locAbertos.has(String(l.id)) ? 'active' : ''}" data-id="${l.id}" aria-expanded="${locAbertos.has(String(l.id))}" title="Setores e pessoas deste local"><i class="bi bi-diagram-3"></i> ${(l.setores || []).length} <i class="bi bi-chevron-down l-set-seta"></i></button>
               <button class="btn btn-sm btn-outline-primary l-edit" data-id="${l.id}" title="Editar"><i class="bi bi-pencil"></i></button>
               ${l.active ? `<button class="btn btn-sm btn-outline-danger l-off" data-id="${l.id}" title="Desativar"><i class="bi bi-slash-circle"></i></button>` : ''}
             </div>
-          </div>`).join('')}</div>` : `<div class="loc-vazio">${inativasDe(e.id)
+          </div>${locAbertos.has(String(l.id)) ? painelSetores(l) : ''}`).join('')}</div>` : `<div class="loc-vazio">${inativasDe(e.id)
     ? `Nenhuma localização ativa (${inativasDe(e.id)} desativada${inativasDe(e.id) > 1 ? 's' : ''}). <a href="#" class="l-ver-inativas">Mostrar</a>`
     : 'Nenhuma localização nesta empresa ainda.'}</div>`}
       </div>`).join('') || emptyState('Nenhuma localização encontrada', busca ? 'Tente outra busca.' : 'Cadastre a primeira localização.', 'bi-geo-alt');
@@ -1482,6 +1574,30 @@ Views.adminLocations = async function adminLocations(el) {
   document.getElementById('l-busca').addEventListener('input', pintar);
   document.getElementById('l-inativas').addEventListener('change', pintar);
   document.getElementById('l-cnpj').addEventListener('change', pintar);
+  const lBody = document.getElementById('l-body');
+  lBody.addEventListener('click', async (ev) => {
+    const t = ev.target;
+    const bs = t.closest('.l-set');
+    if (bs) { const id = String(bs.dataset.id); if (locAbertos.has(id)) locAbertos.delete(id); else locAbertos.add(id); pintar(); return; }
+    const cab = t.closest('[data-abre-setor]');
+    if (cab) {
+      const sid = String(cab.dataset.abreSetor);
+      if (setAbertos.has(sid)) setAbertos.delete(sid);
+      else {
+        setAbertos.add(sid);
+        if (!pessoasCache.has(sid)) API.get(`/users/${sid}/pessoas`).then((r) => { pessoasCache.set(sid, r.pessoas || []); atualizarContagem(sid); pintar(); }).catch(() => { pessoasCache.set(sid, []); pintar(); });
+      }
+      pintar(); return;
+    }
+    const nv = t.closest('.lsp-novo'); if (nv) { novoSetor(todas.find((x) => String(x.id) === nv.dataset.loc)); return; }
+    const inc = t.closest('.lsp-incluir'); if (inc) { incluirPessoa(inc.dataset.setor); return; }
+    const ac = t.closest('.lsp-acesso'); if (ac) { darAcesso(ac.dataset.setor, ac.dataset.pid, todas.find((x) => String(x.id) === ac.dataset.loc)); return; }
+    const tr = t.closest('.lsp-tirar');
+    if (tr) {
+      try { const r = await API.del(`/users/${tr.dataset.setor}/pessoas/${tr.dataset.pid}`); pessoasCache.set(String(tr.dataset.setor), r.pessoas || []); atualizarContagem(tr.dataset.setor); pintar(); } catch (e) { showError(e); }
+    }
+  });
+  lBody.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.classList.contains('lsp-input')) { ev.preventDefault(); incluirPessoa(ev.target.dataset.setor); } });
   document.getElementById('btn-new-loc').onclick = () => openModal(null);
 
   function openModal(l, entPre) {

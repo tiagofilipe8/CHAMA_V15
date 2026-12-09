@@ -5774,3 +5774,22 @@ span.pd-cot-abrir { display: block; }
 .sp-x:hover { color: #b42020; background: rgba(220,38,38,.1); }
 .ig-setor-pessoa { margin-left: 18px; width: calc(100% - 18px); }
 .ig-setor-pessoa .ig-loc-nome small { opacity: .8; }
+
+/* Localizações (09/12/2026): acordeão de setores e pessoas embaixo de cada local */
+.l-set .l-set-seta { transition: transform .15s; font-size: .75em; }
+.l-set.active .l-set-seta { transform: rotate(180deg); }
+.lsp { margin: -2px 12px 10px 40px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.lsp-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: .9rem; }
+.lsp-topo .bi { color: var(--primary); }
+.lsp-setor { border: 1px solid var(--border); border-radius: 9px; background: var(--card); margin-bottom: 6px; }
+.lsp-cab { width: 100%; display: flex; align-items: center; gap: 7px; padding: 7px 10px; border: 0; background: transparent; color: var(--text); text-align: left; font-size: .88rem; }
+.lsp-cab small { color: var(--muted); }
+.lsp-cab .lsp-ico { color: var(--primary); }
+.lsp-seta { font-size: .75em; color: var(--muted); transition: transform .15s; }
+.lsp-setor.aberto .lsp-seta { transform: rotate(90deg); }
+.lsp-corpo { padding: 2px 12px 10px 30px; }
+.lsp-pessoa { display: flex; align-items: center; gap: 7px; padding: 4px 0; border-bottom: 1px dashed var(--border); font-size: .86rem; }
+.lsp-pessoa > .bi-person { color: var(--muted); }
+.lsp-pessoa .btn-link { padding: 0 4px; font-size: .8rem; }
+.lsp-add { margin-top: 8px; max-width: 420px; }
+@media (max-width: 575px) { .lsp { margin-left: 0; margin-right: 0; } .lsp-corpo { padding-left: 12px; } }
