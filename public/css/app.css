@@ -5634,3 +5634,15 @@ span.pd-cot-abrir { display: block; }
   .ci-tab td { display: block; border: 0; padding: 0 !important; text-align: left !important; white-space: normal !important; }
   .ci-tab td::before { content: attr(data-rot); display: block; font-size: .66rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); margin-bottom: 1px; }
 }
+
+/* Meus chamados em abas (09/12/2026): Abertos por mim, Como observador, Da equipe (e, na ORCIM, Todos os meus e Atribuídos a mim) */
+.mc-abas { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
+.mc-abas::-webkit-scrollbar { display: none; }
+.mc-aba { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; font-size: .9rem; font-weight: 600; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.mc-aba:hover { color: var(--text); background: var(--surface-2); }
+.mc-aba.ativa { color: var(--primary); border-bottom-color: var(--primary); }
+.mc-aba:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.mc-n { min-width: 21px; height: 21px; padding: 0 6px; border-radius: 11px; font-size: .74rem; font-weight: 700; display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.mc-aba.ativa .mc-n { background: var(--primary); border-color: var(--primary); color: #fff; }
+.mc-n:empty { display: none; }
+@media (max-width: 575px) { .mc-aba { padding: 8px 10px; font-size: .85rem; } }

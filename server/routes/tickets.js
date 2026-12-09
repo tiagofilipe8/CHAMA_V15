@@ -400,6 +400,24 @@ router.get('/', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------
+// (09/12/2026) Meus chamados em abas: quantos chamados em aberto em cada aba (abertos por mim, como observador,
+//   atribuídos a mim, todos os meus e, para o gestor, os da equipe = tudo o que ele vê das empresas dele)
+// ---------------------------------------------------------------------
+router.get('/contagem-abas', async (req, res) => {
+  const scope = scopeConditions(req.user, 2);
+  const obs = (a) => `EXISTS (SELECT 1 FROM ticket_watchers ${a} WHERE ${a}.ticket_id = t.id AND ${a}.user_id = $1)`;
+  const { rows: [c] } = await query(
+    `SELECT count(*) FILTER (WHERE t.requester_id = $1)::int AS abertos,
+            count(*) FILTER (WHERE ${obs('wa')})::int AS observador,
+            count(*) FILTER (WHERE t.assigned_user_id = $1)::int AS comigo,
+            count(*) FILTER (WHERE t.requester_id = $1 OR t.assigned_user_id = $1 OR ${obs('wb')})::int AS todos,
+            count(*)::int AS equipe
+       FROM tickets t
+      WHERE t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''}`, [req.user.id, ...scope.params]);
+  res.json(c);
+});
+
+// ---------------------------------------------------------------------
 // Calendario (data em que o solicitante precisa do chamado resolvido)
 // ---------------------------------------------------------------------
 function rangeFrom(req) {

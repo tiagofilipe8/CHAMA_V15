@@ -171,8 +171,13 @@
     { alvo: '#tb-toggle', titulo: 'Filtros', texto: 'Por situação, urgência e local.' },
   ]);
   // (07/12/2026) observador: os chamados que eu acompanho
+  // (09/12/2026) Meus chamados em abas
+  def('meus-abas', [
+    { ir: listaEx(meus), alvo: ['.mc-abas', '#tickets-body'], titulo: 'As abas', texto: '<b>Abertos por mim</b>: os chamados que você abriu. <b>Como observador</b>: os que alguém marcou você para acompanhar. O número de cada aba é quantos estão em aberto.' },
+    { alvo: ['.mc-aba[data-aba="equipe"]', '.mc-aba[data-aba="comigo"]', '.mc-abas'], titulo: 'Equipe', texto: 'O gestor tem a aba <b>Da equipe</b>: os chamados das pessoas da empresa, para acompanhar. A equipe da ORCIM tem também <b>Atribuídos a mim</b>.' },
+  ]);
   def('meus-observar', [
-    { ir: listaEx(meus), alvo: '#tickets-body', titulo: 'Os que você acompanha', texto: 'Quando alguém marca você como <b>observador</b>, o chamado aparece aqui em <b>Meus chamados</b> com um olho e você recebe os avisos dele (mensagens, técnico, situação).' },
+    { ir: listaEx(meus), alvo: ['.mc-aba[data-aba="observador"]', '#tickets-body'], titulo: 'Os que você acompanha', texto: 'Quando alguém marca você como <b>observador</b>, o chamado aparece em <b>Meus chamados</b>, na aba <b>Como observador</b>, com um olho e você recebe os avisos dele (mensagens, técnico, situação).' },
     { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.resp-card'], titulo: 'Sair', texto: 'No cartão <b>Observadores</b> do chamado, <b>Sair</b> para de receber os avisos. Quem só via o chamado por ser observador deixa de vê-lo.' },
   ]);
   def('meus-conversa', [

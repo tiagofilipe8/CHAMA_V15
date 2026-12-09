@@ -138,7 +138,7 @@ function pageTitleFromPath() {
     '/tickets': 'Chamados',
     '/team-tickets': 'Chamados da Equipe',
     '/mine': 'Meus chamados',
-    '/watching': 'Acompanhando',
+    '/watching': 'Meus chamados',
     '/meus-pedidos': 'Meus pedidos',
     '/feedback': 'Menu de feedback',
     '/feedback/relatorio': 'Relatório de feedback',
@@ -213,7 +213,7 @@ function pageDescFromPath() {
     '/consulta/sefaz': 'A SEFAZ MG está no ar? A nota do caixa (NFC-e) e a nota fiscal eletrônica (NF-e), conferidas a cada 5 minutos.',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu, os que estão com você e os que você acompanha (observador). O sininho marca os que tiveram novidade.',
-    '/watching': 'Chamados em que você foi marcado como observador: você recebe os avisos, mas não é o responsável.',
+    '/watching': 'Como observador: os chamados em que você foi marcado para acompanhar. Você recebe os avisos, mas não é o responsável.',
     '/feedback': 'Semanas de teste: escreva dúvidas, reclamações e sugestões sobre o sistema. Só o administrador mestre lê.',
     '/privacidade': 'Quais dados o sistema usa, para quê e os seus direitos (LGPD).',
     '/avisos': 'Pop-ups que aparecem na tela de todos: na hora, todo dia, toda semana ou todo mês. Só a equipe da ORCIM cadastra.',
@@ -590,7 +590,7 @@ function activeNav() {
   document.querySelectorAll('#tabbar [data-tab]').forEach((a) => {
     const t = a.dataset.tab;
     // "Chamados" acende na lista (#/tickets ou #/mine) e na página de um chamado
-    const chamados = ['#/tickets', '#/mine'];
+    const chamados = ['#/tickets', '#/mine', '#/watching', '#/team-tickets'];
     a.classList.toggle('active', atual === t || atual.startsWith(t + '/') || (chamados.includes(t) && (chamados.includes(atual) || /^#\/tickets\/\d/.test(atual))));
     if (a.classList.contains('active')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -603,7 +603,9 @@ function activeNav() {
     const target = href.replace(/^#/, '');
     a.classList.toggle('active',
       target === '/dashboard' ? path === target
-        : path === target || path.startsWith(target + '/') || (!exato && path.startsWith(target + '?')));
+        : path === target || path.startsWith(target + '/') || (!exato && path.startsWith(target + '?'))
+          // (09/12/2026) as abas de Meus chamados: "Como observador" acende Meus chamados
+          || (a.id === 'nav-mine' && /^\/watching($|\?)/.test(path)));
   });
   const cta = document.querySelector('#side-nav .nav-cta');
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
@@ -615,7 +617,7 @@ const routes = [
   { re: /^#\/tickets(\?.*)?$/, view: () => Views.tickets },
   { re: /^#\/team-tickets$/, view: () => (el) => Views.tickets(el, { team: true }) },
   { re: /^#\/watching$/, view: () => (el) => Views.tickets(el, { watching: true }) }, // chamados que eu acompanho (observador)
-  { re: /^#\/mine$/, view: () => (el) => Views.tickets(el, { mine: true }) },
+  { re: /^#\/mine(\?.*)?$/, view: () => (el) => Views.tickets(el, { mine: true }) },
   { re: /^#\/atendimento$/, view: () => Views.atendimento },
   { re: /^#\/causas$/, view: () => Views.causas },
   { re: /^#\/relatorios$/, view: () => Views.relatorios },

@@ -35,6 +35,7 @@ const Ajuda = (() => {
     ],
     'meus-chamados': [
       ['meus-acompanhar', 'Acompanhar os meus chamados', 'Ver em que etapa cada chamado está e o que mudou.'],
+      ['meus-abas', 'As abas: abertos por mim, observador e equipe', 'Separar os que você abriu, os que acompanha e, para o gestor, os da equipe.'],
       ['meus-conversa', 'Conversar com o técnico', 'Responder no chamado e mandar o que a TI pediu.'],
       ['meus-avaliar', 'Aprovar a solução', 'Conferir o que a TI fez e aprovar ou reprovar.'],
       ['meus-encerrar', 'Encerrar: resolvi ou não preciso mais', 'Avisar a TI para não ir à toa, com o motivo.'],

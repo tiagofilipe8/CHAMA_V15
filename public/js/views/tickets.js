@@ -2,7 +2,10 @@
 // Views.tickets — Chamados em Quadro (Kanban), Lista ou Calendário
 //   opts.team = true     → "Chamados da Equipe" (gestor: todos das suas empresas)
 //   opts.watching = true → "Chamados a observar"
+//   opts.mine = true     → "Meus chamados" da equipe da ORCIM (?aba=comigo | abertos)
 //   (padrao)             → equipe: todos; cliente: os proprios
+//   (09/12/2026) Meus chamados em abas, no topo: Abertos por mim, Como observador e, para o gestor, Da equipe
+//   (a equipe da ORCIM: Todos os meus, Atribuídos a mim, Abertos por mim, Como observador), com os em aberto de cada uma.
 //
 // Quadro: colunas por Status, Urgencia ou Localidade. Arrastar um cartao
 // para outra coluna muda o status / a urgencia / a localidade do chamado.
@@ -48,6 +51,22 @@ Views.tickets = async function tickets(el, opts = {}) {
     return;
   }
 
+  // as abas de Meus chamados
+  const abaMine = opts.mine ? (new URLSearchParams(location.hash.split('?')[1] || '').get('aba') || 'todos') : '';
+  const aba = opts.watching ? 'observador' : opts.team ? 'equipe' : opts.mine ? abaMine : (isClient ? 'abertos' : '');
+  const ABAS = isClient
+    ? [['abertos', '#/tickets', 'bi-person', 'Abertos por mim'], ['observador', '#/watching', 'bi-eye', 'Como observador'],
+      ...(isManager ? [['equipe', '#/team-tickets', 'bi-people', 'Da equipe']] : [])]
+    : [['todos', '#/mine', 'bi-ticket-detailed', 'Todos os meus'], ['comigo', '#/mine?aba=comigo', 'bi-person-gear', 'Atribuídos a mim'],
+      ['abertos', '#/mine?aba=abertos', 'bi-person', 'Abertos por mim'], ['observador', '#/watching', 'bi-eye', 'Como observador']];
+  const VAZIO = {
+    abertos: 'Os chamados que você abrir aparecem aqui. Para abrir, use "Abrir chamado".',
+    observador: 'Quando alguém marcar você como observador de um chamado, ele aparece aqui.',
+    equipe: 'Nenhum chamado das pessoas da sua empresa por aqui.',
+    comigo: 'Nenhum chamado atribuído a você.',
+    todos: 'Os chamados que você abriu, os que estão com você e os que você acompanha aparecem aqui.',
+  };
+
   const prefKey = opts.watching ? 'watching' : opts.team ? 'team' : opts.mine ? 'mine' : 'main';
   const prefs = Object.assign({
     view: 'board', group: 'status', sort: 'urgency', q: '', qTag: '',
@@ -73,10 +92,10 @@ Views.tickets = async function tickets(el, opts = {}) {
   let locs = [];
 
   el.innerHTML = `
-    ${(isManager && !opts.watching && !opts.mine) ? `<div class="d-flex justify-content-end mb-2">
-          <a class="btn btn-sm btn-outline-primary" href="${opts.team ? '#/tickets' : '#/team-tickets'}">
-            <i class="bi ${opts.team ? 'bi-ticket-detailed' : 'bi-people'}"></i> ${opts.team ? 'Meus chamados' : 'Chamados da equipe'}</a>
-        </div>` : ''}
+    ${aba ? `<nav class="mc-abas" aria-label="Meus chamados">
+        ${ABAS.map(([k, h, ic, rot]) => `<a class="mc-aba ${k === aba ? 'ativa' : ''}" href="${h}" ${k === aba ? 'aria-current="page"' : ''} data-aba="${k}">
+          <i class="bi ${ic}"></i><span>${rot}</span><b class="mc-n" data-n="${k}" title="Em aberto"></b></a>`).join('')}
+      </nav>` : ''}
 
     <div class="board-toolbar ${prefs.filtrosAbertos ? 'show-adv' : ''}">
       <div class="tb-row">
@@ -264,9 +283,12 @@ Views.tickets = async function tickets(el, opts = {}) {
     p.set('status', prefs.showClosed ? 'all' : 'open');
     p.set('limit', '500');
     if (opts.watching) p.set('watching', 'me');
+    else if (opts.mine && abaMine === 'abertos') p.set('requester', 'me');
+    else if (opts.mine && abaMine === 'comigo') p.set('assigned', 'me');
     else if (opts.mine) p.set('mine', 'me');
     else if (isClient && !opts.team) p.set('requester', 'me');
-    if (prefs.assigned) p.set('assigned', prefs.assigned);
+    if (prefs.assigned && !(opts.mine && abaMine === 'comigo')) p.set('assigned', prefs.assigned);
+    if (aba) contarAbas();
     try {
       all = await API.get('/tickets?' + p.toString());
       paintChips();
@@ -274,6 +296,14 @@ Views.tickets = async function tickets(el, opts = {}) {
     } catch (e) {
       $('#tickets-body').innerHTML = emptyState('Não foi possível carregar os chamados', e.message, 'bi-exclamation-triangle');
     }
+  }
+
+  // o número de chamados em aberto de cada aba
+  async function contarAbas() {
+    try {
+      const c = await API.get('/tickets/contagem-abas');
+      el.querySelectorAll('.mc-n').forEach((b) => { const n = Number(c[b.dataset.n] || 0); b.textContent = n ? String(n) : ''; b.classList.toggle('zero', !n); });
+    } catch { /* sem números */ }
   }
 
   function filtered() {
@@ -358,7 +388,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     if (prefs.view === 'calendar') return renderCalendar(list, body);
     const cols = columns(list);
     if (!all.length) {
-      body.innerHTML = emptyState('Nenhum chamado por aqui', opts.watching ? 'Quando alguém marcar você como observador de um chamado, ele aparece aqui.' : 'Abra um chamado em "Novo chamado".', 'bi-kanban');
+      body.innerHTML = emptyState('Nenhum chamado por aqui', VAZIO[aba] || 'Abra um chamado em "Abrir chamado".', 'bi-kanban');
       return;
     }
     // guarda onde a pessoa estava no quadro (coluna e rolagem) para não voltar ao começo
