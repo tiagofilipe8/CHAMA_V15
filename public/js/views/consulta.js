@@ -42,7 +42,7 @@ Views.consultaInternet = async function consultaInternet(el) {
                </select>`}
         </div>
         ${TesteInternet.corpoHtml()}
-        <div class="ci-botoes">${TesteInternet.botoesHtml()}</div>
+        <div class="ci-botoes">${TesteInternet.botoesHtml({ lote: true })}</div>
         ${TesteInternet.notaHtml()}
       </div></div>
       <div class="card panel-card ci-hist"><div class="card-body">
@@ -109,12 +109,20 @@ Views.consultaInternet = async function consultaInternet(el) {
     pintarRede();
     const fl = el.querySelector('#ci-f-loc');
     const qs = fl && fl.value ? `?location_id=${encodeURIComponent(fl.value)}` : '';
-    let rows = [];
-    try { rows = await API.get(`/consulta/internet${qs}`); } catch (e) {
+    let unicos = []; let lotes = [];
+    try {
+      [unicos, lotes] = await Promise.all([API.get(`/consulta/internet${qs}`), API.get(`/consulta/internet/lotes${qs}`).catch(() => [])]);
+    } catch (e) {
       el.querySelector('#ci-lista').innerHTML = `<div class="text-danger small">${esc(e.message || 'Não deu para carregar o histórico.')}</div>`; return;
     }
-    // a média só com os testes que valem (na rede do posto); os dos dados móveis ficam de fora
-    const naSemana = rows.filter((r) => Date.now() - new Date(r.created_at).getTime() < 7 * 86400000);
+    // (09/12/2026) o teste de 15 minutos entra como uma linha só (a média das rodadas); as rodadas abrem no acordeão
+    const doLote = (lt) => ({
+      ...lt, tipo: 'lote', down_mbps: lt.down_media, up_mbps: lt.up_media, ping_ms: lt.ping_media,
+      nivel: lt.rodadas_ok ? TesteInternet.nivelDe({ down: Number(lt.down_media), up: Number(lt.up_media), ping: Number(lt.ping_media) }) : 'ruim',
+    });
+    const rows = [...unicos.map((r) => ({ ...r, tipo: 'unico' })), ...lotes.map(doLote)].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    // a média só com os testes que valem (na rede do posto); o de 15 minutos conta como um (a média dele)
+    const naSemana = rows.filter((r) => Date.now() - new Date(r.created_at).getTime() < 7 * 86400000 && !(r.tipo === 'lote' && (!r.rodadas_ok || r.status === 'rodando')));
     const semana = naSemana.filter((r) => !r.desconsiderado);
     const fora = naSemana.length - semana.length;
     el.querySelector('#ci-resumo').innerHTML = semana.length || fora
@@ -124,23 +132,62 @@ Views.consultaInternet = async function consultaInternet(el) {
       : '';
     linhas = rows;
     const variosLocais = new Set(rows.map((r) => String(r.location_id || ''))).size > 1;
+    const ncol = 7 + (variosLocais ? 1 : 0);
     const comoRot = { detectado: 'detectado', informado: 'informado', corrigido: 'corrigido' };
-    el.querySelector('#ci-lista').innerHTML = rows.length ? `
-      <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
-        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th>Aparelho</th><th>Conexão e rede</th><th class="text-end">Velocidade<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
-        <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; const ap = TesteInternet.APARELHO[r.aparelho] || TesteInternet.APARELHO.computador; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : ''}>
-          <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small></td>
+    const chave = (r) => `${r.tipo === 'lote' ? 'l' : 't'}${r.id}`;
+    const N = TesteInternet.num;
+    const linha = (r) => {
+      const lote = r.tipo === 'lote';
+      const semDado = lote && !r.rodadas_ok;
+      const [rot, cor] = lote && r.status === 'rodando' ? ['Em andamento', 'tg-blue'] : r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : semDado ? ['Sem internet', 'tg-red'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']);
+      const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; const ap = TesteInternet.APARELHO[r.aparelho] || TesteInternet.APARELHO.computador;
+      const tit = r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : '';
+      const total = lote ? r.rodadas_ok + r.falhas : 0;
+      return `<tr class="${r.desconsiderado ? 'ci-descons' : ''} ${lote ? 'ci-lote' : ''}" data-chave="${chave(r)}" ${tit}>
+          <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small>${lote ? '<span class="tg tg-blue ci-lote-tag" title="Teste de 15 minutos: várias rodadas curtas"><i class="bi bi-hourglass-split"></i> 15 min</span>' : ''}</td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
           <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : ''}</td>
           <td class="text-nowrap" data-rot="Aparelho"><span class="ci-ap" title="${esc(ap[2])}"><i class="bi ${ap[0]}"></i> ${ap[1]}</span></td>
           <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${comoRot[r.conexao_como] || 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
-          <td class="text-end text-nowrap" data-rot="Velocidade (Mbps)"><span title="download (receber)"><i class="bi bi-arrow-down"></i> <b>${TesteInternet.num(Number(r.down_mbps))}</b></span><small class="d-block text-muted" title="upload (enviar)"><i class="bi bi-arrow-up"></i> ${TesteInternet.num(Number(r.up_mbps))}</small></td>
-          <td class="text-end text-nowrap" data-rot="Resposta (ms)">${r.ping_ms}</td>
-          <td class="text-nowrap" data-rot="Resultado"><span class="tg ${cor}">${rot}</span>${orcim ? `<button type="button" class="btn btn-link btn-sm ci-editar" data-editar="${r.id}" title="Corrigir ou excluir este teste (equipe da ORCIM)" aria-label="Corrigir ou excluir este teste"><i class="bi bi-pencil"></i></button>` : ''}${r.editado_em ? `<small class="d-block text-muted" title="${esc(`corrigido por ${r.editado_por_nome || 'ORCIM'} em ${diaHora(r.editado_em)}`)}">corrigido</small>` : ''}</td></tr>`; }).join('')}</tbody>
+          <td class="text-end text-nowrap" data-rot="Velocidade (Mbps)">${semDado ? '<span class="text-muted">—</span>' : `<span title="download (receber)${lote ? ', média' : ''}"><i class="bi bi-arrow-down"></i> <b>${N(Number(r.down_mbps))}</b></span><small class="d-block text-muted" title="upload (enviar)${lote ? ', média' : ''}"><i class="bi bi-arrow-up"></i> ${N(Number(r.up_mbps))}</small>${lote ? `<small class="d-block text-muted" title="download: o menor e o maior das rodadas">${N(Number(r.down_min))} a ${N(Number(r.down_max))}</small>` : ''}`}</td>
+          <td class="text-end text-nowrap" data-rot="Resposta (ms)">${semDado ? '—' : r.ping_ms}${lote && !semDado ? `<small class="d-block text-muted" title="a maior resposta das rodadas">máx ${r.ping_max}</small>` : ''}</td>
+          <td class="text-nowrap" data-rot="Resultado"><span class="tg ${cor}">${rot}</span>${orcim ? `<button type="button" class="btn btn-link btn-sm ci-editar" data-editar="${chave(r)}" title="Corrigir ou excluir este teste (equipe da ORCIM)" aria-label="Corrigir ou excluir este teste"><i class="bi bi-pencil"></i></button>` : ''}
+            ${lote && r.falhas ? `<small class="d-block text-danger">${r.falhas} sem internet</small>${r.falhas >= 2 && r.rodadas_ok ? '<small class="d-block text-danger">instável</small>' : ''}` : ''}
+            ${lote && r.status === 'interrompido' ? '<small class="d-block text-muted">parou antes do fim</small>' : ''}
+            ${lote ? `<button type="button" class="btn btn-link btn-sm ci-lote-abrir" data-lote="${r.id}" aria-expanded="false"><i class="bi bi-chevron-down"></i> ${total} ${total === 1 ? 'rodada' : 'rodadas'}</button>` : ''}
+            ${r.editado_em ? `<small class="d-block text-muted" title="${esc(`corrigido por ${r.editado_por_nome || 'ORCIM'} em ${diaHora(r.editado_em)}`)}">corrigido</small>` : ''}</td></tr>`;
+    };
+    el.querySelector('#ci-lista').innerHTML = rows.length ? `
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
+        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th>Aparelho</th><th>Conexão e rede</th><th class="text-end">Velocidade<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
+        <tbody>${rows.map(linha).join('')}</tbody>
       </table></div>`
       : '<div class="ci-vazio"><i class="bi bi-speedometer2"></i><span>Nenhum teste ainda. Faça o primeiro ao lado: fica gravado aqui com a data e o local.</span></div>';
-    el.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => editarTeste(linhas.find((x) => String(x.id) === b.dataset.editar))));
+    el.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); editarTeste(linhas.find((x) => chave(x) === b.dataset.editar)); }));
+    // o acordeão: a linha do teste de 15 minutos abre e mostra as rodadas
+    const abrirFechar = async (id) => {
+      const tr = el.querySelector(`tr[data-chave="l${id}"]`); if (!tr) return;
+      const bt = tr.querySelector('.ci-lote-abrir');
+      const aberto = tr.nextElementSibling && tr.nextElementSibling.classList.contains('ci-lote-filhos');
+      if (aberto) { tr.nextElementSibling.remove(); bt.setAttribute('aria-expanded', 'false'); tr.classList.remove('aberta'); return; }
+      bt.setAttribute('aria-expanded', 'true'); tr.classList.add('aberta');
+      const filho = document.createElement('tr');
+      filho.className = 'ci-lote-filhos';
+      filho.innerHTML = `<td colspan="${ncol}"><div class="ci-rodadas"><span class="text-muted small">Carregando as rodadas...</span></div></td>`;
+      tr.after(filho);
+      try {
+        const d = await API.get(`/consulta/internet/lote/${id}`);
+        filho.querySelector('.ci-rodadas').innerHTML = d.rodadas.length ? `<table class="ci-rod-tab">
+          <thead><tr><th>#</th><th>Hora</th><th class="text-end">Download</th><th class="text-end">Upload</th><th class="text-end">Resposta</th><th></th></tr></thead>
+          <tbody>${d.rodadas.map((x, k) => `<tr class="${x.falhou ? 'falhou' : ''}"><td>${k + 1}</td><td>${new Date(x.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
+            ${x.falhou ? `<td colspan="3" class="text-end text-danger">sem internet nesta rodada</td><td><i class="bi bi-wifi-off text-danger"></i></td>`
+              : `<td class="text-end"><b>${N(Number(x.down_mbps))}</b> Mbps</td><td class="text-end">${N(Number(x.up_mbps))} Mbps</td><td class="text-end">${x.ping_ms} ms</td><td><span class="tg ${(TesteInternet.NIVEL[TesteInternet.nivelDe({ down: Number(x.down_mbps), up: Number(x.up_mbps), ping: Number(x.ping_ms) })] || ['', 'tg-gray'])[1]}">${(TesteInternet.NIVEL[TesteInternet.nivelDe({ down: Number(x.down_mbps), up: Number(x.up_mbps), ping: Number(x.ping_ms) })] || ['—'])[0]}</span></td>`}</tr>`).join('')}</tbody></table>`
+          : '<span class="text-muted small">Nenhuma rodada gravada.</span>';
+      } catch (e) { filho.querySelector('.ci-rodadas').innerHTML = `<span class="text-danger small">${esc(e.message || 'Não deu para abrir as rodadas.')}</span>`; }
+    };
+    el.querySelectorAll('.ci-lote-abrir').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); abrirFechar(b.dataset.lote); }));
+    el.querySelectorAll('tr.ci-lote').forEach((tr) => tr.addEventListener('click', () => abrirFechar(tr.dataset.chave.slice(1))));
   }
 
   // (09/12/2026) a equipe da ORCIM corrige a conexão e o aparelho de um teste, ou exclui o teste
@@ -174,13 +221,13 @@ Views.consultaInternet = async function consultaInternet(el) {
       const con = (m.querySelector('input[name="ci-ed-con"]:checked') || {}).value;
       const ap = (m.querySelector('input[name="ci-ed-ap"]:checked') || {}).value;
       const body = {}; if (con) body.conexao = con; if (ap) body.aparelho = ap;
-      try { await API.patch(`/consulta/internet/${r.id}`, body); modal.hide(); toast('Teste corrigido.', 'success'); carregarLista(); } catch (e) { toast(e.message || 'Não deu para salvar.', 'danger'); }
+      try { await API.patch(r.tipo === 'lote' ? `/consulta/internet/lote/${r.id}` : `/consulta/internet/${r.id}`, body); modal.hide(); toast('Teste corrigido.', 'success'); carregarLista(); } catch (e) { toast(e.message || 'Não deu para salvar.', 'danger'); }
     });
     m.querySelector('#ci-ed-excluir').addEventListener('click', async () => {
       modal.hide();
-      const sim = await confirmDialog({ title: 'Excluir este teste?', body: `O teste de ${esc(r.user_name || '—')} em ${diaHora(r.created_at)} sai do histórico de vez. Não dá para desfazer.`, confirmText: 'Excluir', danger: true });
+      const sim = await confirmDialog({ title: r.tipo === 'lote' ? 'Excluir este teste de 15 minutos?' : 'Excluir este teste?', body: `O teste ${r.tipo === 'lote' ? 'de 15 minutos (com todas as rodadas) ' : ''}de ${esc(r.user_name || '—')} em ${diaHora(r.created_at)} sai do histórico de vez. Não dá para desfazer.`, confirmText: 'Excluir', danger: true });
       if (!sim) return;
-      try { await API.del(`/consulta/internet/${r.id}`); toast('Teste excluído.', 'success'); carregarLista(); } catch (e) { toast(e.message || 'Não deu para excluir.', 'danger'); }
+      try { await API.del(r.tipo === 'lote' ? `/consulta/internet/lote/${r.id}` : `/consulta/internet/${r.id}`); toast('Teste excluído.', 'success'); carregarLista(); } catch (e) { toast(e.message || 'Não deu para excluir.', 'danger'); }
     });
     modal.show();
   }

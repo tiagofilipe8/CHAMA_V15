@@ -5714,3 +5714,34 @@ span.pd-cot-abrir { display: block; }
 .gal-tira-bt img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gal-tira-bt.on, .gal-tira-bt:hover { opacity: 1; border-color: var(--primary); }
 @media (max-width: 575px) { .gal-palco { padding: 0 6px; } .gal-seta { width: 36px; height: 36px; background: rgba(0,0,0,.45); } }
+/* (09/12/2026) Teste de 15 minutos: a etiqueta ao lado do status, o aviso de deixar a janela aberta, a sugestão de
+   abrir o chamado e, no histórico, a linha de resumo com o acordeão das rodadas */
+.ti-lote-tag { margin-right: 4px; vertical-align: 1px; white-space: nowrap; }
+.ti-lote-box { margin-top: 8px; }
+.ti-lote-aviso { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border-radius: 10px; font-size: .84rem; background: rgba(217,119,6,.1); border: 1px solid rgba(217,119,6,.4); }
+.ti-lote-aviso > .bi { color: #b45309; font-size: 1.1rem; margin-top: 1px; flex: none; }
+.ti-lote-aviso > span { flex: 1; }
+.ti-lote-aviso > .btn { flex: none; }
+[data-bs-theme="dark"] .ti-lote-aviso > .bi { color: #fcd34d; }
+.ti-lote-parcial { font-size: .82rem; color: var(--muted); margin-top: 6px; }
+.ti-lote-parcial:empty { display: none; }
+.ti-sugere { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 8px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--primary); background: var(--primary-soft); font-size: .86rem; }
+.ti-sugere > .bi { color: var(--primary); font-size: 1.2rem; flex: none; }
+.ti-sugere > span { flex: 1; min-width: 0; }
+.ti-sugere > .btn { flex: 1 1 100%; }
+@media (max-width: 575px) { .ti-sugere, .ti-lote-aviso { flex-wrap: wrap; } .ti-sugere > .btn, .ti-lote-aviso > .btn { width: 100%; } }
+.ci-lote-tag { display: inline-flex; margin-top: 3px; font-size: .7rem; }
+.ci-tab tr.ci-lote { cursor: pointer; }
+.ci-tab tr.ci-lote:hover td { background: var(--primary-soft); }
+.ci-tab tr.ci-lote.aberta td { border-bottom-color: transparent; }
+.ci-lote-abrir { display: block; padding: 0 !important; font-size: .78rem; min-height: 0 !important; text-decoration: none; }
+.ci-lote-abrir .bi { transition: transform .15s; display: inline-block; }
+.ci-lote-abrir[aria-expanded="true"] .bi { transform: rotate(180deg); }
+.ci-lote-filhos > td { padding: 0 0 8px !important; background: transparent; }
+.ci-rodadas { margin: 0 6px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; max-height: 280px; overflow-y: auto; }
+.ci-rod-tab { width: 100%; font-size: .8rem; border-collapse: collapse; }
+.ci-rod-tab th { font-weight: 600; color: var(--muted); font-size: .72rem; padding: 2px 6px; position: sticky; top: -8px; background: var(--card); }
+.ci-rod-tab td { padding: 3px 6px; border-top: 1px solid var(--border); }
+.ci-rod-tab tr.falhou td { color: #b42020; }
+[data-bs-theme="dark"] .ci-rod-tab tr.falhou td { color: #fca5a5; }
+@media (max-width: 575px) { .ci-tab tr.ci-lote-filhos { display: block; padding: 0; border: 0; margin-top: -4px; } .ci-tab tr.ci-lote-filhos > td { display: block; } .ci-tab tr.ci-lote-filhos > td::before { content: none; } }

@@ -23,21 +23,37 @@ const APARELHOS = ['celular', 'notebook', 'pc', 'computador'];
 const numOk = (v, max) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= max;
 
 // filtro do que a pessoa pode ver (null = tudo)
-function escopo(u, params) {
+function escopo(u, params, a = 't') {
   if (seesAll(u)) return '';
   const ents = entityIdsOf(u) || [];
   if (isClient(u) && !isManager(u)) {
     const locs = locaisPermitidos(u);
-    if (locs !== null) { params.push(locs, u.id); return ` AND (t.location_id = ANY($${params.length - 1}::bigint[]) OR t.user_id = $${params.length})`; }
+    if (locs !== null) { params.push(locs, u.id); return ` AND (${a}.location_id = ANY($${params.length - 1}::bigint[]) OR ${a}.user_id = $${params.length})`; }
   }
   params.push(ents, u.id);
-  return ` AND (t.entity_id = ANY($${params.length - 1}::bigint[]) OR t.user_id = $${params.length})`;
+  return ` AND (${a}.entity_id = ANY($${params.length - 1}::bigint[]) OR ${a}.user_id = $${params.length})`;
 }
+
+// onde é o teste: o usuário do local fica no dele; os outros, qualquer local da empresa (padrão: o do cadastro)
+async function resolverLocal(u, b) {
+  const locId = ehUsuarioDoLocal(u) ? Number(u.location_id)
+    : b.location_id ? Number(b.location_id) : (isClient(u) ? Number(u.location_id) || null : null);
+  let entId = isClient(u) ? Number(u.entity_id) || null : null;
+  if (locId) {
+    const { rows: [l] } = await query('SELECT id, entity_id FROM locations WHERE id = $1', [locId]);
+    if (!l) return { erro: [400, 'Local não encontrado.'] };
+    const ents = entityIdsOf(u);
+    if (ents !== null && !ents.includes(String(l.entity_id))) return { erro: [403, 'Esse local não é da sua empresa.'] };
+    entId = Number(l.entity_id);
+  }
+  return { locId, entId };
+}
+const comoDaConexao = (b) => (b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null));
 
 // GET /api/consulta/internet?entity_id=&location_id=  (os 150 mais recentes)
 router.get('/internet', async (req, res) => {
   const params = [];
-  let where = 'WHERE 1=1' + escopo(req.user, params);
+  let where = 'WHERE t.lote_id IS NULL' + escopo(req.user, params);
   if (req.query.entity_id) { params.push(req.query.entity_id); where += ` AND t.entity_id = $${params.length}`; }
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
   const { rows } = await query(
@@ -56,6 +72,7 @@ router.get('/internet', async (req, res) => {
 // POST /api/consulta/internet  { down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, location_id }
 router.post('/internet', async (req, res) => {
   const u = req.user; const b = req.body || {};
+  if (b.lote_id) return rodadaDoLote(req, res);
   if (!numOk(b.down_mbps, 100000) || !numOk(b.up_mbps, 100000) || !numOk(b.ping_ms, 600000) || !NIVEIS.includes(b.nivel)) {
     return res.status(400).json({ error: 'Resultado do teste inválido.' });
   }
@@ -83,6 +100,119 @@ router.post('/internet', async (req, res) => {
       b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null),
       b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor]);
   res.status(201).json(t);
+});
+
+// ---------- teste de 15 minutos (09/12/2026) ----------
+//   Várias rodadas curtas (30 em 15 minutos, uma a cada 30 s) que ficam juntas num lote: no histórico, uma linha de
+//   resumo (média, mínimo, máximo e quedas) que abre e mostra as rodadas. A rede do posto é conferida uma vez, no começo.
+const LOTE_SEL = `SELECT lt.id, lt.user_id, lt.location_id, lt.entity_id, lt.rodadas_planejadas, lt.aparelho, lt.conexao, lt.conexao_como, lt.rede_resultado,
+         lt.provedor, lt.desconsiderado, lt.origem, lt.created_at, lt.concluido_em, lt.editado_em,
+         CASE WHEN lt.status = 'rodando' AND now() - COALESCE(max(t.created_at), lt.created_at) > interval '3 minutes' THEN 'interrompido' ELSE lt.status END AS status,
+         l.name AS location_name, e.name AS entity_name, u.name AS user_name, ed.name AS editado_por_nome,
+         count(t.id) FILTER (WHERE NOT t.falhou)::int AS rodadas_ok, count(t.id) FILTER (WHERE t.falhou)::int AS falhas,
+         round(avg(t.down_mbps) FILTER (WHERE NOT t.falhou), 2) AS down_media, round(avg(t.up_mbps) FILTER (WHERE NOT t.falhou), 2) AS up_media,
+         round(avg(t.ping_ms) FILTER (WHERE NOT t.falhou))::int AS ping_media,
+         min(t.down_mbps) FILTER (WHERE NOT t.falhou) AS down_min, max(t.down_mbps) FILTER (WHERE NOT t.falhou) AS down_max,
+         max(t.ping_ms) FILTER (WHERE NOT t.falhou) AS ping_max
+    FROM testes_internet_lotes lt
+    LEFT JOIN testes_internet t ON t.lote_id = lt.id
+    LEFT JOIN locations l ON l.id = lt.location_id
+    LEFT JOIN entities e ON e.id = lt.entity_id
+    LEFT JOIN users u ON u.id = lt.user_id
+    LEFT JOIN users ed ON ed.id = lt.editado_por`;
+const LOTE_GRUPO = 'GROUP BY lt.id, l.name, e.name, u.name, ed.name';
+
+// GET /api/consulta/internet/lotes?entity_id=&location_id=  (os 50 mais recentes, com o resumo)
+router.get('/internet/lotes', async (req, res) => {
+  const params = [];
+  let where = 'WHERE 1=1' + escopo(req.user, params, 'lt');
+  if (req.query.entity_id) { params.push(req.query.entity_id); where += ` AND lt.entity_id = $${params.length}`; }
+  if (req.query.location_id) { params.push(req.query.location_id); where += ` AND lt.location_id = $${params.length}`; }
+  const { rows } = await query(`${LOTE_SEL} ${where} ${LOTE_GRUPO} ORDER BY lt.created_at DESC LIMIT 50`, params);
+  res.json(rows);
+});
+
+// GET /api/consulta/internet/lote/:id — as rodadas (para abrir o acordeão)
+router.get('/internet/lote/:id', async (req, res) => {
+  const params = [req.params.id];
+  const { rows: [lt] } = await query(`${LOTE_SEL} WHERE lt.id = $1${escopo(req.user, params, 'lt')} ${LOTE_GRUPO}`, params);
+  if (!lt) return res.status(404).json({ error: 'Teste não encontrado.' });
+  const { rows } = await query('SELECT id, down_mbps, up_mbps, ping_ms, falhou, created_at FROM testes_internet WHERE lote_id = $1 ORDER BY created_at', [lt.id]);
+  res.json({ ...lt, rodadas: rows });
+});
+
+// POST /api/consulta/internet/lote  { location_id, aparelho, conexao, conexao_como, ip_publico, rodadas, origem } — começa
+router.post('/internet/lote', async (req, res) => {
+  const u = req.user; const b = req.body || {};
+  if (b.conexao != null && !CONEXOES.includes(b.conexao)) return res.status(400).json({ error: 'Conexão inválida.' });
+  if (b.conexao === 'movel') return res.status(400).json({ error: 'Nos dados móveis o teste não vale: use o Wi-Fi ou o cabo do posto.' });
+  const lc = await resolverLocal(u, b);
+  if (lc.erro) return res.status(lc.erro[0]).json({ error: lc.erro[1] });
+  const confiavel = !!lc.locId && (ehUsuarioDoLocal(u) || (isClient(u) && Number(u.location_id) === lc.locId));
+  const r = await rede.avaliar({ locId: lc.locId, ip: b.ip_publico, conexao: b.conexao, confiavel });
+  const rodadas = Math.min(60, Math.max(2, Number(b.rodadas) || 30));
+  const { rows: [lt] } = await query(
+    `INSERT INTO testes_internet_lotes (user_id, entity_id, location_id, rodadas_planejadas, aparelho, conexao, conexao_como, rede_resultado, provedor, desconsiderado, origem)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id, rede_resultado, provedor, desconsiderado, location_id`,
+    [u.id, lc.entId, lc.locId, rodadas, APARELHOS.includes(b.aparelho) ? b.aparelho : null, b.conexao || null, comoDaConexao(b),
+      r.resultado, r.provedor, r.resultado === 'diferente', b.origem === 'chamado' ? 'chamado' : 'menu']);
+  res.status(201).json(lt);
+});
+
+// uma rodada: { lote_id, down_mbps, up_mbps, ping_ms, nivel } ou { lote_id, falhou: true } (sem internet nessa rodada)
+async function rodadaDoLote(req, res) {
+  const u = req.user; const b = req.body || {};
+  const { rows: [lt] } = await query('SELECT * FROM testes_internet_lotes WHERE id = $1', [b.lote_id]);
+  if (!lt || Number(lt.user_id) !== Number(u.id)) return res.status(404).json({ error: 'Teste de 15 minutos não encontrado.' });
+  if (lt.status !== 'rodando') return res.status(409).json({ error: 'Este teste de 15 minutos já terminou.' });
+  const falhou = b.falhou === true;
+  if (!falhou && (!numOk(b.down_mbps, 100000) || !numOk(b.up_mbps, 100000) || !numOk(b.ping_ms, 600000) || !NIVEIS.includes(b.nivel))) {
+    return res.status(400).json({ error: 'Resultado da rodada inválido.' });
+  }
+  const { rows: [t] } = await query(
+    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como,
+                                  desconsiderado, rede_resultado, provedor, lote_id, falhou)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id, created_at, falhou`,
+    [u.id, lt.entity_id, lt.location_id, falhou ? 0 : Number(b.down_mbps).toFixed(2), falhou ? 0 : Number(b.up_mbps).toFixed(2),
+      falhou ? 0 : Math.round(Number(b.ping_ms)), falhou ? 'ruim' : b.nivel, lt.aparelho, lt.origem, lt.conexao, lt.conexao_como,
+      lt.desconsiderado, lt.rede_resultado, lt.provedor, lt.id, falhou]);
+  res.status(201).json(t);
+}
+
+// POST /api/consulta/internet/lote/:id/fim  { status: concluido | interrompido }
+router.post('/internet/lote/:id/fim', async (req, res) => {
+  const status = req.body && req.body.status === 'interrompido' ? 'interrompido' : 'concluido';
+  const { rows: [lt] } = await query(
+    "UPDATE testes_internet_lotes SET status = $3, concluido_em = now() WHERE id = $1 AND user_id = $2 AND status = 'rodando' RETURNING id, status",
+    [req.params.id, req.user.id, status]);
+  if (!lt) return res.status(404).json({ error: 'Teste de 15 minutos não encontrado.' });
+  res.json(lt);
+});
+
+// PATCH /api/consulta/internet/lote/:id  { conexao, aparelho } — a equipe da ORCIM corrige o lote (e as rodadas)
+router.patch('/internet/lote/:id', async (req, res) => {
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM corrige um teste.' });
+  const b = req.body || {};
+  const { rows: [lt] } = await query('SELECT * FROM testes_internet_lotes WHERE id = $1', [req.params.id]);
+  if (!lt) return res.status(404).json({ error: 'Teste não encontrado.' });
+  let { conexao, conexao_como: como, aparelho } = lt;
+  if (b.conexao !== undefined) {
+    if (b.conexao === 'nao_sei') { conexao = null; como = 'nao_sei'; } else if (CONEXOES.includes(b.conexao)) { conexao = b.conexao; como = 'corrigido'; } else return res.status(400).json({ error: 'Conexão inválida.' });
+  }
+  if (b.aparelho !== undefined) { if (!APARELHOS.includes(b.aparelho)) return res.status(400).json({ error: 'Aparelho inválido.' }); aparelho = b.aparelho; }
+  const des = conexao === 'movel' || lt.rede_resultado === 'diferente';
+  await query('UPDATE testes_internet_lotes SET conexao = $2, conexao_como = $3, aparelho = $4, desconsiderado = $5, editado_por = $6, editado_em = now() WHERE id = $1',
+    [lt.id, conexao, como, aparelho, des, req.user.id]);
+  await query('UPDATE testes_internet SET conexao = $2, conexao_como = $3, aparelho = $4, desconsiderado = $5 WHERE lote_id = $1', [lt.id, conexao, como, aparelho, des]);
+  res.json({ id: lt.id, conexao, conexao_como: como, aparelho, desconsiderado: des });
+});
+
+// DELETE /api/consulta/internet/lote/:id — a equipe da ORCIM exclui o teste de 15 minutos (com as rodadas)
+router.delete('/internet/lote/:id', async (req, res) => {
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM exclui um teste.' });
+  const { rows: [lt] } = await query('DELETE FROM testes_internet_lotes WHERE id = $1 RETURNING id', [req.params.id]);
+  if (!lt) return res.status(404).json({ error: 'Teste não encontrado.' });
+  res.json({ ok: true });
 });
 
 // PATCH /api/consulta/internet/:id  { conexao: wifi|cabo|movel|nao_sei, aparelho: celular|notebook|pc|computador }

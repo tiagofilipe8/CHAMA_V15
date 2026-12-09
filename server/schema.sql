@@ -1812,3 +1812,30 @@ ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS provedor TEXT;
 --   aparelho: celular | notebook | pc | computador (PC ou notebook, sem saber qual); conexao_como ganha 'corrigido'
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS editado_por BIGINT REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS editado_em TIMESTAMPTZ;
+
+-- (09/12/2026) Teste de 15 minutos: várias rodadas curtas (30, uma a cada 30 s) juntas num lote. No histórico aparece
+--   uma linha de resumo (média, mínimo, máximo e quedas) que abre e mostra as rodadas. status: rodando | concluido |
+--   interrompido (a janela fechou no meio: a tela mostra como interrompido quando passa 3 min sem rodada nova).
+CREATE TABLE IF NOT EXISTS testes_internet_lotes (
+    id                 BIGSERIAL PRIMARY KEY,
+    user_id            BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    entity_id          BIGINT REFERENCES entities(id) ON DELETE SET NULL,
+    location_id        BIGINT REFERENCES locations(id) ON DELETE SET NULL,
+    rodadas_planejadas INTEGER NOT NULL DEFAULT 30,
+    aparelho           TEXT,
+    conexao            TEXT,
+    conexao_como       TEXT,
+    rede_resultado     TEXT,
+    provedor           TEXT,
+    desconsiderado     BOOLEAN NOT NULL DEFAULT false,
+    origem             TEXT NOT NULL DEFAULT 'menu',
+    status             TEXT NOT NULL DEFAULT 'rodando',
+    editado_por        BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    editado_em         TIMESTAMPTZ,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    concluido_em       TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS testes_internet_lotes_local_idx ON testes_internet_lotes (location_id, created_at DESC);
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS lote_id BIGINT REFERENCES testes_internet_lotes(id) ON DELETE CASCADE;
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS falhou BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS testes_internet_lote_idx ON testes_internet (lote_id);

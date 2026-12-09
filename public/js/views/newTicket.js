@@ -1189,6 +1189,14 @@ Views.newTicket = async function newTicket(el) {
       }
       atualizarEquip();
       if (pedeManutencao && catMode === 'simple') { const mc = catsData.find((c) => c.is_manutencao); if (mc) escolherCategoria(mc.id); }
+      // (09/12/2026) veio do teste de 15 minutos: a categoria de internet e o resumo do teste na descrição
+      if (hashParams.get('internet') === '1') {
+        let pronta = '';
+        try { pronta = sessionStorage.getItem('nt_desc_pronta') || ''; sessionStorage.removeItem('nt_desc_pronta'); } catch { /* sem armazenamento */ }
+        const d = document.getElementById('nt-desc');
+        if (pronta && d && !d.value.trim()) d.value = pronta;
+        if (catMode === 'simple') { const ic = catsData.find((c) => /internet/.test(semAcento(c.name))); if (ic) escolherCategoria(ic.id); }
+      }
     } catch (e) {
       box.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`;
     }
