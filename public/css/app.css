@@ -5481,3 +5481,31 @@ span.pd-cot-abrir { display: block; }
 .alc-loc { display: flex; align-items: center; gap: 6px; font-size: .84rem; padding: 2px 0; cursor: pointer; }
 .alc-loc input { accent-color: var(--primary); }
 .alc-loc small { color: var(--muted); }
+
+/* Teste de internet (09/12/2026): janela do velocímetro e atalho no Abrir chamado */
+#ti-tit .bi { color: var(--primary); margin-right: 4px; }
+.ti-intro { font-size: .9rem; margin-bottom: 12px; }
+.ti-medidas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ti-med { border: 1px solid var(--border); border-radius: 10px; padding: 10px 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px; transition: border-color .2s, background .2s; }
+.ti-med.ativo { border-color: var(--primary); background: var(--primary-soft); }
+.ti-rot { font-size: .76rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.ti-num { font-size: 1.7rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ti-med small { font-size: .74rem; color: var(--muted); }
+.ti-barra { height: 6px; border-radius: 6px; background: var(--border); margin: 12px 0 8px; overflow: hidden; }
+.ti-barra span { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 6px; transition: width .25s linear; }
+.ti-status { font-size: .86rem; min-height: 1.3em; }
+.ti-veredito { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 11px; border-radius: 10px; font-size: .9rem; font-weight: 600; border: 1px solid transparent; }
+.ti-veredito .bi { font-size: 1.05rem; margin-top: 1px; }
+.ti-veredito.boa { background: rgba(16, 150, 100, .12); border-color: rgba(16, 150, 100, .35); color: #0b6b48; }
+.ti-veredito.media { background: rgba(217, 119, 6, .12); border-color: rgba(217, 119, 6, .4); color: #92400e; }
+.ti-veredito.ruim { background: rgba(220, 38, 38, .1); border-color: rgba(220, 38, 38, .35); color: #a61b1b; }
+[data-bs-theme="dark"] .ti-veredito.boa { color: #6ee7b7; }
+[data-bs-theme="dark"] .ti-veredito.media { color: #fcd34d; }
+[data-bs-theme="dark"] .ti-veredito.ruim { color: #fca5a5; }
+.ti-nota { margin-top: 12px; font-size: .76rem; color: var(--muted); line-height: 1.35; }
+@media (max-width: 400px) { .ti-num { font-size: 1.35rem; } .ti-rot { font-size: .7rem; } }
+.nt-net { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px dashed var(--primary); border-radius: 10px; background: var(--primary-soft); font-size: .86rem; }
+.nt-net > .bi { font-size: 1.3rem; color: var(--primary); }
+.nt-net > span { flex: 1; }
+.nt-net > .btn { flex: none; white-space: nowrap; }
+@media (max-width: 575px) { .nt-net { flex-wrap: wrap; } .nt-net > .btn { width: 100%; } }

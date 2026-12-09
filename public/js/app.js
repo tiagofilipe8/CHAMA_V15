@@ -1052,6 +1052,7 @@ async function boot() {
   document.getElementById('btn-logout').onclick = logout;
   aplicarTema(temaAtual());
   document.getElementById('btn-tema').onclick = alternarTema;
+  document.getElementById('btn-internet').onclick = () => TesteInternet.abrir(); // teste de velocidade (09/12/2026)
   // o "?" discreto ao lado da lua: o tutorial inicial (os menus do perfil), quando a pessoa quiser
   if (window.TutorialInicial) TutorialInicial.ligar();
   document.getElementById('btn-side-toggle').onclick = (ev) => {

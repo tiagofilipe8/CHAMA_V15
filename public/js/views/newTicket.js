@@ -197,6 +197,11 @@ Views.newTicket = async function newTicket(el) {
                  </div>
                  <div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
                  <div id="nt-para-box" class="nt-para mb-2" style="display:none"></div>
+                 <div class="nt-net mb-2 d-none" id="nt-net">
+                   <i class="bi bi-speedometer2"></i>
+                   <span><b>Internet lenta?</b> Faça o teste de velocidade: o resultado entra na descrição e ajuda a TI a ver se é a internet do local.</span>
+                   <button type="button" class="btn btn-sm btn-outline-primary" id="nt-net-btn">Testar a internet</button>
+                 </div>
                  <textarea class="form-control" id="nt-desc" rows="3"
                            placeholder="Descreva com as suas palavras o que você precisa: o que está acontecendo, desde quando e o que você já tentou."></textarea>
                  <div class="d-flex flex-wrap gap-2 mt-2">
@@ -795,6 +800,7 @@ Views.newTicket = async function newTicket(el) {
       x.classList.toggle('btn-primary', on); x.classList.toggle('btn-outline-secondary', !on); x.setAttribute('aria-pressed', String(on));
     });
     const c = catsData.find((x) => String(x.id) === pickedSimple) || {};
+    document.getElementById('nt-net').classList.toggle('d-none', !/internet/.test(semAcento(c.name))); // (09/12/2026) teste de internet
     modoMaterial(!!c.is_material);
     modoManutencao(!!c.is_manutencao);
     pintarExtra(c);
@@ -1146,10 +1152,12 @@ Views.newTicket = async function newTicket(el) {
   // o nome do local em "Para o local do chamado" acompanha a escolha
   document.getElementById('nt-location').addEventListener('change', () => { if (ehMaterial && PARA_QUEM_LIGADO) montarPara(); });
   document.getElementById('nt-location').addEventListener('change', (e) => gravarUltimoPosto(currentEntity(), e.target.value));
+  document.getElementById('nt-net-btn').addEventListener('click', () => TesteInternet.abrir());
 
   async function loadCategories(entityId) {
     const box = document.getElementById('nt-cat-box');
     pickedSimple = null;
+    document.getElementById('nt-net')?.classList.add('d-none');
     if (!entityId) { box.innerHTML = '<div class="text-muted small">Escolha a empresa.</div>'; return; }
     try {
       const data = await API.get('/categories/for-entity/' + entityId);
