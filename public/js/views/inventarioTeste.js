@@ -88,13 +88,14 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     <div class="ig-corpo">
       <aside class="ig-lado" id="ig-lado">
         <section class="ig-painel ig-lista-unica">
-          ${restrito ? `<div class="ig-tit"><i class="bi bi-geo-alt"></i> ${doLocal ? 'Seu local' : 'Seus locais'}</div>` : `<div class="ig-lado-abas" role="tablist" aria-label="Escolher por local ou por pessoa">
+          ${restrito ? `<div class="ig-tit"><i class="bi bi-geo-alt"></i> ${doLocal ? 'Seu local' : 'Seus locais'}</div>` : `<div class="ig-lado-abas" role="tablist" aria-label="Escolher por local, pessoa ou setor">
             <button type="button" role="tab" id="ig-aba-locais" data-lado-aba="locais" aria-controls="ig-locais"><i class="bi bi-geo-alt"></i> Locais</button>
-            <button type="button" role="tab" id="ig-aba-pessoas" data-lado-aba="pessoas" aria-controls="ig-pessoas"><i class="bi bi-people"></i> Pessoas</button></div>
+            <button type="button" role="tab" id="ig-aba-pessoas" data-lado-aba="pessoas" aria-controls="ig-pessoas"><i class="bi bi-people"></i> Pessoas</button>
+            <button type="button" role="tab" id="ig-aba-setores" data-lado-aba="setores" aria-controls="ig-setores"><i class="bi bi-diagram-3"></i> Setores</button></div>
           <div class="ig-lista-busca" data-busca="emp"><input class="form-control form-control-sm" id="ig-lq" placeholder="Buscar local, empresa ou cidade" aria-label="Buscar local, empresa ou cidade"></div>
-          <div class="ig-lista-busca" data-busca="pes" hidden><input class="form-control form-control-sm" id="ig-pq" placeholder="Buscar pessoa" aria-label="Buscar pessoa"></div>`}
+          <div class="ig-lista-busca" data-busca="pes" hidden><input class="form-control form-control-sm" id="ig-pq" placeholder="Buscar pessoa ou setor" aria-label="Buscar pessoa ou setor"></div>`}
           <div class="ig-lista" id="ig-locais" role="tabpanel" aria-labelledby="ig-aba-locais">${spinner()}</div>
-          ${restrito ? '' : '<div class="ig-lista" id="ig-pessoas" role="tabpanel" aria-labelledby="ig-aba-pessoas" hidden></div>'}
+          ${restrito ? '' : '<div class="ig-lista" id="ig-pessoas" role="tabpanel" aria-labelledby="ig-aba-pessoas" hidden></div><div class="ig-lista" id="ig-setores" role="tabpanel" aria-labelledby="ig-aba-setores" hidden></div>'}
         </section>
       </aside>
       <div class="ig-main">
@@ -133,8 +134,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     el.querySelectorAll('[data-lado-aba]').forEach((b) => { const on = b.dataset.ladoAba === a; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     el.querySelector('#ig-locais').hidden = a !== 'locais';
     el.querySelector('#ig-pessoas').hidden = a !== 'pessoas';
+    el.querySelector('#ig-setores').hidden = a !== 'setores';
     el.querySelector('[data-busca="emp"]').hidden = a !== 'locais';
-    el.querySelector('[data-busca="pes"]').hidden = a !== 'pessoas';
+    el.querySelector('[data-busca="pes"]').hidden = a !== 'pessoas' && a !== 'setores';
   }
   pintarAbaLado();
   const selEnt = el.querySelector('#ig-ent');
@@ -254,6 +256,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     return `<button type="button" class="ig-loc ig-loc-semlocal ${sel ? 'sel' : ''}" data-semlocal="${eid}" title="Itens desta empresa que não estão em nenhum local nem com ninguém: abra cada um e diga onde fica">
         <i class="bi bi-exclamation-triangle-fill"></i><span class="ig-loc-nome">Sem local nem pessoa<small>diga onde cada um fica</small></span><span class="ig-loc-n"><span>${n}</span></span></button>`;
   }
+  // (09/12/2026) conta de setor: perfil Usuário com local no cadastro, que não é a conta do próprio posto (vai na aba Setores)
+  const ehSetor = (p) => p.role === 'client' && Number(p.client_level) !== 2 && !!p.location_id
+    && String(p.name || '').trim() !== String(p.location_name || '').trim();
   // quantos itens ficam com a pessoa (usuário cadastrado ou só o nome)
   const itensDaPessoa = (eid, uid, nome) => cont.pessoas.filter((p) => String(p.entity_id) === String(eid)
     && (uid ? String(p.responsible_user_id) === String(uid) : !p.responsible_user_id && p.dono_nome === nome)).reduce((s, p) => s + p.n, 0);
@@ -264,7 +269,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const eids = entsVisiveis();
     // por empresa, também em acordeão; cada pessoa com o número de itens que ficam com ela
     const html = eids.map((eid) => {
-      const cadastradas = pessoasPorEnt.get(eid);
+      const cadastradas = pessoasPorEnt.get(eid) && pessoasPorEnt.get(eid).filter((p) => !ehSetor(p)); // as contas de setor vão na aba Setores
       const semCadastro = [...new Set(cont.pessoas.filter((p) => String(p.entity_id) === eid && !p.responsible_user_id && p.dono_nome).map((p) => p.dono_nome))];
       const aberta = busca ? true : pesAberta(eid);
       let corpo = '';
@@ -292,6 +297,38 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <div class="ig-emp-locais">${corpo}</div></div>`;
     }).join('');
     box.innerHTML = html || '<div class="ig-vazio-tx">Ninguém encontrado.</div>';
+    desenharSetores();
+  }
+  // (09/12/2026) aba Setores: as contas de setor de cada empresa, com o local e quantos itens ficam com cada uma
+  function desenharSetores() {
+    const box = el.querySelector('#ig-setores');
+    if (!box) return;
+    const busca = semAcento((el.querySelector('#ig-pq')?.value || '').trim());
+    const html = entsVisiveis().map((eid) => {
+      const todas = pessoasPorEnt.get(eid);
+      const aberta = busca ? true : pesAberta(eid);
+      let corpo = ''; let total = '…';
+      if (!todas) {
+        if (busca) return '';
+        corpo = aberta ? '<div class="ig-vazio-tx">Carregando…</div>' : '';
+      } else {
+        const lista = todas.filter(ehSetor).map((p) => ({ uid: String(p.id), nome: p.name, sub: p.location_name || '', n: itensDaPessoa(eid, p.id) }))
+          .filter((p) => !busca || semAcento(`${p.nome} ${p.sub}`).includes(busca))
+          .sort((a, b) => a.sub.localeCompare(b.sub) || a.nome.localeCompare(b.nome));
+        if (busca && !lista.length) return '';
+        total = lista.length;
+        corpo = lista.length ? lista.map((p) => {
+          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid;
+          return `<button type="button" class="ig-pessoa ig-setor ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" data-uid="${p.uid}" data-ent="${eid}">
+            <i class="bi bi-diagram-3-fill"></i><span class="ig-loc-nome">${esc(p.nome)}<small><i class="bi bi-geo-alt"></i> ${esc(p.sub)}</small></span>
+            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-legenda="Itens com o setor" aria-label="${p.n} item(ns) com esse setor"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
+        }).join('') : '<div class="ig-vazio-tx">Nenhuma conta de setor nesta empresa.</div>';
+      }
+      return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp-pes="${eid}">
+        ${cabEmpresa(eid, 'data-abre-pes', aberta, 'bi-diagram-3-fill', total, 'setores', 'bi-diagram-3')}
+        <div class="ig-emp-locais">${corpo}</div></div>`;
+    }).join('');
+    box.innerHTML = html || '<div class="ig-vazio-tx">Nenhum setor encontrado.</div>';
   }
 
   // cartão de informações ao passar o mouse num local, numa empresa ou numa pessoa (como nos itens)
@@ -697,7 +734,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const abaL = t.closest('[data-lado-aba]');
     if (abaL) {
       prefs.ladoAba = abaL.dataset.ladoAba; salvar(); pintarAbaLado();
-      if (prefs.ladoAba === 'pessoas') carregarPessoas().then(desenharPessoas);
+      if (prefs.ladoAba === 'pessoas' || prefs.ladoAba === 'setores') carregarPessoas().then(desenharPessoas);
       return;
     }
     // acordeão das empresas (locais) e das pessoas
