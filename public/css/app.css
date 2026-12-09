@@ -5745,3 +5745,6 @@ span.pd-cot-abrir { display: block; }
 .ci-rod-tab tr.falhou td { color: #b42020; }
 [data-bs-theme="dark"] .ci-rod-tab tr.falhou td { color: #fca5a5; }
 @media (max-width: 575px) { .ci-tab tr.ci-lote-filhos { display: block; padding: 0; border: 0; margin-top: -4px; } .ci-tab tr.ci-lote-filhos > td { display: block; } .ci-tab tr.ci-lote-filhos > td::before { content: none; } }
+/* (09/12/2026) Abrir chamado: aviso da conta de setor (o setor já vem preenchido) */
+.nt-setor-dica { display: block; color: var(--primary); font-weight: 600; margin-bottom: 2px; }
+.nt-setor-dica.d-none { display: none !important; }

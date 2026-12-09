@@ -166,7 +166,7 @@ Views.newTicket = async function newTicket(el) {
                   <label class="form-label small mb-1" for="nt-contato-zap"><i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-muted">(opcional)</span></label>
                   <input class="form-control" id="nt-contato-zap" type="tel" inputmode="numeric" maxlength="16" autocomplete="tel-national" placeholder="(31) 98765-4321">
                 </div>
-                <div class="col-12 form-text mt-1">Com o WhatsApp (DDD e celular), o técnico fala com você direto, sem precisar ligar para o local; o cargo ajuda ele a saber com quem está falando.
+                <div class="col-12 form-text mt-1"><span class="nt-setor-dica d-none" id="nt-setor-dica"><i class="bi bi-diagram-3"></i> Esta é a conta do setor: o setor já vem preenchido. Coloque o seu nome para a TI saber quem do setor pediu. </span>Com o WhatsApp (DDD e celular), o técnico fala com você direto, sem precisar ligar para o local; o cargo ajuda ele a saber com quem está falando.
                   <span class="nt-contato-salvo d-none" id="nt-contato-salvo">Preenchido com o que ficou salvo neste aparelho ·
                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="nt-contato-limpar">não sou eu, limpar</button></span></div>
               </div>
@@ -1117,10 +1117,25 @@ Views.newTicket = async function newTicket(el) {
     document.getElementById('nt-contato-zap').value = salvo.zap ? fmtWhatsapp(salvo.zap) : '';
     document.getElementById('nt-contato-salvo').classList.remove('d-none');
   }
+  // (09/12/2026) conta de setor (perfil Usuário ligada a um local, que não é a conta do próprio posto): o campo vira
+  //   "Setor" e já vem com o nome da conta (dá para mudar); o nome pede quem do setor está abrindo
+  const contaDeSetor = user.role === 'client' && Number(user.client_level) !== 2 && !!user.location_id && !Roles.ehUsuarioDoLocal(user);
+  const preencherSetor = () => {
+    if (!contaDeSetor) return;
+    const c = document.getElementById('nt-contato-cargo');
+    c.value = user.name || '';
+    c.removeAttribute('list');
+    c.placeholder = 'O setor';
+    document.querySelector('label[for="nt-contato-cargo"]').innerHTML = '<i class="bi bi-diagram-3 me-1"></i>Setor <span class="text-muted">(conta do setor)</span>';
+    document.getElementById('nt-contato-nome').placeholder = 'Quem do setor está pedindo';
+    document.getElementById('nt-setor-dica').classList.remove('d-none');
+  };
+  preencherSetor();
   document.getElementById('nt-contato-limpar').addEventListener('click', () => {
     guardarContato('', '');
     document.getElementById('nt-contato-nome').value = '';
     document.getElementById('nt-contato-cargo').value = '';
+    preencherSetor();
     document.getElementById('nt-contato-zap').value = '';
     document.getElementById('nt-contato-salvo').classList.add('d-none');
     document.getElementById('nt-contato-nome').focus();
