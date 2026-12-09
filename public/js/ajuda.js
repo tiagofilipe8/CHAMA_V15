@@ -87,6 +87,12 @@ const Ajuda = (() => {
     '#/visitas': [
       ['visitas-ver', 'Ver quando a TI vem', 'As visitas marcadas para o seu local.'],
     ],
+    '#/consulta/internet': [
+      ['ci-testar', 'Testar a internet', 'Medir agora e ver os testes gravados com a data.'],
+    ],
+    '#/consulta/sefaz': [
+      ['cs-sefaz', 'A SEFAZ MG está no ar?', 'O que cada cor quer dizer e os sites oficiais.'],
+    ],
     '#/inventario-teste/inventario': [
       ['inv-achar', 'Achar um item', 'Buscar pelo nome, pela etiqueta da ORCIM ou pela da empresa.'],
       ['inv-ficha', 'Ver a ficha de um item', 'Clicar no item abre a ficha ao lado: manutenção, fotos e histórico.'],

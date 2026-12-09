@@ -1152,7 +1152,7 @@ Views.newTicket = async function newTicket(el) {
   // o nome do local em "Para o local do chamado" acompanha a escolha
   document.getElementById('nt-location').addEventListener('change', () => { if (ehMaterial && PARA_QUEM_LIGADO) montarPara(); });
   document.getElementById('nt-location').addEventListener('change', (e) => gravarUltimoPosto(currentEntity(), e.target.value));
-  document.getElementById('nt-net-btn').addEventListener('click', () => TesteInternet.abrir());
+  document.getElementById('nt-net-btn').addEventListener('click', () => TesteInternet.abrir({ origem: 'chamado', localDoTeste: () => document.getElementById('nt-location')?.value || null }));
 
   async function loadCategories(entityId) {
     const box = document.getElementById('nt-cat-box');

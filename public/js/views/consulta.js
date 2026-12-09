@@ -1,0 +1,216 @@
+// ---------------------------------------------------------------
+// Consulta Operacional (09/12/2026): o que o posto confere antes de chamar a TI. Grupo próprio no menu, para todos.
+//   Views.consultaInternet — Teste de internet: mede a internet deste aparelho (TesteInternet) e grava cada teste com
+//     a data, o local e quem fez; embaixo, o histórico (a equipe vê tudo, o gestor a empresa, o usuário os seus locais).
+//   Views.consultaSefaz — SEFAZ MG (nota fiscal): está no ar? A situação oficial da NF-e de MG no Portal Nacional
+//     e se o servidor da NFC-e (nota do caixa) e o da NF-e da SEFAZ MG respondem, lidos pela Central a cada 5 minutos,
+//     com as últimas 24 horas e os links oficiais. Nada de dado da empresa ou de pessoa sai daqui.
+// ---------------------------------------------------------------
+
+const quandoCompleto = (s) => (s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const soHora = (s) => (s ? new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—');
+
+Views.consultaInternet = async function consultaInternet(el) {
+  const user = API.user || {};
+  const equipe = Roles.isStaff(user);
+  el.innerHTML = '<div class="text-muted p-3">Carregando...</div>';
+  let locs = [];
+  try { locs = await API.get('/locations?active=true'); } catch { /* sem locais */ }
+  const perm = Roles.locaisPermitidos(user);
+  if (perm) locs = locs.filter((l) => perm.includes(String(l.id)));
+  const variasEmpresas = new Set(locs.map((l) => String(l.entity_id))).size > 1;
+  const nomeLoc = (l) => (variasEmpresas ? `${l.name} · ${l.entity_name}` : l.name);
+  let escolhido = '';
+  try { escolhido = localStorage.getItem('ci_local') || ''; } catch { /* sem armazenamento */ }
+  if (!locs.some((l) => String(l.id) === escolhido)) escolhido = locs.some((l) => String(l.id) === String(user.location_id)) ? String(user.location_id) : (equipe ? '' : String((locs[0] || {}).id || ''));
+  const umSo = !equipe && locs.length <= 1;
+
+  el.innerHTML = `
+    <div class="ci-grid">
+      <div class="card panel-card ci-teste"><div class="card-body">
+        <h5 class="ci-tit"><i class="bi bi-speedometer2"></i> Testar agora</h5>
+        <div class="ci-local">
+          ${umSo ? `<span class="ci-local-fixo"><i class="bi bi-geo-alt-fill"></i> ${locs[0] ? esc(nomeLoc(locs[0])) : 'Sem local no cadastro'}</span>`
+            : `<label class="form-label small mb-1" for="ci-local">Onde você está?</label>
+               <select class="form-select form-select-sm" id="ci-local">
+                 ${equipe ? '<option value="">Escritório da ORCIM ou outro lugar</option>' : ''}
+                 ${locs.map((l) => `<option value="${l.id}" ${String(l.id) === escolhido ? 'selected' : ''}>${esc(nomeLoc(l))}</option>`).join('')}
+               </select>`}
+        </div>
+        ${TesteInternet.corpoHtml()}
+        <div class="ci-botoes">${TesteInternet.botoesHtml()}</div>
+        ${TesteInternet.notaHtml()}
+      </div></div>
+      <div class="card panel-card ci-hist"><div class="card-body">
+        <div class="ci-hist-topo">
+          <h5 class="ci-tit mb-0"><i class="bi bi-clock-history"></i> Testes feitos</h5>
+          ${locs.length > 1 ? `<select class="form-select form-select-sm" id="ci-f-loc" aria-label="Filtrar por local">
+              <option value="">${perm || !equipe ? 'Todos os seus locais' : 'Todos os locais'}</option>
+              ${locs.map((l) => `<option value="${l.id}">${esc(nomeLoc(l))}</option>`).join('')}
+            </select>` : ''}
+        </div>
+        <div class="ci-resumo" id="ci-resumo"></div>
+        <div id="ci-lista"><div class="text-muted small">Carregando...</div></div>
+      </div></div>
+    </div>`;
+
+  const selLocal = el.querySelector('#ci-local');
+  if (selLocal) selLocal.addEventListener('change', () => { try { localStorage.setItem('ci_local', selLocal.value); } catch { /* sem armazenamento */ } });
+  const localDoTeste = () => (selLocal ? selLocal.value : String((locs[0] || {}).id || user.location_id || '')) || null;
+
+  const media = (rows, k) => (rows.length ? rows.reduce((s, r) => s + Number(r[k] || 0), 0) / rows.length : 0);
+  async function carregarLista() {
+    const fl = el.querySelector('#ci-f-loc');
+    const qs = fl && fl.value ? `?location_id=${encodeURIComponent(fl.value)}` : '';
+    let rows = [];
+    try { rows = await API.get(`/consulta/internet${qs}`); } catch (e) {
+      el.querySelector('#ci-lista').innerHTML = `<div class="text-danger small">${esc(e.message || 'Não deu para carregar o histórico.')}</div>`; return;
+    }
+    const semana = rows.filter((r) => Date.now() - new Date(r.created_at).getTime() < 7 * 86400000);
+    el.querySelector('#ci-resumo').innerHTML = semana.length
+      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste' : 'testes'} nos últimos 7 dias</span>
+         <span>média: <b>${TesteInternet.num(media(semana, 'down_mbps'))}</b> Mbps de download, <b>${TesteInternet.num(media(semana, 'up_mbps'))}</b> de upload, <b>${Math.round(media(semana, 'ping_ms'))}</b> ms de resposta</span>`
+      : '';
+    el.querySelector('#ci-lista').innerHTML = rows.length ? `
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
+        <thead><tr><th>Quando</th><th>Local</th><th>Quem</th><th class="text-end">Download</th><th class="text-end">Upload</th><th class="text-end">Resposta</th><th>Resultado</th></tr></thead>
+        <tbody>${rows.map((r) => { const [rot, cor] = TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']; return `<tr>
+          <td class="text-nowrap">${quandoCompleto(r.created_at)}</td>
+          <td>${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>
+          <td>${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
+          <td class="text-end text-nowrap"><b>${TesteInternet.num(Number(r.down_mbps))}</b> <small class="text-muted">Mbps</small></td>
+          <td class="text-end text-nowrap">${TesteInternet.num(Number(r.up_mbps))} <small class="text-muted">Mbps</small></td>
+          <td class="text-end text-nowrap">${r.ping_ms} <small class="text-muted">ms</small></td>
+          <td><span class="tg ${cor}">${rot}</span></td></tr>`; }).join('')}</tbody>
+      </table></div>`
+      : '<div class="ci-vazio"><i class="bi bi-speedometer2"></i><span>Nenhum teste ainda. Faça o primeiro ao lado: fica gravado aqui com a data e o local.</span></div>';
+  }
+  el.querySelector('#ci-f-loc')?.addEventListener('change', carregarLista);
+
+  const ctl = TesteInternet.ligar(el.querySelector('.ci-teste'), { localDoTeste, origem: 'menu', aoGravar: carregarLista });
+  // saiu da tela no meio do teste: para
+  const sair = () => { if (!location.hash.startsWith('#/consulta/internet')) { ctl.cancelar(); window.removeEventListener('hashchange', sair); } };
+  window.addEventListener('hashchange', sair);
+  carregarLista();
+};
+
+Views.consultaSefaz = async function consultaSefaz(el) {
+  el.innerHTML = '<div class="text-muted p-3"><span class="spinner-border spinner-border-sm"></span> Consultando a SEFAZ MG...</div>';
+  const EST = {
+    ok: ['ok', 'bi-check-circle-fill'],
+    instavel: ['instavel', 'bi-exclamation-triangle-fill'],
+    fora: ['fora', 'bi-x-octagon-fill'],
+    sem_dados: ['neutro', 'bi-hourglass-split'],
+    sem_leitura: ['neutro', 'bi-question-circle-fill'],
+  };
+  const rotulo = (a, servidor) => ({
+    ok: servidor ? 'Respondendo' : 'Funcionando', instavel: 'Instável', fora: 'Fora do ar', sem_dados: 'Ainda sem leitura', sem_leitura: 'Não consegui ler o portal',
+  }[a.estado] || '—');
+  const COR_PORTAL = { verde: ['ok', 'Funcionando'], amarela: ['instavel', 'Falhou agora há pouco'], vermelha: ['fora', 'Fora do ar'], '': ['neutro', 'Não informado'] };
+
+  // as últimas 24 horas: uma barrinha por leitura (verde, amarela, vermelha)
+  const faixa = (a) => {
+    const l = a.linha || [];
+    if (!l.length) return '';
+    const cls = { ok: 's-ok', lento: 's-lento', falha: 's-falha', sem_leitura: 's-sem' };
+    const tit = { ok: 'ok', lento: 'lento ou instável', falha: 'falhou', sem_leitura: 'sem leitura' };
+    return `<div class="cs-faixa" role="img" aria-label="Últimas 24 horas: ${a.leituras_24h} leituras, ${a.falhas_24h} falhas">
+        ${l.map((p) => `<span class="${cls[p.s] || 's-sem'}" title="${soHora(p.em)}: ${tit[p.s] || p.s}${p.ms != null ? ` (${p.ms} ms)` : ''}"></span>`).join('')}
+      </div>
+      <div class="cs-faixa-leg"><span>${l.length > 1 ? `desde ${soHora(l[0].em)}` : ''}</span><span>${a.falhas_24h ? `<b>${a.falhas_24h}</b> ${a.falhas_24h === 1 ? 'falha' : 'falhas'} em 24 h` : 'sem falhas nas últimas 24 h'}</span><span>agora</span></div>`;
+  };
+  const cartao = (a, { titulo, sub, icone, servidor }) => {
+    const [cls, ic] = EST[a.estado] || EST.sem_dados;
+    const u = a.ultima;
+    const detalhe = !u ? 'Aguardando a primeira leitura.'
+      : servidor ? `${u.situacao === 'falha' ? esc((u.detalhe && u.detalhe.resposta) || 'não respondeu') : `respondeu em ${u.ms} ms`} · verificado às ${soHora(u.em)}`
+        : u.situacao === 'sem_leitura' ? `O portal nacional não abriu (às ${soHora(u.em)}). Isso não quer dizer que a SEFAZ está fora.`
+          : `conferido pelo Portal Nacional${u.detalhe && u.detalhe.verificado_portal ? ` às ${esc(u.detalhe.verificado_portal.split(' ')[1] || u.detalhe.verificado_portal)}` : ''} · lido às ${soHora(u.em)}`;
+    return `<div class="cs-card cs-${cls}">
+      <div class="cs-card-topo">
+        <span class="cs-ico"><i class="bi ${icone}"></i></span>
+        <div class="cs-card-txt"><div class="cs-rot">${titulo}</div><small>${sub}</small></div>
+        <span class="cs-est"><i class="bi ${ic}"></i> ${rotulo(a, servidor)}</span>
+      </div>
+      <div class="cs-det">${detalhe}${a.estado === 'instavel' && a.falhas_hora ? ` · <b>${a.falhas_hora}</b> ${a.falhas_hora === 1 ? 'falha' : 'falhas'} na última hora` : ''}</div>
+      ${faixa(a)}
+    </div>`;
+  };
+  const servicos = (lista, titulo) => (lista && lista.length ? `<div class="cs-serv"><div class="cs-serv-tit">${titulo}</div>
+      ${lista.map((s) => { const [c, t] = COR_PORTAL[s.cor] || COR_PORTAL['']; return `<div class="cs-serv-li"><span class="cs-bola cs-${c}" aria-hidden="true"></span><span>${esc(s.nome)}</span><small class="cs-${c}-txt">${t}</small></div>`; }).join('')}
+    </div>` : '');
+
+  let dados = null;
+  function pintar() {
+    const A = dados.alvos;
+    const lista = [A.nfce_mg, A.portal_nfe_mg, A.nfe_mg];
+    const algumFora = lista.some((a) => a.estado === 'fora');
+    const algumInst = lista.some((a) => a.estado === 'instavel');
+    const tudoOk = lista.every((a) => a.estado === 'ok');
+    const [bcls, bic, btxt] = algumFora ? ['fora', 'bi-x-octagon-fill', 'SEFAZ MG com problema: a nota fiscal pode não sair agora.']
+      : algumInst ? ['instavel', 'bi-exclamation-triangle-fill', 'SEFAZ MG instável: a nota pode demorar ou falhar de vez em quando.']
+        : tudoOk ? ['ok', 'bi-check-circle-fill', 'SEFAZ MG funcionando: a nota fiscal deve sair normalmente.']
+          : ['neutro', 'bi-hourglass-split', 'Ainda sem todas as leituras. Clique em Verificar agora.'];
+    const det = (A.portal_nfe_mg.ultima && A.portal_nfe_mg.ultima.detalhe) || {};
+    el.innerHTML = `
+      <div class="cs-banner cs-${bcls}">
+        <i class="bi ${bic}"></i>
+        <div><b>${btxt}</b>
+          <small>${algumFora || algumInst
+            ? 'Não adianta reiniciar o caixa: a nota sai quando a SEFAZ voltar ou pela contingência do sistema do caixa. Se o caixa travar, abra um chamado em <b>Nota fiscal / certificado</b>.'
+            : 'Se a nota não sai e aqui está tudo verde, o problema deve ser no caixa ou na internet do local: faça o <a href="#/consulta/internet">Teste de internet</a> ou <a href="#/new">abra um chamado</a>.'}</small></div>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="cs-agora"><i class="bi bi-arrow-repeat"></i> Verificar agora</button>
+      </div>
+      <div class="cs-cards">
+        ${cartao(A.nfce_mg, { titulo: 'NFC-e: nota do caixa', sub: 'servidor da SEFAZ MG que recebe a nota do PDV (modelo 65)', icone: 'bi-receipt', servidor: true })}
+        ${cartao(A.portal_nfe_mg, { titulo: 'NF-e: nota fiscal eletrônica', sub: 'situação oficial de MG no Portal Nacional da NF-e (modelo 55)', icone: 'bi-file-earmark-text', servidor: false })}
+        ${cartao(A.nfe_mg, { titulo: 'Servidor da NF-e de MG', sub: 'o servidor da SEFAZ MG que recebe a NF-e', icone: 'bi-hdd-network', servidor: true })}
+      </div>
+      <div class="cs-baixo">
+        <div class="card panel-card"><div class="card-body">
+          <h6 class="cs-h"><i class="bi bi-list-check"></i> NF-e em MG, serviço por serviço <small>(Portal Nacional)</small></h6>
+          ${det.mg ? `<div class="cs-servs">${servicos(det.mg, 'Minas Gerais')}${servicos(det.svc, 'Contingência (SVC-AN)')}</div>`
+            : '<div class="text-muted small">Sem a lista agora: o portal nacional não abriu na última leitura.</div>'}
+          <div class="cs-mini">A contingência SVC-AN é o servidor reserva que a NF-e de MG usa quando a SEFAZ MG está fora. A Central verifica sozinha a cada ${dados.intervalo_min || 5} minutos.</div>
+        </div></div>
+        <div class="card panel-card"><div class="card-body">
+          <h6 class="cs-h"><i class="bi bi-box-arrow-up-right"></i> Sites oficiais</h6>
+          <ul class="cs-links">
+            <li><a href="https://www.nfe.fazenda.gov.br/portal/disponibilidade.aspx" target="_blank" rel="noopener noreferrer">Portal Nacional da NF-e: disponibilidade</a><small>a tabela de todos os estados</small></li>
+            <li><a href="https://portalsped.fazenda.mg.gov.br/spedmg/nfce/" target="_blank" rel="noopener noreferrer">SEFAZ MG: portal da NFC-e</a><small>avisos e informações da nota do caixa</small></li>
+            <li><a href="https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml" target="_blank" rel="noopener noreferrer">SEFAZ MG: consultar uma NFC-e</a><small>pela chave de acesso ou pelo QR Code do cupom</small></li>
+            <li><a href="https://www.fazenda.mg.gov.br/" target="_blank" rel="noopener noreferrer">Secretaria da Fazenda de MG</a><small>o site da SEFAZ MG</small></li>
+          </ul>
+          <details class="cs-como"><summary><i class="bi bi-shield-check"></i> Como esta consulta funciona (e a LGPD)</summary>
+            <ul>
+              <li>Só fontes oficiais: o Portal Nacional da NF-e (Receita Federal) e os servidores da SEFAZ MG. Nenhum site de terceiros.</li>
+              <li>Não manda nada: nem CNPJ, nem certificado, nem nota, nem dado de pessoa. A Central só lê a página pública de disponibilidade e vê se o servidor da SEFAZ MG atende. Sem dados pessoais, não entra na LGPD.</li>
+              <li>A NFC-e não tem painel oficial de disponibilidade. O servidor dela só aceita o pedido completo com o certificado digital da empresa: sem ele, a Central vê se o servidor está no ar, mas não testa a emissão da nota.</li>
+              <li>Os links abrem o site oficial numa aba nova, sem dizer de onde você veio.</li>
+            </ul>
+          </details>
+        </div></div>
+      </div>`;
+    el.querySelector('#cs-agora').addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Verificando...';
+      try {
+        dados = await API.post('/consulta/sefaz/verificar', {});
+        if (dados.recente) toast('Acabou de ser verificado (há menos de 1 minuto).', 'info');
+        pintar();
+      } catch (err) { toast(err.message || 'Não deu para verificar agora.', 'danger'); b.disabled = false; b.innerHTML = '<i class="bi bi-arrow-repeat"></i> Verificar agora'; }
+    });
+  }
+
+  try { dados = await API.get('/consulta/sefaz'); } catch (e) {
+    el.innerHTML = `<div class="alert alert-warning">${esc(e.message || 'Não deu para consultar agora.')}</div>`; return;
+  }
+  pintar();
+  // tela aberta: atualiza a cada minuto (a Central lê a SEFAZ a cada 5 min)
+  if (Views.consultaSefaz._timer) clearInterval(Views.consultaSefaz._timer);
+  Views.consultaSefaz._timer = setInterval(async () => {
+    if (location.hash !== '#/consulta/sefaz') { clearInterval(Views.consultaSefaz._timer); Views.consultaSefaz._timer = null; return; }
+    if (document.hidden || el.querySelector('#cs-agora')?.disabled) return;
+    try { dados = await API.get('/consulta/sefaz'); pintar(); } catch { /* tenta no próximo */ }
+  }, 60000);
+};

@@ -79,6 +79,12 @@ function buildNav(u) {
   }
   grupo('Equipamentos', 'g-equip', equip);
 
+  // Consulta Operacional (09/12/2026): o que o posto confere antes de chamar a TI, para todos os perfis
+  grupo('Consulta Operacional', 'g-consulta', [
+    { href: '#/consulta/internet', icon: 'bi-speedometer2', label: 'Teste de internet' },
+    { href: '#/consulta/sefaz', icon: 'bi-receipt', label: 'SEFAZ MG (nota fiscal)' },
+  ]);
+
   // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
   const relatorios = [];
   if (can('dashboard.view') && can('ticket.rating')) relatorios.push({ href: '#/causas', icon: 'bi-clipboard-data', label: 'Causas e notas' });
@@ -147,6 +153,8 @@ function pageTitleFromPath() {
     '/rotas': 'Rotas',
     '/rotas/nova': /editar=/.test(location.hash) ? 'Editar rota' : 'Montar rota',
     '/visitas': 'Visitas da TI',
+    '/consulta/internet': 'Teste de internet',
+    '/consulta/sefaz': 'SEFAZ MG (nota fiscal)',
     '/chat': 'Chat',
     '/estoque': 'Estoque de T.I.',
     '/pedidos': 'Pedidos',
@@ -201,6 +209,8 @@ function pageDescFromPath() {
       : 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Quem monta as rotas é a ORCIM.',
     '/rotas/nova': 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
+    '/consulta/internet': 'Mede a internet deste aparelho agora. Cada teste fica gravado com a data e o local.',
+    '/consulta/sefaz': 'A SEFAZ MG está no ar? A nota do caixa (NFC-e) e a nota fiscal eletrônica (NF-e), conferidas a cada 5 minutos.',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu, os que estão com você e os que você acompanha (observador). O sininho marca os que tiveram novidade.',
     '/watching': 'Chamados em que você foi marcado como observador: você recebe os avisos, mas não é o responsável.',
@@ -419,6 +429,7 @@ function moduloAtual() {
   const p = location.hash.replace(/^#/, '') || '/dashboard';
   if (p.startsWith('/inventory') || p.startsWith('/inventario') || p.startsWith('/estoque') || p.startsWith('/pedidos') || p.startsWith('/orcim') || p.startsWith('/manutencao')) return ['Equipamentos', 'tg-amber', 'bi-hdd-stack'];
   if (p.startsWith('/chat')) return ['Chat', 'tg-teal', 'bi-chat-dots'];
+  if (p.startsWith('/consulta')) return ['Consulta Operacional', 'tg-cyan', 'bi-search'];
   if (p.startsWith('/admin/locations')) return ['Locais', 'tg-teal', 'bi-geo-alt'];
   if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao') || p.startsWith('/avisos')) return ['Sistema', 'tg-gray', 'bi-gear'];
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
@@ -614,6 +625,8 @@ const routes = [
   { re: /^#\/rotas\/nova(\?.*)?$/, view: () => Views.rotaNova },
   { re: /^#\/rotas\/(\d+)$/, view: (m) => (el) => Views.rota(m[1], el) },
   { re: /^#\/visitas$/, view: () => Views.visitas },
+  { re: /^#\/consulta\/internet$/, view: () => Views.consultaInternet },
+  { re: /^#\/consulta\/sefaz$/, view: () => Views.consultaSefaz },
   { re: /^#\/chat$/, view: () => Views.chat },
   { re: /^#\/chat\/(\d+)$/, view: (m) => Views.chatConversa(m[1]) },
   { re: /^#\/estoque(\?.*)?$/, view: () => () => { const loc = new URLSearchParams(location.hash.split('?')[1] || '').get('local'); location.replace(loc ? `#/inventario-teste/inventario?local=${loc}` : '#/inventario-teste/inventario'); } }, // a página saiu: o estoque do local fica no Inventário
@@ -1052,7 +1065,6 @@ async function boot() {
   document.getElementById('btn-logout').onclick = logout;
   aplicarTema(temaAtual());
   document.getElementById('btn-tema').onclick = alternarTema;
-  document.getElementById('btn-internet').onclick = () => TesteInternet.abrir(); // teste de velocidade (09/12/2026)
   // o "?" discreto ao lado da lua: o tutorial inicial (os menus do perfil), quando a pessoa quiser
   if (window.TutorialInicial) TutorialInicial.ligar();
   document.getElementById('btn-side-toggle').onclick = (ev) => {

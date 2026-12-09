@@ -39,6 +39,7 @@ const relatorioRoutes = require('./routes/relatorios');
 const manutencaoRoutes = require('./routes/manutencoes');
 const feedbackRoutes = require('./routes/feedback');
 const avisoRoutes = require('./routes/avisos');
+const consultaRoutes = require('./routes/consulta'); // Consulta Operacional (09/12/2026)
 const backupService = require('./services/backup');
 const maintenanceAlerts = require('./services/maintenanceAlerts');
 
@@ -107,6 +108,7 @@ app.use('/api/relatorios', relatorioRoutes);
 app.use('/api/manutencoes', manutencaoRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/avisos', avisoRoutes);
+app.use('/api/consulta', consultaRoutes);
 
 // Garante que handlers assincronos lancados virem resposta 500 (nao crash)
 const wrapAsync = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -174,6 +176,7 @@ app.get(/^\/(?!api|uploads|vendor|healthz).*/, (req, res) => {
 initSocket(server);
 backupService.startScheduler();
 require('./services/pausas').startScheduler(); // chamados em pausa voltam para a fila na data marcada
+require('./services/sefaz').startScheduler(); // SEFAZ MG no ar? a cada 5 min (Consulta Operacional)
 maintenanceAlerts.startScheduler();
 
 server.listen(config.port, () => {

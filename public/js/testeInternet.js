@@ -1,7 +1,8 @@
 // Teste de velocidade da internet (09/12/2026): mede a internet do aparelho de quem está usando (computador ou
 //   celular), sem sair da Central, com os servidores da Cloudflare (speed.cloudflare.com): resposta (ms), download
-//   e upload (Mbps). Botão do velocímetro no topo; no Abrir chamado (categoria Internet ou rede) o resultado entra
-//   na descrição do chamado, para a TI ver se é a internet do local.
+//   e upload (Mbps). Fica em Consulta Operacional > Teste de internet (na própria tela) e no Abrir chamado (categoria
+//   Internet ou rede, numa janela que põe o resultado na descrição). Cada teste terminado fica gravado no histórico,
+//   com a data, o local e quem fez (POST /api/consulta/internet).
 const TesteInternet = (() => {
   const CF = 'https://speed.cloudflare.com';
   const TEMPO = 7000; // cada fase (download e upload) dura até 7 s
@@ -10,23 +11,22 @@ const TesteInternet = (() => {
   const LIMITE_UP = 40e6; // e ~40 MB de upload
   const agora = () => performance.now();
   const id = () => Math.random().toString(36).slice(2);
-  const num = (n) => (n >= 100 ? String(Math.round(n)) : n.toFixed(1).replace('.', ','));
+  const num = (n) => (n >= 100 ? String(Math.round(n)) : Number(n).toFixed(1).replace('.', ','));
   const mediana = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
-  let atual = null; // o teste em andamento (para cancelar ao fechar a janela)
+  const aparelho = () => (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'celular' : 'computador');
 
   // resposta: 8 pedidos vazios seguidos; o primeiro abre a conexão e não conta; desconta o tempo do servidor
   async function medirResposta(t, aoAndar) {
-    const tempos = []; let colo = '';
+    const tempos = [];
     for (let i = 0; i < 8 && !t.cancelado; i += 1) {
       const t0 = agora();
       const r = await fetch(`${CF}/__down?bytes=0&measId=${id()}`, { cache: 'no-store', signal: t.ctl.signal });
       await r.arrayBuffer();
       const st = /dur=([\d.]+)/.exec(r.headers.get('server-timing') || '');
       const ms = Math.max(1, agora() - t0 - (st ? Number(st[1]) : 0));
-      if (!colo) colo = r.headers.get('cf-meta-colo') || '';
       if (i > 0) { tempos.push(ms); aoAndar(mediana(tempos)); }
     }
-    return { ms: mediana(tempos), colo };
+    return mediana(tempos);
   }
 
   // janela de medida: a cada 0,2 s calcula a velocidade dos bytes que passaram depois do aquecimento
@@ -90,17 +90,18 @@ const TesteInternet = (() => {
     return mbps;
   }
 
-  // o que o resultado quer dizer, em palavras simples
+  // o que o resultado quer dizer, em palavras simples: [classe, ícone, frase, nível gravado]
   function veredito(r) {
-    if (r.down < 3 || r.ping > 300) return ['ruim', 'bi-x-octagon-fill', 'Internet muito lenta: sistemas, maquininhas e o PDV podem travar.'];
-    if (r.down < 10 || r.up < 2 || r.ping > 150) return ['media', 'bi-exclamation-triangle-fill', 'Internet lenta: dá para o básico, mas pode demorar.'];
-    if (r.down < 50) return ['boa', 'bi-check-circle-fill', 'Internet boa para o dia a dia.'];
-    return ['boa', 'bi-check-circle-fill', 'Internet rápida.'];
+    if (r.down < 3 || r.ping > 300) return ['ruim', 'bi-x-octagon-fill', 'Internet muito lenta: sistemas, maquininhas e o PDV podem travar.', 'ruim'];
+    if (r.down < 10 || r.up < 2 || r.ping > 150) return ['media', 'bi-exclamation-triangle-fill', 'Internet lenta: dá para o básico, mas pode demorar.', 'media'];
+    if (r.down < 50) return ['boa', 'bi-check-circle-fill', 'Internet boa para o dia a dia.', 'boa'];
+    return ['boa', 'bi-check-circle-fill', 'Internet rápida.', 'rapida'];
   }
+  const NIVEL = { ruim: ['Muito lenta', 'tg-red'], media: ['Lenta', 'tg-amber'], boa: ['Boa', 'tg-green'], rapida: ['Rápida', 'tg-green'] };
   const textoDoResultado = (r) => {
     const d = new Date();
     const quando = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-    return `Teste de internet em ${quando}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${veredito(r)[2]}${r.colo ? ` (servidor de teste: Cloudflare ${r.colo})` : ''}`;
+    return `Teste de internet em ${quando}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${veredito(r)[2]}`;
   };
 
   async function copiar(texto) {
@@ -113,7 +114,106 @@ const TesteInternet = (() => {
     return ok;
   }
 
-  function abrir() {
+  // as partes da tela (a mesma na janela e no menu)
+  const corpoHtml = () => `
+    <p class="ti-intro">Mede a internet <b>deste aparelho</b>, agora, no lugar onde você está. Leva uns 20 segundos.</p>
+    <div class="ti-medidas">
+      <div class="ti-med" data-ti="ping"><span class="ti-rot"><i class="bi bi-reply"></i> Resposta</span><b class="ti-num">—</b><small>ms</small></div>
+      <div class="ti-med" data-ti="down"><span class="ti-rot"><i class="bi bi-arrow-down"></i> Download</span><b class="ti-num">—</b><small>Mbps</small></div>
+      <div class="ti-med" data-ti="up"><span class="ti-rot"><i class="bi bi-arrow-up"></i> Upload</span><b class="ti-num">—</b><small>Mbps</small></div>
+    </div>
+    <div class="ti-barra" aria-hidden="true"><span data-ti="barra"></span></div>
+    <div class="ti-status" data-ti="status" role="status" aria-live="polite">Clique em <b>Começar</b>. Durante o teste, evite baixar ou assistir vídeos neste aparelho.</div>
+    <div class="ti-veredito d-none" data-ti="veredito"></div>`;
+  const botoesHtml = () => `
+    <button type="button" class="btn btn-outline-secondary d-none" data-ti="copiar"><i class="bi bi-clipboard"></i> Copiar resultado</button>
+    <button type="button" class="btn btn-outline-primary d-none" data-ti="chamado"><i class="bi bi-journal-plus"></i> Colocar no chamado</button>
+    <button type="button" class="btn btn-primary" data-ti="comecar"><i class="bi bi-play-fill"></i> Começar</button>`;
+  const notaHtml = () => '<div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida.</div>';
+
+  // liga os botões e roda o teste dentro de "raiz" (a janela ou o cartão da tela)
+  //   opts: localDoTeste() -> id do local (ou null), origem 'menu' | 'chamado', aoGravar(), noChamado (mostra "Colocar no chamado"), aoColocar()
+  function ligar(raiz, opts = {}) {
+    const $ = (k) => raiz.querySelector(`[data-ti="${k}"]`);
+    const status = (h) => { $('status').innerHTML = h; };
+    const barra = (p) => { $('barra').style.width = `${Math.round(p * 100)}%`; };
+    const mostrar = (k, v, ativo) => { const el = $(k); el.querySelector('.ti-num').textContent = v; el.classList.toggle('ativo', !!ativo); };
+    let ultimo = null; let atual = null;
+
+    async function rodar() {
+      const t = { cancelado: false, ctl: new AbortController(), fases: [] };
+      atual = t; ultimo = null;
+      const bt = $('comecar');
+      bt.disabled = true; bt.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Testando...';
+      $('veredito').classList.add('d-none');
+      $('copiar').classList.add('d-none'); $('chamado').classList.add('d-none');
+      ['ping', 'down', 'up'].forEach((k) => mostrar(k, '—'));
+      try {
+        status('Medindo a resposta...'); barra(0.02);
+        const ping = await medirResposta(t, (ms) => { mostrar('ping', String(Math.round(ms)), true); barra(0.08); });
+        if (t.cancelado) return;
+        mostrar('ping', String(Math.round(ping)));
+        status('Medindo o download (receber)...');
+        const down = await medirDown(t, (v, f) => { mostrar('down', num(v), true); barra(0.1 + f * 0.45); });
+        if (t.cancelado) return;
+        mostrar('down', num(down));
+        status('Medindo o upload (enviar)...');
+        const up = await medirUp(t, (v, f) => { mostrar('up', num(v), true); barra(0.55 + f * 0.45); });
+        if (t.cancelado) return;
+        mostrar('up', num(up));
+        barra(1);
+        ultimo = { ping, down, up };
+        const [cls, ic, frase, nivel] = veredito(ultimo);
+        const v = $('veredito');
+        v.className = `ti-veredito ${cls}`;
+        v.innerHTML = `<i class="bi ${ic}"></i><span>${frase}</span>`;
+        $('copiar').classList.remove('d-none');
+        $('chamado').classList.toggle('d-none', !opts.noChamado);
+        // grava no histórico (com a data, o local e quem fez)
+        const loc = opts.localDoTeste ? opts.localDoTeste() : null;
+        let gravou = false;
+        try {
+          await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: opts.origem || 'menu', location_id: loc || null });
+          gravou = true;
+        } catch { /* sem gravar */ }
+        const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        status(`${gravou ? `Pronto: gravado no histórico às ${hora}.` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
+        if (gravou && opts.aoGravar) opts.aoGravar();
+      } catch (e) {
+        if (t.cancelado) return;
+        barra(0);
+        const v = $('veredito');
+        v.className = 'ti-veredito ruim';
+        v.innerHTML = '<i class="bi bi-wifi-off"></i><span>Não consegui falar com o servidor de teste. A internet pode estar fora do ar, ou a rede deste local bloqueia o teste.</span>';
+        status('O teste parou.');
+      } finally {
+        t.fases.forEach((c) => c.abort());
+        if (!t.cancelado) { bt.disabled = false; bt.innerHTML = `<i class="bi bi-arrow-repeat"></i> ${ultimo ? 'Testar de novo' : 'Tentar de novo'}`; }
+        if (atual === t) atual = null;
+      }
+    }
+
+    $('comecar').addEventListener('click', rodar);
+    $('copiar').addEventListener('click', async () => {
+      if (!ultimo) return;
+      toast(await copiar(textoDoResultado(ultimo)) ? 'Resultado copiado. Cole na descrição ou na conversa do chamado.' : 'Não deu para copiar neste navegador.', 'info');
+    });
+    $('chamado').addEventListener('click', () => {
+      const d = document.getElementById('nt-desc');
+      if (!ultimo || !d) return;
+      const linha = textoDoResultado(ultimo);
+      d.value = d.value.trim() ? `${d.value.trim()}\n\n${linha}` : linha;
+      d.dispatchEvent(new Event('input', { bubbles: true }));
+      if (opts.aoColocar) opts.aoColocar();
+      toast('Resultado do teste colocado na descrição do chamado.', 'success');
+      setTimeout(() => { d.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
+    });
+    const cancelar = () => { if (atual) { atual.cancelado = true; atual.ctl.abort(); atual.fases.forEach((c) => c.abort()); atual = null; } };
+    return { cancelar, rodando: () => !!atual };
+  }
+
+  // a janela (Abrir chamado): o teste do local do chamado, com "Colocar no chamado"
+  function abrir(opts = {}) {
     document.getElementById('ti-modal')?.remove();
     const m = document.createElement('div');
     m.className = 'modal fade'; m.id = 'ti-modal'; m.tabIndex = -1;
@@ -123,98 +223,16 @@ const TesteInternet = (() => {
         <h5 class="modal-title" id="ti-tit"><i class="bi bi-speedometer2"></i> Teste de internet</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
       </div>
-      <div class="modal-body">
-        <p class="ti-intro">Mede a internet <b>deste aparelho</b>, agora, no lugar onde você está. Leva uns 20 segundos.</p>
-        <div class="ti-medidas">
-          <div class="ti-med" id="ti-ping"><span class="ti-rot"><i class="bi bi-reply"></i> Resposta</span><b class="ti-num">—</b><small>ms</small></div>
-          <div class="ti-med" id="ti-down"><span class="ti-rot"><i class="bi bi-arrow-down"></i> Download</span><b class="ti-num">—</b><small>Mbps</small></div>
-          <div class="ti-med" id="ti-up"><span class="ti-rot"><i class="bi bi-arrow-up"></i> Upload</span><b class="ti-num">—</b><small>Mbps</small></div>
-        </div>
-        <div class="ti-barra" aria-hidden="true"><span id="ti-barra"></span></div>
-        <div class="ti-status" id="ti-status" role="status" aria-live="polite">Clique em <b>Começar</b>. Durante o teste, evite baixar ou assistir vídeos neste aparelho.</div>
-        <div class="ti-veredito d-none" id="ti-veredito"></div>
-        <div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida.</div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary d-none" id="ti-copiar"><i class="bi bi-clipboard"></i> Copiar resultado</button>
-        <button type="button" class="btn btn-outline-primary d-none" id="ti-chamado"><i class="bi bi-journal-plus"></i> Colocar no chamado</button>
-        <button type="button" class="btn btn-primary" id="ti-comecar"><i class="bi bi-play-fill"></i> Começar</button>
-      </div>
+      <div class="modal-body">${corpoHtml()}${notaHtml()}</div>
+      <div class="modal-footer">${botoesHtml()}</div>
     </div></div>`;
     document.body.appendChild(m);
-    const $ = (s) => m.querySelector(s);
     const modal = new bootstrap.Modal(m);
-    const status = (h) => { $('#ti-status').innerHTML = h; };
-    const barra = (p) => { $('#ti-barra').style.width = `${Math.round(p * 100)}%`; };
-    const mostrar = (q, v, ativo) => { const el = $(q); el.querySelector('.ti-num').textContent = v; el.classList.toggle('ativo', !!ativo); };
-    let ultimo = null;
-
-    async function rodar() {
-      const t = { cancelado: false, ctl: new AbortController(), fases: [] };
-      atual = t;
-      ultimo = null;
-      const bt = $('#ti-comecar');
-      bt.disabled = true; bt.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Testando...';
-      $('#ti-veredito').classList.add('d-none');
-      $('#ti-copiar').classList.add('d-none'); $('#ti-chamado').classList.add('d-none');
-      ['#ti-ping', '#ti-down', '#ti-up'].forEach((q) => mostrar(q, '—'));
-      try {
-        status('Medindo a resposta...'); barra(0.02);
-        const p = await medirResposta(t, (ms) => { mostrar('#ti-ping', String(Math.round(ms)), true); barra(0.08); });
-        if (t.cancelado) return;
-        mostrar('#ti-ping', String(Math.round(p.ms)));
-        status('Medindo o download (receber)...');
-        const down = await medirDown(t, (v, f) => { mostrar('#ti-down', num(v), true); barra(0.1 + f * 0.45); });
-        if (t.cancelado) return;
-        mostrar('#ti-down', num(down));
-        status('Medindo o upload (enviar)...');
-        const up = await medirUp(t, (v, f) => { mostrar('#ti-up', num(v), true); barra(0.55 + f * 0.45); });
-        if (t.cancelado) return;
-        mostrar('#ti-up', num(up));
-        barra(1);
-        ultimo = { ping: p.ms, down, up, colo: p.colo };
-        const [cls, ic, frase] = veredito(ultimo);
-        const v = $('#ti-veredito');
-        v.className = `ti-veredito ${cls}`;
-        v.innerHTML = `<i class="bi ${ic}"></i><span>${frase}</span>`;
-        status(`Pronto. ${document.getElementById('nt-desc') ? 'Coloque o resultado no chamado: ajuda a TI.' : 'Se for abrir um chamado de internet, copie o resultado e cole na descrição.'}`);
-        $('#ti-copiar').classList.remove('d-none');
-        $('#ti-chamado').classList.toggle('d-none', !document.getElementById('nt-desc'));
-      } catch (e) {
-        if (t.cancelado) return;
-        barra(0);
-        const v = $('#ti-veredito');
-        v.className = 'ti-veredito ruim';
-        v.innerHTML = '<i class="bi bi-wifi-off"></i><span>Não consegui falar com o servidor de teste. A internet pode estar fora do ar, ou a rede deste local bloqueia o teste.</span>';
-        status('O teste parou.');
-      } finally {
-        t.fases.forEach((c) => c.abort());
-        if (!t.cancelado) { bt.disabled = false; bt.innerHTML = `<i class="bi bi-arrow-repeat"></i> ${ultimo ? 'Testar de novo' : 'Tentar de novo'}`; }
-      }
-    }
-
-    $('#ti-comecar').addEventListener('click', rodar);
-    $('#ti-copiar').addEventListener('click', async () => {
-      if (!ultimo) return;
-      toast(await copiar(textoDoResultado(ultimo)) ? 'Resultado copiado. Cole na descrição ou na conversa do chamado.' : 'Não deu para copiar neste navegador.', 'info');
-    });
-    $('#ti-chamado').addEventListener('click', () => {
-      const d = document.getElementById('nt-desc');
-      if (!ultimo || !d) return;
-      const linha = textoDoResultado(ultimo);
-      d.value = d.value.trim() ? `${d.value.trim()}\n\n${linha}` : linha;
-      d.dispatchEvent(new Event('input', { bubbles: true }));
-      modal.hide();
-      toast('Resultado do teste colocado na descrição do chamado.', 'success');
-      setTimeout(() => { d.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
-    });
-    m.addEventListener('hidden.bs.modal', () => {
-      if (atual) { atual.cancelado = true; atual.ctl.abort(); atual.fases.forEach((c) => c.abort()); atual = null; }
-      m.remove();
-    });
+    const ctl = ligar(m, { ...opts, noChamado: !!document.getElementById('nt-desc'), aoColocar: () => modal.hide() });
+    m.addEventListener('hidden.bs.modal', () => { ctl.cancelar(); m.remove(); });
     modal.show();
   }
 
-  return { abrir };
+  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, num };
 })();
 window.TesteInternet = TesteInternet;

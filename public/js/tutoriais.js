@@ -487,6 +487,16 @@
     { alvo: '#btn-new-user', titulo: 'Novo usuário', texto: 'Primeiro, onde a pessoa trabalha: <b>ORCIM</b> (Moderador ou Técnico, sem empresa) ou <b>Empresa cliente</b> (Gestor ou Usuário, com a empresa e o local). Depois, nome, usuário e senha.' },
   ]);
   // (09/12/2026) Locais que atende: quem roda vários postos (supervisor, folguista, comprador) sem virar gestor
+  // (09/12/2026) Consulta Operacional
+  def('ci-testar', [
+    { ir: '#/consulta/internet', alvo: '.ci-teste', titulo: 'Testar agora', texto: 'Escolha onde você está e clique em <b>Começar</b>: mede a resposta, o download e o upload deste aparelho em uns 20 segundos.' },
+    { alvo: '.ci-hist', titulo: 'Fica gravado', texto: 'Cada teste entra em <b>Testes feitos</b> com a data, o local e quem fez. Assim dá para comparar a internet do local em dias diferentes.' },
+  ]);
+  def('cs-sefaz', [
+    { ir: '#/consulta/sefaz', alvo: '.cs-banner', titulo: 'O resumo', texto: '<b>Verde</b>: a SEFAZ MG está funcionando. <b>Amarelo</b>: instável. <b>Vermelho</b>: fora do ar, a nota pode não sair. Não adianta reiniciar o caixa quando a SEFAZ está fora.' },
+    { alvo: '.cs-cards', titulo: 'NFC-e e NF-e', texto: 'A <b>NFC-e</b> é a nota do caixa; a <b>NF-e</b>, a nota fiscal eletrônica. As barrinhas são as últimas 24 horas, uma a cada 5 minutos.' },
+    { alvo: '.cs-links', titulo: 'Sites oficiais', texto: 'Os sites da SEFAZ MG e do Portal Nacional, para conferir lá também.' },
+  ]);
   def('usu-locais', [
     { ir: '#/admin/users', alvo: ['.u-edit', '#u-body'], titulo: 'Abrir o cadastro', texto: 'No lápis de quem roda vários postos (perfil <b>Usuário</b>), veja <b>Locais que atende</b>, logo abaixo do local.' },
     { alvo: '#u-body', titulo: 'As três opções', texto: '<b>Só o local do cadastro</b> (o padrão), <b>Alguns locais</b> (marque quais) ou <b>Todos os locais</b> da empresa. Vale para o pedido de itens, o inventário, o estoque e a manutenção; o perfil continua o mesmo.' },

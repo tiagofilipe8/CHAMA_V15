@@ -1747,3 +1747,35 @@ CREATE TABLE IF NOT EXISTS user_locations (
     location_id BIGINT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, location_id)
 );
+
+-- =====================================================================
+-- CONSULTA OPERACIONAL (09/12/2026): grupo novo no menu, o que o posto confere antes de chamar a TI.
+--   testes_internet: cada teste de velocidade (no menu Teste de internet ou no Abrir chamado), com a data, o local e quem fez.
+--     nivel: ruim (muito lenta) | media (lenta) | boa | rapida; aparelho: computador | celular; origem: menu | chamado
+--   sefaz_checagens: a cada 5 min, a situação da NF-e de MG no Portal Nacional (portal_nfe_mg) e se os servidores
+--     da SEFAZ MG respondem (nfce_mg, nfe_mg). situacao: ok | lento | falha | sem_leitura. Guarda 7 dias.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS testes_internet (
+    id          BIGSERIAL PRIMARY KEY,
+    user_id     BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    entity_id   BIGINT REFERENCES entities(id) ON DELETE SET NULL,
+    location_id BIGINT REFERENCES locations(id) ON DELETE SET NULL,
+    down_mbps   NUMERIC(10,2) NOT NULL,
+    up_mbps     NUMERIC(10,2) NOT NULL,
+    ping_ms     INTEGER NOT NULL,
+    nivel       TEXT NOT NULL CHECK (nivel IN ('ruim', 'media', 'boa', 'rapida')),
+    aparelho    TEXT,
+    origem      TEXT NOT NULL DEFAULT 'menu',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS testes_internet_local_idx ON testes_internet (location_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS testes_internet_data_idx ON testes_internet (created_at DESC);
+CREATE TABLE IF NOT EXISTS sefaz_checagens (
+    id         BIGSERIAL PRIMARY KEY,
+    alvo       TEXT NOT NULL,
+    situacao   TEXT NOT NULL,
+    ms         INTEGER,
+    detalhe    JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sefaz_checagens_idx ON sefaz_checagens (alvo, created_at DESC);
