@@ -66,7 +66,7 @@ router.post('/internet', async (req, res) => {
     if (!l) return res.status(400).json({ error: 'Local não encontrado.' });
     const ents = entityIdsOf(u);
     if (ents !== null && !ents.includes(String(l.entity_id))) return res.status(403).json({ error: 'Esse local não é da sua empresa.' });
-    if (!atendeLocal(u, l.id)) return res.status(403).json({ error: 'Você só grava testes dos locais que atende.' });
+    // (09/12/2026) a pessoa diz onde está para testar: qualquer local da empresa (o usuário do local fica no dele, acima)
     entId = Number(l.entity_id);
   }
   // é a rede do posto? quem é do posto (o usuário do local ou quem tem o cadastro nele) ensina a rede na primeira vez

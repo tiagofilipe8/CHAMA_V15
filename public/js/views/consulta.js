@@ -13,17 +13,19 @@ Views.consultaInternet = async function consultaInternet(el) {
   const user = API.user || {};
   const equipe = Roles.isStaff(user);
   el.innerHTML = '<div class="text-muted p-3">Carregando...</div>';
-  let locs = [];
-  try { locs = await API.get('/locations?active=true'); } catch { /* sem locais */ }
+  // locsTeste: onde a pessoa pode dizer que está (todos os locais da empresa); locs: os do filtro do histórico (os que ela vê)
+  let locsTeste = [];
+  try { locsTeste = await API.get('/locations?active=true'); } catch { /* sem locais */ }
   const perm = Roles.locaisPermitidos(user);
-  if (perm) locs = locs.filter((l) => perm.includes(String(l.id)));
-  const variasEmpresas = new Set(locs.map((l) => String(l.entity_id))).size > 1;
+  const locs = perm ? locsTeste.filter((l) => perm.includes(String(l.id))) : locsTeste;
+  const variasEmpresas = new Set(locsTeste.map((l) => String(l.entity_id))).size > 1;
   const nomeLoc = (l) => (variasEmpresas && l.entity_name ? `${l.name} · ${l.entity_name}` : l.name);
-  // (09/12/2026) o padrão é sempre o local do cadastro; o usuário do tipo Local (o do posto) não troca
+  // (09/12/2026) a pessoa escolhe onde está para testar; o padrão é sempre o local do cadastro.
+  //   O usuário do tipo Local (o do posto) não troca: fica no posto dele.
   const doLocal = Roles.ehUsuarioDoLocal(user);
-  const escolhido = locs.some((l) => String(l.id) === String(user.location_id)) ? String(user.location_id) : (equipe ? '' : String((locs[0] || {}).id || ''));
-  const umSo = doLocal || (!equipe && locs.length <= 1);
-  const locFixo = doLocal ? (locs.find((l) => String(l.id) === String(user.location_id)) || { id: user.location_id, name: user.location_name }) : locs[0];
+  const escolhido = locsTeste.some((l) => String(l.id) === String(user.location_id)) ? String(user.location_id) : (equipe ? '' : String((locsTeste[0] || {}).id || ''));
+  const umSo = doLocal || (!equipe && locsTeste.length <= 1);
+  const locFixo = doLocal ? (locsTeste.find((l) => String(l.id) === String(user.location_id)) || { id: user.location_id, name: user.location_name }) : locsTeste[0];
 
   el.innerHTML = `
     <div class="ci-grid">
@@ -34,7 +36,7 @@ Views.consultaInternet = async function consultaInternet(el) {
             : `<label class="form-label small mb-1" for="ci-local">Onde você está?</label>
                <select class="form-select form-select-sm" id="ci-local">
                  ${equipe ? '<option value="">Escritório da ORCIM ou outro lugar</option>' : ''}
-                 ${locs.map((l) => `<option value="${l.id}" ${String(l.id) === escolhido ? 'selected' : ''}>${esc(nomeLoc(l))}</option>`).join('')}
+                 ${locsTeste.map((l) => `<option value="${l.id}" ${String(l.id) === escolhido ? 'selected' : ''}>${esc(nomeLoc(l))}${String(l.id) === String(user.location_id) ? ' (seu cadastro)' : ''}</option>`).join('')}
                </select>`}
         </div>
         ${TesteInternet.corpoHtml()}
@@ -58,6 +60,7 @@ Views.consultaInternet = async function consultaInternet(el) {
 
   const selLocal = el.querySelector('#ci-local');
   const localDoTeste = () => (selLocal ? selLocal.value : String((locFixo || {}).id || user.location_id || '')) || null;
+  // voltou à tela: o padrão é de novo o local do cadastro (a escolha não fica lembrada)
 
   const media = (rows, k) => (rows.length ? rows.reduce((s, r) => s + Number(r[k] || 0), 0) / rows.length : 0);
   // (09/12/2026) quantos foram no computador/notebook e no celular, e no cabo, no Wi-Fi ou sem saber
@@ -71,7 +74,7 @@ Views.consultaInternet = async function consultaInternet(el) {
   const diaHora = (d) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
   // (09/12/2026) a rede conhecida do posto: o local filtrado ou o único local da pessoa. A TI vê o IP e confirma ou esquece.
-  const localDaRede = () => { const fl = el.querySelector('#ci-f-loc'); if (fl && fl.value) return fl.value; return umSo && locFixo ? String(locFixo.id || '') : ''; };
+  const localDaRede = () => { const fl = el.querySelector('#ci-f-loc'); if (fl && fl.value) return fl.value; if (doLocal && locFixo) return String(locFixo.id || ''); return perm && perm.length === 1 ? perm[0] : ''; };
   async function pintarRede() {
     const box = el.querySelector('#ci-rede');
     const locId = localDaRede();
@@ -122,7 +125,7 @@ Views.consultaInternet = async function consultaInternet(el) {
         <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : ''}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small></td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
-          <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador/notebook'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
+          <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<span title="computador de mesa ou notebook"><i class="bi bi-pc-display"></i> computador</span>'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
           <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
           <td class="text-end text-nowrap" data-rot="Download (Mbps)"><b>${TesteInternet.num(Number(r.down_mbps))}</b></td>
