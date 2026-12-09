@@ -5748,3 +5748,10 @@ span.pd-cot-abrir { display: block; }
 /* (09/12/2026) Abrir chamado: aviso da conta de setor (o setor já vem preenchido) */
 .nt-setor-dica { display: block; color: var(--primary); font-weight: 600; margin-bottom: 2px; }
 .nt-setor-dica.d-none { display: none !important; }
+/* (09/12/2026) Galeria como camada dentro de outra janela (ex.: pop-up de avisos) e as fotos do aviso em quadradinhos */
+.gal-sobre { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5,10,15,.86); outline: none; }
+.gal-caixa { width: min(1100px, 100%); max-height: 100%; display: flex; }
+.gal-caixa-in { flex: 1; min-width: 0; max-height: calc(100vh - 32px); overflow: auto; background: #0b1118; color: #e5edf5; border-radius: 14px; }
+.gal-sobre .gal-palco img { max-height: 66vh; }
+.aviso-fotos { margin-top: 12px; }
+.aviso-foto-carregando { display: grid !important; place-items: center; cursor: default !important; }

@@ -122,6 +122,8 @@ window.TesteDoDia = TesteDoDia;
 // ---------------------------------------------------------------
 // O pop-up de um aviso. Trava: o botão Fechar só libera depois de X segundos (com a contagem). Votação: joinha.
 //   Anexos: a foto aparece pequena (não conta); "Baixar" baixa e conta no relatório. teste: não registra nada.
+//   (09/12/2026) As fotos ficam em quadradinhos numa faixa; clicar abre a foto grande ali mesmo (Galeria, como camada
+//   dentro do pop-up), com setas e "Baixar" (que conta no relatório). PDF continua na lista com "Baixar".
 // ---------------------------------------------------------------
 const AvisoPopup = (() => {
   const urlAnexo = (an, { baixar, teste } = {}) => `/api/avisos/anexos/${an.id}?token=${encodeURIComponent(API.token || '')}${baixar ? '&baixar=1' : ''}${teste ? '&teste=1' : ''}`;
@@ -147,9 +149,10 @@ const AvisoPopup = (() => {
         </div>
         <div class="modal-body">
           ${a.mensagem ? `<div class="aviso-tx">${texto(a.mensagem)}</div>` : ''}
-          ${anexos.length ? `<div class="aviso-anexos">${anexos.map((an) => `
-            <div class="aviso-anexo ${ehImagem(an) ? 'foto' : 'pdf'}" data-anexo="${esc(an.id)}">
-              ${ehImagem(an) ? '<div class="aviso-foto"><span class="spinner-border spinner-border-sm text-muted"></span></div>' : '<i class="bi bi-file-earmark-pdf aviso-pdf-ic"></i>'}
+          ${anexos.some(ehImagem) ? `<div class="aviso-fotos" data-aviso-fotos><div class="gal-faixa">${anexos.filter(ehImagem).map(() => '<div class="gal-mini"><span class="gal-mini-bt aviso-foto-carregando"><span class="spinner-border spinner-border-sm text-muted"></span></span></div>').join('')}</div></div>` : ''}
+          ${anexos.some((an) => !ehImagem(an)) ? `<div class="aviso-anexos">${anexos.filter((an) => !ehImagem(an)).map((an) => `
+            <div class="aviso-anexo pdf" data-anexo="${esc(an.id)}">
+              <i class="bi bi-file-earmark-pdf aviso-pdf-ic"></i>
               <div class="aviso-anexo-tx"><b>${esc(an.nome)}</b><small>${esc(tamanho(an.tamanho))}</small></div>
               <a class="btn btn-sm btn-outline-primary" data-baixar="${esc(an.id)}" ${an.local ? `download="${esc(an.nome)}"` : ''}
                 href="${an.local ? '#' : urlAnexo(an, { baixar: true, teste })}" rel="noopener"><i class="bi bi-download"></i> Baixar</a>
@@ -170,16 +173,24 @@ const AvisoPopup = (() => {
       let liberado = !trava;
       const urls = [];
 
-      // as fotos: pequenas, carregadas com o login (não contam como download)
-      anexos.filter(ehImagem).forEach(async (an) => {
-        const box = m.querySelector(`[data-anexo="${CSS.escape(String(an.id))}"] .aviso-foto`);
-        try {
-          let blob = an.local;
-          if (!blob) blob = await (await fetch(urlAnexo(an, { teste: true }))).blob();
-          const u = URL.createObjectURL(blob); urls.push(u);
-          box.innerHTML = `<img src="${u}" alt="${esc(an.nome)}">`;
-        } catch { box.innerHTML = '<i class="bi bi-image text-muted"></i>'; }
-      });
+      // as fotos: carregadas com o login (ver não conta como download); em quadradinhos que abrem grandes ali mesmo
+      (async () => {
+        const fotos = anexos.filter(ehImagem);
+        if (!fotos.length) return;
+        const itens = await Promise.all(fotos.map(async (an) => {
+          try {
+            let blob = an.local;
+            if (!blob) blob = await (await fetch(urlAnexo(an, { teste: true }))).blob();
+            const u = URL.createObjectURL(blob); urls.push(u);
+            return { src: u, href: an.local ? u : urlAnexo(an, { baixar: true, teste }), nome: an.nome, info: tamanho(an.tamanho) };
+          } catch { return null; }
+        }));
+        const ok = itens.filter(Boolean);
+        const box = m.querySelector('[data-aviso-fotos]');
+        if (!box) return;
+        box.innerHTML = ok.length ? Galeria.miniaturas(ok, { rotulo: 'Fotos do aviso' }) : '<small class="text-muted"><i class="bi bi-image"></i> Não deu para carregar as fotos.</small>';
+        Galeria.ligar(box, ok, { dentroDe: m });
+      })();
       // arquivo ainda não salvo (no "Testar" da configuração): baixa direto do computador
       m.querySelectorAll('[data-baixar]').forEach((b) => {
         const an = anexos.find((x) => String(x.id) === b.dataset.baixar);

@@ -2,6 +2,7 @@
 //   um carrossel) e, ao clicar, a foto grande numa janela com setas, contador, faixa de miniaturas embaixo, teclado
 //   (← →) e deslizar o dedo no celular. Usada nos Anexos do chamado e no Abrir chamado (as fotos escolhidas antes de enviar).
 //   itens: [{ src (a imagem para mostrar), href? (baixar), nome, info?, id? }]
+//   (09/12/2026) opts.dentroDe: abre como camada dentro dessa janela (ex.: o pop-up de avisos), sem outra janela por cima
 const Galeria = (() => {
   // os quadradinhos; cada um é um botão com data-gal="índice"; remover: um "x" no canto (data-gal-x="índice")
   function miniaturas(itens, { remover = false, rotulo = 'Fotos' } = {}) {
@@ -16,15 +17,21 @@ const Galeria = (() => {
     </div>`;
   }
 
-  // a foto grande; opts: aoRemover(item) -> Promise<boolean> (true = removeu: fecha a janela)
+  // a foto grande; opts: aoRemover(item), dentroDe (elemento: abre como camada dentro dele)
   function abrir(itens, inicio = 0, opts = {}) {
     if (!itens.length) return;
     document.getElementById('gal-modal')?.remove();
     let i = Math.min(Math.max(0, inicio), itens.length - 1);
+    const camada = !!opts.dentroDe;
     const m = document.createElement('div');
-    m.className = 'modal fade gal-modal'; m.id = 'gal-modal'; m.tabIndex = -1;
+    if (camada) {
+      m.className = 'gal-sobre'; m.id = 'gal-modal'; m.tabIndex = -1;
+      m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    } else {
+      m.className = 'modal fade gal-modal'; m.id = 'gal-modal'; m.tabIndex = -1;
+    }
     m.setAttribute('aria-label', 'Fotos');
-    m.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-xl"><div class="modal-content">
+    m.innerHTML = `<div class="${camada ? 'gal-caixa' : 'modal-dialog modal-dialog-centered modal-xl'}"><div class="${camada ? 'gal-caixa-in' : 'modal-content'}">
       <div class="gal-topo">
         <span class="gal-cont" id="gal-cont"></span>
         <span class="gal-nome" id="gal-nome"></span>
@@ -32,7 +39,7 @@ const Galeria = (() => {
           <a class="btn btn-sm btn-light" id="gal-abrir" target="_blank" rel="noopener" title="Abrir em outra aba"><i class="bi bi-box-arrow-up-right"></i></a>
           <a class="btn btn-sm btn-light" id="gal-baixar" title="Baixar"><i class="bi bi-download"></i></a>
           ${opts.aoRemover ? '<button type="button" class="btn btn-sm btn-light text-danger" id="gal-remover" title="Remover"><i class="bi bi-trash"></i></button>' : ''}
-          <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal" aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
+          <button type="button" class="btn btn-sm btn-light" ${camada ? 'data-gal-fechar' : 'data-bs-dismiss="modal"'} aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
         </span>
       </div>
       <div class="gal-palco">
@@ -43,7 +50,7 @@ const Galeria = (() => {
       <div class="gal-info" id="gal-info"></div>
       ${itens.length > 1 ? `<div class="gal-tira" id="gal-tira">${itens.map((it, k) => `<button type="button" class="gal-tira-bt" data-k="${k}" aria-label="Foto ${k + 1}"><img src="${esc(it.src)}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
     </div></div>`;
-    document.body.appendChild(m);
+    (camada ? opts.dentroDe : document.body).appendChild(m);
     const $ = (s) => m.querySelector(s);
     function mostrar() {
       const it = itens[i];
@@ -67,6 +74,17 @@ const Galeria = (() => {
     let x0 = null;
     $('.gal-palco').addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
     $('.gal-palco').addEventListener('touchend', (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) ir(dx < 0 ? 1 : -1); });
+    // camada: fecha no X, no Esc (sem fechar a janela de baixo) e clicando fora da foto
+    if (camada) {
+      const fechar = () => m.remove();
+      $('[data-gal-fechar]').addEventListener('click', fechar);
+      m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } });
+      m.addEventListener('click', (e) => { if (e.target === m) fechar(); });
+      $('#gal-remover')?.addEventListener('click', async () => { const it = itens[i]; fechar(); await opts.aoRemover(it); });
+      mostrar();
+      m.focus();
+      return;
+    }
     const modal = new bootstrap.Modal(m);
     $('#gal-remover')?.addEventListener('click', async () => {
       const it = itens[i];
