@@ -16,14 +16,14 @@ const PERFIS_ORCIM = ['admin', 'moderator', 'technician'];
 const ehDaOrcim = (role) => PERFIS_ORCIM.includes(role);
 
 // ---------------- Usuarios ----------------
-// Perfil com a cor do módulo: gestão = violeta, equipe Orcim = azul, posto = verde-água, usuário = cinza
+// Perfil com a cor do módulo: gestão = violeta, equipe Orcim = azul, local (usuário do posto) = verde-água, usuário = cinza
 function tagPerfil(u) {
   const posto = u.role === 'client' && u.location_name && u.name === u.location_name;
   const [cor, icone] = posto ? ['tg-teal', 'bi-shop']
     : ({ admin: ['tg-violet', 'bi-shield-lock'], admin_local: ['tg-violet', 'bi-shield'], moderator: ['tg-blue', 'bi-funnel'],
       technician: ['tg-blue', 'bi-tools'] }[u.role]
       || (Number(u.client_level) === 2 ? ['tg-violet', 'bi-briefcase'] : ['tg-gray', 'bi-person']));
-  return `<span class="tg ${cor}"><i class="bi ${icone}"></i>${esc(posto ? 'Posto' : Roles.label(u))}</span>`;
+  return `<span class="tg ${cor}"><i class="bi ${icone}"></i>${esc(posto ? 'Local' : Roles.label(u))}</span>`;
 }
 
 
