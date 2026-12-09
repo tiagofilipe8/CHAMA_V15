@@ -18,6 +18,18 @@ Views.ticketDetail = function ticketDetail(id) {
     try {
       t = await API.get('/tickets/' + id);
     } catch (e) {
+      // (09/12/2026) o chamado foi excluído (ex.: alguém clicou num "#número" antigo): avisa quando e quem
+      if (e.status === 410 && e.data && e.data.excluido) {
+        const x = e.data.excluido;
+        el.innerHTML = `<div class="empty-state td-excluido">
+          <i class="bi bi-trash3"></i>
+          <h5>O chamado #${esc(String(x.id))} foi excluído</h5>
+          <p>Excluído em ${fmt.dateTime(x.em)}${x.por ? ` por ${esc(x.por)}` : ''}. Tudo dele saiu do sistema (conversa, alterações e anexos) e o número #${esc(String(x.id))} não volta a ser usado.</p>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="td-excluido-voltar"><i class="bi bi-arrow-left"></i> Voltar</button>
+        </div>`;
+        el.querySelector('#td-excluido-voltar').addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/tickets'; });
+        return;
+      }
       el.innerHTML = emptyState(e.message || 'Chamado não encontrado', '', 'bi-journal-x');
       return;
     }
@@ -699,13 +711,13 @@ Views.ticketDetail = function ticketDetail(id) {
       el.querySelector('#act-excluir')?.addEventListener('click', async () => {
         const ok = await confirmDialog({
           title: `Excluir o chamado #${t.id}?`,
-          body: '<p>Some tudo dele: conversa, alterações, anexos e avisos. <b>Não dá para desfazer.</b></p><p class="mb-0 small text-muted">Só chamados sem pedido de material e sem manutenção. Se for o último chamado aberto no sistema, o número volta a ficar livre para o próximo.</p>',
+          body: `<p>Some tudo dele: conversa, alterações, anexos e avisos. <b>Não dá para desfazer.</b></p><p class="mb-0 small text-muted">Só chamados sem pedido de material e sem manutenção. O número #${t.id} não volta a ser usado: quem clicar em #${t.id} numa conversa vê que ele foi excluído.</p>`,
           confirmText: 'Excluir', danger: true,
         });
         if (!ok) return;
         try {
-          const r = await API.request('DELETE', `/tickets/${t.id}`, { confirmar: String(t.id) });
-          toast(r.numeroLiberado ? `Chamado #${t.id} excluído; o número volta a ser usado` : `Chamado #${t.id} excluído`, 'success');
+          await API.request('DELETE', `/tickets/${t.id}`, { confirmar: String(t.id) });
+          toast(`Chamado #${t.id} excluído`, 'success');
           location.hash = '#/tickets';
         } catch (e) { showError(e); }
       });

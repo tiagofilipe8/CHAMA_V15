@@ -5813,3 +5813,6 @@ span.pd-cot-abrir { display: block; }
   .ti-lote-flutua .ti-ampulheta { color: #f0b45b; }
   .ti-lote-flutua:hover { color: #fff; }
 }
+/* (09/12/2026) chamado excluído: o botão Voltar com o tamanho normal (o ícone grande é só o da lixeira) */
+.td-excluido .btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
+.td-excluido .btn .bi { font-size: 1em !important; display: inline-block !important; margin: 0 !important; color: inherit !important; opacity: 1 !important; }

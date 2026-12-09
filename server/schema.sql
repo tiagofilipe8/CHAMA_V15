@@ -1859,3 +1859,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS setor_pessoas_nome_uni ON setor_pessoas (setor
 --   Essa conta é de uma pessoa, não de um setor (fica fora da regra "perfil Usuário ligado ao local").
 ALTER TABLE setor_pessoas ADD COLUMN IF NOT EXISTS user_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS setor_pessoas_user_uni ON setor_pessoas (user_id) WHERE user_id IS NOT NULL;
+
+-- (09/12/2026) Chamado excluído: o número nunca volta a ser usado. Fica só o registro mínimo (o número, a empresa, quem
+--   excluiu e quando, sem o conteúdo) para quem abrir "#número" ver que ele foi excluído. E o contador nunca fica abaixo
+--   do maior número já excluído (antes, excluir o último chamado devolvia o número).
+CREATE TABLE IF NOT EXISTS tickets_excluidos (
+    id           BIGINT PRIMARY KEY,
+    entity_id    BIGINT REFERENCES entities(id) ON DELETE SET NULL,
+    excluido_por BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    excluido_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+DO $excluidos$
+BEGIN
+  IF EXISTS (SELECT 1 FROM tickets_excluidos) THEN
+    PERFORM setval('tickets_id_seq', GREATEST((SELECT last_value FROM tickets_id_seq), (SELECT max(id) FROM tickets_excluidos)), true);
+  END IF;
+END $excluidos$;

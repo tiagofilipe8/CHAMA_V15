@@ -990,7 +990,15 @@ router.delete('/:id/watchers/:userId', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const id = req.params.id;
   const ticket = await loadTicket(id);
-  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!ticket) {
+    // (09/12/2026) foi excluído: avisa (o número não volta a ser usado)
+    if (/^\d{1,12}$/.test(String(id))) {
+      const { rows: [x] } = await query(
+        'SELECT x.id, x.excluido_em, u.name AS excluido_por FROM tickets_excluidos x LEFT JOIN users u ON u.id = x.excluido_por WHERE x.id = $1', [id]);
+      if (x) return res.status(410).json({ error: `O chamado #${x.id} foi excluído.`, excluido: { id: x.id, em: x.excluido_em, por: x.excluido_por || null } });
+    }
+    return res.status(404).json({ error: 'Chamado não encontrado.' });
+  }
   if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado a este chamado.' });
 
   const team = canInternal(req.user);
@@ -1566,8 +1574,9 @@ async function encerrarPeloUsuario(req, res) {
 }
 
 // Excluir o chamado (só o administrador mestre; ex.: um chamado de teste). Só chamado simples: sem pedido de material
-//   e sem manutenção (esses mexem no inventário: cancele). Apaga tudo dele (conversa, alterações, anexos, avisos);
-//   se era o último chamado, o número volta a ficar livre para o próximo.
+//   e sem manutenção (esses mexem no inventário: cancele). Apaga tudo dele (conversa, alterações, anexos, avisos).
+//   (09/12/2026) O número nunca volta a ser usado: fica só o registro mínimo em tickets_excluidos (o número, a empresa,
+//   quem excluiu e quando, sem o conteúdo), para quem abrir "#número" ver que ele foi excluído.
 router.delete('/:id', async (req, res) => {
   if (!isMaster(req.user)) return res.status(403).json({ error: 'Só o administrador mestre exclui chamados.' });
   const ticket = await loadTicket(req.params.id);
@@ -1578,24 +1587,16 @@ router.delete('/:id', async (req, res) => {
   if (extra.mats || extra.mans) {
     return res.status(409).json({ error: 'Este chamado tem pedido de material ou manutenção (mexem no inventário): cancele em vez de excluir.' });
   }
-  let liberou = false;
   await withTransaction(async (q) => {
     await q('UPDATE users SET working_ticket_id = NULL WHERE working_ticket_id = $1', [ticket.id]);
     await q('DELETE FROM inapp_notifications WHERE ticket_id = $1', [ticket.id]);
     await q('DELETE FROM notification_log WHERE ticket_id = $1', [ticket.id]);
     await q('DELETE FROM tickets WHERE id = $1', [ticket.id]);
-    // era o último: o próximo chamado usa este número de novo
-    const seq = (await q('SELECT last_value FROM tickets_id_seq')).rows[0];
-    if (String(seq.last_value) === String(ticket.id)) {
-      const max = (await q('SELECT max(id) AS m FROM tickets')).rows[0].m;
-      if (max) await q("SELECT setval('tickets_id_seq', $1, true)", [max]);
-      else await q("SELECT setval('tickets_id_seq', 1, false)");
-      liberou = true;
-    }
+    await q('INSERT INTO tickets_excluidos (id, entity_id, excluido_por) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING', [ticket.id, ticket.entity_id || null, req.user.id]);
   });
   try { fs.rmSync(path.join(config.uploadsDir, 'tickets', String(ticket.id)), { recursive: true, force: true }); } catch { /* sem anexos */ }
   realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'ticket:update', { id: ticket.id, excluido: true });
-  res.json({ ok: true, numeroLiberado: liberou });
+  res.json({ ok: true });
 });
 
 // Sugestões para o checklist da nota (o que dá para saber pelo próprio chamado)
