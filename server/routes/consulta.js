@@ -2,11 +2,14 @@ const express = require('express');
 const { query } = require('../db');
 const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal } = require('../middleware/auth');
 const sefaz = require('../services/sefaz');
+const rede = require('../services/rede');
 
 // ---------------------------------------------------------------------
 // Consulta Operacional (09/12/2026): o que o posto confere antes de chamar a TI.
 //   - Teste de internet: cada teste feito (no menu ou no Abrir chamado) fica gravado com a data, o local e quem fez.
 //     Quem vê o histórico: a equipe da ORCIM vê tudo; o gestor, a empresa; o usuário, os locais que atende.
+//     (09/12/2026) Cada teste confere se é a rede do posto (IP e operadora, services/rede.js); a TI vê a rede conhecida
+//     de cada posto e pode confirmar ou esquecer (/rede).
 //   - SEFAZ MG: a situação da NF-e no Portal Nacional e se o servidor da SEFAZ MG responde (services/sefaz.js).
 // ---------------------------------------------------------------------
 const router = express.Router();
@@ -36,7 +39,7 @@ router.get('/internet', async (req, res) => {
   if (req.query.entity_id) { params.push(req.query.entity_id); where += ` AND t.entity_id = $${params.length}`; }
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
   const { rows } = await query(
-    `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.created_at,
+    `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.rede_resultado, t.provedor, t.created_at,
             t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name
        FROM testes_internet t
        LEFT JOIN locations l ON l.id = t.location_id
@@ -66,13 +69,55 @@ router.post('/internet', async (req, res) => {
     if (!atendeLocal(u, l.id)) return res.status(403).json({ error: 'Você só grava testes dos locais que atende.' });
     entId = Number(l.entity_id);
   }
+  // é a rede do posto? quem é do posto (o usuário do local ou quem tem o cadastro nele) ensina a rede na primeira vez
+  const confiavel = !!locId && (ehUsuarioDoLocal(u) || (isClient(u) && Number(u.location_id) === locId));
+  const r = await rede.avaliar({ locId, ip: b.ip_publico, conexao: b.conexao, confiavel });
   const { rows: [t] } = await query(
-    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at, location_id, conexao, desconsiderado`,
+    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado, rede_resultado, provedor)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id, created_at, location_id, conexao, desconsiderado, rede_resultado, provedor`,
     [u.id, entId, locId, Number(b.down_mbps).toFixed(2), Number(b.up_mbps).toFixed(2), Math.round(Number(b.ping_ms)), b.nivel,
       ['computador', 'celular'].includes(b.aparelho) ? b.aparelho : null, b.origem === 'chamado' ? 'chamado' : 'menu',
-      b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : null, b.conexao === 'movel']);
+      b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : null,
+      b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor]);
   res.status(201).json(t);
+});
+
+// ---------- a rede conhecida de cada posto (09/12/2026) ----------
+// pode ver a rede deste local? (o mesmo escopo do teste)
+async function localVisivel(u, locId) {
+  const { rows: [l] } = await query('SELECT id, entity_id FROM locations WHERE id = $1', [locId]);
+  if (!l) return false;
+  const ents = entityIdsOf(u);
+  if (ents !== null && !ents.includes(String(l.entity_id))) return false;
+  return atendeLocal(u, l.id);
+}
+
+// GET /api/consulta/rede?location_id=  — a rede conhecida do posto (o IP só para a equipe da ORCIM)
+router.get('/rede', async (req, res) => {
+  const locId = Number(req.query.location_id);
+  if (!locId) return res.status(400).json({ error: 'Informe o local.' });
+  if (!(await localVisivel(req.user, locId))) return res.status(403).json({ error: 'Sem acesso a este local.' });
+  const { rows } = await query(
+    `SELECT r.id, r.ip, r.asn, r.provedor, r.primeiro_visto, r.ultimo_visto, r.testes, r.confirmado_ti, r.confirmado_em, u.name AS confirmado_por_nome
+       FROM locais_rede r LEFT JOIN users u ON u.id = r.confirmado_por WHERE r.location_id = $1 ORDER BY r.id`, [locId]);
+  const equipe = seesAll(req.user);
+  res.json({ equipe, redes: rows.map((r) => (equipe ? r : { ...r, ip: undefined })) });
+});
+
+// POST /api/consulta/rede/:id/confirmar — a TI confirma que é a rede do posto
+router.post('/rede/:id/confirmar', async (req, res) => {
+  if (!seesAll(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM confirma a rede do posto.' });
+  const { rows: [r] } = await query('UPDATE locais_rede SET confirmado_ti = true, confirmado_por = $2, confirmado_em = now() WHERE id = $1 RETURNING id', [req.params.id, req.user.id]);
+  if (!r) return res.status(404).json({ error: 'Rede não encontrada.' });
+  res.json({ ok: true });
+});
+
+// DELETE /api/consulta/rede/:id — a TI esquece a rede (o próximo teste de quem é do posto registra de novo)
+router.delete('/rede/:id', async (req, res) => {
+  if (!seesAll(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM muda a rede do posto.' });
+  const { rows: [r] } = await query('DELETE FROM locais_rede WHERE id = $1 RETURNING id', [req.params.id]);
+  if (!r) return res.status(404).json({ error: 'Rede não encontrada.' });
+  res.json({ ok: true });
 });
 
 // GET /api/consulta/sefaz — a última situação; se a última leitura tem mais de 6 min (servidor acabou de ligar), lê agora

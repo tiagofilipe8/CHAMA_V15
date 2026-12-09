@@ -1786,3 +1786,24 @@ CREATE INDEX IF NOT EXISTS sefaz_checagens_idx ON sefaz_checagens (alvo, created
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS conexao TEXT;
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS conexao_como TEXT;
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS desconsiderado BOOLEAN NOT NULL DEFAULT false;
+
+-- (09/12/2026) Teste de internet: é a rede do posto? locais_rede guarda a rede conhecida de cada posto (IP público e
+--   operadora: ASN e nome, do Registro.br), aprendida no primeiro teste no Wi-Fi ou no cabo de quem é do posto;
+--   a TI confirma ou esquece. O IP fica só aqui (dado da empresa). Em cada teste fica o resultado e o nome da operadora:
+--   rede_resultado: confirmada | mesma_operadora (IP dinâmico, conta) | diferente (não conta) | aprendida | sem_referencia | nao_verificada
+CREATE TABLE IF NOT EXISTS locais_rede (
+    id             BIGSERIAL PRIMARY KEY,
+    location_id    BIGINT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    ip             TEXT NOT NULL,
+    asn            INTEGER,
+    provedor       TEXT,
+    primeiro_visto TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ultimo_visto   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    testes         INTEGER NOT NULL DEFAULT 1,
+    confirmado_ti  BOOLEAN NOT NULL DEFAULT false,
+    confirmado_por BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    confirmado_em  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS locais_rede_loc_idx ON locais_rede (location_id);
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS rede_resultado TEXT;
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS provedor TEXT;

@@ -30,6 +30,7 @@ const TesteInternet = (() => {
       await r.arrayBuffer();
       const st = /dur=([\d.]+)/.exec(r.headers.get('server-timing') || '');
       const ms = Math.max(1, agora() - t0 - (st ? Number(st[1]) : 0));
+      if (!t.ip) t.ip = r.headers.get('cf-meta-ip') || ''; // o IP público desta internet (para conferir a rede do posto)
       if (i > 0) { tempos.push(ms); aoAndar(mediana(tempos)); }
     }
     return mediana(tempos);
@@ -128,10 +129,34 @@ const TesteInternet = (() => {
     return ['boa', 'bi-check-circle-fill', 'Internet rápida.', 'rapida'];
   }
   const NIVEL = { ruim: ['Muito lenta', 'tg-red'], media: ['Lenta', 'tg-amber'], boa: ['Boa', 'tg-green'], rapida: ['Rápida', 'tg-green'] };
+  // (09/12/2026) é a rede do posto? [ícone, rótulo curto, no texto do chamado, classe]
+  const REDE = {
+    confirmada: ['bi-shield-check', 'Rede do posto', 'rede do posto confirmada', 'ok'],
+    mesma_operadora: ['bi-shield-exclamation', 'Mesma operadora', 'mesma operadora do posto, mas o IP mudou', 'aviso'],
+    diferente: ['bi-shield-x', 'Outra rede', 'não é a rede do posto', 'ruim'],
+    aprendida: ['bi-shield-plus', 'Rede registrada', 'rede do posto registrada agora', 'ok'],
+    sem_referencia: ['bi-shield', 'Sem referência', 'o posto ainda não tem rede registrada', 'neutro'],
+    nao_verificada: ['bi-question-circle', 'Não verificada', 'rede não verificada', 'neutro'],
+  };
   const textoDoResultado = (r) => {
     const d = new Date();
     const quando = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-    return `Teste de internet em ${quando}${r.conexao ? ` (${CONEXAO[r.conexao][1]})` : ''}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${r.conexao === 'movel' ? 'Feito nos dados móveis: não vale para a internet do posto.' : veredito(r)[2]}`;
+    const rd = REDE[r.rede] ? `, ${REDE[r.rede][2]}${r.provedor ? ` (${r.provedor})` : ''}` : '';
+    const nao = r.conexao === 'movel' ? 'Feito nos dados móveis: não vale para a internet do posto.'
+      : r.rede === 'diferente' ? 'Feito fora da rede do posto: não vale para a internet do posto.' : veredito(r)[2];
+    return `Teste de internet em ${quando}${r.conexao ? ` (${CONEXAO[r.conexao][1]}${rd})` : ''}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${nao}`;
+  };
+  // a frase que aparece no fim do teste sobre a rede
+  const fraseRede = (res, provedor) => {
+    const op = provedor ? ` (${esc(provedor)})` : '';
+    return {
+      confirmada: `Rede do posto confirmada${op}.`,
+      mesma_operadora: `Mesma operadora da rede do posto${op}, mas o IP mudou (normal em internet com IP dinâmico): o teste conta.`,
+      diferente: `Esta não é a rede conhecida do posto${op}: o teste não conta. Use o Wi-Fi ou o cabo do posto.`,
+      aprendida: `Rede do posto registrada agora${op}: os próximos testes daqui comparam com ela.`,
+      sem_referencia: 'O posto ainda não tem rede registrada: o primeiro teste de quem é do posto, no Wi-Fi ou no cabo, registra.',
+      nao_verificada: 'Não deu para conferir se é a rede do posto.',
+    }[res] || '';
   };
 
   async function copiar(texto) {
@@ -155,12 +180,13 @@ const TesteInternet = (() => {
     </div>
     <div class="ti-barra" aria-hidden="true"><span data-ti="barra"></span></div>
     <div class="ti-status" data-ti="status" role="status" aria-live="polite">Clique em <b>Começar</b>. Durante o teste, evite baixar ou assistir vídeos neste aparelho.</div>
-    <div class="ti-veredito d-none" data-ti="veredito"></div>`;
+    <div class="ti-veredito d-none" data-ti="veredito"></div>
+    <div class="ti-rede d-none" data-ti="rede"></div>`;
   const botoesHtml = () => `
     <button type="button" class="btn btn-outline-secondary d-none" data-ti="copiar"><i class="bi bi-clipboard"></i> Copiar resultado</button>
     <button type="button" class="btn btn-outline-primary d-none" data-ti="chamado"><i class="bi bi-journal-plus"></i> Colocar no chamado</button>
     <button type="button" class="btn btn-primary" data-ti="comecar"><i class="bi bi-play-fill"></i> Começar</button>`;
-  const notaHtml = () => '<div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida.</div>';
+  const notaHtml = () => '<div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida. A Central também confere se é a rede do posto, pelo IP público e pela operadora (no Registro.br, o registro oficial de IPs do Brasil); o IP fica guardado só como a rede conhecida do posto.</div>';
 
   // liga os botões e roda o teste dentro de "raiz" (a janela ou o cartão da tela)
   //   opts: localDoTeste() -> id do local (ou null), origem 'menu' | 'chamado', aoGravar(), noChamado (mostra "Colocar no chamado"), aoColocar()
@@ -203,7 +229,7 @@ const TesteInternet = (() => {
       atual = t; ultimo = null;
       const bt = $('comecar');
       bt.disabled = true; bt.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Testando...';
-      $('veredito').classList.add('d-none');
+      $('veredito').classList.add('d-none'); $('rede').classList.add('d-none');
       $('copiar').classList.add('d-none'); $('chamado').classList.add('d-none');
       ['ping', 'down', 'up'].forEach((k) => mostrar(k, '—'));
       try {
@@ -232,15 +258,30 @@ const TesteInternet = (() => {
           : `<i class="bi ${ic}"></i><span>${frase}</span>`;
         $('copiar').classList.remove('d-none');
         $('chamado').classList.toggle('d-none', !opts.noChamado);
-        // grava no histórico (com a data, o local e quem fez)
+        // grava no histórico (com a data, o local e quem fez); a Central diz se é a rede do posto
         const loc = opts.localDoTeste ? opts.localDoTeste() : null;
-        let gravou = false;
+        if (!t.ip) { // sem o IP no cabeçalho: pergunta à Cloudflare (só o IP)
+          try { const tr = await fetch(`${CF}/cdn-cgi/trace`, { cache: 'no-store' }).then((x) => x.text()); t.ip = ((/^ip=(.+)$/m.exec(tr) || [])[1] || '').trim(); } catch { /* sem o IP */ }
+        }
+        let gravou = false; let resp = null;
         try {
-          await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: opts.origem || 'menu', location_id: loc || null, conexao: con.conexao, conexao_como: con.como });
+          resp = await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: opts.origem || 'menu', location_id: loc || null, conexao: con.conexao, conexao_como: con.como, ip_publico: t.ip || null });
           gravou = true;
         } catch { /* sem gravar */ }
+        const resRede = resp && resp.rede_resultado;
+        ultimo.rede = resRede || null; ultimo.provedor = (resp && resp.provedor) || null;
+        if (resRede) {
+          const [icR, , , clsR] = REDE[resRede] || REDE.nao_verificada;
+          const rEl = $('rede');
+          rEl.className = `ti-rede ti-rede-${clsR}`;
+          rEl.innerHTML = `<i class="bi ${icR}"></i><span>${fraseRede(resRede, ultimo.provedor)}</span>`;
+          if (resRede === 'diferente' && !movelNoFim) { // fora da rede do posto: o resultado não conta
+            v.className = 'ti-veredito media';
+            v.innerHTML = '<i class="bi bi-shield-x"></i><span>Este teste foi feito fora da rede do posto: não conta (fica no histórico como desconsiderado).</span>';
+          }
+        }
         const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        status(`${gravou ? `Pronto: gravado no histórico às ${hora} (${CONEXAO[con.conexao][2]}).` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado && !movelNoFim ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
+        status(`${gravou ? `Pronto: gravado no histórico às ${hora} (${CONEXAO[con.conexao][2]}).` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado && !movelNoFim && resRede !== 'diferente' ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
         if (gravou && opts.aoGravar) opts.aoGravar();
       } catch (e) {
         console.warn('[teste-internet]', e); // ajuda a TI a ver o motivo no console do navegador
@@ -304,6 +345,6 @@ const TesteInternet = (() => {
     modal.show();
   }
 
-  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, num };
+  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, num };
 })();
 window.TesteInternet = TesteInternet;

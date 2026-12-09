@@ -49,6 +49,7 @@ Views.consultaInternet = async function consultaInternet(el) {
               ${locs.map((l) => `<option value="${l.id}">${esc(nomeLoc(l))}</option>`).join('')}
             </select>` : ''}
         </div>
+        <div id="ci-rede"></div>
         <div class="ci-resumo" id="ci-resumo"></div>
         <div id="ci-lista"><div class="text-muted small">Carregando...</div></div>
       </div></div>
@@ -58,7 +59,39 @@ Views.consultaInternet = async function consultaInternet(el) {
   const localDoTeste = () => (selLocal ? selLocal.value : String((locFixo || {}).id || user.location_id || '')) || null;
 
   const media = (rows, k) => (rows.length ? rows.reduce((s, r) => s + Number(r[k] || 0), 0) / rows.length : 0);
+  const diaCurto = (d) => new Date(d).toLocaleDateString('pt-BR');
+  const diaHora = (d) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  // (09/12/2026) a rede conhecida do posto: o local filtrado ou o único local da pessoa. A TI vê o IP e confirma ou esquece.
+  const localDaRede = () => { const fl = el.querySelector('#ci-f-loc'); if (fl && fl.value) return fl.value; return umSo && locFixo ? String(locFixo.id || '') : ''; };
+  async function pintarRede() {
+    const box = el.querySelector('#ci-rede');
+    const locId = localDaRede();
+    if (!locId) { box.innerHTML = ''; return; }
+    let d;
+    try { d = await API.get(`/consulta/rede?location_id=${encodeURIComponent(locId)}`); } catch { box.innerHTML = ''; return; }
+    const nomeL = (locs.find((l) => String(l.id) === String(locId)) || locFixo || {}).name || 'do posto';
+    box.innerHTML = `<div class="ci-rede-box">
+      <div class="ci-rede-tit"><i class="bi bi-router"></i> Rede conhecida de ${esc(nomeL)}</div>
+      ${d.redes.length ? d.redes.map((r) => `<div class="ci-rede-li">
+          <div class="ci-rede-txt"><b>${esc(r.provedor || 'Operadora não identificada')}</b>${d.equipe && r.ip ? ` <small class="text-muted">IP ${esc(r.ip)}${r.asn ? ` · AS${r.asn}` : ''}</small>` : ''}
+            <small class="d-block text-muted">${r.confirmado_ti ? `<i class="bi bi-patch-check-fill ci-rede-conf"></i> confirmada pela TI${r.confirmado_por_nome ? ` (${esc(r.confirmado_por_nome)})` : ''}` : 'aprendida no primeiro teste'} · desde ${diaCurto(r.primeiro_visto)} · vista por último ${diaHora(r.ultimo_visto)} · ${r.testes} ${Number(r.testes) === 1 ? 'teste' : 'testes'}</small></div>
+          ${d.equipe ? `<div class="ci-rede-acoes">${r.confirmado_ti ? '' : `<button type="button" class="btn btn-sm btn-outline-success" data-rede-ok="${r.id}"><i class="bi bi-check2"></i> Confirmar</button>`}<button type="button" class="btn btn-sm btn-outline-danger" data-rede-x="${r.id}"><i class="bi bi-x-lg"></i> Esquecer</button></div>` : ''}
+        </div>`).join('')
+      : '<small class="text-muted d-block">Ainda sem rede registrada. O primeiro teste de quem é deste posto, no Wi-Fi ou no cabo, registra a rede; os próximos comparam com ela.</small>'}
+    </div>`;
+    box.querySelectorAll('[data-rede-ok]').forEach((b) => b.addEventListener('click', async () => {
+      try { await API.post(`/consulta/rede/${b.dataset.redeOk}/confirmar`, {}); toast('Rede do posto confirmada.', 'success'); pintarRede(); } catch (e) { toast(e.message || 'Não deu para confirmar.', 'danger'); }
+    }));
+    box.querySelectorAll('[data-rede-x]').forEach((b) => b.addEventListener('click', async () => {
+      const sim = await confirmDialog({ title: 'Esquecer a rede do posto?', body: 'O próximo teste de quem é do posto, no Wi-Fi ou no cabo, registra a rede de novo. Use quando o posto trocou de internet ou quando a rede registrada está errada.', confirmText: 'Esquecer', danger: true });
+      if (!sim) return;
+      try { await API.del(`/consulta/rede/${b.dataset.redeX}`); toast('Rede esquecida: o próximo teste do posto registra de novo.', 'success'); pintarRede(); } catch (e) { toast(e.message || 'Não deu para esquecer.', 'danger'); }
+    }));
+  }
+
   async function carregarLista() {
+    pintarRede();
     const fl = el.querySelector('#ci-f-loc');
     const qs = fl && fl.value ? `?location_id=${encodeURIComponent(fl.value)}` : '';
     let rows = [];
@@ -70,17 +103,19 @@ Views.consultaInternet = async function consultaInternet(el) {
     const semana = naSemana.filter((r) => !r.desconsiderado);
     const fora = naSemana.length - semana.length;
     el.querySelector('#ci-resumo').innerHTML = semana.length || fora
-      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste válido' : 'testes válidos'} nos últimos 7 dias${fora ? ` (${fora} nos dados móveis, fora da média)` : ''}</span>
+      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste válido' : 'testes válidos'} nos últimos 7 dias${fora ? ` (${fora} fora da média: dados móveis ou fora da rede do posto)` : ''}</span>
          <span>média: <b>${TesteInternet.num(media(semana, 'down_mbps'))}</b> Mbps de download, <b>${TesteInternet.num(media(semana, 'up_mbps'))}</b> de upload, <b>${Math.round(media(semana, 'ping_ms'))}</b> ms de resposta</span>`
       : '';
+    const variosLocais = new Set(rows.map((r) => String(r.location_id || ''))).size > 1;
     el.querySelector('#ci-lista').innerHTML = rows.length ? `
       <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
-        <thead><tr><th>Quando</th><th>Local</th><th>Quem</th><th>Conexão</th><th class="text-end">Download<small class="d-block">Mbps</small></th><th class="text-end">Upload<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
-        <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? 'title="Feito nos dados móveis (4G/5G): não vale para a internet do posto e fica fora da média"' : ''}>
+        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th>Conexão e rede</th><th class="text-end">Download<small class="d-block">Mbps</small></th><th class="text-end">Upload<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
+        <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : ''}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small></td>
-          <td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>
+          ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
           <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
-          <td class="text-nowrap" data-rot="Conexão">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span><small class="d-block text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : '<span class="text-muted">—</span>'}</td>
+          <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : '<span class="text-muted">—</span>'}
+            ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
           <td class="text-end text-nowrap" data-rot="Download (Mbps)"><b>${TesteInternet.num(Number(r.down_mbps))}</b></td>
           <td class="text-end text-nowrap" data-rot="Upload (Mbps)">${TesteInternet.num(Number(r.up_mbps))}</td>
           <td class="text-end text-nowrap" data-rot="Resposta (ms)">${r.ping_ms}</td>
