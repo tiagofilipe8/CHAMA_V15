@@ -11,7 +11,7 @@ const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canAddItems, canWork,
   canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
-  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo,
+  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
 const orcimEstoque = require('../services/orcimEstoque');
@@ -676,9 +676,9 @@ async function criarChamado(req, res) {
     if (!catFlags.is_manutencao && String(a.entity_id) !== String(entId)) return res.status(422).json({ error: 'Esse equipamento não é da empresa do chamado.' });
     if (!ehEquipamento(a)) return res.status(422).json({ error: 'Só equipamentos com etiqueta (computador, notebook, impressora...) entram em manutenção. Periféricos e consumíveis você pede em Requisição de materiais.' });
     if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse equipamento não está em uso (descartado, extraviado ou ainda não chegou).' });
-    const fixo = localFixo(user);
-    if (fixo !== null && String(a.location_id || '') !== String(fixo) && String(a.responsible_user_id || '') !== String(user.id)) {
-      return res.status(403).json({ error: 'Você só pede manutenção dos equipamentos do seu local ou que estão com você.' });
+    const locaisManut = locaisPermitidos(user);
+    if (locaisManut !== null && !locaisManut.includes(Number(a.location_id)) && String(a.responsible_user_id || '') !== String(user.id)) {
+      return res.status(403).json({ error: 'Você só pede manutenção dos equipamentos dos locais que atende ou que estão com você.' });
     }
     const aberta = (await query(`SELECT id FROM manutencoes WHERE asset_id = $1 AND status NOT IN ('devolvida','sem_conserto','cancelada')`, [a.id])).rows[0];
     if (aberta) return res.status(409).json({ error: 'Esse equipamento já está em manutenção. Acompanhe em Itens em manutenção.', manutencao_id: aberta.id });
@@ -712,19 +712,22 @@ async function criarChamado(req, res) {
     if (rows.length) return res.status(422).json({ error: 'Informe onde está acontecendo (localização).' });
   }
 
-  // (03/12/2026) Requisição de materiais: quem é de um local (perfil Usuário com local no cadastro) só pede itens
-  //   para entrega no próprio local. O gestor (sem local fixo) e a equipe da TI pedem para qualquer local da empresa.
-  const fixoPedido = catFlags.is_material ? localFixo(user) : null;
-  if (fixoPedido) {
-    if (locId && String(locId) !== String(fixoPedido)) {
-      return res.status(403).json({ error: 'Você só pode pedir itens para entrega no seu local. Para outro local, peça ao gestor.' });
+  // (03/12/2026) Requisição de materiais: o perfil Usuário só pede itens para entrega nos locais que atende
+  //   (o do cadastro e, desde 09/12/2026, os de "Locais que atende" no cadastro). O gestor e a equipe da TI pedem para
+  //   qualquer local da empresa.
+  const locaisPedido = catFlags.is_material ? locaisPermitidos(user) : null;
+  if (locaisPedido !== null) {
+    if (!locaisPedido.length) return res.status(403).json({ error: 'Seu usuário não está ligado a um local. Peça ao gestor para escolher o local no seu cadastro.' });
+    if (locId && !locaisPedido.includes(Number(locId))) {
+      return res.status(403).json({ error: locaisPedido.length > 1 ? 'Você só pode pedir itens para entrega nos locais que atende.' : 'Você só pode pedir itens para entrega no seu local. Para outro local, peça ao gestor.' });
     }
-    if (!locId && String(user.entity_id) === String(entId)) locId = fixoPedido;
+    if (!locId && String(user.entity_id) === String(entId)) locId = locaisPedido.includes(Number(user.location_id)) ? user.location_id : locaisPedido[0];
   }
   // requisição: para quem é (o local do chamado, a própria pessoa, outra pessoa ou outro local)
   const dp = req.body && typeof req.body.destino_pedido === 'object' && req.body.destino_pedido ? req.body.destino_pedido : {};
-  if (fixoPedido && dp.tipo && !['local', 'eu'].includes(dp.tipo)) {
-    return res.status(403).json({ error: 'Você só pode pedir itens para entrega no seu local.' });
+  if (locaisPedido !== null && dp.tipo && !['local', 'eu'].includes(dp.tipo)
+      && !(dp.tipo === 'outro_local' && locaisPedido.includes(Number(dp.location_id)))) {
+    return res.status(403).json({ error: 'Você só pode pedir itens para entrega nos locais que atende.' });
   }
   let paraLoc = null; let paraUid = null; let paraNome = null;
   if (catFlags.is_material && dp.tipo && dp.tipo !== 'local') {

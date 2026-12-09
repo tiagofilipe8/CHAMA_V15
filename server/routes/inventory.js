@@ -7,7 +7,7 @@ const regrasArquivo = require('../uploadRules');
 const config = require('../config');
 const { query } = require('../db');
 const {
-  requireAuth, scopeConditions, canAccessEntity, isStaff, isMaster, entityIdsOf, has, localFixo,
+  requireAuth, scopeConditions, canAccessEntity, isStaff, isMaster, entityIdsOf, has, localFixo, locaisPermitidos,
 } = require('../middleware/auth');
 
 // Inventario: ver exige "Ver o inventario"; criar/editar/excluir exige "Cadastrar e editar equipamentos"
@@ -17,12 +17,12 @@ const requireInv = [requireAuth, async (req, res, next) => {
   // a lista simples de equipamentos tambem serve para escolher o equipamento ao abrir chamado
   if (req.method === 'GET' && req.path === '/assets' && has(req.user, 'ticket.create')) return next();
   if (!has(req.user, perm)) return res.status(403).json({ error: 'Seu perfil não tem permissão para esta ação no inventário.' });
-  const fixo = localFixo(req.user);
+  const locais = locaisPermitidos(req.user);
   const assetId = req.params.assetId || (/^\/assets\/\d+/.test(req.path) ? req.params.id : null);
-  if (fixo !== null && assetId && /^\d+$/.test(String(assetId))) {
+  if (locais !== null && assetId && /^\d+$/.test(String(assetId))) {
     const { rows } = await query('SELECT location_id, responsible_user_id FROM assets WHERE id = $1', [assetId]);
-    // o item do seu local ou o que está com você (ex.: o notebook de quem roda os postos)
-    if (rows.length && String(rows[0].location_id || '') !== String(fixo) && String(rows[0].responsible_user_id || '') !== String(req.user.id)) return res.status(403).json({ error: 'Você vê só os equipamentos do seu local e os que estão com você.' });
+    // o item de um local que a pessoa atende ou o que está com ela (ex.: o notebook de quem roda os postos)
+    if (rows.length && !locais.includes(Number(rows[0].location_id)) && String(rows[0].responsible_user_id || '') !== String(req.user.id)) return res.status(403).json({ error: 'Você vê só os equipamentos dos locais que atende e os que estão com você.' });
   }
   next();
 }];
@@ -164,8 +164,8 @@ router.get('/contagem', requireInv, async (req, res) => {
     if (!canAccessEntity(user, req.query.entity_id)) return res.status(403).json({ error: 'Acesso negado a esta entidade' });
     params.push(req.query.entity_id); conds.push(`a.entity_id = $${params.length}`);
   }
-  const fixo = localFixo(user);
-  if (fixo !== null) { params.push(fixo); conds.push(`a.location_id = $${params.length}`); }
+  const locaisUser = locaisPermitidos(user);
+  if (locaisUser !== null) { params.push(locaisUser); conds.push(`a.location_id = ANY($${params.length}::bigint[])`); }
   const UN = "(CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)";
   const where = conds.join(' AND ');
   const [locais, pessoas] = await Promise.all([
@@ -219,10 +219,10 @@ router.get('/assets', requireInv, async (req, res) => {
     // fora da equipe: apenas as empresas do usuario
     add('a.entity_id::text = ANY(?::text[])', entityIdsOf(user));
   }
-  // perfil Usuário: só os equipamentos do local do seu cadastro
-  if (localFixo(user) !== null) {
-    params.push(localFixo(user), user.id);
-    conds.push(`(a.location_id = $${params.length - 1} OR a.responsible_user_id = $${params.length})`);
+  // perfil Usuário: só os equipamentos dos locais que atende (e os que estão com ele)
+  if (locaisPermitidos(user) !== null) {
+    params.push(locaisPermitidos(user), user.id);
+    conds.push(`(a.location_id = ANY($${params.length - 1}::bigint[]) OR a.responsible_user_id = $${params.length})`);
   }
   if (type) add('a.type = ?', type);
   // usuário comum (sem dar baixa nem cuidar do inventário) não vê o estoque: só o que está em uso

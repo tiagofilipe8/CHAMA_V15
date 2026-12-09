@@ -460,9 +460,12 @@ const Rotas = (() => {
   }
 
   // ---------------- Agenda ----------------
-  function cartao(r, { modoPosto = false, meuLocal = '' } = {}) {
+  // (09/12/2026) os locais da pessoa: os que ela atende (cadastro) ou, sem limite, o do cadastro
+  const meusLocais = (d) => (Array.isArray(d.meus_locais) ? d.meus_locais.map(String) : [String(d.meu_local || eu().location_id || '')]).filter(Boolean);
+  function cartao(r, { modoPosto = false, meuLocal = [] } = {}) {
     const paradas = r.paradas || [];
-    const passa = meuLocal && paradas.some((p) => String(p.location_id) === meuLocal);
+    const ehMeu = (id) => [].concat(meuLocal).filter(Boolean).map(String).includes(String(id));
+    const passa = paradas.some((p) => ehMeu(p.location_id));
     const d = new Date(`${r.data}T12:00:00`);
     const semLink = modoPosto || !ehEquipe();
     const tag = semLink ? 'div' : 'a';
@@ -472,7 +475,7 @@ const Rotas = (() => {
       <span class="ro-data"><b>${d.getDate()}</b><small>${MES3[d.getMonth()]}</small><small>${DIA_SEMANA[d.getDay()]}</small></span>
       <span class="ro-tx">
         ${passa ? '<span class="tg tg-teal mb-1 align-self-start"><i class="bi bi-geo-alt-fill"></i> Rota da TI agendada para o seu local</span>' : ''}
-        <span class="ro-trajeto">${paradas.map((p) => `<span class="${String(p.location_id) === meuLocal ? 'meu' : ''}">${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span>
+        <span class="ro-trajeto">${paradas.map((p) => `<span class="${ehMeu(p.location_id) ? 'meu' : ''}">${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span>
         <small class="text-muted">${numRota(r)} ${info.join(' · ')}</small>
       </span>
       ${modoPosto ? '' : `${tagSit(r)}${semLink ? '' : '<i class="bi bi-chevron-right ro-seta"></i>'}`}
@@ -557,7 +560,7 @@ const Rotas = (() => {
     async function lista() {
       let d;
       try { d = await API.get(`/rotas?de=${somaDias(h, -14)}&ate=${somaDias(h, 60)}`); } catch (e) { corpo.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
-      const opt = { modoPosto, meuLocal: String(d.meu_local || eu().location_id || '') };
+      const opt = { modoPosto, meuLocal: meusLocais(d) };
       const deHoje = d.rotas.filter((r) => r.data === h);
       const proximas = d.rotas.filter((r) => r.data > h);
       const passadas = d.rotas.filter((r) => r.data < h).reverse();
@@ -596,8 +599,8 @@ const Rotas = (() => {
       corpo.querySelector('.ro-mes-nome').textContent = `${MESES[mes]} de ${ano}`;
       let d;
       try { d = await API.get(`/rotas?de=${de}&ate=${ate}`); } catch (e) { corpo.querySelector('.ro-dia-lista').innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
-      const meuLocal = String(d.meu_local || eu().location_id || '');
-      const passaNoMeu = (r) => meuLocal && (r.paradas || []).some((p) => String(p.location_id) === meuLocal);
+      const meuLocal = meusLocais(d);
+      const passaNoMeu = (r) => (r.paradas || []).some((p) => meuLocal.includes(String(p.location_id)));
       const porDia = {};
       d.rotas.forEach((r) => { (porDia[r.data] = porDia[r.data] || []).push(r); });
       const vazias = (new Date(ano, mes, 1).getDay() + 6) % 7; // segunda = 0

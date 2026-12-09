@@ -18,7 +18,8 @@ Views.manutencao = async function manutencao(el) {
   ];
   const quando = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
   el.innerHTML = `
-    ${preso ? `<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>${u.location_name ? `Itens em manutenção de <b>${esc(u.location_name)}</b>.` : 'Seu usuário não está ligado a um local. Peça ao gestor para escolher o local no seu cadastro.'}</span></div>` : ''}
+    ${preso ? `<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>${u.location_name ? `Itens em manutenção de <b>${esc(u.location_name)}</b>.` : 'Seu usuário não está ligado a um local. Peça ao gestor para escolher o local no seu cadastro.'}</span></div>`
+      : Roles.restritoALocais(u) ? '<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>Itens em manutenção dos locais que você atende.</span></div>' : ''}
     <div class="ro-barra">
       <div class="seg" role="group" aria-label="Quais"><button type="button" data-sit="abertas">Em andamento</button><button type="button" data-sit="todas">Todas</button></div>
       <button type="button" class="btn btn-warning btn-sm ms-auto" id="mt-pedir"><i class="bi bi-tools"></i> Pedir manutenção</button>

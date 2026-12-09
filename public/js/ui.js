@@ -202,8 +202,19 @@ const Roles = {
   canSeeInventory: (u) => Roles.can(u, 'inventory.view'),
   canManageUsers: (u) => Roles.can(u, 'users.manage'),
   canManageLocations: (u) => Roles.can(u, 'locations.manage'),
-  // perfil Usuário: vê inventário, estoque e manutenções só do local do seu cadastro (o gestor vê todos)
-  presoAoLocal: (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2,
+  // perfil Usuário: vê inventário, estoque e manutenções só dos locais que atende (o gestor vê todos).
+  //   (09/12/2026) "Locais que atende" no cadastro: só o do cadastro (padrão), alguns locais ou todos os da empresa.
+  //   locaisPermitidos: null = sem limite de local; lista = os ids (texto) dos locais que a pessoa atende.
+  locaisPermitidos(u) {
+    if (!u || u.role !== 'client' || Number(u.client_level) === 2) return null;
+    if (u.locais_alcance === 'todos') return null;
+    const ids = [u.location_id, ...(u.locais_alcance === 'lista' ? (u.extra_location_ids || []) : [])].map((x) => String(x || '')).filter((x) => x && x !== '0');
+    return [...new Set(ids)];
+  },
+  // preso a um local só (a tela mostra "Seu local" e esconde os filtros de local)
+  presoAoLocal: (u) => { const l = Roles.locaisPermitidos(u); return l !== null && l.length <= 1; },
+  // limitado a alguns locais (um ou vários)
+  restritoALocais: (u) => Roles.locaisPermitidos(u) !== null,
   label(u) {
     if (!u) return '';
     if (u.role === 'client') return LABELS.clientLevel[u.client_level] || 'Usuário';

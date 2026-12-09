@@ -5468,3 +5468,16 @@ span.pd-cot-abrir { display: block; }
    para Operacao prejudicada (amarelo) e Parada iminente (laranja) passarem de 4,5:1. */
 [data-bs-theme="dark"] .kurg { color: color-mix(in srgb, var(--u) 45%, #fff); background: color-mix(in srgb, var(--u) 24%, var(--card)); }
 [data-bs-theme="dark"] .cal-li-urg { color: color-mix(in srgb, var(--u) 45%, #fff); }
+
+/* Cadastro de usuário (09/12/2026): "Locais que atende" */
+.alc-ops { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 575px) { .alc-ops { grid-template-columns: 1fr; } }
+.alc-op { display: flex; align-items: flex-start; gap: 7px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: .85rem; line-height: 1.25; }
+.alc-op:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.alc-op input { margin-top: 2px; accent-color: var(--primary); }
+.alc-op small { display: block; color: var(--muted); font-size: .76rem; }
+.alc-lista { margin-top: 6px; max-height: 190px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
+@media (max-width: 575px) { .alc-lista { grid-template-columns: 1fr; } }
+.alc-loc { display: flex; align-items: center; gap: 6px; font-size: .84rem; padding: 2px 0; cursor: pointer; }
+.alc-loc input { accent-color: var(--primary); }
+.alc-loc small { color: var(--muted); }

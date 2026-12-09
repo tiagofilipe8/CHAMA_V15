@@ -40,6 +40,24 @@ async function checkLocation(locationId, entityId) {
   return null;
 }
 
+// (09/12/2026) "Locais que atende" (só perfil Usuário): 'um' = só o do cadastro, 'lista' = o do cadastro + os marcados,
+//   'todos' = a empresa toda. Os marcados precisam ser locais ativos da empresa da pessoa. Outros perfis voltam para 'um'.
+const ALCANCES = ['um', 'lista', 'todos'];
+async function salvarAlcance(userId, ehUsuario, alcance, ids, entityId, mainLocationId) {
+  let a = ehUsuario && ALCANCES.includes(alcance) ? alcance : 'um';
+  let lista = [];
+  if (a === 'lista') {
+    const pedidos = [...new Set((ids || []).map(String).filter((x) => /^\d+$/.test(x) && x !== String(mainLocationId || '')))];
+    if (pedidos.length) {
+      lista = (await query('SELECT id FROM locations WHERE id = ANY($1::bigint[]) AND entity_id = $2 AND active', [pedidos, entityId])).rows.map((r) => r.id);
+    }
+    if (!lista.length) a = 'um'; // "Alguns locais" sem nenhum marcado é o mesmo que só o do cadastro
+  }
+  await query('UPDATE users SET locais_alcance = $2 WHERE id = $1', [userId, a]);
+  await query('DELETE FROM user_locations WHERE user_id = $1', [userId]);
+  for (const l of lista) await query('INSERT INTO user_locations (user_id, location_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, l]);
+}
+
 async function saveExtraEntities(userId, ids, mainEntityId) {
   await query('DELETE FROM user_entities WHERE user_id = $1', [userId]);
   const clean = [...new Set((ids || []).map(String).filter((x) => /^\d+$/.test(x) && x !== String(mainEntityId || '')))];
@@ -94,7 +112,7 @@ router.post('/', async (req, res) => {
   if (!canManageUsers(user)) return res.status(403).json({ error: 'Apenas administradores e gestores podem criar usuários.' });
   const {
     username, password, name, email, phone, role, client_level, entity_id, active,
-    location_id, extra_entity_ids,
+    location_id, extra_entity_ids, locais_alcance, extra_location_ids,
   } = req.body || {};
 
   if (scopedToEntity(user)) {
@@ -148,6 +166,9 @@ router.post('/', async (req, res) => {
     if (isMaster(user) && r === 'client' && level === 2 && Array.isArray(extra_entity_ids)) {
       await saveExtraEntities(newId, extra_entity_ids, finalEntityId);
     }
+    if (locais_alcance !== undefined) {
+      await salvarAlcance(newId, r === 'client' && level === 1, String(locais_alcance), extra_location_ids, finalEntityId, finalLocationId);
+    }
     const full = await query(`${USER_SELECT} WHERE u.id = $1`, [newId]);
     res.status(201).json({ user: publicUser(full.rows[0]) });
   } catch (err) {
@@ -169,6 +190,7 @@ router.patch('/:id', async (req, res) => {
   }
   const {
     name, email, phone, role, client_level, entity_id, active, password, location_id, extra_entity_ids,
+    locais_alcance, extra_location_ids,
   } = req.body || {};
   if (role !== undefined) {
     if (!ROLES.includes(String(role))) return res.status(422).json({ error: 'Perfil inválido.' });
@@ -219,7 +241,7 @@ router.patch('/:id', async (req, res) => {
   if (active !== undefined) add('active = ?', !!active);
   if (password) add('password_hash = ?', await bcrypt.hash(String(password), 10));
 
-  if (!fields.length && extra_entity_ids === undefined) return res.status(422).json({ error: 'Nenhum campo para atualizar.' });
+  if (!fields.length && extra_entity_ids === undefined && locais_alcance === undefined) return res.status(422).json({ error: 'Nenhum campo para atualizar.' });
   try {
     if (fields.length) {
       const { rows } = await query(`UPDATE users SET ${fields.join(', ')} WHERE id = $1 RETURNING id`, params);
@@ -231,6 +253,16 @@ router.patch('/:id', async (req, res) => {
       await saveExtraEntities(id, keep ? extra_entity_ids : [], newEntity);
     } else if (daOrcim) {
       await saveExtraEntities(id, [], null);
+    }
+    // "Locais que atende": salva o que veio; se a pessoa deixou de ser Usuário ou trocou de empresa, volta para só o do cadastro
+    {
+      const finalLevel = client_level !== undefined ? (parseInt(client_level, 10) === 2 ? 2 : 1) : t.client_level;
+      const ehUsuario = newRole === 'client' && Number(finalLevel) === 1;
+      const trocouEmpresa = String(newEntity || '') !== String(t.entity_id || '');
+      const finalLoc = location_id !== undefined ? (location_id || null) : (trocouEmpresa ? null : t.location_id);
+      if (locais_alcance !== undefined || !ehUsuario || trocouEmpresa) {
+        await salvarAlcance(id, ehUsuario, locais_alcance !== undefined ? String(locais_alcance) : 'um', extra_location_ids, newEntity, finalLoc);
+      }
     }
     const full = await query(`${USER_SELECT} WHERE u.id = $1`, [id]);
     res.json({ user: publicUser(full.rows[0]) });

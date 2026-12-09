@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, withTransaction } = require('../db');
-const { requireAuth, has, isMaster, entityIdsOf, canAccessEntity, localFixo } = require('../middleware/auth');
+const { requireAuth, has, isMaster, entityIdsOf, canAccessEntity, locaisPermitidos } = require('../middleware/auth');
 const notify = require('../services/notify');
 
 // ---------------------------------------------------------------------
@@ -30,8 +30,8 @@ function escopo(u, params) {
   let sql = '';
   const ents = entityIdsOf(u);
   if (ents !== null) { params.push(ents); sql += ` AND m.entity_id::text = ANY($${params.length}::text[])`; }
-  const fixo = localFixo(u);
-  if (fixo !== null) { params.push(fixo); sql += ` AND m.location_id = $${params.length}`; }
+  const locais = locaisPermitidos(u);
+  if (locais !== null) { params.push(locais); sql += ` AND m.location_id = ANY($${params.length}::bigint[])`; }
   return sql;
 }
 
@@ -82,8 +82,8 @@ router.post('/', async (req, res) => {
   const a = (await query('SELECT id, name, asset_tag, status, entity_id, location_id, responsible_user_id FROM assets WHERE id = $1', [b.asset_id])).rows[0];
   if (!a || a.entity_id === null) return res.status(404).json({ error: 'Item não encontrado.' });
   if (!canAccessEntity(user, a.entity_id)) return res.status(403).json({ error: 'Esse item não é da sua empresa.' });
-  const fixo = localFixo(user);
-  if (fixo !== null && String(a.location_id || '') !== String(fixo) && String(a.responsible_user_id || '') !== String(user.id)) return res.status(403).json({ error: 'Você só pede manutenção de itens do seu local ou que estão com você.' });
+  const locais = locaisPermitidos(user);
+  if (locais !== null && !locais.includes(Number(a.location_id)) && String(a.responsible_user_id || '') !== String(user.id)) return res.status(403).json({ error: 'Você só pede manutenção de itens dos locais que atende ou que estão com você.' });
   if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse item não está no local (descartado, extraviado ou ainda não chegou).' });
   const aberta = (await query(`SELECT id FROM manutencoes WHERE asset_id = $1 AND status NOT IN ('devolvida','sem_conserto','cancelada')`, [a.id])).rows[0];
   if (aberta) return res.status(409).json({ error: 'Esse item já está em manutenção.', manutencao_id: aberta.id });

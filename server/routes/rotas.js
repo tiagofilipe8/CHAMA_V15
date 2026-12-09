@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, withTransaction, isPreview } = require('../db');
-const { requireAuth, has, isMaster, entityIdsOf } = require('../middleware/auth');
+const { requireAuth, has, isMaster, entityIdsOf, locaisPermitidos } = require('../middleware/auth');
 const notify = require('../services/notify');
 const crypto = require('crypto');
 
@@ -88,7 +88,7 @@ router.get('/', async (req, res) => {
     `SELECT ${CAMPOS}${equipe ? CONTAS : ''} ${JUNTA}
      WHERE p.data BETWEEN $1 AND $2 ${filtro}
      ORDER BY p.data, p.id`, params);
-  res.json({ de, ate, hoje, pode_agendar: podeAgendar(req.user), meu_id: req.user.id, meu_local: req.user.location_id || null, rotas: rows });
+  res.json({ de, ate, hoje, pode_agendar: podeAgendar(req.user), meu_id: req.user.id, meu_local: req.user.location_id || null, meus_locais: locaisPermitidos(req.user), rotas: rows });
 });
 
 // Quantas rotas de hoje ainda não foram concluídas (contador do menu)

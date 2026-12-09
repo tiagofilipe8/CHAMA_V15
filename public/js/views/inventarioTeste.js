@@ -23,6 +23,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   const AVISO_ORG = '<div class="aviso-org mt-2"><i class="bi bi-info-circle"></i> O inventário dos dois lados muda na hora. Para manter tudo organizado, só confirme se o item já foi (ou vai ser) levado e avise o responsável.</div>';
   const podeRetirar = can('stock.withdraw');
   const doLocal = Roles.presoAoLocal(user);
+  // (09/12/2026) quem atende alguns locais (ou um só) vê só os seus, sem a aba Pessoas
+  const permitidos = Roles.locaisPermitidos(user);
+  const restrito = permitidos !== null;
   const veOrcim = podeMexer && (Roles.isMaster(user) || can('ticket.view_all'));
   // Estoque da ORCIM: é o primeiro "local" da lista da esquerda (prefs.sel = { tipo: 'orcim' }); o endereço antigo
   //   (#/inventario-teste/orcim) abre o Inventário com ele escolhido. Com um local escolhido, o botão ORCIM do
@@ -85,13 +88,13 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     <div class="ig-corpo">
       <aside class="ig-lado" id="ig-lado">
         <section class="ig-painel ig-lista-unica">
-          ${doLocal ? '<div class="ig-tit"><i class="bi bi-geo-alt"></i> Seu local</div>' : `<div class="ig-lado-abas" role="tablist" aria-label="Escolher por local ou por pessoa">
+          ${restrito ? `<div class="ig-tit"><i class="bi bi-geo-alt"></i> ${doLocal ? 'Seu local' : 'Seus locais'}</div>` : `<div class="ig-lado-abas" role="tablist" aria-label="Escolher por local ou por pessoa">
             <button type="button" role="tab" id="ig-aba-locais" data-lado-aba="locais" aria-controls="ig-locais"><i class="bi bi-geo-alt"></i> Locais</button>
             <button type="button" role="tab" id="ig-aba-pessoas" data-lado-aba="pessoas" aria-controls="ig-pessoas"><i class="bi bi-people"></i> Pessoas</button></div>
           <div class="ig-lista-busca" data-busca="emp"><input class="form-control form-control-sm" id="ig-lq" placeholder="Buscar local, empresa ou cidade" aria-label="Buscar local, empresa ou cidade"></div>
           <div class="ig-lista-busca" data-busca="pes" hidden><input class="form-control form-control-sm" id="ig-pq" placeholder="Buscar pessoa" aria-label="Buscar pessoa"></div>`}
           <div class="ig-lista" id="ig-locais" role="tabpanel" aria-labelledby="ig-aba-locais">${spinner()}</div>
-          ${doLocal ? '' : '<div class="ig-lista" id="ig-pessoas" role="tabpanel" aria-labelledby="ig-aba-pessoas" hidden></div>'}
+          ${restrito ? '' : '<div class="ig-lista" id="ig-pessoas" role="tabpanel" aria-labelledby="ig-aba-pessoas" hidden></div>'}
         </section>
       </aside>
       <div class="ig-main">
@@ -123,9 +126,9 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   el.querySelector('.ig-filtros > .ig-tit').addEventListener('click', () => el.querySelector('.ig-filtros').classList.toggle('aberto'));
   const tip = el.querySelector('#ig-tip');
   // Locais ou Pessoas: a aba que a pessoa abriu; se nunca escolheu, a do que está selecionado
-  const abaLado = () => (doLocal ? 'locais' : prefs.ladoAba || (prefs.sel?.tipo === 'pessoa' ? 'pessoas' : 'locais'));
+  const abaLado = () => (restrito ? 'locais' : prefs.ladoAba || (prefs.sel?.tipo === 'pessoa' ? 'pessoas' : 'locais'));
   function pintarAbaLado() {
-    if (doLocal) return;
+    if (restrito) return;
     const a = abaLado();
     el.querySelectorAll('[data-lado-aba]').forEach((b) => { const on = b.dataset.ladoAba === a; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     el.querySelector('#ig-locais').hidden = a !== 'locais';
@@ -159,7 +162,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   selEnt.innerHTML = '<option value="">Todas as empresas</option>' + ents.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
   if (user.role === 'client') { prefs.ent = String(user.entity_id || ''); selEnt.disabled = true; }
   selEnt.value = prefs.ent || '';
-  if (doLocal) locs = locs.filter((l) => String(l.id) === String(user.location_id));
+  if (restrito) locs = locs.filter((l) => permitidos.includes(String(l.id)));
   const locPorId = new Map(locs.map((l) => [String(l.id), l]));
   const entNome = (id) => (ents.find((e) => String(e.id) === String(id)) || {}).name || '';
   const principal = (n) => (/beija/i.test(n || '') ? 0 : 1);
@@ -188,7 +191,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     : total === 1 || (prefs.sel?.tipo === 'local' && String((locPorId.get(String(prefs.sel.id)) || {}).entity_id) === String(eid)));
   const pesAberta = (eid) => (prefs.pesAbertas[eid] !== undefined ? prefs.pesAbertas[eid] : eid === entFoco() || entsVisiveis().length === 1);
   async function carregarPessoas(todas = false) {
-    if (doLocal) return;
+    if (restrito) return;
     const faltam = entsVisiveis().filter((eid) => (todas || pesAberta(eid)) && !pessoasPorEnt.has(eid));
     await Promise.all(faltam.map(async (eid) => {
       try { pessoasPorEnt.set(eid, await API.get(`/inventory/pessoas?entity_id=${eid}`)); } catch { pessoasPorEnt.set(eid, []); }
@@ -246,7 +249,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   // itens da empresa sem local e sem pessoa: uma linha destacada no topo dos locais dela (para arrumar)
   function linhaSemLocal(eid, busca) {
     const n = ((cont.sem_local || []).find((x) => String(x.entity_id) === String(eid)) || {}).n || 0;
-    if (!n || doLocal || (busca && !'sem local nem pessoa'.includes(busca))) return '';
+    if (!n || restrito || (busca && !'sem local nem pessoa'.includes(busca))) return '';
     const sel = !prefs.q && prefs.sel?.tipo === 'semlocal' && String(prefs.sel.ent) === String(eid);
     return `<button type="button" class="ig-loc ig-loc-semlocal ${sel ? 'sel' : ''}" data-semlocal="${eid}" title="Itens desta empresa que não estão em nenhum local nem com ninguém: abra cada um e diga onde fica">
         <i class="bi bi-exclamation-triangle-fill"></i><span class="ig-loc-nome">Sem local nem pessoa<small>diga onde cada um fica</small></span><span class="ig-loc-n"><span>${n}</span></span></button>`;

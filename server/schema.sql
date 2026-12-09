@@ -1728,3 +1728,22 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('categoria_pc_autoatendimento');
   END IF;
 END $marco$;
+
+-- =====================================================================
+-- ALCANCE DE LOCAIS POR USUARIO (09/12/2026): quem tem o perfil Usuário fica, por padrão, no local do cadastro
+--   (pede entrega e vê inventário, estoque e manutenção só dele). Algumas pessoas rodam vários postos (supervisor,
+--   folguista, comprador): em Cadastros > Usuários, "Locais que atende" diz onde ela pode atuar, sem mudar o perfil.
+--   users.locais_alcance: 'um' (só o do cadastro, padrão) | 'lista' (o do cadastro + os de user_locations) | 'todos' (a empresa toda)
+-- =====================================================================
+ALTER TABLE users ADD COLUMN IF NOT EXISTS locais_alcance TEXT NOT NULL DEFAULT 'um';
+DO $alcance$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_locais_alcance_check') THEN
+    ALTER TABLE users ADD CONSTRAINT users_locais_alcance_check CHECK (locais_alcance IN ('um', 'lista', 'todos'));
+  END IF;
+END $alcance$;
+CREATE TABLE IF NOT EXISTS user_locations (
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    location_id BIGINT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, location_id)
+);

@@ -89,7 +89,8 @@ Views.adminUsers = async function adminUsers(el) {
             <td>${ehDaOrcim(u.role)
               ? '<span class="tag-onde tag-orcim ms-0"><i class="bi bi-boxes"></i>ORCIM</span>'
               : `<span class="tag-onde tag-empresa ms-0"><i class="bi bi-building"></i>${esc(u.entity_name || 'sem empresa')}</span>${(u.extra_entity_ids || []).length ? `<br><small class="text-muted">+${u.extra_entity_ids.length} empresa(s)</small>` : ''}`}</td>
-            <td>${ehDaOrcim(u.role) ? '<span class="text-muted">—</span>' : esc(u.location_name || '—')}</td>
+            <td>${ehDaOrcim(u.role) ? '<span class="text-muted">—</span>' : esc(u.location_name || '—')}${u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'todos' ? '<br><span class="tg tg-blue" title="Atende todos os locais da empresa"><i class="bi bi-geo"></i> todos os locais</span>'
+              : u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'lista' && (u.extra_location_ids || []).length ? `<br><span class="tg tg-blue" title="Atende outros locais além do cadastro"><i class="bi bi-geo"></i> +${u.extra_location_ids.length} ${u.extra_location_ids.length === 1 ? 'local' : 'locais'}</span>` : ''}</td>
             <td>${esc(u.email || '')}<br><small class="text-muted">${esc(u.phone || '')}</small></td>
             <td>${u.active ? '<span class="tg tg-green">Ativo</span>' : '<span class="tg tg-gray">Inativo</span>'}</td>
             <td class="text-end">
@@ -212,10 +213,20 @@ Views.adminUsers = async function adminUsers(el) {
         <div class="row f-so-empresa">
           <div class="col-md-6 mb-2"><label class="form-label small">Localização (posto)</label>
             <select class="form-select" id="f-location"><option value="">—</option></select>
-            <div class="form-text">O usuário vê e pega itens só do Estoque de T.I. deste local.</div></div>
+            <div class="form-text">O local principal: vem marcado ao abrir chamado.</div></div>
           <div class="col-md-6 mb-2 multi-empresa" id="f-extra-box" style="display:none"><label class="form-label small">Outras empresas que o gestor acompanha</label>
             <select class="form-select" id="f-extra" multiple size="4"></select>
             <div class="form-text">Segure Ctrl para escolher mais de uma.</div></div>
+        </div>
+        <div class="mb-2 f-so-empresa" id="f-alcance-box">
+          <label class="form-label small mb-1">Locais que atende</label>
+          <div class="alc-ops" role="radiogroup" aria-label="Locais que atende">
+            <label class="alc-op"><input type="radio" name="f-alcance" value="um"><span><b>Só o local do cadastro</b><small>o padrão</small></span></label>
+            <label class="alc-op"><input type="radio" name="f-alcance" value="lista"><span><b>Alguns locais</b><small>marque abaixo</small></span></label>
+            <label class="alc-op"><input type="radio" name="f-alcance" value="todos"><span><b>Todos os locais</b><small>da empresa</small></span></label>
+          </div>
+          <div class="alc-lista" id="f-alc-lista" hidden></div>
+          <div class="form-text">Para quem roda vários postos: pede entrega e vê o inventário, o estoque e a manutenção desses locais. O perfil continua o mesmo.</div>
         </div>
         <div class="mb-2">
           <label class="form-label small">${u ? 'Nova senha (deixe em branco para manter)' : 'Senha *'}</label>
@@ -258,6 +269,23 @@ Views.adminUsers = async function adminUsers(el) {
     const profSel = m.querySelector('#f-profile');
     const locSel = m.querySelector('#f-location');
     const extraSel = m.querySelector('#f-extra');
+    // (09/12/2026) "Locais que atende" (só para o perfil Usuário): só o do cadastro, alguns ou todos os da empresa
+    const alcLista = m.querySelector('#f-alc-lista');
+    let locsCache = [];
+    let alcPrimeira = true;
+    const alcValor = () => (m.querySelector('input[name="f-alcance"]:checked') || {}).value || 'um';
+    function pintarAlcance() {
+      alcLista.hidden = alcValor() !== 'lista';
+      const marcados = new Set([...alcLista.querySelectorAll('input:checked:not(:disabled)')].map((i) => i.value)
+        .concat(alcPrimeira ? ((u && u.extra_location_ids) || []).map(String) : []));
+      alcPrimeira = false;
+      const principal = String(locSel.value || '');
+      alcLista.innerHTML = locsCache.length
+        ? locsCache.map((l) => { const p = String(l.id) === principal; return `<label class="alc-loc"><input type="checkbox" value="${l.id}" ${p || marcados.has(String(l.id)) ? 'checked' : ''} ${p ? 'disabled' : ''}><span>${esc(l.name)}${p ? ' <small>(do cadastro)</small>' : ''}</span></label>`; }).join('')
+        : '<small class="text-muted">Escolha a empresa para ver os locais.</small>';
+    }
+    m.querySelectorAll('input[name="f-alcance"]').forEach((r) => { r.checked = r.value === ((u && u.locais_alcance) || 'um'); r.addEventListener('change', pintarAlcance); });
+    locSel.addEventListener('change', pintarAlcance);
     const loadLocs = async () => {
       const entId = entSel.value || (isMgrModal ? _u.entity_id : '');
       if (!entId) { locSel.innerHTML = '<option value="">— escolha a empresa —</option>'; return; }
@@ -265,13 +293,16 @@ Views.adminUsers = async function adminUsers(el) {
         const locs = await API.get(`/locations?entity_id=${entId}&active=true`);
         locSel.innerHTML = '<option value="">— nenhuma —</option>' + locs.map((l) =>
           `<option value="${l.id}" ${u && String(u.location_id) === String(l.id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
-      } catch { locSel.innerHTML = '<option value="">—</option>'; }
+        locsCache = locs;
+      } catch { locSel.innerHTML = '<option value="">—</option>'; locsCache = []; }
+      pintarAlcance();
     };
     const onProfile = () => {
       const v = profSel.value;
       const p = ALL_PROFILES.find((x) => x.value === v);
       m.querySelector('#f-profile-help').textContent = p ? p.help : '';
       m.querySelector('#f-extra-box').style.display = v === 'client:2' && Roles.isMaster(_u) ? '' : 'none';
+      m.querySelector('#f-alcance-box').hidden = !(lado === 'empresa' && v === 'client:1');
     };
     // ORCIM: perfis da equipe, sem empresa nem local. Empresa: Gestor ou Usuário, com empresa e local.
     const onLado = () => {
@@ -328,6 +359,11 @@ Views.adminUsers = async function adminUsers(el) {
       if (lado === 'empresa' && !body.entity_id) { toast('Escolha a empresa da pessoa.', 'warning'); entSel.focus(); return; }
       if (Roles.isMaster(_u)) {
         body.extra_entity_ids = lado === 'empresa' && profVal === 'client:2' ? Array.from(extraSel.selectedOptions).map((o) => o.value) : [];
+      }
+      if (lado === 'empresa' && profVal === 'client:1') {
+        body.locais_alcance = alcValor();
+        body.extra_location_ids = body.locais_alcance === 'lista' ? [...alcLista.querySelectorAll('input:checked:not(:disabled)')].map((i) => i.value) : [];
+        if (body.locais_alcance === 'lista' && !body.extra_location_ids.length) { toast('Em "Alguns locais", marque pelo menos um local além do cadastro.', 'warning'); return; }
       }
       if (pass) body.password = pass;
       if (u) {

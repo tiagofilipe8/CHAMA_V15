@@ -142,6 +142,7 @@ Views.newTicket = async function newTicket(el) {
                   <button type="button" class="btn btn-sm btn-outline-primary" id="nt-where-edit"><i class="bi bi-pencil"></i> Alterar</button>
                 </div>
                 <div class="nt-local-nota d-none" id="nt-local-nota" role="note"><i class="bi bi-lock-fill"></i> Pedido de itens: a entrega é sempre no seu local.</div>
+                <div class="nt-local-nota d-none" id="nt-locais-nota" role="note"><i class="bi bi-geo-alt-fill"></i> Pedido de itens: a entrega é num dos locais que você atende.</div>
                 <div class="row g-2 mt-1" id="nt-where-box" style="display:none">
                   ${chooseEntity ? `
                   <div class="col-md-6"><label class="form-label small mb-0">Empresa</label>
@@ -349,10 +350,21 @@ Views.newTicket = async function newTicket(el) {
 
   // (03/12/2026) Quem é de um local (perfil Usuário com local no cadastro) só pede itens para entrega no próprio local;
   //   o gestor (sem local fixo) e a equipe da TI escolhem qualquer local. O servidor confere de novo.
-  const localDoPedido = () => (Roles.isClient(user) && !Roles.isManager(user) && !Roles.isMaster(user) && user.location_id ? String(user.location_id) : '');
+  //   (09/12/2026) Quem atende vários locais (cadastro) escolhe entre eles; os outros locais somem da lista no pedido.
+  const permitidosPedido = Roles.locaisPermitidos(user);
+  const localDoPedido = () => (permitidosPedido && permitidosPedido.length === 1 ? permitidosPedido[0] : '');
   function travarLocalDoPedido(on) {
     const fixo = localDoPedido();
     const sel = document.getElementById('nt-location');
+    const varios = !!(permitidosPedido && permitidosPedido.length > 1 && sel);
+    if (sel && permitidosPedido && permitidosPedido.length > 1) {
+      [...sel.options].forEach((o) => { if (o.value) { const fora = !permitidosPedido.includes(String(o.value)); o.disabled = on && fora; o.hidden = on && fora; } });
+      if (on && !permitidosPedido.includes(String(sel.value))) {
+        sel.value = permitidosPedido.includes(String(user.location_id)) ? String(user.location_id) : permitidosPedido[0];
+        sel.dispatchEvent(new Event('change'));
+      }
+    }
+    document.getElementById('nt-locais-nota').classList.toggle('d-none', !(on && varios));
     const travar = !!(on && fixo && sel && [...sel.options].some((o) => o.value === fixo));
     if (travar && sel.value !== fixo) { sel.value = fixo; sel.dispatchEvent(new Event('change')); }
     if (travar) document.getElementById('nt-where-box').style.display = 'none';

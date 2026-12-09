@@ -67,7 +67,7 @@ function buildNav(u) {
   //   Itens em manutenção, Estoque da ORCIM e Relatório de inventário) saíram do menu, mas continuam abrindo pelos links.
   const equip = [];
   // perfil Usuário: vê o inventário e as manutenções só do local do seu cadastro
-  const doLocal = Roles.presoAoLocal(u);
+  const doLocal = Roles.restritoALocais(u);
   if (can('inventory.view') || can('stock.withdraw')) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário da empresa' });

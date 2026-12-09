@@ -153,6 +153,8 @@ function publicUser(row) {
     location_id: row.location_id || null,
     location_name: row.location_name || null,
     extra_entity_ids: row.extra_entity_ids || [],
+    locais_alcance: row.locais_alcance || 'um',
+    extra_location_ids: row.extra_location_ids || [],
     permissions: isMaster(row) ? ALL_KEYS.slice() : aplicarFixas(roleKeyOf(row), row.permissions),
     preview: row.preview || null,
     active: row.active,
@@ -165,6 +167,8 @@ const USER_SELECT = `
          l.name AS location_name,
          COALESCE((SELECT array_agg(ue.entity_id ORDER BY ue.entity_id)
                    FROM user_entities ue WHERE ue.user_id = u.id), '{}') AS extra_entity_ids,
+         COALESCE((SELECT array_agg(ul.location_id ORDER BY ul.location_id)
+                   FROM user_locations ul WHERE ul.user_id = u.id), '{}') AS extra_location_ids,
          COALESCE((SELECT array_agg(rp.permission ORDER BY rp.permission) FROM role_permissions rp
                    WHERE rp.allowed AND rp.role_key = CASE WHEN u.role = 'client'
                          THEN (CASE WHEN u.client_level = 2 THEN 'manager' ELSE 'user' END)
@@ -281,11 +285,26 @@ async function canModifyTicket(user, ticket, mode = 'update') {
 // Usuário comum (perfil Usuário): vê equipamentos, estoque e manutenções só do local do seu cadastro.
 //   Devolve o id do local (0 = sem local no cadastro) ou null quando a pessoa vê todos os postos
 //   (gestor, técnico, moderador, admin).
-const localFixo = (u) => (isClient(u) && !isManager(u) && !isMaster(u) ? (Number(u.location_id) || 0) : null);
+// (09/12/2026) Locais que a pessoa atende. null = sem limite de local (equipe da TI, gestor, Administrador Mestre ou
+//   Usuário com "Todos os locais da empresa"; a empresa continua limitada por entityIdsOf/canAccessEntity).
+//   Lista = onde o Usuário pede entrega e vê inventário, estoque e manutenção: o local do cadastro e, com
+//   "Alguns locais", os marcados no cadastro. Lista vazia = Usuário sem local no cadastro (não vê nada de local).
+const locaisPermitidos = (u) => {
+  if (!(isClient(u) && !isManager(u) && !isMaster(u))) return null;
+  if (u.locais_alcance === 'todos') return null;
+  const ids = [u.location_id, ...(u.locais_alcance === 'lista' ? (u.extra_location_ids || []) : [])].map(Number).filter((n) => n > 0);
+  return [...new Set(ids)];
+};
+// o local está entre os que a pessoa atende?
+const atendeLocal = (u, locId) => { const l = locaisPermitidos(u); return l === null || l.includes(Number(locId)); };
+// compatibilidade: o primeiro local permitido (0 = nenhum; null = sem limite)
+const localFixo = (u) => { const l = locaisPermitidos(u); return l === null ? null : (l[0] || 0); };
 
 module.exports = {
   USER_SELECT,
   localFixo,
+  locaisPermitidos,
+  atendeLocal,
   isMaster,
   isLocalAdmin,
   isModerator,

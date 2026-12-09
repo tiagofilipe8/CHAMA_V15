@@ -386,7 +386,9 @@ Views.inventory = async function inventory(el) {
   const carregarLocais = async () => {
     let locs = [];
     try { locs = await API.get(`/locations?active=true${selEnt.value ? `&entity_id=${selEnt.value}` : ''}`); } catch { /* sem lista */ }
-    selLoc.innerHTML = '<option value="">Todos os locais</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+    const permitidos = Roles.locaisPermitidos(user); // (09/12/2026) quem atende vários locais vê só os seus
+    if (permitidos) locs = locs.filter((l) => permitidos.includes(String(l.id)));
+    selLoc.innerHTML = `<option value="">${permitidos ? 'Todos os seus locais' : 'Todos os locais'}</option>` + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
   };
   // #/inventory?local=ID (link do selo de local): já abre filtrado naquele posto
   const localPedido = (location.hash.match(/[?&]local=(\d+)/) || [])[1];

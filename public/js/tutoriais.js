@@ -486,6 +486,12 @@
     { alvo: '#u-body', titulo: 'Onde trabalha', texto: 'A coluna mostra <b>ORCIM</b> (a equipe de TI) ou o nome da empresa cliente de cada pessoa.' },
     { alvo: '#btn-new-user', titulo: 'Novo usuário', texto: 'Primeiro, onde a pessoa trabalha: <b>ORCIM</b> (Moderador ou Técnico, sem empresa) ou <b>Empresa cliente</b> (Gestor ou Usuário, com a empresa e o local). Depois, nome, usuário e senha.' },
   ]);
+  // (09/12/2026) Locais que atende: quem roda vários postos (supervisor, folguista, comprador) sem virar gestor
+  def('usu-locais', [
+    { ir: '#/admin/users', alvo: ['.u-edit', '#u-body'], titulo: 'Abrir o cadastro', texto: 'No lápis de quem roda vários postos (perfil <b>Usuário</b>), veja <b>Locais que atende</b>, logo abaixo do local.' },
+    { alvo: '#u-body', titulo: 'As três opções', texto: '<b>Só o local do cadastro</b> (o padrão), <b>Alguns locais</b> (marque quais) ou <b>Todos os locais</b> da empresa. Vale para o pedido de itens, o inventário, o estoque e a manutenção; o perfil continua o mesmo.' },
+    { alvo: '#u-body', titulo: 'Na lista', texto: 'Quem atende mais de um local aparece com a etiqueta <b>+N locais</b> ou <b>todos os locais</b> na coluna do local.' },
+  ]);
   def('usu-perfil', [
     { ir: '#/admin/users', alvo: ['.u-edit', '#u-body'], titulo: 'Mudar o perfil', texto: 'No lápis, escolha o perfil da pessoa.' },
     { ir: '#/admin/roles', alvo: '#pv-role', titulo: 'O que cada perfil faz', texto: 'Em <b>Perfis e permissões</b>, com a prévia de como cada perfil vê o sistema.' },

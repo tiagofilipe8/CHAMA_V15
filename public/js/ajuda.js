@@ -140,6 +140,7 @@ const Ajuda = (() => {
     '#/admin/users': [
       ['usu-cadastrar', 'Cadastrar uma pessoa', 'ORCIM ou empresa, o perfil, o local e o acesso.'],
       ['usu-perfil', 'Mudar o perfil de alguém', 'O que a pessoa pode ver e fazer.'],
+      ['usu-locais', 'Pessoa que atende vários locais', 'Supervisor, folguista ou comprador: onde pede entrega e vê o inventário.'],
     ],
     '#/admin/materials': [
       ['mat-cadastrar', 'Cadastrar um material', 'Equipamento, periférico ou consumível do catálogo, com foto ou ícone.'],

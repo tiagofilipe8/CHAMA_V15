@@ -13,7 +13,7 @@ const Jogo = (() => {
 
   // abas do modo jogo (cada uma só para quem pode ver a tela antiga correspondente)
   function abas(atual) {
-    const preso = Roles.presoAoLocal(u());
+    const preso = Roles.restritoALocais(u());
     const lista = [
       ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário da empresa', can('inventory.view') || can('stock.withdraw')],
       // o Estoque da ORCIM (o estoque da equipe): junto das outras, com cor de papelão
@@ -333,7 +333,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
         <button type="button" class="btn btn-sm ig-bt" id="jm-pedir"><i class="bi bi-tools"></i> Pedir manutenção</button>
       </div></section>
     <div class="ig-corpo">
-      <aside class="ig-lado"><section class="ig-painel"><div class="ig-tit"><i class="bi bi-geo-alt"></i> ${preso ? 'Seu local' : 'Locais'}</div><div class="ig-lista" id="jm-locais">${spinner()}</div></section></aside>
+      <aside class="ig-lado"><section class="ig-painel"><div class="ig-tit"><i class="bi bi-geo-alt"></i> ${preso ? 'Seu local' : Roles.restritoALocais(user) ? 'Seus locais' : 'Locais'}</div><div class="ig-lista" id="jm-locais">${spinner()}</div></section></aside>
       <div class="ig-main">
         <div class="ig-cab"><span class="ig-cab-tit">Oficina</span><span class="ig-cab-onde" id="jm-resumo"></span><span class="ig-cab-dica" id="jm-dica"></span></div>
         <div class="jg-quadro jg-quadro-6" id="jm-quadro"></div>
