@@ -5517,7 +5517,7 @@ span.pd-cot-abrir { display: block; }
 .nav-item.g-consulta.active i { color: #fff; }
 .tg-cyan { background: #cffafe; color: #155e75; }
 [data-bs-theme="dark"] .tg-cyan { background: rgba(34,211,238,.16); color: #67e8f9; }
-.ci-grid { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ci-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 991px) { .ci-grid { grid-template-columns: 1fr; } }
 .ci-tit { font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
 .ci-tit .bi { color: var(--primary); }
@@ -5597,3 +5597,40 @@ span.pd-cot-abrir { display: block; }
 .cs-como summary .bi { color: var(--primary); }
 .cs-como ul { margin: 8px 0 0; padding-left: 18px; font-size: .8rem; color: var(--muted); }
 .cs-como li { margin-bottom: 4px; }
+
+/* Teste de internet (09/12/2026): a conexão (Wi-Fi ou cabo; dados móveis não vale) */
+.ti-conexao { margin-bottom: 12px; }
+.ti-conexao:empty { display: none; }
+.ti-con-ok { display: flex; align-items: center; gap: 8px; font-size: .86rem; padding: 7px 10px; border-radius: 9px; background: rgba(16,150,100,.1); border: 1px solid rgba(16,150,100,.3); }
+.ti-con-ok .bi { color: #0b7a52; font-size: 1.05rem; }
+.ti-con-ok small { color: var(--muted); }
+.ti-con-aviso { display: flex; align-items: flex-start; gap: 8px; font-size: .86rem; padding: 9px 11px; border-radius: 9px; background: rgba(220,38,38,.09); border: 1px solid rgba(220,38,38,.35); color: #a61b1b; }
+.ti-con-aviso .bi { font-size: 1.15rem; margin-top: 1px; }
+.ti-con-perg { font-size: .86rem; }
+.ti-con-tit { display: block; font-weight: 600; margin-bottom: 6px; }
+.ti-con-ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ti-con-op { display: flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; }
+.ti-con-op:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.ti-con-op input { accent-color: var(--primary); }
+.ti-con-op .bi { color: var(--primary); }
+.ti-con-perg small { display: block; color: var(--muted); font-size: .76rem; margin-top: 5px; }
+[data-bs-theme="dark"] .ti-con-ok .bi { color: #6ee7b7; }
+[data-bs-theme="dark"] .ti-con-aviso { color: #fca5a5; }
+.ci-local-nota { display: block; color: var(--muted); font-size: .76rem; margin-top: 3px; }
+.ci-con { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.ci-con-wifi .bi, .ci-con-cabo .bi { color: var(--primary); }
+.ci-con-movel { color: #b42020; }
+[data-bs-theme="dark"] .ci-con-movel { color: #fca5a5; }
+.ci-tab tr.ci-descons td { opacity: .6; }
+.ci-tab tr.ci-descons td:nth-child(4) { opacity: 1; }
+.ci-tab th small { font-weight: 400; color: var(--muted); font-size: .7rem; }
+.ci-tab td, .ci-tab th { padding-left: .35rem; padding-right: .35rem; }
+/* histórico do Teste de internet no celular: cada teste vira um cartão (rótulo em cima de cada dado) */
+@media (max-width: 575px) {
+  .ci-hist .table-responsive { overflow: visible; }
+  .ci-tab thead { display: none; }
+  .ci-tab, .ci-tab tbody { display: block; width: 100%; }
+  .ci-tab tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; }
+  .ci-tab td { display: block; border: 0; padding: 0 !important; text-align: left !important; white-space: normal !important; }
+  .ci-tab td::before { content: attr(data-rot); display: block; font-size: .66rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); margin-bottom: 1px; }
+}

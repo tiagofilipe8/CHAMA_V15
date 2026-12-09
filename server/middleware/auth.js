@@ -298,6 +298,9 @@ const locaisPermitidos = (u) => {
 // o local está entre os que a pessoa atende?
 const atendeLocal = (u, locId) => { const l = locaisPermitidos(u); return l === null || l.includes(Number(locId)); };
 // compatibilidade: o primeiro local permitido (0 = nenhum; null = sem limite)
+// (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (a etiqueta "Local"
+//   em Cadastros > Usuários). Fica sempre no próprio local (ex.: o teste de internet é sempre do local dele).
+const ehUsuarioDoLocal = (u) => isClient(u) && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim();
 const localFixo = (u) => { const l = locaisPermitidos(u); return l === null ? null : (l[0] || 0); };
 
 module.exports = {
@@ -305,6 +308,7 @@ module.exports = {
   localFixo,
   locaisPermitidos,
   atendeLocal,
+  ehUsuarioDoLocal,
   isMaster,
   isLocalAdmin,
   isModerator,

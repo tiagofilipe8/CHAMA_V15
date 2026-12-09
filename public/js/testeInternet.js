@@ -14,6 +14,12 @@ const TesteInternet = (() => {
   const num = (n) => (n >= 100 ? String(Math.round(n)) : Number(n).toFixed(1).replace('.', ','));
   const mediana = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
   const aparelho = () => (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'celular' : 'computador');
+  // (09/12/2026) a conexão: só vale a rede do posto (Wi-Fi ou cabo). O celular Android diz qual é (navigator.connection);
+  //   nos dados móveis (4G/5G) o teste não começa. No computador e no iPhone o navegador não diz: a pessoa marca
+  //   (fica lembrado neste aparelho). Vai para o histórico como "detectado" ou "informado".
+  const rede = () => navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+  const tipoDetectado = () => { const t = (rede() || {}).type; return t === 'wifi' ? 'wifi' : t === 'ethernet' ? 'cabo' : t === 'cellular' ? 'movel' : ''; };
+  const CONEXAO = { wifi: ['bi-wifi', 'Wi-Fi do posto', 'Wi-Fi'], cabo: ['bi-ethernet', 'Cabo de rede', 'Cabo'], movel: ['bi-reception-4', 'Dados móveis (4G/5G)', 'Dados móveis'] };
 
   // resposta: 8 pedidos vazios seguidos; o primeiro abre a conexão e não conta; desconta o tempo do servidor
   async function medirResposta(t, aoAndar) {
@@ -43,14 +49,29 @@ const TesteInternet = (() => {
     });
   }
 
+  // (09/12/2026) depois de muitos testes seguidos na mesma internet, a Cloudflare recusa por um tempo os pedaços grandes
+  //   (429 "muitos pedidos", que o navegador vê como falha de rede). Então, se um pedaço é recusado, os envios passam
+  //   para o tamanho seguinte, menor; o teste só para se nem o menor passar.
+  const TAMANHOS_DOWN = [25e6, 10e6, 2e6, 5e5];
+  const TAMANHOS_UP = [4e6, 1e6, 25e4];
+
   // download: 4 downloads ao mesmo tempo, repetindo, até o tempo acabar
   async function medirDown(t, aoAndar) {
     const ctl = new AbortController(); t.fases.push(ctl);
-    let bytes = 0; let erro = null;
+    let bytes = 0; let erro = null; let nivel = 0;
     const fluxo = async () => {
       while (!ctl.signal.aborted) {
-        const r = await fetch(`${CF}/__down?bytes=25000000&measId=${id()}`, { cache: 'no-store', signal: ctl.signal });
-        if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+        const n = nivel;
+        let r;
+        try {
+          r = await fetch(`${CF}/__down?bytes=${TAMANHOS_DOWN[n]}&measId=${id()}`, { cache: 'no-store', signal: ctl.signal });
+          if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+        } catch (e) {
+          if (ctl.signal.aborted) return;
+          if (n + 1 >= TAMANHOS_DOWN.length) throw e; // nem o menor pedaço passou
+          if (nivel === n) nivel = n + 1; // desce um tamanho (vale para os 4 downloads)
+          continue;
+        }
         const rd = r.body.getReader();
         for (;;) {
           const { done, value } = await rd.read();
@@ -69,21 +90,30 @@ const TesteInternet = (() => {
   // upload: 3 envios ao mesmo tempo (o navegador conta o que já saiu), repetindo, até o tempo acabar
   async function medirUp(t, aoAndar) {
     const ctl = new AbortController(); t.fases.push(ctl);
-    let bytes = 0; let erro = null;
-    const pedaco = new Blob([new Uint8Array(4e6)]);
+    let bytes = 0; let erro = null; let nivel = 0;
+    const pedacos = TAMANHOS_UP.map((n) => new Blob([new Uint8Array(n)]));
     const abertos = new Set();
     ctl.signal.addEventListener('abort', () => abertos.forEach((x) => x.abort()));
-    const enviar = () => new Promise((ok, falha) => {
+    const enviar = (n) => new Promise((ok, falha) => {
       const x = new XMLHttpRequest(); let antes = 0;
       abertos.add(x);
       x.open('POST', `${CF}/__up?measId=${id()}`);
       x.upload.onprogress = (e) => { bytes += e.loaded - antes; antes = e.loaded; if (bytes > LIMITE_UP) ctl.abort(); };
-      x.onload = () => { abertos.delete(x); ok(); };
+      x.onload = () => { abertos.delete(x); if (x.status >= 400) falha(new Error(`HTTP ${x.status}`)); else ok(); };
       x.onabort = () => { abertos.delete(x); ok(); };
       x.onerror = () => { abertos.delete(x); falha(new Error('rede')); };
-      x.send(pedaco);
+      x.send(pedacos[n]);
     });
-    const fluxo = async () => { while (!ctl.signal.aborted) await enviar(); };
+    const fluxo = async () => {
+      while (!ctl.signal.aborted) {
+        const n = nivel;
+        try { await enviar(n); } catch (e) {
+          if (ctl.signal.aborted) return;
+          if (n + 1 >= TAMANHOS_UP.length) throw e; // nem o menor pedaço passou
+          if (nivel === n) nivel = n + 1; // desce um tamanho (vale para os 3 envios)
+        }
+      }
+    };
     for (let i = 0; i < 3; i += 1) fluxo().catch((e) => { if (!ctl.signal.aborted) { erro = e; } });
     const mbps = await janela(ctl, () => bytes, aoAndar);
     if (!bytes) throw erro || new Error('sem resposta');
@@ -101,7 +131,7 @@ const TesteInternet = (() => {
   const textoDoResultado = (r) => {
     const d = new Date();
     const quando = `${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-    return `Teste de internet em ${quando}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${veredito(r)[2]}`;
+    return `Teste de internet em ${quando}${r.conexao ? ` (${CONEXAO[r.conexao][1]})` : ''}: download ${num(r.down)} Mbps, upload ${num(r.up)} Mbps, resposta ${Math.round(r.ping)} ms. ${r.conexao === 'movel' ? 'Feito nos dados móveis: não vale para a internet do posto.' : veredito(r)[2]}`;
   };
 
   async function copiar(texto) {
@@ -117,6 +147,7 @@ const TesteInternet = (() => {
   // as partes da tela (a mesma na janela e no menu)
   const corpoHtml = () => `
     <p class="ti-intro">Mede a internet <b>deste aparelho</b>, agora, no lugar onde você está. Leva uns 20 segundos.</p>
+    <div class="ti-conexao" data-ti="conexao"></div>
     <div class="ti-medidas">
       <div class="ti-med" data-ti="ping"><span class="ti-rot"><i class="bi bi-reply"></i> Resposta</span><b class="ti-num">—</b><small>ms</small></div>
       <div class="ti-med" data-ti="down"><span class="ti-rot"><i class="bi bi-arrow-down"></i> Download</span><b class="ti-num">—</b><small>Mbps</small></div>
@@ -139,8 +170,35 @@ const TesteInternet = (() => {
     const barra = (p) => { $('barra').style.width = `${Math.round(p * 100)}%`; };
     const mostrar = (k, v, ativo) => { const el = $(k); el.querySelector('.ti-num').textContent = v; el.classList.toggle('ativo', !!ativo); };
     let ultimo = null; let atual = null;
+    const uid = Math.random().toString(36).slice(2, 7);
+    let escolhida = '';
+    try { escolhida = localStorage.getItem('ti_conexao') || ''; } catch { /* sem armazenamento */ }
+    if (!['wifi', 'cabo'].includes(escolhida)) escolhida = '';
+    const conexaoAgora = () => { const d = tipoDetectado(); return d ? { conexao: d, como: 'detectado' } : escolhida ? { conexao: escolhida, como: 'informado' } : null; };
+    function pintarConexao() {
+      const box = $('conexao'); const d = tipoDetectado(); const bt = $('comecar');
+      if (d === 'movel') {
+        box.innerHTML = `<div class="ti-con-aviso" role="alert"><i class="bi bi-reception-4"></i><span><b>Você está nos dados móveis (4G/5G).</b> Esse teste não vale: ligue o Wi-Fi do posto ou faça no computador do posto.</span></div>`;
+      } else if (d) {
+        box.innerHTML = `<div class="ti-con-ok"><i class="bi ${CONEXAO[d][0]}"></i><span>Conectado no <b>${CONEXAO[d][1]}</b> <small>(o aparelho informou)</small></span></div>`;
+      } else {
+        box.innerHTML = `<div class="ti-con-perg"><span class="ti-con-tit">Como este aparelho está ligado à internet?</span>
+          <div class="ti-con-ops" role="radiogroup" aria-label="Como este aparelho está ligado à internet">
+            ${['wifi', 'cabo'].map((k) => `<label class="ti-con-op"><input type="radio" name="ti-con-${uid}" value="${k}" ${escolhida === k ? 'checked' : ''}><i class="bi ${CONEXAO[k][0]}"></i><span>${CONEXAO[k][1]}</span></label>`).join('')}
+          </div>
+          <small>No 4G/5G do celular o teste não vale: tem que ser a rede do posto.</small></div>`;
+        box.querySelectorAll('input').forEach((i) => i.addEventListener('change', () => {
+          escolhida = i.value;
+          try { localStorage.setItem('ti_conexao', escolhida); } catch { /* sem armazenamento */ }
+          pintarConexao();
+        }));
+      }
+      if (!atual) bt.disabled = !conexaoAgora() || d === 'movel';
+    }
 
     async function rodar() {
+      const con0 = conexaoAgora();
+      if (!con0 || con0.conexao === 'movel') { pintarConexao(); return; }
       const t = { cancelado: false, ctl: new AbortController(), fases: [] };
       atual = t; ultimo = null;
       const bt = $('comecar');
@@ -162,24 +220,30 @@ const TesteInternet = (() => {
         if (t.cancelado) return;
         mostrar('up', num(up));
         barra(1);
-        ultimo = { ping, down, up };
+        // a conexão no fim: se o aparelho passou para os dados móveis no meio, o teste não conta
+        const movelNoFim = tipoDetectado() === 'movel';
+        const con = movelNoFim ? { conexao: 'movel', como: 'detectado' } : (conexaoAgora() || con0);
+        ultimo = { ping, down, up, conexao: con.conexao };
         const [cls, ic, frase, nivel] = veredito(ultimo);
         const v = $('veredito');
-        v.className = `ti-veredito ${cls}`;
-        v.innerHTML = `<i class="bi ${ic}"></i><span>${frase}</span>`;
+        v.className = `ti-veredito ${movelNoFim ? 'media' : cls}`;
+        v.innerHTML = movelNoFim
+          ? '<i class="bi bi-reception-4"></i><span>O aparelho passou para os dados móveis no meio do teste: este resultado não conta (fica no histórico como desconsiderado).</span>'
+          : `<i class="bi ${ic}"></i><span>${frase}</span>`;
         $('copiar').classList.remove('d-none');
         $('chamado').classList.toggle('d-none', !opts.noChamado);
         // grava no histórico (com a data, o local e quem fez)
         const loc = opts.localDoTeste ? opts.localDoTeste() : null;
         let gravou = false;
         try {
-          await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: opts.origem || 'menu', location_id: loc || null });
+          await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: opts.origem || 'menu', location_id: loc || null, conexao: con.conexao, conexao_como: con.como });
           gravou = true;
         } catch { /* sem gravar */ }
         const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        status(`${gravou ? `Pronto: gravado no histórico às ${hora}.` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
+        status(`${gravou ? `Pronto: gravado no histórico às ${hora} (${CONEXAO[con.conexao][2]}).` : 'Pronto, mas não deu para gravar no histórico.'} ${opts.noChamado && !movelNoFim ? 'Coloque o resultado no chamado: ajuda a TI.' : ''}`);
         if (gravou && opts.aoGravar) opts.aoGravar();
       } catch (e) {
+        console.warn('[teste-internet]', e); // ajuda a TI a ver o motivo no console do navegador
         if (t.cancelado) return;
         barra(0);
         const v = $('veredito');
@@ -188,8 +252,8 @@ const TesteInternet = (() => {
         status('O teste parou.');
       } finally {
         t.fases.forEach((c) => c.abort());
-        if (!t.cancelado) { bt.disabled = false; bt.innerHTML = `<i class="bi bi-arrow-repeat"></i> ${ultimo ? 'Testar de novo' : 'Tentar de novo'}`; }
         if (atual === t) atual = null;
+        if (!t.cancelado) { bt.innerHTML = `<i class="bi bi-arrow-repeat"></i> ${ultimo ? 'Testar de novo' : 'Tentar de novo'}`; pintarConexao(); }
       }
     }
 
@@ -208,7 +272,14 @@ const TesteInternet = (() => {
       toast('Resultado do teste colocado na descrição do chamado.', 'success');
       setTimeout(() => { d.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
     });
-    const cancelar = () => { if (atual) { atual.cancelado = true; atual.ctl.abort(); atual.fases.forEach((c) => c.abort()); atual = null; } };
+    // o celular trocou de rede (ligou o Wi-Fi, caiu para o 4G): atualiza na hora
+    const rd = rede();
+    if (rd && rd.addEventListener) rd.addEventListener('change', pintarConexao);
+    pintarConexao();
+    const cancelar = () => {
+      if (rd && rd.removeEventListener) rd.removeEventListener('change', pintarConexao);
+      if (atual) { atual.cancelado = true; atual.ctl.abort(); atual.fases.forEach((c) => c.abort()); atual = null; }
+    };
     return { cancelar, rodando: () => !!atual };
   }
 
@@ -233,6 +304,6 @@ const TesteInternet = (() => {
     modal.show();
   }
 
-  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, num };
+  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, num };
 })();
 window.TesteInternet = TesteInternet;

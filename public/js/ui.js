@@ -215,6 +215,8 @@ const Roles = {
   presoAoLocal: (u) => { const l = Roles.locaisPermitidos(u); return l !== null && l.length <= 1; },
   // limitado a alguns locais (um ou vários)
   restritoALocais: (u) => Roles.locaisPermitidos(u) !== null,
+  // (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (etiqueta "Local")
+  ehUsuarioDoLocal: (u) => !!u && u.role === 'client' && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim(),
   label(u) {
     if (!u) return '';
     if (u.role === 'client') return LABELS.clientLevel[u.client_level] || 'Usuário';

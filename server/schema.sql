@@ -1779,3 +1779,10 @@ CREATE TABLE IF NOT EXISTS sefaz_checagens (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sefaz_checagens_idx ON sefaz_checagens (alvo, created_at DESC);
+
+-- (09/12/2026) Teste de internet: a conexão do aparelho. Só vale a rede do posto (Wi-Fi ou cabo); nos dados móveis
+--   (4G/5G) o teste fica gravado como desconsiderado e não entra na média.
+--   conexao: wifi | cabo | movel; conexao_como: detectado (o navegador disse) | informado (a pessoa marcou)
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS conexao TEXT;
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS conexao_como TEXT;
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS desconsiderado BOOLEAN NOT NULL DEFAULT false;

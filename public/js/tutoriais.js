@@ -489,8 +489,9 @@
   // (09/12/2026) Locais que atende: quem roda vários postos (supervisor, folguista, comprador) sem virar gestor
   // (09/12/2026) Consulta Operacional
   def('ci-testar', [
-    { ir: '#/consulta/internet', alvo: '.ci-teste', titulo: 'Testar agora', texto: 'Escolha onde você está e clique em <b>Começar</b>: mede a resposta, o download e o upload deste aparelho em uns 20 segundos.' },
-    { alvo: '.ci-hist', titulo: 'Fica gravado', texto: 'Cada teste entra em <b>Testes feitos</b> com a data, o local e quem fez. Assim dá para comparar a internet do local em dias diferentes.' },
+    { ir: '#/consulta/internet', alvo: '.ci-teste', titulo: 'Testar agora', texto: 'O local já vem com o do seu cadastro. Clique em <b>Começar</b>: mede a resposta, o download e o upload deste aparelho em uns 20 segundos.' },
+    { alvo: '.ti-conexao', titulo: 'Wi-Fi ou cabo', texto: 'Só vale a rede do posto: o <b>Wi-Fi</b> ou o <b>cabo</b>. No celular Android o sistema vê sozinho; no computador, marque como ele está ligado. Nos dados móveis (4G/5G) o teste não vale.' },
+    { alvo: '.ci-hist', titulo: 'Fica gravado', texto: 'Cada teste entra em <b>Testes feitos</b> com a data, o local, quem fez e a conexão (Wi-Fi ou cabo). Assim dá para comparar a internet do local em dias diferentes.' },
   ]);
   def('cs-sefaz', [
     { ir: '#/consulta/sefaz', alvo: '.cs-banner', titulo: 'O resumo', texto: '<b>Verde</b>: a SEFAZ MG está funcionando. <b>Amarelo</b>: instável. <b>Vermelho</b>: fora do ar, a nota pode não sair. Não adianta reiniciar o caixa quando a SEFAZ está fora.' },

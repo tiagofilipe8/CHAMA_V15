@@ -7,7 +7,6 @@
 //     com as últimas 24 horas e os links oficiais. Nada de dado da empresa ou de pessoa sai daqui.
 // ---------------------------------------------------------------
 
-const quandoCompleto = (s) => (s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const soHora = (s) => (s ? new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—');
 
 Views.consultaInternet = async function consultaInternet(el) {
@@ -19,18 +18,19 @@ Views.consultaInternet = async function consultaInternet(el) {
   const perm = Roles.locaisPermitidos(user);
   if (perm) locs = locs.filter((l) => perm.includes(String(l.id)));
   const variasEmpresas = new Set(locs.map((l) => String(l.entity_id))).size > 1;
-  const nomeLoc = (l) => (variasEmpresas ? `${l.name} · ${l.entity_name}` : l.name);
-  let escolhido = '';
-  try { escolhido = localStorage.getItem('ci_local') || ''; } catch { /* sem armazenamento */ }
-  if (!locs.some((l) => String(l.id) === escolhido)) escolhido = locs.some((l) => String(l.id) === String(user.location_id)) ? String(user.location_id) : (equipe ? '' : String((locs[0] || {}).id || ''));
-  const umSo = !equipe && locs.length <= 1;
+  const nomeLoc = (l) => (variasEmpresas && l.entity_name ? `${l.name} · ${l.entity_name}` : l.name);
+  // (09/12/2026) o padrão é sempre o local do cadastro; o usuário do tipo Local (o do posto) não troca
+  const doLocal = Roles.ehUsuarioDoLocal(user);
+  const escolhido = locs.some((l) => String(l.id) === String(user.location_id)) ? String(user.location_id) : (equipe ? '' : String((locs[0] || {}).id || ''));
+  const umSo = doLocal || (!equipe && locs.length <= 1);
+  const locFixo = doLocal ? (locs.find((l) => String(l.id) === String(user.location_id)) || { id: user.location_id, name: user.location_name }) : locs[0];
 
   el.innerHTML = `
     <div class="ci-grid">
       <div class="card panel-card ci-teste"><div class="card-body">
         <h5 class="ci-tit"><i class="bi bi-speedometer2"></i> Testar agora</h5>
         <div class="ci-local">
-          ${umSo ? `<span class="ci-local-fixo"><i class="bi bi-geo-alt-fill"></i> ${locs[0] ? esc(nomeLoc(locs[0])) : 'Sem local no cadastro'}</span>`
+          ${umSo ? `<span class="ci-local-fixo"><i class="bi bi-geo-alt-fill"></i> ${locFixo ? esc(nomeLoc(locFixo)) : 'Sem local no cadastro'}</span>${doLocal ? '<small class="ci-local-nota">o local do seu cadastro</small>' : ''}`
             : `<label class="form-label small mb-1" for="ci-local">Onde você está?</label>
                <select class="form-select form-select-sm" id="ci-local">
                  ${equipe ? '<option value="">Escritório da ORCIM ou outro lugar</option>' : ''}
@@ -55,8 +55,7 @@ Views.consultaInternet = async function consultaInternet(el) {
     </div>`;
 
   const selLocal = el.querySelector('#ci-local');
-  if (selLocal) selLocal.addEventListener('change', () => { try { localStorage.setItem('ci_local', selLocal.value); } catch { /* sem armazenamento */ } });
-  const localDoTeste = () => (selLocal ? selLocal.value : String((locs[0] || {}).id || user.location_id || '')) || null;
+  const localDoTeste = () => (selLocal ? selLocal.value : String((locFixo || {}).id || user.location_id || '')) || null;
 
   const media = (rows, k) => (rows.length ? rows.reduce((s, r) => s + Number(r[k] || 0), 0) / rows.length : 0);
   async function carregarLista() {
@@ -66,22 +65,26 @@ Views.consultaInternet = async function consultaInternet(el) {
     try { rows = await API.get(`/consulta/internet${qs}`); } catch (e) {
       el.querySelector('#ci-lista').innerHTML = `<div class="text-danger small">${esc(e.message || 'Não deu para carregar o histórico.')}</div>`; return;
     }
-    const semana = rows.filter((r) => Date.now() - new Date(r.created_at).getTime() < 7 * 86400000);
-    el.querySelector('#ci-resumo').innerHTML = semana.length
-      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste' : 'testes'} nos últimos 7 dias</span>
+    // a média só com os testes que valem (na rede do posto); os dos dados móveis ficam de fora
+    const naSemana = rows.filter((r) => Date.now() - new Date(r.created_at).getTime() < 7 * 86400000);
+    const semana = naSemana.filter((r) => !r.desconsiderado);
+    const fora = naSemana.length - semana.length;
+    el.querySelector('#ci-resumo').innerHTML = semana.length || fora
+      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste válido' : 'testes válidos'} nos últimos 7 dias${fora ? ` (${fora} nos dados móveis, fora da média)` : ''}</span>
          <span>média: <b>${TesteInternet.num(media(semana, 'down_mbps'))}</b> Mbps de download, <b>${TesteInternet.num(media(semana, 'up_mbps'))}</b> de upload, <b>${Math.round(media(semana, 'ping_ms'))}</b> ms de resposta</span>`
       : '';
     el.querySelector('#ci-lista').innerHTML = rows.length ? `
       <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
-        <thead><tr><th>Quando</th><th>Local</th><th>Quem</th><th class="text-end">Download</th><th class="text-end">Upload</th><th class="text-end">Resposta</th><th>Resultado</th></tr></thead>
-        <tbody>${rows.map((r) => { const [rot, cor] = TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']; return `<tr>
-          <td class="text-nowrap">${quandoCompleto(r.created_at)}</td>
-          <td>${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>
-          <td>${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
-          <td class="text-end text-nowrap"><b>${TesteInternet.num(Number(r.down_mbps))}</b> <small class="text-muted">Mbps</small></td>
-          <td class="text-end text-nowrap">${TesteInternet.num(Number(r.up_mbps))} <small class="text-muted">Mbps</small></td>
-          <td class="text-end text-nowrap">${r.ping_ms} <small class="text-muted">ms</small></td>
-          <td><span class="tg ${cor}">${rot}</span></td></tr>`; }).join('')}</tbody>
+        <thead><tr><th>Quando</th><th>Local</th><th>Quem</th><th>Conexão</th><th class="text-end">Download<small class="d-block">Mbps</small></th><th class="text-end">Upload<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
+        <tbody>${rows.map((r) => { const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']); const cx = TesteInternet.CONEXAO[r.conexao]; return `<tr class="${r.desconsiderado ? 'ci-descons' : ''}" ${r.desconsiderado ? 'title="Feito nos dados móveis (4G/5G): não vale para a internet do posto e fica fora da média"' : ''}>
+          <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small></td>
+          <td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>
+          <td data-rot="Quem">${esc(r.user_name || '—')}<small class="d-block text-muted">${r.aparelho === 'celular' ? '<i class="bi bi-phone"></i> celular' : '<i class="bi bi-pc-display"></i> computador'}${r.origem === 'chamado' ? ' · no Abrir chamado' : ''}</small></td>
+          <td class="text-nowrap" data-rot="Conexão">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span><small class="d-block text-muted">${r.conexao_como === 'detectado' ? 'detectado' : 'informado'}</small>` : '<span class="text-muted">—</span>'}</td>
+          <td class="text-end text-nowrap" data-rot="Download (Mbps)"><b>${TesteInternet.num(Number(r.down_mbps))}</b></td>
+          <td class="text-end text-nowrap" data-rot="Upload (Mbps)">${TesteInternet.num(Number(r.up_mbps))}</td>
+          <td class="text-end text-nowrap" data-rot="Resposta (ms)">${r.ping_ms}</td>
+          <td class="text-nowrap" data-rot="Resultado"><span class="tg ${cor}">${rot}</span></td></tr>`; }).join('')}</tbody>
       </table></div>`
       : '<div class="ci-vazio"><i class="bi bi-speedometer2"></i><span>Nenhum teste ainda. Faça o primeiro ao lado: fica gravado aqui com a data e o local.</span></div>';
   }

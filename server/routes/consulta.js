@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal } = require('../middleware/auth');
+const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal } = require('../middleware/auth');
 const sefaz = require('../services/sefaz');
 
 // ---------------------------------------------------------------------
@@ -13,6 +13,8 @@ const router = express.Router();
 router.use(requireAuth);
 
 const NIVEIS = ['ruim', 'media', 'boa', 'rapida'];
+// (09/12/2026) a conexão do aparelho: só vale o Wi-Fi do posto ou o cabo; nos dados móveis (4G/5G) o teste é desconsiderado
+const CONEXOES = ['wifi', 'cabo', 'movel'];
 const numOk = (v, max) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= max;
 
 // filtro do que a pessoa pode ver (null = tudo)
@@ -34,7 +36,7 @@ router.get('/internet', async (req, res) => {
   if (req.query.entity_id) { params.push(req.query.entity_id); where += ` AND t.entity_id = $${params.length}`; }
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
   const { rows } = await query(
-    `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.created_at,
+    `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.created_at,
             t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name
        FROM testes_internet t
        LEFT JOIN locations l ON l.id = t.location_id
@@ -51,7 +53,10 @@ router.post('/internet', async (req, res) => {
   if (!numOk(b.down_mbps, 100000) || !numOk(b.up_mbps, 100000) || !numOk(b.ping_ms, 600000) || !NIVEIS.includes(b.nivel)) {
     return res.status(400).json({ error: 'Resultado do teste inválido.' });
   }
-  let locId = b.location_id ? Number(b.location_id) : (isClient(u) ? Number(u.location_id) || null : null);
+  if (b.conexao != null && !CONEXOES.includes(b.conexao)) return res.status(400).json({ error: 'Conexão inválida.' });
+  // o usuário do tipo Local testa sempre no próprio local (não escolhe outro)
+  let locId = ehUsuarioDoLocal(u) ? Number(u.location_id)
+    : b.location_id ? Number(b.location_id) : (isClient(u) ? Number(u.location_id) || null : null);
   let entId = isClient(u) ? Number(u.entity_id) || null : null;
   if (locId) {
     const { rows: [l] } = await query('SELECT id, entity_id FROM locations WHERE id = $1', [locId]);
@@ -62,10 +67,11 @@ router.post('/internet', async (req, res) => {
     entId = Number(l.entity_id);
   }
   const { rows: [t] } = await query(
-    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, created_at`,
+    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, created_at, location_id, conexao, desconsiderado`,
     [u.id, entId, locId, Number(b.down_mbps).toFixed(2), Number(b.up_mbps).toFixed(2), Math.round(Number(b.ping_ms)), b.nivel,
-      ['computador', 'celular'].includes(b.aparelho) ? b.aparelho : null, b.origem === 'chamado' ? 'chamado' : 'menu']);
+      ['computador', 'celular'].includes(b.aparelho) ? b.aparelho : null, b.origem === 'chamado' ? 'chamado' : 'menu',
+      b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : null, b.conexao === 'movel']);
   res.status(201).json(t);
 });
 
