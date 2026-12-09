@@ -1839,3 +1839,18 @@ CREATE INDEX IF NOT EXISTS testes_internet_lotes_local_idx ON testes_internet_lo
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS lote_id BIGINT REFERENCES testes_internet_lotes(id) ON DELETE CASCADE;
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS falhou BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS testes_internet_lote_idx ON testes_internet (lote_id);
+
+-- =====================================================================
+-- PESSOAS DO SETOR (09/12/2026): a conta de setor (perfil Usuário ligado a um local, que não é a conta do próprio posto,
+--   ex.: Escritório Central, Segurança do trabalho) é usada por várias pessoas que não têm login. Os nomes delas ficam
+--   aqui: entram no cadastro do usuário, sozinhos quando alguém abre chamado pela conta do setor ("quem está pedindo"),
+--   e no inventário o item pode ficar com uma pessoa do setor (assets.responsible_user_id = a conta do setor e
+--   assets.dono_nome = a pessoa: "Kelvyn · Segurança do trabalho").
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS setor_pessoas (
+    id            BIGSERIAL PRIMARY KEY,
+    setor_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    nome          TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS setor_pessoas_nome_uni ON setor_pessoas (setor_user_id, lower(nome));

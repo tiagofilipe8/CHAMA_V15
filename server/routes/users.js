@@ -272,6 +272,44 @@ router.patch('/:id', async (req, res) => {
 });
 
 // Desativar / Ativar (soft) e Excluir (hard)
+// ---------------------------------------------------------------------
+// (09/12/2026) Pessoas do setor: os nomes de quem usa a conta do setor sem ter login.
+//   Vê e muda: a própria conta do setor e quem gerencia usuários (da mesma empresa, se tiver o escopo da empresa).
+// ---------------------------------------------------------------------
+const SQL_CONTA_SETOR = `u.role = 'client' AND COALESCE(u.client_level, 1) <> 2 AND u.location_id IS NOT NULL
+  AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '')`;
+async function setorDe(req, res) {
+  const id = req.params.id;
+  if (!/^\d+$/.test(String(id))) { res.status(400).json({ error: 'Conta inválida.' }); return null; }
+  const { rows: [s] } = await query(`SELECT u.id, u.name, u.entity_id, (${SQL_CONTA_SETOR}) AS eh_setor FROM users u WHERE u.id = $1`, [id]);
+  if (!s) { res.status(404).json({ error: 'Conta não encontrada.' }); return null; }
+  const actor = req.user;
+  const propria = String(actor.id) === String(s.id);
+  const gerencia = canManageUsers(actor) && (!scopedToEntity(actor) || String(s.entity_id) === String(actor.entity_id));
+  if (!propria && !gerencia) { res.status(403).json({ error: 'Permissão negada.' }); return null; }
+  return s;
+}
+router.get('/:id/pessoas', async (req, res) => {
+  const s = await setorDe(req, res); if (!s) return;
+  const { rows } = await query('SELECT id, nome FROM setor_pessoas WHERE setor_user_id = $1 ORDER BY lower(nome)', [s.id]);
+  res.json({ eh_setor: s.eh_setor, pessoas: rows });
+});
+router.post('/:id/pessoas', async (req, res) => {
+  const s = await setorDe(req, res); if (!s) return;
+  if (!s.eh_setor) return res.status(400).json({ error: 'Só conta de setor tem pessoas (perfil Usuário ligado a um local, que não é a conta do posto).' });
+  const nome = String((req.body || {}).nome || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (nome.length < 2) return res.status(400).json({ error: 'Escreva o nome da pessoa.' });
+  await query('INSERT INTO setor_pessoas (setor_user_id, nome) VALUES ($1, $2) ON CONFLICT (setor_user_id, (lower(nome))) DO NOTHING', [s.id, nome]);
+  const { rows } = await query('SELECT id, nome FROM setor_pessoas WHERE setor_user_id = $1 ORDER BY lower(nome)', [s.id]);
+  res.status(201).json({ eh_setor: true, pessoas: rows });
+});
+router.delete('/:id/pessoas/:pid', async (req, res) => {
+  const s = await setorDe(req, res); if (!s) return;
+  await query('DELETE FROM setor_pessoas WHERE id = $1 AND setor_user_id = $2', [req.params.pid, s.id]);
+  const { rows } = await query('SELECT id, nome FROM setor_pessoas WHERE setor_user_id = $1 ORDER BY lower(nome)', [s.id]);
+  res.json({ eh_setor: s.eh_setor, pessoas: rows });
+});
+
 router.delete('/:id', async (req, res) => {
   const actor = req.user;
   if (!canManageUsers(actor)) return res.status(403).json({ error: 'Permissão negada.' });

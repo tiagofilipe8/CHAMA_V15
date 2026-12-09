@@ -217,6 +217,9 @@ const Roles = {
   restritoALocais: (u) => Roles.locaisPermitidos(u) !== null,
   // (09/12/2026) o perfil Usuário (o comum: posto, setor, pessoa) não vê o inventário da empresa; o gestor e a TI veem
   semInventario: (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2,
+  // (09/12/2026) conta de setor: perfil Usuário ligado a um local, que não é a conta do próprio posto (ex.: Escritório Central)
+  ehContaDeSetor: (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2 && !!u.location_id
+    && String(u.name || '').trim() !== String(u.location_name || '').trim(),
   // (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (etiqueta "Local")
   ehUsuarioDoLocal: (u) => !!u && u.role === 'client' && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim(),
   label(u) {

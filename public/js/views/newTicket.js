@@ -1131,6 +1131,17 @@ Views.newTicket = async function newTicket(el) {
     document.getElementById('nt-setor-dica').classList.remove('d-none');
   };
   preencherSetor();
+  // (09/12/2026) as pessoas do setor aparecem como sugestão (quem não está na lista entra sozinho ao abrir o chamado)
+  if (contaDeSetor) {
+    API.get(`/users/${user.id}/pessoas`).then((r) => {
+      const l = (r && r.pessoas) || [];
+      if (!l.length) return;
+      let dl = document.getElementById('nt-setor-pessoas');
+      if (!dl) { dl = document.createElement('datalist'); dl.id = 'nt-setor-pessoas'; document.body.appendChild(dl); }
+      dl.innerHTML = l.map((p) => `<option value="${esc(p.nome)}"></option>`).join('');
+      document.getElementById('nt-contato-nome').setAttribute('list', 'nt-setor-pessoas');
+    }).catch(() => {});
+  }
   document.getElementById('nt-contato-limpar').addEventListener('click', () => {
     guardarContato('', '');
     document.getElementById('nt-contato-nome').value = '';

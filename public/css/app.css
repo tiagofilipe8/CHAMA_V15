@@ -5766,3 +5766,11 @@ span.pd-cot-abrir { display: block; }
 .aviso-fig figcaption { font-size: .76rem; color: var(--muted); padding: 5px 10px; border-top: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gal-sobre { cursor: zoom-out; }
 .gal-sobre .gal-caixa { cursor: default; }
+
+/* Pessoas do setor (09/12/2026): no cadastro do usuário e embaixo do setor no inventário */
+.sp-lista { display: flex; flex-wrap: wrap; gap: 5px; min-height: 26px; align-items: center; }
+.sp-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 9px; border-radius: 14px; background: var(--primary-soft); border: 1px solid var(--border); font-size: .82rem; }
+.sp-x { border: 0; background: transparent; color: var(--muted); padding: 0 2px; line-height: 1; border-radius: 50%; }
+.sp-x:hover { color: #b42020; background: rgba(220,38,38,.1); }
+.ig-setor-pessoa { margin-left: 18px; width: calc(100% - 18px); }
+.ig-setor-pessoa .ig-loc-nome small { opacity: .8; }

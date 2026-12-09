@@ -821,6 +821,11 @@ async function criarChamado(req, res) {
         finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null, contatoCargo,
       ]);
     const ticketId = rows[0].id;
+    // (09/12/2026) conta de setor: quem pediu entra nas pessoas do setor (se ainda não estiver)
+    if (contatoNome && contatoNome.length >= 2 && user.role === 'client' && Number(user.client_level) !== 2 && user.location_id
+      && String(user.name || '').trim() !== String(user.location_name || '').trim()) {
+      await query('INSERT INTO setor_pessoas (setor_user_id, nome) VALUES ($1, $2) ON CONFLICT (setor_user_id, (lower(nome))) DO NOTHING', [user.id, contatoNome]).catch(() => {});
+    }
     await query(
       `UPDATE tickets SET number = to_char(created_at,'YYYY') || '-' || lpad(id::text,5,'0')
        WHERE id = $1 RETURNING number`, [ticketId]);

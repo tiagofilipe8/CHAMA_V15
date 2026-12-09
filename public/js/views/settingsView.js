@@ -228,6 +228,15 @@ Views.adminUsers = async function adminUsers(el) {
           <div class="alc-lista" id="f-alc-lista" hidden></div>
           <div class="form-text">Para quem roda vários postos: pede entrega e vê o inventário, o estoque e a manutenção desses locais. O perfil continua o mesmo.</div>
         </div>
+        ${u && Roles.ehContaDeSetor(u) ? `<div class="mb-2 f-so-empresa" id="f-pessoas-box">
+          <label class="form-label small mb-1"><i class="bi bi-diagram-3 me-1"></i>Pessoas do setor</label>
+          <div class="sp-lista" id="f-pessoas-lista"><small class="text-muted">Carregando…</small></div>
+          <div class="input-group input-group-sm mt-1">
+            <input class="form-control" id="f-pessoa-nova" maxlength="120" placeholder="Nome de quem usa esta conta (ex.: Kelvyn)">
+            <button type="button" class="btn btn-outline-primary" id="f-pessoa-add"><i class="bi bi-plus-lg"></i> Incluir</button>
+          </div>
+          <div class="form-text">Quem usa a conta do setor sem ter login próprio. Aparece em "quem está pedindo" no Abrir chamado e no inventário (o item fica com "Kelvyn · ${esc(u.name)}"). Quem abre chamado pelo setor entra aqui sozinho.</div>
+        </div>` : ''}
         <div class="mb-2">
           <label class="form-label small">${u ? 'Nova senha (deixe em branco para manter)' : 'Senha *'}</label>
           <input class="form-control" id="f-pass" type="password" autocomplete="new-password">
@@ -271,6 +280,28 @@ Views.adminUsers = async function adminUsers(el) {
     const extraSel = m.querySelector('#f-extra');
     // (09/12/2026) "Locais que atende" (só para o perfil Usuário): só o do cadastro, alguns ou todos os da empresa
     const alcLista = m.querySelector('#f-alc-lista');
+    // (09/12/2026) Pessoas do setor: incluir e tirar na hora (não depende do Salvar)
+    const pBox = m.querySelector('#f-pessoas-box');
+    if (pBox) {
+      const pintarPessoas = (r) => {
+        const l = (r && r.pessoas) || [];
+        m.querySelector('#f-pessoas-lista').innerHTML = l.length
+          ? l.map((p) => `<span class="sp-chip">${esc(p.nome)}<button type="button" class="sp-x" data-pid="${p.id}" aria-label="Tirar ${esc(p.nome)}" title="Tirar"><i class="bi bi-x"></i></button></span>`).join('')
+          : '<small class="text-muted">Ninguém ainda. Inclua os nomes de quem usa esta conta.</small>';
+      };
+      API.get(`/users/${u.id}/pessoas`).then(pintarPessoas).catch(() => pintarPessoas(null));
+      const incluir = async () => {
+        const inp = m.querySelector('#f-pessoa-nova'); const nome = inp.value.trim();
+        if (nome.length < 2) { inp.focus(); return; }
+        try { pintarPessoas(await API.post(`/users/${u.id}/pessoas`, { nome })); inp.value = ''; inp.focus(); } catch (e) { showError(e); }
+      };
+      m.querySelector('#f-pessoa-add').addEventListener('click', incluir);
+      m.querySelector('#f-pessoa-nova').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); incluir(); } });
+      m.querySelector('#f-pessoas-lista').addEventListener('click', async (e) => {
+        const x = e.target.closest('[data-pid]'); if (!x) return;
+        try { pintarPessoas(await API.del(`/users/${u.id}/pessoas/${x.dataset.pid}`)); } catch (er) { showError(er); }
+      });
+    }
     let locsCache = [];
     let alcPrimeira = true;
     const alcValor = () => (m.querySelector('input[name="f-alcance"]:checked') || {}).value || 'um';
@@ -1408,12 +1439,12 @@ Views.adminLocations = async function adminLocations(el) {
               <div><b>${esc(l.name)}</b>${l.active ? '' : ' <span class="tg tg-gray">Inativa</span>'}</div>
               ${[l.address, l.cep, l.city].some(Boolean) ? `<div class="small text-muted">${esc([l.address, l.cep ? `CEP ${l.cep}` : '', [l.city, l.state].filter(Boolean).join('/')].filter(Boolean).join(' · '))}</div>` : '<div class="small text-danger"><i class="bi bi-x-lg"></i> sem endereço</div>'}
               ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : '<div class="small text-danger loc-cnpj"><i class="bi bi-x-lg"></i> sem CNPJ</div>'}
-              ${(l.setores || []).length ? `<div class="small loc-setores" title="Contas do perfil Usuário com este local no cadastro (fora a conta do próprio posto)"><i class="bi bi-diagram-3"></i> <b>${l.setores.length} ${l.setores.length === 1 ? 'setor' : 'setores'}:</b> ${l.setores.map((s) => esc(s.name)).join(', ')}</div>` : ''}
+              ${(l.setores || []).length ? `<div class="small loc-setores" title="Contas do perfil Usuário com este local no cadastro (fora a conta do próprio posto)"><i class="bi bi-diagram-3"></i> <b>${l.setores.length} ${l.setores.length === 1 ? 'setor' : 'setores'}:</b> ${l.setores.map((s) => `${esc(s.name)}${s.pessoas ? ` <small class="text-muted">(${s.pessoas} ${s.pessoas === 1 ? 'pessoa' : 'pessoas'})</small>` : ''}`).join(', ')}</div>` : ''}
             </div>
             <div class="loc-tags">
               ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-red" title="Sem latitude/longitude"><i class="bi bi-x-lg"></i>sem mapa</span>'}
               ${l.posto_username ? `<span class="tg tg-teal" title="Acesso do posto"><i class="bi bi-shop"></i>@${esc(l.posto_username)}</span>` : ''}
-              ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : ''}
+              ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : '<span class="tg tg-red" title="Sem CNPJ cadastrado"><i class="bi bi-x-lg"></i>sem CNPJ</span>'}
               <span class="tg tg-gray" title="Usuários ligados"><i class="bi bi-people"></i>${l.users_count}</span>
               <span class="tg ${l.open_tickets ? 'tg-amber' : 'tg-gray'}" title="Chamados abertos"><i class="bi bi-journal-text"></i>${l.open_tickets}</span>
             </div>

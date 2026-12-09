@@ -147,7 +147,9 @@ router.get('/pessoas', requireInv, async (req, res) => {
   if (!/^\d+$/.test(ent)) return res.json([]);
   if (!canAccessEntity(req.user, ent)) return res.status(403).json({ error: 'Acesso negado a esta entidade' });
   const { rows } = await query(
-    `SELECT u.id, u.name, u.role, u.client_level, u.location_id, u.phone, l.name AS location_name FROM users u LEFT JOIN locations l ON l.id = u.location_id
+    `SELECT u.id, u.name, u.role, u.client_level, u.location_id, u.phone, l.name AS location_name,
+            COALESCE((SELECT json_agg(sp.nome ORDER BY lower(sp.nome)) FROM setor_pessoas sp WHERE sp.setor_user_id = u.id), '[]'::json) AS pessoas_setor
+       FROM users u LEFT JOIN locations l ON l.id = u.location_id
      WHERE u.active AND (u.entity_id = $1 OR EXISTS (SELECT 1 FROM user_entities ue WHERE ue.user_id = u.id AND ue.entity_id = $1))
      ORDER BY u.name`, [ent]);
   res.json(rows);
@@ -173,15 +175,15 @@ router.get('/contagem', requireInv, async (req, res) => {
                   COALESCE(sum(${UN}) FILTER (WHERE a.status IN ('OPERATING','REPAIR','BROKEN')),0)::int AS ativo,
                   COALESCE(sum(${UN}) FILTER (WHERE a.status IN ('STOCK','READY','ORDERED')),0)::int AS estoque
            FROM assets a WHERE ${where} GROUP BY 1, 2`, params),
-    fixo !== null ? Promise.resolve({ rows: [] }) : query(
+    locaisUser !== null ? Promise.resolve({ rows: [] }) : query(
       `SELECT a.entity_id, a.responsible_user_id, CASE WHEN a.responsible_user_id IS NULL THEN a.dono_nome END AS dono_nome,
-              COALESCE(u.name, a.dono_nome) AS nome, count(*)::int AS n
+              COALESCE(u.name, a.dono_nome) AS nome, CASE WHEN a.responsible_user_id IS NOT NULL THEN a.dono_nome END AS pessoa_setor, count(*)::int AS n
        FROM assets a LEFT JOIN users u ON u.id = a.responsible_user_id
        WHERE ${where} AND (a.responsible_user_id IS NOT NULL OR a.dono_nome IS NOT NULL) AND a.status NOT IN ('DISPOSED','LOST')
-       GROUP BY 1, 2, 3, 4`, params),
+       GROUP BY 1, 2, 3, 4, 5`, params),
   ]);
   // itens sem local e sem pessoa (precisam de arrumação): aparecem destacados na lista do Inventário
-  const semLocal = fixo !== null ? { rows: [] } : await query(
+  const semLocal = locaisUser !== null ? { rows: [] } : await query(
     `SELECT a.entity_id, count(*)::int AS n FROM assets a
       WHERE ${where} AND a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL AND a.status NOT IN ('DISPOSED','LOST')
       GROUP BY 1`, params);
@@ -195,12 +197,19 @@ async function lerDono(b, atual) {
   let nome = atual ? atual.dono_nome : null;
   if (b.responsible_user_id !== undefined) uid = b.responsible_user_id || null;
   if (b.dono_nome !== undefined) nome = String(b.dono_nome || '').trim().slice(0, 120) || null;
+  // (09/12/2026) pessoa do setor: o item fica com a conta do setor e com o nome de quem do setor está com ele
+  const pessoaSetor = b.pessoa_setor !== undefined ? (String(b.pessoa_setor || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null) : undefined;
   if (b.responsible_user_id) nome = null; else if (b.dono_nome && String(b.dono_nome).trim()) uid = null;
   if (uid) {
     if (!/^\d+$/.test(String(uid))) return { erro: 'Pessoa inválida.' };
-    const u = (await query('SELECT id, name FROM users WHERE id = $1', [uid])).rows[0];
+    const u = (await query(`SELECT u.id, u.name, (u.role = 'client' AND COALESCE(u.client_level, 1) <> 2 AND u.location_id IS NOT NULL
+        AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '')) AS eh_setor FROM users u WHERE u.id = $1`, [uid])).rows[0];
     if (!u) return { erro: 'Essa pessoa não está cadastrada.' };
-    return { uid: u.id, nome: null, mostra: u.name };
+    // mantém a pessoa do setor que já estava (se a conta não mudou), ou a que veio agora
+    const pessoa = !u.eh_setor ? null : pessoaSetor !== undefined ? pessoaSetor
+      : (atual && String(atual.responsible_user_id) === String(u.id) ? atual.dono_nome : null);
+    if (pessoa) await query('INSERT INTO setor_pessoas (setor_user_id, nome) VALUES ($1, $2) ON CONFLICT (setor_user_id, (lower(nome))) DO NOTHING', [u.id, pessoa]).catch(() => {});
+    return { uid: u.id, nome: pessoa, mostra: pessoa ? `${pessoa} · ${u.name}` : u.name };
   }
   return { uid: null, nome, mostra: nome };
 }
@@ -231,6 +240,8 @@ router.get('/assets', requireInv, async (req, res) => {
   if (req.query.location_id && /^\d+$/.test(req.query.location_id)) add('a.location_id = ?', req.query.location_id);
   // itens que ficam com uma pessoa (usuário cadastrado ou só o nome)
   if (req.query.responsible_user_id && /^\d+$/.test(req.query.responsible_user_id)) add('a.responsible_user_id = ?', req.query.responsible_user_id);
+  // (09/12/2026) uma pessoa do setor: os itens da conta do setor que ficam com ela
+  if (req.query.pessoa_setor && req.query.responsible_user_id) add('lower(a.dono_nome) = lower(?)', String(req.query.pessoa_setor));
   if (req.query.dono_nome) { add('a.dono_nome = ?', String(req.query.dono_nome)); conds.push('a.responsible_user_id IS NULL'); }
   // sem local e sem pessoa (para arrumar)
   if (req.query.sem_local === '1') conds.push('a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL');
@@ -242,7 +253,7 @@ router.get('/assets', requireInv, async (req, res) => {
   const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
   const lim = Math.min(parseInt(limit,10)||100, 500);
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name,
+    `SELECT a.*, e.name AS entity_name, CASE WHEN u.id IS NOT NULL AND a.dono_nome IS NOT NULL THEN a.dono_nome || ' · ' || u.name ELSE COALESCE(u.name, a.dono_nome) END AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name,
             (SELECT count(*) FROM asset_photos ap WHERE ap.asset_id=a.id)::int AS photos_count,
             COALESCE(
               a.primary_photo_id,
@@ -263,7 +274,7 @@ router.get('/assets', requireInv, async (req, res) => {
 // Detalhe do ativo
 router.get('/assets/:id', requireInv, async (req, res) => {
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, COALESCE(u.name, a.dono_nome) AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status, mv.manut_vezes
+    `SELECT a.*, e.name AS entity_name, CASE WHEN u.id IS NOT NULL AND a.dono_nome IS NOT NULL THEN a.dono_nome || ' · ' || u.name ELSE COALESCE(u.name, a.dono_nome) END AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status, mv.manut_vezes
      FROM assets a
      LEFT JOIN entities e ON e.id=a.entity_id
      LEFT JOIN users u ON u.id=a.responsible_user_id

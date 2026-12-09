@@ -202,7 +202,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   async function carregarItens() {
     const p = new URLSearchParams({ limit: '500' });
     if (prefs.q) { p.set('q', prefs.q); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel || prefs.sel.tipo === 'orcim') { itens = []; if (veOrcim) await carregarOrcim(); return; } else if (prefs.sel.tipo === 'semlocal') { p.set('sem_local', '1'); p.set('entity_id', prefs.sel.ent); } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
-    else if (prefs.sel.uid) p.set('responsible_user_id', prefs.sel.uid);
+    else if (prefs.sel.uid) { p.set('responsible_user_id', prefs.sel.uid); if (prefs.sel.pessoa) p.set('pessoa_setor', prefs.sel.pessoa); }
     else p.set('dono_nome', prefs.sel.nome);
     try { itens = await API.get(`/inventory/assets?${p}`); } catch (e) { itens = []; showError(e); }
     // o Estoque da ORCIM sempre (a linha dele na lista mostra quanto tem)
@@ -312,16 +312,28 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         if (busca) return '';
         corpo = aberta ? '<div class="ig-vazio-tx">Carregando…</div>' : '';
       } else {
-        const lista = todas.filter(ehSetor).map((p) => ({ uid: String(p.id), nome: p.name, sub: p.location_name || '', n: itensDaPessoa(eid, p.id) }))
-          .filter((p) => !busca || semAcento(`${p.nome} ${p.sub}`).includes(busca))
+        // (09/12/2026) cada setor com as pessoas dele (as cadastradas e quem já tem item com o setor)
+        const comItem = (uid) => [...new Set(cont.pessoas.filter((r) => String(r.responsible_user_id) === String(uid) && r.pessoa_setor).map((r) => r.pessoa_setor))];
+        const itensPessoa = (uid, nome) => cont.pessoas.filter((r) => String(r.responsible_user_id) === String(uid) && String(r.pessoa_setor || '').toLowerCase() === nome.toLowerCase()).reduce((s, r) => s + r.n, 0);
+        const lista = todas.filter(ehSetor).map((p) => {
+          const nomes = [...new Map([...(p.pessoas_setor || []), ...comItem(p.id)].map((x) => [x.toLowerCase(), x])).values()].sort((a, b) => a.localeCompare(b));
+          return { uid: String(p.id), nome: p.name, sub: p.location_name || '', n: itensDaPessoa(eid, p.id), pessoas: nomes.map((x) => ({ nome: x, n: itensPessoa(p.id, x) })) };
+        })
+          .filter((p) => !busca || semAcento(`${p.nome} ${p.sub} ${p.pessoas.map((x) => x.nome).join(' ')}`).includes(busca))
           .sort((a, b) => a.sub.localeCompare(b.sub) || a.nome.localeCompare(b.nome));
         if (busca && !lista.length) return '';
         total = lista.length;
         corpo = lista.length ? lista.map((p) => {
-          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid;
+          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid && !prefs.sel.pessoa;
           return `<button type="button" class="ig-pessoa ig-setor ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" data-uid="${p.uid}" data-ent="${eid}">
-            <i class="bi bi-diagram-3-fill"></i><span class="ig-loc-nome">${esc(p.nome)}<small><i class="bi bi-geo-alt"></i> ${esc(p.sub)}</small></span>
-            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-legenda="Itens com o setor" aria-label="${p.n} item(ns) com esse setor"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
+            <i class="bi bi-diagram-3-fill"></i><span class="ig-loc-nome">${esc(p.nome)}<small><i class="bi bi-geo-alt"></i> ${esc(p.sub)}${p.pessoas.length ? ` · ${p.pessoas.length} ${p.pessoas.length === 1 ? 'pessoa' : 'pessoas'}` : ''}</small></span>
+            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-legenda="Itens com o setor" aria-label="${p.n} item(ns) com esse setor"><i class="bi bi-backpack"></i>${p.n}</span></span></button>
+            ${p.pessoas.map((x) => {
+              const selP = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid && String(prefs.sel.pessoa || '').toLowerCase() === x.nome.toLowerCase();
+              return `<button type="button" class="ig-pessoa ig-setor-pessoa ${selP ? 'sel' : ''} ${x.n ? '' : 'sem'}" data-uid="${p.uid}" data-pessoa="${esc(x.nome)}" data-mostra="${esc(`${x.nome} · ${p.nome}`)}" data-ent="${eid}">
+                <i class="bi bi-person"></i><span class="ig-loc-nome">${esc(x.nome)}<small>${esc(p.nome)}</small></span>
+                <span class="ig-loc-n"><span class="${x.n ? '' : 'zero'}" data-legenda="Itens com a pessoa" aria-label="${x.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${x.n}</span></span></button>`;
+            }).join('')}`;
         }).join('') : '<div class="ig-vazio-tx">Nenhuma conta de setor nesta empresa.</div>';
       }
       return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp-pes="${eid}">
@@ -748,7 +760,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const loc = t.closest('.ig-loc');
     if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const pes = t.closest('.ig-pessoa');
-    if (pes) { prefs.sel = { tipo: 'pessoa', uid: pes.dataset.uid || '', nome: pes.dataset.nome || pes.querySelector('.ig-loc-nome').childNodes[0].textContent.trim(), ent: pes.dataset.ent }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (pes) { prefs.sel = { tipo: 'pessoa', uid: pes.dataset.uid || '', pessoa: pes.dataset.pessoa || '', nome: pes.dataset.mostra || pes.dataset.nome || pes.querySelector('.ig-loc-nome').childNodes[0].textContent.trim(), ent: pes.dataset.ent }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const aba = t.closest('[data-aba]');
     if (aba) { const lado = aba.closest('.ig-inv').id.replace('ig-', ''); prefs.aba[lado] = aba.dataset.aba; prefs.sub[lado] = ''; salvar(); painel(lado); completar(); return; }
     const orcAba = t.closest('[data-orcaba]');
@@ -1020,7 +1032,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     }
     // 4) para uma pessoa: o item fica com ela (sai do local)
     if (alvo.classList.contains('ig-pessoa')) {
-      const nome = alvo.querySelector('.ig-loc-nome').childNodes[0].textContent.trim();
+      const nome = alvo.dataset.mostra || alvo.querySelector('.ig-loc-nome').childNodes[0].textContent.trim();
       if (String(alvo.dataset.ent) !== String(a.entity_id)) { toast('Essa pessoa é de outra empresa. Transfira o item para um local da empresa dela primeiro.', 'warning'); return; }
       const cadastro = alvo.dataset.uid ? (pessoasPorEnt.get(String(alvo.dataset.ent)) || []).find((x) => String(x.id) === String(alvo.dataset.uid)) : null;
       let telefone = (cadastro && cadastro.phone) || null; let nomeLivre = alvo.dataset.nome || null;
@@ -1034,7 +1046,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         if (!r) return;
       }
       await API.patch(`/inventory/assets/${a.id}`, alvo.dataset.uid
-        ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, location_id: null, dono_telefone: telefone }
+        ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: null, dono_telefone: telefone }
         : { dono_nome: nomeLivre, responsible_user_id: null, location_id: null, dono_telefone: telefone });
       toast(`Agora está com ${nome}.`, 'success');
       fim(`${a.name}: ${a.location_name || 'sem local'} → com ${nome}`);
