@@ -1367,6 +1367,8 @@ Views.adminLocations = async function adminLocations(el) {
   let todas = [];
   const linkMapa = (l) => (l.latitude != null && l.longitude != null
     ? `https://www.openstreetmap.org/?mlat=${encodeURIComponent(l.latitude)}&mlon=${encodeURIComponent(l.longitude)}#map=17/${encodeURIComponent(l.latitude)}/${encodeURIComponent(l.longitude)}` : null);
+  // (09/12/2026) sem local: sem endereço e sem as coordenadas do mapa
+  const semLocal = (l) => ![l.address, l.cep, l.city].some(Boolean) && (l.latitude == null || l.longitude == null);
   const pintar = () => {
     const busca = (document.getElementById('l-busca').value || '').trim().toLowerCase();
     const inativas = document.getElementById('l-inativas').checked;
@@ -1401,15 +1403,15 @@ Views.adminLocations = async function adminLocations(el) {
         </div>
         ${locs.length ? `<div class="loc-lista">${locs.map((l) => `
           <div class="loc-item ${l.active ? '' : 'inativa'}">
-            <i class="bi bi-geo-alt-fill loc-pin"></i>
+            ${!l.cnpj && semLocal(l) ? '<i class="bi bi-x-circle-fill loc-pin text-danger" title="Sem CNPJ e sem local (endereço ou mapa)" aria-label="Sem CNPJ e sem local"></i>' : '<i class="bi bi-geo-alt-fill loc-pin"></i>'}
             <div class="loc-info">
               <div><b>${esc(l.name)}</b>${l.active ? '' : ' <span class="tg tg-gray">Inativa</span>'}</div>
-              <div class="small text-muted">${esc([l.address, l.cep ? `CEP ${l.cep}` : '', [l.city, l.state].filter(Boolean).join('/')].filter(Boolean).join(' · ') || 'sem endereço')}</div>
-              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : '<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> sem CNPJ</div>'}
+              ${[l.address, l.cep, l.city].some(Boolean) ? `<div class="small text-muted">${esc([l.address, l.cep ? `CEP ${l.cep}` : '', [l.city, l.state].filter(Boolean).join('/')].filter(Boolean).join(' · '))}</div>` : '<div class="small text-danger"><i class="bi bi-x-lg"></i> sem endereço</div>'}
+              ${l.cnpj ? `<div class="small text-muted loc-cnpj"><i class="bi bi-building"></i> CNPJ ${esc(fmtCnpj(l.cnpj))}</div>` : '<div class="small text-danger loc-cnpj"><i class="bi bi-x-lg"></i> sem CNPJ</div>'}
               ${(l.setores || []).length ? `<div class="small loc-setores" title="Contas do perfil Usuário com este local no cadastro (fora a conta do próprio posto)"><i class="bi bi-diagram-3"></i> <b>${l.setores.length} ${l.setores.length === 1 ? 'setor' : 'setores'}:</b> ${l.setores.map((s) => esc(s.name)).join(', ')}</div>` : ''}
             </div>
             <div class="loc-tags">
-              ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-gray" title="Sem latitude/longitude"><i class="bi bi-map"></i>sem mapa</span>'}
+              ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-red" title="Sem latitude/longitude"><i class="bi bi-x-lg"></i>sem mapa</span>'}
               ${l.posto_username ? `<span class="tg tg-teal" title="Acesso do posto"><i class="bi bi-shop"></i>@${esc(l.posto_username)}</span>` : ''}
               ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : ''}
               <span class="tg tg-gray" title="Usuários ligados"><i class="bi bi-people"></i>${l.users_count}</span>
