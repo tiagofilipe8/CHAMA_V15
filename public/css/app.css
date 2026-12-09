@@ -5793,3 +5793,23 @@ span.pd-cot-abrir { display: block; }
 .lsp-pessoa .btn-link { padding: 0 4px; font-size: .8rem; }
 .lsp-add { margin-top: 8px; max-width: 420px; }
 @media (max-width: 575px) { .lsp { margin-left: 0; margin-right: 0; } .lsp-corpo { padding-left: 12px; } }
+/* (09/12/2026) Teste de 15 minutos fora da tela: a ampulheta girando com o tempo que falta (na lateral; no celular,
+   um selo em cima da barra de baixo). Clicar volta para o Teste de internet. */
+@keyframes ti-gira { 0%, 40% { transform: rotate(0deg); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+.ti-ampulheta { display: inline-block; animation: ti-gira 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ti-ampulheta { animation: none; } }
+.ti-lote-ind { display: flex; align-items: center; gap: 9px; text-decoration: none; border-radius: 10px; }
+.ti-lote-ind .ti-ampulheta { font-size: 1.15rem; flex: none; }
+.ti-ind-tx { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.ti-ind-tx b { font-size: .82rem; }
+.ti-ind-tx small { font-size: .74rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ti-lote-lateral { margin: 4px 10px 6px; padding: 8px 10px; background: rgba(240,180,91,.14); border: 1px solid rgba(240,180,91,.45); color: #f8d9a6; }
+.ti-lote-lateral:hover { background: rgba(240,180,91,.24); color: #fff; }
+.ti-lote-lateral .ti-ampulheta { color: #f0b45b; }
+.ti-lote-flutua { display: none; }
+@media (max-width: 991px) {
+  .ti-lote-flutua { display: flex; position: fixed; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 1040; padding: 8px 12px; background: #1f2937; color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  .ti-lote-flutua[hidden] { display: none; }
+  .ti-lote-flutua .ti-ampulheta { color: #f0b45b; }
+  .ti-lote-flutua:hover { color: #fff; }
+}

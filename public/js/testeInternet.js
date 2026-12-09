@@ -3,8 +3,9 @@
 //   e upload (Mbps). Fica em Consulta Operacional > Teste de internet (na própria tela) e no Abrir chamado (categoria
 //   Internet ou rede, numa janela que põe o resultado na descrição). Cada teste terminado fica gravado no histórico,
 //   com a data, o local e quem fez (POST /api/consulta/internet).
-//   (09/12/2026) Teste de 15 minutos (só na tela do menu): 30 rodadas curtas, uma a cada 30 s, juntas num lote; no fim,
-//   a média e as quedas, e se ficou ruim ou instável sugere abrir o chamado de internet (já com o resumo na descrição).
+//   (09/12/2026) Teste de 15 minutos (começa na tela do menu): 30 rodadas curtas, uma a cada 30 s, juntas num lote; roda
+//   fora da tela (dá para ir a outros menus) com a ampulheta na lateral; no fim, a média e as quedas, e se ficou ruim ou
+//   instável sugere abrir o chamado de internet (já com o resumo na descrição).
 const TesteInternet = (() => {
   const CF = 'https://speed.cloudflare.com';
   // o teste único: cada fase (download e upload) dura até 7 s, o primeiro 1,5 s não conta (a conexão ainda acelera) e
@@ -207,6 +208,131 @@ const TesteInternet = (() => {
     <button type="button" class="btn btn-primary" data-ti="comecar"><i class="bi bi-play-fill"></i> Começar</button>`;
   const notaHtml = () => '<div class="ti-nota">Resposta: quanto tempo a internet leva para responder (menor é melhor). Download: receber (abrir sistemas, páginas). Upload: enviar (notas, fotos, câmeras). Usa os servidores da Cloudflare e gasta dados: até uns 150 MB numa internet rápida. A Central também confere se é a rede do posto, pelo IP público e pela operadora (no Registro.br, o registro oficial de IPs do Brasil); o IP fica guardado só como a rede conhecida do posto e só a equipe da ORCIM vê.</div>';
 
+  // ---------- teste de 15 minutos (09/12/2026): roda fora da tela ----------
+  //   O lote corre aqui no módulo, não na tela: a pessoa pode ir para outros menus da Central e o teste continua; só
+  //   fechar ou recarregar a aba para (pede confirmação). A tela, quando aberta, se inscreve para mostrar o andamento;
+  //   a lateral (e, no celular, um selo em cima da barra de baixo) mostra a ampulheta girando com o tempo que falta.
+  //   (ti_lote_cfg no localStorage muda o número de rodadas e o intervalo: só para os testes da TI)
+  const LOTE_PADRAO = { rodadas: 30, intervalo: 30000 };
+  const cfgLote = () => { try { return { ...LOTE_PADRAO, ...JSON.parse(localStorage.getItem('ti_lote_cfg') || '{}') }; } catch { return LOTE_PADRAO; } };
+  const segurar = (e) => { e.preventDefault(); e.returnValue = ''; };
+  const mediaDe = (rs, k) => (rs.length ? rs.reduce((a, r) => a + r[k], 0) / rs.length : 0);
+  const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const esperar = (ms, t) => new Promise((ok) => {
+    const fim = Date.now() + ms;
+    const tic = () => { if (t.parar || Date.now() >= fim) { ok(); return; } setTimeout(tic, 500); };
+    tic();
+  });
+  let L = null; // o teste de 15 minutos em andamento
+  let ultimoLote = null; // o resultado do último (para quem volta à tela depois que terminou)
+  const ouvintes = new Set(); // as telas abertas que mostram o andamento
+  let relogio = null;
+  const faltaDoLote = () => (L ? L.inicio + L.total * L.intervalo - Date.now() : 0);
+
+  // a ampulheta na lateral (e no celular, em cima da barra de baixo); clicar volta para o Teste de internet
+  function indicador() {
+    const ids = ['ti-lote-lateral', 'ti-lote-flutua'];
+    if (!L) { ids.forEach((id) => document.getElementById(id)?.remove()); return; }
+    const html = `<i class="bi bi-hourglass-split ti-ampulheta" aria-hidden="true"></i><span class="ti-ind-tx"><b>Teste de internet</b><small>faltam ${mmss(faltaDoLote())} · rodada ${Math.max(1, L.k)} de ${L.total}</small></span>`;
+    const criar = (id, cls, por) => {
+      let el = document.getElementById(id);
+      if (!el) {
+        el = document.createElement('a'); el.id = id; el.className = cls; el.href = '#/consulta/internet';
+        el.title = 'Teste de 15 minutos em andamento: clique para ver';
+        el.setAttribute('aria-label', 'Teste de internet de 15 minutos em andamento: abrir');
+        if (!por(el)) return;
+      }
+      el.innerHTML = html;
+    };
+    criar('ti-lote-lateral', 'ti-lote-ind ti-lote-lateral', (el) => { const nav = document.getElementById('side-nav'); if (!nav) return false; nav.after(el); return true; });
+    criar('ti-lote-flutua', 'ti-lote-ind ti-lote-flutua', (el) => { document.body.appendChild(el); return true; });
+    const fl = document.getElementById('ti-lote-flutua');
+    if (fl) fl.hidden = location.hash.startsWith('#/consulta/internet');
+  }
+  window.addEventListener('hashchange', () => indicador());
+  const emitir = (tipo) => { ouvintes.forEach((o) => { try { o(tipo); } catch (e) { console.warn('[teste-internet]', e); } }); indicador(); };
+
+  const textoDoLote = (l, res) => {
+    const ini = new Date(l.inicio);
+    const quando = `${ini.toLocaleDateString('pt-BR')} ${ini.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    const lig = l.conexao ? ` ${{ wifi: 'no Wi-Fi do posto', cabo: 'no cabo de rede' }[l.conexao] || ''}` : '';
+    const rd = REDE[l.rede] ? `, ${REDE[l.rede][2]}${l.provedor ? ` (${l.provedor})` : ''}` : '';
+    const ds = l.rodadas.map((r) => r.down);
+    return `Teste de internet de 15 minutos em ${quando} (${{ celular: 'celular', notebook: 'notebook', pc: 'PC' }[l.aparelho] || 'computador'}${lig}${rd}): ${l.rodadas.length} rodadas${l.falhas ? ` e ${l.falhas} sem internet` : ''}. Download médio ${num(res.down)} Mbps (mínimo ${num(Math.min(...ds))}, máximo ${num(Math.max(...ds))}), upload médio ${num(res.up)} Mbps, resposta média ${Math.round(res.ping)} ms. ${veredito(res)[2]}${l.falhas >= 2 ? ' A internet caiu em algumas rodadas: está instável.' : ''}`;
+  };
+  // o resumo do lote: a média das rodadas, as quedas e o que fazer
+  function resumoDoLote(l, parado) {
+    const rs = l.rodadas; const n = rs.length;
+    const res = { down: mediaDe(rs, 'down'), up: mediaDe(rs, 'up'), ping: mediaDe(rs, 'ping') };
+    const instavel = l.falhas >= 2;
+    const [cls, ic, frase, nivel] = n ? veredito(res) : ['ruim', 'bi-wifi-off', 'Nenhuma rodada conseguiu falar com a internet.', 'ruim'];
+    const ruim = !n || nivel === 'ruim' || nivel === 'media' || instavel;
+    return {
+      id: l.id, n, falhas: l.falhas, res, instavel, ruim, nivel, cls, ic, frase, parado, rede: l.rede, provedor: l.provedor,
+      aparelho: l.aparelho, conexao: l.conexao, minutos: Math.round((Date.now() - l.inicio) / 60000), visto: false,
+      texto: n ? textoDoLote(l, res) : `Teste de internet de 15 minutos: nenhuma das ${l.falhas} rodadas conseguiu falar com a internet (sem internet o tempo todo).`,
+    };
+  }
+
+  // começa o teste de 15 minutos (a tela chama; depois ele segue sozinho)
+  async function iniciarLote({ localId, aparelho, con, origem }) {
+    if (L) return { erro: 'Já tem um teste de 15 minutos rodando.' };
+    const cfg = cfgLote();
+    const t = { cancelado: false, parar: false, ctl: new AbortController(), fases: [], cfg: CFG_RODADA };
+    // o IP (para conferir a rede do posto, uma vez) e o começo do lote
+    try { const tr = await fetch(`${CF}/cdn-cgi/trace`, { cache: 'no-store' }).then((x) => x.text()); t.ip = ((/^ip=(.+)$/m.exec(tr) || [])[1] || '').trim(); } catch { /* sem o IP */ }
+    let lt;
+    try {
+      lt = await API.post('/consulta/internet/lote', { location_id: localId || null, aparelho, conexao: con.conexao, conexao_como: con.como, ip_publico: t.ip || null, rodadas: cfg.rodadas, origem: origem || 'menu' });
+    } catch (e) { return { erro: e.message || 'Não deu para começar o teste de 15 minutos.' }; }
+    L = { id: lt.id, total: cfg.rodadas, intervalo: cfg.intervalo, inicio: Date.now(), k: 0, fase: 'medindo', proxima: 0, rodadas: [], falhas: 0,
+      rede: lt.rede_resultado, provedor: lt.provedor, aparelho, conexao: con.conexao, t, medida: {} };
+    ultimoLote = null;
+    window.addEventListener('beforeunload', segurar);
+    relogio = setInterval(() => emitir('relogio'), 1000);
+    emitir('inicio');
+    rodarLote();
+    return { ok: true };
+  }
+  const pararLote = () => { if (L) { L.t.parar = true; L.t.fases.forEach((c) => c.abort()); } };
+
+  async function rodarLote() {
+    const t = L.t;
+    const limite = L.inicio + L.total * L.intervalo + 120000; // com a aba escondida o navegador atrasa: termina no tempo
+    for (let k = 1; k <= L.total && !t.parar && Date.now() < limite; k += 1) {
+      const ini = Date.now();
+      t.fases = []; L.k = k; L.fase = 'medindo'; L.medida = {};
+      emitir('rodada');
+      try {
+        const ping = await medirResposta(t, (ms) => { L.medida.ping = ms; emitir('medida'); });
+        const down = await medirDown(t, (v) => { L.medida.down = v; emitir('medida'); });
+        const up = await medirUp(t, (v) => { L.medida.up = v; emitir('medida'); });
+        if (t.parar) break;
+        L.medida = { ping, down, up, pronta: true };
+        L.rodadas.push({ ping, down, up });
+        await API.post('/consulta/internet', { lote_id: L.id, down_mbps: down, up_mbps: up, ping_ms: ping, nivel: veredito({ ping, down, up })[3] }).catch(() => {});
+      } catch (e) {
+        if (t.parar) break;
+        console.warn('[teste-internet] rodada sem internet', e); // ajuda a TI a ver o motivo no console
+        L.falhas += 1; // sem internet nesta rodada
+        await API.post('/consulta/internet', { lote_id: L.id, falhou: true }).catch(() => {});
+      }
+      emitir('parcial');
+      if (k < L.total) { L.fase = 'esperando'; L.proxima = ini + L.intervalo; emitir('esperando'); await esperar(L.proxima - Date.now(), t); }
+    }
+    window.removeEventListener('beforeunload', segurar);
+    clearInterval(relogio); relogio = null;
+    await API.post(`/consulta/internet/lote/${L.id}/fim`, { status: t.parar ? 'interrompido' : 'concluido' }).catch(() => {});
+    ultimoLote = resumoDoLote(L, t.parar);
+    L = null;
+    const comTela = ouvintes.size > 0;
+    emitir('fim');
+    // terminou com a pessoa em outro menu: avisa (o resultado fica esperando no Teste de internet)
+    if (!comTela) {
+      toast(`Teste de internet de 15 minutos terminou: ${ultimoLote.frase}${ultimoLote.instavel ? ' A internet caiu em algumas rodadas.' : ''}${ultimoLote.ruim ? ' Abra o Teste de internet para abrir o chamado.' : ''}`, ultimoLote.ruim ? 'warning' : 'success');
+    }
+  }
+
   // liga os botões e roda o teste dentro de "raiz" (a janela ou o cartão da tela)
   //   opts: localDoTeste() -> id do local (ou null), origem 'menu' | 'chamado', aoGravar(), noChamado (mostra "Colocar no chamado"), aoColocar()
   function ligar(raiz, opts = {}) {
@@ -247,12 +373,12 @@ const TesteInternet = (() => {
           pintarConexao();
         }));
       }
-      if (!atual) { bt.disabled = !conexaoAgora() || d === 'movel'; if ($('lote')) $('lote').disabled = bt.disabled; }
+      if (!atual) { bt.disabled = !conexaoAgora() || d === 'movel' || !!L; if ($('lote')) $('lote').disabled = bt.disabled; }
     }
 
     async function rodar() {
       const con0 = conexaoAgora();
-      if (!con0 || con0.conexao === 'movel') { pintarConexao(); return; }
+      if (!con0 || con0.conexao === 'movel' || L) { pintarConexao(); return; }
       const t = { cancelado: false, ctl: new AbortController(), fases: [], cfg: CFG_UNICO };
       atual = t; ultimo = null;
       const bt = $('comecar');
@@ -327,129 +453,91 @@ const TesteInternet = (() => {
       }
     }
 
-    // ---------- teste de 15 minutos (09/12/2026) ----------
-    //   30 rodadas curtas, uma a cada 30 s, juntas num lote. A janela precisa ficar aberta: fechar ou sair da tela para.
-    //   (ti_lote_cfg no localStorage muda o número de rodadas e o intervalo: só para os testes da TI)
-    const LOTE_PADRAO = { rodadas: 30, intervalo: 30000 };
-    const cfgLote = () => { try { return { ...LOTE_PADRAO, ...JSON.parse(localStorage.getItem('ti_lote_cfg') || '{}') }; } catch { return LOTE_PADRAO; } };
-    const segurar = (e) => { e.preventDefault(); e.returnValue = ''; };
-    let lote = null;
-    const tagLote = (k, total, falta) => `<span class="tg tg-amber ti-lote-tag"><i class="bi bi-hourglass-split"></i> Teste de 15 min · rodada ${k} de ${total}${falta ? ` · faltam ${falta}` : ''}</span> `;
-    const faltaTexto = (ms) => { const m = Math.ceil(ms / 60000); return ms <= 0 ? '' : m <= 1 ? 'menos de 1 min' : `${m} min`; };
-    const esperar = (ms, t, aoTic) => new Promise((ok) => {
-      const fim = Date.now() + ms;
-      const tic = () => { if (t.cancelado || t.parar || Date.now() >= fim) { ok(); return; } aoTic(fim - Date.now()); setTimeout(tic, 500); };
-      tic();
-    });
-    const mediaDe = (rs, k) => (rs.length ? rs.reduce((a, r) => a + r[k], 0) / rs.length : 0);
-    const textoDoLote = (l, res) => {
-      const ini = new Date(l.inicio);
-      const quando = `${ini.toLocaleDateString('pt-BR')} ${ini.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-      const lig = l.conexao ? ` ${{ wifi: 'no Wi-Fi do posto', cabo: 'no cabo de rede' }[l.conexao] || ''}` : '';
-      const rd = REDE[l.rede] ? `, ${REDE[l.rede][2]}${l.provedor ? ` (${l.provedor})` : ''}` : '';
-      const ds = l.rodadas.map((r) => r.down);
-      return `Teste de internet de 15 minutos em ${quando} (${{ celular: 'celular', notebook: 'notebook', pc: 'PC' }[l.aparelho] || 'computador'}${lig}${rd}): ${l.rodadas.length} rodadas${l.falhas ? ` e ${l.falhas} sem internet` : ''}. Download médio ${num(res.down)} Mbps (mínimo ${num(Math.min(...ds))}, máximo ${num(Math.max(...ds))}), upload médio ${num(res.up)} Mbps, resposta média ${Math.round(res.ping)} ms. ${veredito(res)[2]}${l.falhas >= 2 ? ' A internet caiu em algumas rodadas: está instável.' : ''}`;
-    };
-    async function rodarLote() {
+    // ---------- teste de 15 minutos: a tela mostra o andamento (o teste roda no módulo, fora da tela) ----------
+    const tagLote = () => `<span class="tg tg-amber ti-lote-tag"><i class="bi bi-hourglass-split ti-ampulheta"></i> Teste de 15 min · rodada ${Math.max(1, L.k)} de ${L.total} · faltam ${mmss(faltaDoLote())}</span> `;
+    function pintarAndamento(tipo) {
+      if (!L) return;
+      const bt = $('comecar'); const btL = $('lote');
+      bt.disabled = true;
+      if (btL) { btL.disabled = true; btL.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Testando...'; }
+      if (!$('lote-box')) return;
+      // a janela do Abrir chamado não mostra o andamento: só avisa que tem um rodando
+      if (!btL) { status('Tem um teste de internet de 15 minutos rodando: espere terminar para fazer outro.'); return; }
+      const caixa = $('lote-box');
+      if (caixa.classList.contains('d-none')) {
+        ['veredito', 'rede', 'sugere', 'copiar', 'chamado'].forEach((k) => $(k).classList.add('d-none'));
+        caixa.className = 'ti-lote-box';
+        caixa.innerHTML = `<div class="ti-lote-aviso" role="note"><i class="bi bi-exclamation-diamond-fill"></i>
+          <span><b>Pode usar outros menus da Central e outros programas</b>: o teste continua e a ampulheta na lateral mostra quanto falta. Só não feche nem recarregue esta aba, e não deixe o computador desligar a tela ou suspender: aí o teste para.</span>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-ti="parar"><i class="bi bi-stop-fill"></i> Parar</button></div>
+          <div class="ti-lote-parcial" data-ti="parcial"></div>`;
+        caixa.querySelector('[data-ti="parar"]').addEventListener('click', pararLote);
+      }
+      const md = L.medida || {};
+      if (tipo === 'rodada' || tipo === 'inicio' || tipo === 'montou') ['ping', 'down', 'up'].forEach((k) => mostrar(k, '—'));
+      if (md.ping != null) mostrar('ping', String(Math.round(md.ping)), L.fase === 'medindo' && !md.pronta);
+      if (md.down != null) mostrar('down', num(md.down), L.fase === 'medindo' && !md.pronta);
+      if (md.up != null) mostrar('up', num(md.up), L.fase === 'medindo' && !md.pronta);
+      status(`${tagLote()}${L.fase === 'esperando' ? `Próxima rodada em ${Math.max(0, Math.ceil((L.proxima - Date.now()) / 1000))} s.` : L.k ? `Medindo a rodada ${L.k}...` : 'Começando...'}`);
+      barra((L.rodadas.length + L.falhas) / L.total);
+      const rs = L.rodadas;
+      $('parcial').innerHTML = rs.length || L.falhas ? `Até agora: <b>${rs.length}</b> ${rs.length === 1 ? 'rodada' : 'rodadas'}${rs.length ? ` · média <i class="bi bi-arrow-down"></i> <b>${num(mediaDe(rs, 'down'))}</b> <i class="bi bi-arrow-up"></i> ${num(mediaDe(rs, 'up'))} Mbps · ${Math.round(mediaDe(rs, 'ping'))} ms` : ''}${L.falhas ? ` · <b class="text-danger">${L.falhas} sem internet</b>` : ''}` : '';
+    }
+    // o resultado (na hora em que termina, ou quando a pessoa volta à tela depois)
+    function pintarFim(r) {
+      if (!r || !$('lote-box')) return;
+      r.visto = true;
+      const btL = $('lote');
+      $('lote-box').className = 'ti-lote-box d-none';
+      if (btL) btL.innerHTML = '<i class="bi bi-hourglass-split"></i> Teste de 15 minutos';
+      $('comecar').innerHTML = '<i class="bi bi-play-fill"></i> Começar';
+      pintarConexao();
+      if (!btL) { status('Pronto: o teste de 15 minutos terminou.'); return; }
+      if (r.n) { mostrar('ping', String(Math.round(r.res.ping))); mostrar('down', num(r.res.down)); mostrar('up', num(r.res.up)); }
+      barra(1);
+      const v = $('veredito');
+      v.className = `ti-veredito ${!r.n || r.nivel === 'ruim' ? 'ruim' : r.ruim ? 'media' : r.cls}`;
+      v.innerHTML = !r.n
+        ? `<i class="bi bi-wifi-off"></i><span><b>${r.parado ? 'Teste parado antes do fim. ' : ''}Sem internet:</b> ${r.falhas ? `nenhuma das ${r.falhas} ${r.falhas === 1 ? 'rodada conseguiu' : 'rodadas conseguiu'} falar com a internet.` : 'nenhuma rodada foi feita.'}</span>`
+        : `<i class="bi ${r.instavel && !r.ruim ? 'bi-exclamation-triangle-fill' : r.ic}"></i><span><b>${r.parado ? 'Teste parado antes do fim. ' : ''}Média de ${r.n} ${r.n === 1 ? 'rodada' : 'rodadas'}${r.falhas ? ` (${r.falhas} sem internet)` : ''}:</b> ${r.frase}${r.instavel ? ' A internet caiu em algumas rodadas: está instável.' : ''}</span>`;
+      if (r.rede) {
+        const [icR, , , clsR] = REDE[r.rede] || REDE.nao_verificada;
+        const rEl = $('rede'); rEl.className = `ti-rede ti-rede-${clsR}`;
+        rEl.innerHTML = `<i class="bi ${icR}"></i><span>${fraseRede(r.rede, r.provedor)}</span>`;
+      }
+      ultimo = { ...r.res, conexao: r.conexao, aparelho: r.aparelho, rede: r.rede, provedor: r.provedor, texto: r.texto };
+      $('copiar').classList.remove('d-none');
+      // ruim ou instável (e feito na rede do posto): sugere abrir o chamado de internet, já com o resumo
+      if (r.ruim && r.rede !== 'diferente') {
+        const sg = $('sugere');
+        sg.className = 'ti-sugere';
+        sg.innerHTML = `<i class="bi bi-journal-plus"></i><span><b>A internet não ficou boa ${r.minutos <= 1 ? 'neste teste' : `nesses ${r.minutos} minutos`}.</b> Quer abrir um chamado de internet? O resumo do teste já vai na descrição.</span>
+          <button type="button" class="btn btn-sm btn-primary" data-ti="abrir-chamado"><i class="bi bi-plus-lg"></i> Abrir chamado de internet</button>`;
+        sg.querySelector('[data-ti="abrir-chamado"]').addEventListener('click', () => {
+          try { sessionStorage.setItem('nt_desc_pronta', r.texto); } catch { /* sem armazenamento */ }
+          location.hash = '#/new?internet=1';
+        });
+      }
+      status(`Pronto: o teste de 15 minutos ficou no histórico numa linha só (clique nela para ver as ${r.n + r.falhas} rodadas).`);
+      if (opts.aoGravar) opts.aoGravar(r.id);
+    }
+    const ouvinte = (tipo) => { if (tipo === 'fim') pintarFim(ultimoLote); else pintarAndamento(tipo); };
+    ouvintes.add(ouvinte);
+    async function comecarLote() {
       const con0 = conexaoAgora();
-      if (!con0 || con0.conexao === 'movel') { pintarConexao(); return; }
-      const cfg = cfgLote();
-      const t = { cancelado: false, parar: false, ctl: new AbortController(), fases: [], cfg: CFG_RODADA };
-      atual = t; ultimo = null;
+      if (!con0 || con0.conexao === 'movel' || L || atual) { pintarConexao(); return; }
       const bt = $('comecar'); const btL = $('lote');
       bt.disabled = true; btL.disabled = true; btL.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Testando...';
       ['veredito', 'rede', 'sugere', 'copiar', 'chamado'].forEach((k) => $(k).classList.add('d-none'));
       ['ping', 'down', 'up'].forEach((k) => mostrar(k, '—'));
-      status(`${tagLote(1, cfg.rodadas)}Começando...`); barra(0);
-      // o IP (para conferir a rede do posto, uma vez) e o começo do lote
-      try { const tr = await fetch(`${CF}/cdn-cgi/trace`, { cache: 'no-store' }).then((x) => x.text()); t.ip = ((/^ip=(.+)$/m.exec(tr) || [])[1] || '').trim(); } catch { /* sem o IP */ }
-      let lt;
-      try {
-        lt = await API.post('/consulta/internet/lote', { location_id: opts.localDoTeste ? opts.localDoTeste() : null, aparelho: aparelhoAtual, conexao: con0.conexao, conexao_como: con0.como, ip_publico: t.ip || null, rodadas: cfg.rodadas, origem: opts.origem || 'menu' });
-      } catch (e) {
-        atual = null; btL.innerHTML = '<i class="bi bi-hourglass-split"></i> Teste de 15 minutos'; pintarConexao();
-        status(esc(e.message || 'Não deu para começar o teste de 15 minutos.')); return;
-      }
-      lote = { id: lt.id, rodadas: [], falhas: 0, inicio: Date.now(), rede: lt.rede_resultado, provedor: lt.provedor, aparelho: aparelhoAtual, conexao: con0.conexao, total: cfg.rodadas };
-      window.addEventListener('beforeunload', segurar);
-      const caixa = $('lote-box');
-      caixa.className = 'ti-lote-box';
-      caixa.innerHTML = `<div class="ti-lote-aviso" role="note"><i class="bi bi-exclamation-diamond-fill"></i>
-        <span><b>Deixe esta janela da Central da ORCIM aberta e ligada até o fim</b> (${((m) => (m < 1 ? 'menos de 1 minuto' : `uns ${m} minutos`))(Math.round((cfg.rodadas * cfg.intervalo) / 60000))}). Pode usar outros programas, mas não feche esta aba, não saia desta tela e não deixe o computador desligar a tela ou suspender: se fechar, o teste para.</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" data-ti="parar"><i class="bi bi-stop-fill"></i> Parar</button></div>
-        <div class="ti-lote-parcial" data-ti="parcial"></div>`;
-      caixa.querySelector('[data-ti="parar"]').addEventListener('click', () => { t.parar = true; t.fases.forEach((c) => c.abort()); });
-      const limite = Date.now() + cfg.rodadas * cfg.intervalo + 120000; // com a aba escondida o navegador atrasa: termina no tempo
-      const parcial = () => {
-        const rs = lote.rodadas;
-        $('parcial').innerHTML = rs.length || lote.falhas ? `Até agora: <b>${rs.length}</b> ${rs.length === 1 ? 'rodada' : 'rodadas'}${rs.length ? ` · média <i class="bi bi-arrow-down"></i> <b>${num(mediaDe(rs, 'down'))}</b> <i class="bi bi-arrow-up"></i> ${num(mediaDe(rs, 'up'))} Mbps · ${Math.round(mediaDe(rs, 'ping'))} ms` : ''}${lote.falhas ? ` · <b class="text-danger">${lote.falhas} sem internet</b>` : ''}` : '';
-      };
-      for (let k = 1; k <= cfg.rodadas && !t.cancelado && !t.parar && Date.now() < limite; k += 1) {
-        const ini = Date.now();
-        t.fases = [];
-        const falta = () => faltaTexto(lote.inicio + cfg.rodadas * cfg.intervalo - Date.now());
-        status(`${tagLote(k, cfg.rodadas, falta())}Medindo a rodada ${k}...`);
-        try {
-          const ping = await medirResposta(t, (ms) => mostrar('ping', String(Math.round(ms)), true));
-          const down = await medirDown(t, (v) => mostrar('down', num(v), true));
-          const up = await medirUp(t, (v) => mostrar('up', num(v), true));
-          if (t.cancelado || t.parar) break;
-          mostrar('ping', String(Math.round(ping))); mostrar('down', num(down)); mostrar('up', num(up));
-          lote.rodadas.push({ ping, down, up });
-          await API.post('/consulta/internet', { lote_id: lote.id, down_mbps: down, up_mbps: up, ping_ms: ping, nivel: veredito({ ping, down, up })[3] }).catch(() => {});
-        } catch (e) {
-          if (t.cancelado || t.parar) break;
-          lote.falhas += 1; // sem internet nesta rodada
-          await API.post('/consulta/internet', { lote_id: lote.id, falhou: true }).catch(() => {});
-        }
-        parcial(); barra(k / cfg.rodadas);
-        if (k < cfg.rodadas) await esperar(ini + cfg.intervalo - Date.now(), t, (ms) => status(`${tagLote(k, cfg.rodadas, falta())}Próxima rodada em ${Math.ceil(ms / 1000)} s.`));
-      }
-      window.removeEventListener('beforeunload', segurar);
-      if (t.cancelado) return; // saiu da tela: cancelar() já avisou o servidor
-      await API.post(`/consulta/internet/lote/${lote.id}/fim`, { status: t.parar ? 'interrompido' : 'concluido' }).catch(() => {});
-      atual = null;
-      caixa.className = 'ti-lote-box d-none';
-      btL.innerHTML = '<i class="bi bi-hourglass-split"></i> Teste de 15 minutos';
-      bt.innerHTML = '<i class="bi bi-play-fill"></i> Começar';
-      pintarConexao();
-      // o resumo: a média das rodadas e as quedas
-      const rs = lote.rodadas; const n = rs.length;
-      const res = { down: mediaDe(rs, 'down'), up: mediaDe(rs, 'up'), ping: mediaDe(rs, 'ping') };
-      if (n) { mostrar('ping', String(Math.round(res.ping))); mostrar('down', num(res.down)); mostrar('up', num(res.up)); }
-      const instavel = lote.falhas >= 2;
-      const [cls, ic, frase, nivel] = n ? veredito(res) : ['ruim', 'bi-wifi-off', 'Nenhuma rodada conseguiu falar com a internet.', 'ruim'];
-      const ruim = !n || nivel === 'ruim' || nivel === 'media' || instavel;
-      const v = $('veredito');
-      v.className = `ti-veredito ${!n || nivel === 'ruim' ? 'ruim' : ruim ? 'media' : cls}`;
-      v.innerHTML = !n
-        ? `<i class="bi bi-wifi-off"></i><span><b>${t.parar ? 'Teste parado antes do fim. ' : ''}Sem internet:</b> ${lote.falhas ? `nenhuma das ${lote.falhas} ${lote.falhas === 1 ? 'rodada conseguiu' : 'rodadas conseguiu'} falar com a internet.` : 'nenhuma rodada foi feita.'}</span>`
-        : `<i class="bi ${instavel && !ruim ? 'bi-exclamation-triangle-fill' : ic}"></i><span><b>${t.parar ? 'Teste parado antes do fim. ' : ''}Média de ${n} ${n === 1 ? 'rodada' : 'rodadas'}${lote.falhas ? ` (${lote.falhas} sem internet)` : ''}:</b> ${frase}${instavel ? ' A internet caiu em algumas rodadas: está instável.' : ''}</span>`;
-      if (lote.rede) {
-        const [icR, , , clsR] = REDE[lote.rede] || REDE.nao_verificada;
-        const rEl = $('rede'); rEl.className = `ti-rede ti-rede-${clsR}`;
-        rEl.innerHTML = `<i class="bi ${icR}"></i><span>${fraseRede(lote.rede, lote.provedor)}</span>`;
-      }
-      ultimo = { ...res, conexao: lote.conexao, aparelho: lote.aparelho, rede: lote.rede, provedor: lote.provedor };
-      const textoPronto = n ? textoDoLote(lote, res) : `Teste de internet de 15 minutos: nenhuma das ${lote.falhas} rodadas conseguiu falar com a internet (sem internet o tempo todo).`;
-      ultimo.texto = textoPronto;
-      $('copiar').classList.remove('d-none');
-      // ruim ou instável (e feito na rede do posto): sugere abrir o chamado de internet, já com o resumo
-      if (ruim && lote.rede !== 'diferente') {
-        const sg = $('sugere');
-        sg.className = 'ti-sugere';
-        sg.innerHTML = `<i class="bi bi-journal-plus"></i><span><b>A internet não ficou boa ${((m) => (m <= 1 ? 'neste teste' : `nesses ${m} minutos`))(Math.round((Date.now() - lote.inicio) / 60000))}.</b> Quer abrir um chamado de internet? O resumo do teste já vai na descrição.</span>
-          <button type="button" class="btn btn-sm btn-primary" data-ti="abrir-chamado"><i class="bi bi-plus-lg"></i> Abrir chamado de internet</button>`;
-        sg.querySelector('[data-ti="abrir-chamado"]').addEventListener('click', () => {
-          try { sessionStorage.setItem('nt_desc_pronta', textoPronto); } catch { /* sem armazenamento */ }
-          location.hash = '#/new?internet=1';
-        });
-      }
-      status(`Pronto: o teste de 15 minutos ficou no histórico numa linha só (clique nela para ver as ${n + lote.falhas} rodadas).`);
-      const id = lote.id; lote = null;
-      if (opts.aoGravar) opts.aoGravar(id);
+      status('Começando o teste de 15 minutos...'); barra(0);
+      const r = await iniciarLote({ localId: opts.localDoTeste ? opts.localDoTeste() : null, aparelho: aparelhoAtual, con: con0, origem: opts.origem });
+      if (r.erro) { btL.innerHTML = '<i class="bi bi-hourglass-split"></i> Teste de 15 minutos'; pintarConexao(); status(esc(r.erro)); }
     }
-    $('lote')?.addEventListener('click', rodarLote);
+    $('lote')?.addEventListener('click', comecarLote);
+    // a tela abriu com um teste de 15 minutos rodando (ou que terminou com a pessoa em outro menu)
+    if (L) pintarAndamento('montou');
+    else if (ultimoLote && !ultimoLote.visto && $('lote')) pintarFim(ultimoLote);
 
     $('comecar').addEventListener('click', rodar);
     $('copiar').addEventListener('click', async () => {
@@ -472,7 +560,7 @@ const TesteInternet = (() => {
     pintarConexao();
     const cancelar = () => {
       if (rd && rd.removeEventListener) rd.removeEventListener('change', pintarConexao);
-      if (lote) { window.removeEventListener('beforeunload', segurar); API.post(`/consulta/internet/lote/${lote.id}/fim`, { status: 'interrompido' }).catch(() => {}); lote = null; }
+      ouvintes.delete(ouvinte); // o teste de 15 minutos continua (roda fora da tela)
       if (atual) { atual.cancelado = true; atual.ctl.abort(); atual.fases.forEach((c) => c.abort()); atual = null; }
     };
     return { cancelar, rodando: () => !!atual };
