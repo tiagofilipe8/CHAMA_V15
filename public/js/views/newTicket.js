@@ -215,6 +215,7 @@ Views.newTicket = async function newTicket(el) {
                  <div class="form-text">Fotos, PDF, Word ou Excel, até 15 MB cada.</div>
                  <input type="file" id="nt-files" multiple hidden accept="${ANEXO_ACCEPT}">
                  <input type="file" id="nt-photo" accept="image/*" capture="environment" hidden>
+                 <div class="nt-galeria mt-2" id="nt-galeria"></div>
                  <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>`)}
 
               ${step(4, 'Isso está afetando a operação?', 'Clique no termômetro ou no cartão do nível.',
@@ -1304,10 +1305,22 @@ Views.newTicket = async function newTicket(el) {
   // ---------- anexos ----------
   const picked = [];
   const fileList = document.getElementById('nt-file-list');
+  // (09/12/2026) as fotos aparecem em quadradinhos (clique abre grande; o "x" tira); o resto fica na lista
+  const ehFoto = (f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type || '');
+  let urlsFotos = [];
   const renderFiles = () => {
-    if (!picked.length) { fileList.style.display = 'none'; fileList.innerHTML = ''; return; }
+    urlsFotos.forEach((u) => URL.revokeObjectURL(u)); urlsFotos = [];
+    const gal = document.getElementById('nt-galeria');
+    const fotos = picked.map((f, i) => ({ f, i })).filter((x) => ehFoto(x.f));
+    const itens = fotos.map((x) => { const u = URL.createObjectURL(x.f); urlsFotos.push(u); return { src: u, nome: x.f.name, info: `${(x.f.size / 1024 / 1024).toFixed(1)} MB` }; });
+    if (gal) {
+      gal.innerHTML = Galeria.miniaturas(itens, { remover: true, rotulo: 'Fotos escolhidas' });
+      Galeria.ligar(gal, itens, { aoTirar: (k) => { picked.splice(fotos[k].i, 1); renderFiles(); } });
+    }
+    const outros = picked.map((f, i) => ({ f, i })).filter((x) => !ehFoto(x.f));
+    if (!outros.length) { fileList.style.display = 'none'; fileList.innerHTML = ''; return; }
     fileList.style.display = '';
-    fileList.innerHTML = picked.map((f, i) => `
+    fileList.innerHTML = outros.map(({ f, i }) => `
       <li class="list-group-item small d-flex justify-content-between align-items-center py-1">
         <span class="text-truncate" style="max-width:80%"><i class="bi bi-paperclip me-1"></i>${esc(f.name)}</span>
         <span class="d-flex align-items-center gap-2">

@@ -2,6 +2,15 @@
 // Views.ticketDetail — Detalhe do chamado com timeline e acoes
 // ---------------------------------------------------------------
 
+// (09/12/2026) as fotos que o navegador mostra (PNG, JPG, WEBP, GIF) vão para a galeria; o resto (PDF, Word, HEIC do
+//   iPhone...) fica na lista de anexos
+const ehFotoDoChamado = (f) => /^image\/(png|jpeg|webp|gif)$/.test(f.mime_type || '');
+const urlDoAnexo = (t, f) => `/api/tickets/${t.id}/attachments/${f.id}/file?token=${encodeURIComponent(API.token || '')}`;
+const fotosDoChamado = (t) => (t.attachments || []).filter(ehFotoDoChamado).map((f) => ({
+  id: f.id, src: `${urlDoAnexo(t, f)}&inline=1`, href: urlDoAnexo(t, f), nome: f.file_name,
+  info: `${f.file_size ? `${(f.file_size / 1024 / 1024).toFixed(1)} MB · ` : ''}${f.uploaded_by_name || '—'} · ${fmt.dateTime(f.created_at)}`,
+}));
+
 Views.ticketDetail = function ticketDetail(id) {
   return async function renderDetail(el, opts = {}) {
     const user = API.user || {};
@@ -347,7 +356,8 @@ Views.ticketDetail = function ticketDetail(id) {
                 <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-photo"><i class="bi bi-camera me-1"></i>Tirar foto</button>
               </span>
             </div>
-            <div class="list-group list-group-flush" id="td-att-list">${(t.attachments||[]).map(f => {
+            ${fotosDoChamado(t).length ? `<div class="td-galeria" id="td-galeria">${Galeria.miniaturas(fotosDoChamado(t), { rotulo: 'Fotos do chamado' })}</div>` : ''}
+            <div class="list-group list-group-flush" id="td-att-list">${(t.attachments||[]).filter(f => !ehFotoDoChamado(f)).map(f => {
               const isImg = /^image\//.test(f.mime_type || '');
               const url = `/api/tickets/${t.id}/attachments/${f.id}/file?token=${encodeURIComponent(API.token || '')}`;
               return `<div class="list-group-item d-flex align-items-center gap-2 small" data-att="${f.id}">
@@ -360,7 +370,7 @@ Views.ticketDetail = function ticketDetail(id) {
                 <a href="${url}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i></a>
                 <button class="btn btn-sm btn-outline-danger td-del-att" data-att="${f.id}" title="Remover"><i class="bi bi-trash"></i></button>
               </div>`;
-            }).join('') || '<div class="p-3 text-muted small">Nenhum anexo</div>'}</div>
+            }).join('') || ((t.attachments||[]).length ? '' : '<div class="p-3 text-muted small">Nenhum anexo</div>')}</div>
             <input type="file" id="td-att-input" multiple hidden accept="${ANEXO_ACCEPT}">
             <input type="file" id="td-photo-input" accept="image/*" capture="environment" hidden>
           </div>
@@ -600,6 +610,14 @@ Views.ticketDetail = function ticketDetail(id) {
       };
       attInput?.addEventListener('change', () => enviarAnexos(attInput));
       photoInput?.addEventListener('change', () => enviarAnexos(photoInput));
+      // a foto grande ao clicar no quadradinho; "Remover" na janela (o mesmo que o lixinho da lista)
+      Galeria.ligar(el.querySelector('#td-galeria'), fotosDoChamado(t), {
+        aoRemover: async (it) => {
+          const ok = await confirmDialog({ title: 'Remover foto', body: `Excluir ${esc(it.nome || 'esta foto')} do chamado?`, confirmText: 'Remover', danger: true });
+          if (!ok) return;
+          try { await API.del(`/tickets/${t.id}/attachments/${it.id}`); toast('Foto removida.', 'warning'); afterReload(); } catch (e) { showError(e); }
+        },
+      });
       el.querySelectorAll('.td-del-att').forEach((b) => b.addEventListener('click', async () => {
         const ok = await confirmDialog({ title: 'Remover anexo', body: 'Excluir este anexo do chamado?', confirmText: 'Remover', danger: true });
         if (!ok) return;
