@@ -122,8 +122,9 @@ window.TesteDoDia = TesteDoDia;
 // ---------------------------------------------------------------
 // O pop-up de um aviso. Trava: o botão Fechar só libera depois de X segundos (com a contagem). Votação: joinha.
 //   Anexos: a foto aparece pequena (não conta); "Baixar" baixa e conta no relatório. teste: não registra nada.
-//   (09/12/2026) As fotos ficam em quadradinhos numa faixa; clicar abre a foto grande ali mesmo (Galeria, como camada
-//   dentro do pop-up), com setas e "Baixar" (que conta no relatório). PDF continua na lista com "Baixar".
+//   (09/12/2026) A foto aparece contida na largura do pop-up (nunca mais larga). Clicar nela, ou no botão de maximizar,
+//   mostra a foto inteira ali mesmo (Galeria, como camada dentro do pop-up), com setas e "Baixar" (que conta no
+//   relatório); clicar fora, ou no botão de minimizar, volta. PDF continua na lista com "Baixar".
 // ---------------------------------------------------------------
 const AvisoPopup = (() => {
   const urlAnexo = (an, { baixar, teste } = {}) => `/api/avisos/anexos/${an.id}?token=${encodeURIComponent(API.token || '')}${baixar ? '&baixar=1' : ''}${teste ? '&teste=1' : ''}`;
@@ -149,7 +150,7 @@ const AvisoPopup = (() => {
         </div>
         <div class="modal-body">
           ${a.mensagem ? `<div class="aviso-tx">${texto(a.mensagem)}</div>` : ''}
-          ${anexos.some(ehImagem) ? `<div class="aviso-fotos" data-aviso-fotos><div class="gal-faixa">${anexos.filter(ehImagem).map(() => '<div class="gal-mini"><span class="gal-mini-bt aviso-foto-carregando"><span class="spinner-border spinner-border-sm text-muted"></span></span></div>').join('')}</div></div>` : ''}
+          ${anexos.some(ehImagem) ? `<div class="aviso-fotos" data-aviso-fotos>${anexos.filter(ehImagem).map(() => '<div class="aviso-fig aviso-fig-carregando"><span class="spinner-border spinner-border-sm text-muted"></span></div>').join('')}</div>` : ''}
           ${anexos.some((an) => !ehImagem(an)) ? `<div class="aviso-anexos">${anexos.filter((an) => !ehImagem(an)).map((an) => `
             <div class="aviso-anexo pdf" data-anexo="${esc(an.id)}">
               <i class="bi bi-file-earmark-pdf aviso-pdf-ic"></i>
@@ -188,8 +189,12 @@ const AvisoPopup = (() => {
         const ok = itens.filter(Boolean);
         const box = m.querySelector('[data-aviso-fotos]');
         if (!box) return;
-        box.innerHTML = ok.length ? Galeria.miniaturas(ok, { rotulo: 'Fotos do aviso' }) : '<small class="text-muted"><i class="bi bi-image"></i> Não deu para carregar as fotos.</small>';
-        Galeria.ligar(box, ok, { dentroDe: m });
+        box.innerHTML = ok.length ? ok.map((it, k) => `<figure class="aviso-fig">
+            <button type="button" class="aviso-fig-bt" data-gal="${k}" aria-label="Ver ${esc(it.nome)} inteira"><img src="${esc(it.src)}" alt="${esc(it.nome)}"></button>
+            <button type="button" class="aviso-fig-max" data-gal="${k}" title="Maximizar a foto" aria-label="Maximizar ${esc(it.nome)}"><i class="bi bi-arrows-fullscreen"></i></button>
+            <figcaption>${esc(it.nome)} · ${esc(it.info)}</figcaption></figure>`).join('')
+          : '<small class="text-muted"><i class="bi bi-image"></i> Não deu para carregar as fotos.</small>';
+        Galeria.ligar(box, ok, { dentroDe: m, minimizar: true });
       })();
       // arquivo ainda não salvo (no "Testar" da configuração): baixa direto do computador
       m.querySelectorAll('[data-baixar]').forEach((b) => {

@@ -39,7 +39,7 @@ const Galeria = (() => {
           <a class="btn btn-sm btn-light" id="gal-abrir" target="_blank" rel="noopener" title="Abrir em outra aba"><i class="bi bi-box-arrow-up-right"></i></a>
           <a class="btn btn-sm btn-light" id="gal-baixar" title="Baixar"><i class="bi bi-download"></i></a>
           ${opts.aoRemover ? '<button type="button" class="btn btn-sm btn-light text-danger" id="gal-remover" title="Remover"><i class="bi bi-trash"></i></button>' : ''}
-          <button type="button" class="btn btn-sm btn-light" ${camada ? 'data-gal-fechar' : 'data-bs-dismiss="modal"'} aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
+          <button type="button" class="btn btn-sm btn-light" ${camada ? 'data-gal-fechar' : 'data-bs-dismiss="modal"'} ${opts.minimizar ? 'title="Minimizar" aria-label="Minimizar a foto"' : 'aria-label="Fechar"'}><i class="bi ${opts.minimizar ? 'bi-fullscreen-exit' : 'bi-x-lg'}"></i></button>
         </span>
       </div>
       <div class="gal-palco">
