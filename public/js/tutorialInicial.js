@@ -97,7 +97,7 @@ const TutorialInicial = (() => {
           : 'Precisa da TI? Comece aqui: escolha o assunto, descreva o que você precisa e envie. Também é por aqui que se pede material e manutenção.' });
     }
     if (ach('#nav-mine')) {
-      const pedidos = ach('#nav-pedidos') ? ' Logo abaixo, <b>Meus pedidos</b>: o material que você pediu, de separado a entregue.' : '';
+      const pedidos = ach('#nav-pedidos') ? ' Logo abaixo, <b>Meus pedidos</b>: os <b>pedidos de entrega</b> (o material que você pediu, de separado a entregue) e os <b>pedidos de manutenção</b> (o equipamento que a TI busca, conserta e devolve).' : '';
       doMenu({ alvo: '#nav-mine', titulo: 'Meus chamados',
         texto: `${c.orcim ? 'Os chamados que você abriu e os que estão com você.' : 'Os chamados que você abriu, com a etapa de cada um.'} O sininho ao lado avisa quando algo muda.${pedidos}` });
     }

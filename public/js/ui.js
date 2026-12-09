@@ -215,6 +215,8 @@ const Roles = {
   presoAoLocal: (u) => { const l = Roles.locaisPermitidos(u); return l !== null && l.length <= 1; },
   // limitado a alguns locais (um ou vários)
   restritoALocais: (u) => Roles.locaisPermitidos(u) !== null,
+  // (09/12/2026) o perfil Usuário (o comum: posto, setor, pessoa) não vê o inventário da empresa; o gestor e a TI veem
+  semInventario: (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2,
   // (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (etiqueta "Local")
   ehUsuarioDoLocal: (u) => !!u && u.role === 'client' && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim(),
   label(u) {

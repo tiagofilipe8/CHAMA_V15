@@ -40,7 +40,12 @@ function buildNav(u) {
   const listaJaEMinha = client || (!can('ticket.view_all') && !can('ticket.view_company'));
   items.push({ top: true, href: listaJaEMinha ? '#/tickets' : '#/mine', icon: 'bi-ticket-detailed', label: 'Meus chamados' });
   // Meus pedidos: os pedidos de material que eu fiz, com sininho quando mudam (a caminho, chegou, entregue...)
-  if (can('ticket.create')) items.push({ pedidos: true, href: '#/meus-pedidos', icon: 'bi-bag-check', label: 'Meus pedidos' });
+  if (can('ticket.create')) {
+    items.push({ pedidos: true, href: '#/meus-pedidos', icon: 'bi-bag-check', label: 'Meus pedidos' });
+    // (09/12/2026) logo abaixo, ligados por um "L": as duas abas da tela (entregas de material e manutenções)
+    items.push({ href: '#/meus-pedidos?aba=entrega', icon: 'bi-box-seam', label: 'Entrega', sub: true, g: 'g-solto' });
+    items.push({ href: '#/meus-pedidos?aba=manutencoes', icon: 'bi-tools', label: 'Manutenção', sub: true, g: 'g-solto' });
+  }
   // Em atendimento (quem atende chamados): o chamado que a pessoa está atendendo agora
   if (Atendimento.pode(u)) items.push({ atend: true, href: '#/atendimento', icon: 'bi-play-circle', label: 'Em atendimento' });
   // Chat interno (todo mundo), com a bolinha de mensagens não lidas
@@ -68,7 +73,8 @@ function buildNav(u) {
   const equip = [];
   // perfil Usuário: vê o inventário e as manutenções só do local do seu cadastro
   const doLocal = Roles.restritoALocais(u);
-  if (can('inventory.view') || can('stock.withdraw')) {
+  // (09/12/2026) o perfil Usuário não vê o inventário da empresa (os pedidos de manutenção ficam em Meus pedidos)
+  if (!Roles.semInventario(u) && (can('inventory.view') || can('stock.withdraw'))) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário da empresa' });
     // Estoque da ORCIM (o estoque da equipe da ORCIM): logo abaixo, na mesma ordem das abas do topo, com o ícone cor de papelão
@@ -553,7 +559,7 @@ function montarAbas(items) {
   const equipe = Roles.can(u, 'dashboard.view');
   const cand = equipe
     ? [['#/dashboard', 'Painel'], [acha('#/tickets') ? '#/tickets' : '#/mine', 'Chamados'], ['#/rotas', 'Rotas'], ['#/inventario-teste/inventario', 'Inventário']]
-    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos', 'Pedidos'], ['#/inventario-teste/inventario', 'Inventário'], ['#/inventario-teste/manutencao', 'Manutenção']];
+    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos', 'Pedidos'], ['#/inventario-teste/inventario', 'Inventário'], ['#/inventario-teste/manutencao', 'Manutenção'], ['#/visitas', 'Visitas']];
   const abas = cand.filter(([h]) => acha(h)).slice(0, 3).map(([href, label]) => ({ href, label, icon: acha(href).icon }));
   const ESPELHO = { '#/mine': '#nav-mine .nav-bell b', '#/meus-pedidos': '#nav-pedidos .nav-bell b', '#/rotas': '#nav-rotas.nav-item .nav-rotas-n' };
   if (!equipe) ESPELHO['#/tickets'] = '#nav-mine .nav-bell b';
@@ -671,6 +677,11 @@ async function router() {
   activeNav();
   const hash = location.hash || '#/dashboard';
   const viewEl = document.getElementById('view');
+  // (09/12/2026) o perfil Usuário não vê o inventário da empresa: um link antigo leva aos pedidos de manutenção dele
+  if (Roles.semInventario(currentUser()) && /^#\/(inventario-teste|inventario|inventory|estoque|manutencao)(\/|\?|$)/.test(hash)) {
+    location.replace('#/meus-pedidos?aba=manutencoes');
+    return;
+  }
   // trocou de tela: fecha janelas (modais) e menus que ficaram abertos
   document.querySelectorAll('.modal.show').forEach((m) => bootstrap.Modal.getInstance(m)?.hide());
   document.querySelector('.menu-mover')?.remove();

@@ -836,6 +836,8 @@ Views.meusPedidos = async function meusPedidos(el) {
   let primeiraCarga = false;
   el.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => {
     aba = b.dataset.aba; try { localStorage.setItem('meus_pedidos_aba', aba); } catch { /* sem armazenamento */ }
+    // (09/12/2026) o endereço acompanha a aba: no menu acende Pedidos de entrega ou Pedidos de manutenção
+    try { history.replaceState(null, '', `#/meus-pedidos?aba=${aba === 'manutencoes' ? 'manutencoes' : 'entrega'}`); if (typeof activeNav === 'function') activeNav(); } catch { /* sem histórico */ }
     desenhar();
   }));
   el.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
