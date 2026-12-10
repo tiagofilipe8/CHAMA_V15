@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Política de privacidade</title>
+  <script>try{document.documentElement.setAttribute('data-bs-theme',localStorage.getItem('tema')==='dark'?'dark':'light')}catch(e){}</script>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="/vendor/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/css/app.css?v=20261203e">
+</head>
+<body class="pv-pagina">
+  <!-- Política de privacidade (LGPD) aberta, sem login: o link fica na tela de entrar (03/12/2026) -->
+  <main class="pv-pagina-box">
+    <a class="pv-voltar" href="/"><i class="bi bi-arrow-left"></i> Voltar para entrar</a>
+    <div id="pv-texto"><p class="text-muted">Carregando...</p></div>
+  </main>
+  <script src="/js/privacidade.js?v=20261203e"></script>
+  <script>
+    (async () => {
+      let d = {};
+      try { d = await (await fetch('/api/settings/privacidade')).json(); } catch { /* texto padrão */ }
+      const box = document.getElementById('pv-texto');
+      box.innerHTML = Privacidade.html(d);
+      Privacidade.ligar(box);
+      document.title = `Política de privacidade — ${d.app_name || 'Central de Serviços'}`;
+    })();
+  </script>
+</body>
+</html>
