@@ -184,6 +184,7 @@ Views.newTicket = async function newTicket(el) {
                    <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
                    <input type="hidden" id="nt-manut-equip" value="">
                    <button type="button" class="nt-manut-escolha" id="nt-manut-btn" aria-haspopup="dialog"></button>
+                   <button type="button" class="btn btn-link btn-sm p-0 mt-1 nt-manut-naosei" id="nt-manut-naosei"><i class="bi bi-question-circle me-1"></i>Não sei o número da etiqueta</button>
                    <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Requisição de materiais</b>.</div>
                    <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
                    <div class="nt-reserva" role="radiogroup" aria-labelledby="nt-reserva-tit">
@@ -653,8 +654,14 @@ Views.newTicket = async function newTicket(el) {
   function pintarEscolhaManut() {
     const btn = document.getElementById('nt-manut-btn');
     const a = equipsManut.find((x) => String(x.id) === document.getElementById('nt-manut-equip').value);
-    btn.classList.toggle('tem', !!a);
-    btn.innerHTML = a
+    const naoSei = document.getElementById('nt-manut-equip').value === 'nao_sei';
+    btn.classList.toggle('tem', !!a || naoSei);
+    document.getElementById('nt-manut-naosei')?.classList.toggle('d-none', naoSei);
+    btn.innerHTML = naoSei
+      ? `<span class="nt-me-foto"><i class="bi bi-question-lg"></i></span>
+         <span class="nt-me-tx"><b>Não sei o número da etiqueta</b><small>A TI vê qual é o equipamento, marca no chamado e a manutenção abre</small></span>
+         <span class="nt-me-acao"><i class="bi bi-arrow-repeat"></i>Escolher</span>`
+      : a
       ? `<span class="nt-me-foto">${fotoEquip(a)}</span>
          <span class="nt-me-tx"><b>${esc(a.name)}</b><small>${a.asset_tag ? `<span class="nt-me-etq">${esc(a.asset_tag)}</span>` : ''}${ondeEquip(a)}</small></span>
          <span class="nt-me-acao"><i class="bi bi-arrow-repeat"></i>Trocar</span>`
@@ -668,7 +675,7 @@ Views.newTicket = async function newTicket(el) {
     const atual = campo.value || (preAsset ? String(preAsset) : '');
     equipsManut = ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
     const ainda = equipsManut.find((a) => String(a.id) === atual && !a.manut_status);
-    campo.value = ainda ? atual : '';
+    campo.value = ainda ? atual : atual === 'nao_sei' ? 'nao_sei' : '';
     pintarEscolhaManut();
     document.getElementById('nt-manut-vazio').classList.toggle('d-none', equipsManut.length > 0);
   }
@@ -710,10 +717,14 @@ Views.newTicket = async function newTicket(el) {
     const ordenar = (arr) => arr.slice().sort((a, b) => perto(a) - perto(b) || Number(!!a.manut_status) - Number(!!b.manut_status)
       || String(a.asset_tag || '~').localeCompare(String(b.asset_tag || '~'), 'pt-BR', { numeric: true }) || String(a.name).localeCompare(String(b.name), 'pt-BR'));
     const LIMITE_OUTROS = 30;
+    // (10/12/2026) não sabe a etiqueta: a TI marca depois
+    const naoSeiHtml = `<button type="button" class="nt-me-item nt-me-naosei${escolhido === 'nao_sei' ? ' sel' : ''}" data-naosei="1">
+        <span class="nt-me-foto"><i class="bi bi-question-lg"></i></span>
+        <span class="nt-me-tx"><b>Não sei o número da etiqueta</b><small>O chamado abre assim mesmo: a TI vê qual é o equipamento, marca no chamado e a manutenção abre</small></span></button>`;
     const pintar = () => {
       const q = inp.value.trim();
       if (!equipsManut.length) {
-        lista.innerHTML = '<div class="nt-me-vazio"><i class="bi bi-info-circle"></i>Não achamos equipamentos com etiqueta para você nesta empresa. Fale com a TI.</div>';
+        lista.innerHTML = naoSeiHtml + '<div class="nt-me-vazio"><i class="bi bi-info-circle"></i>Não achamos equipamentos com etiqueta para você nesta empresa. Fale com a TI.</div>';
         return;
       }
       if (!q) {
@@ -725,7 +736,7 @@ Views.newTicket = async function newTicket(el) {
         const g3 = pega(noLocal);
         const resto = ordenar(equipsManut.filter((a) => !usados.has(a)));
         const sug = g1.length + g2.length + g3.length;
-        lista.innerHTML = (sug ? '<div class="nt-me-sug"><i class="bi bi-stars"></i>Sugeridos para você, pelo seu cadastro e pelo local do chamado</div>' : '')
+        lista.innerHTML = naoSeiHtml + (sug ? '<div class="nt-me-sug"><i class="bi bi-stars"></i>Sugeridos para você, pelo seu cadastro e pelo local do chamado</div>' : '')
           + grupo('Com você', 'bi-person-check', g1)
           + grupo(`No seu local${user.location_name ? ` · ${esc(user.location_name)}` : ''}`, 'bi-house', g2)
           + grupo(`No local do chamado${locNome ? ` · ${esc(locNome)}` : ''}`, 'bi-geo-alt', g3)
@@ -749,7 +760,7 @@ Views.newTicket = async function newTicket(el) {
       const exatos = achados.filter((x) => x.n === 0).map((x) => x.a);
       const outros = achados.filter((x) => x.n > 0).map((x) => x.a);
       if (!achados.length) {
-        lista.innerHTML = `<div class="nt-me-vazio"><i class="bi bi-upc-scan"></i><b>Nada encontrado para "${esc(q)}".</b>
+        lista.innerHTML = naoSeiHtml + `<div class="nt-me-vazio"><i class="bi bi-upc-scan"></i><b>Nada encontrado para "${esc(q)}".</b>
           Confira a etiqueta colada no equipamento (ex.: ORC-0101) ou busque pelo nome. Se o equipamento não tiver etiqueta, escolha outra categoria (ex.: Computador com problema).</div>`;
         return;
       }
@@ -759,7 +770,7 @@ Views.newTicket = async function newTicket(el) {
     lista.addEventListener('click', (e) => {
       const b = e.target.closest('.nt-me-item');
       if (!b || b.disabled) return;
-      document.getElementById('nt-manut-equip').value = b.dataset.id;
+      document.getElementById('nt-manut-equip').value = b.dataset.naosei ? 'nao_sei' : b.dataset.id;
       pintarEscolhaManut();
       modal.hide();
     });
@@ -840,8 +851,8 @@ Views.newTicket = async function newTicket(el) {
             <button type="button" class="btn btn-sm btn-link p-0" data-junto="mat">Alterar</button>
             <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="mat-tira">Tirar</button></div>`
           : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="mat"><i class="bi bi-bag-plus"></i> Incluir pedido de materiais</button>') : ''}
-        ${podeMan ? (eq ? `<div class="nt-extra-it"><i class="bi bi-tools"></i>
-            <span><b>Manutenção:</b> ${esc(eq.name)}${eq.asset_tag ? ` <span class="nt-me-etq">${esc(eq.asset_tag)}</span>` : ''}</span>
+        ${podeMan ? (eq || manutJunto === 'nao_sei' ? `<div class="nt-extra-it"><i class="bi bi-tools"></i>
+            <span><b>Manutenção:</b> ${eq ? `${esc(eq.name)}${eq.asset_tag ? ` <span class="nt-me-etq">${esc(eq.asset_tag)}</span>` : ''}` : 'não sei o número da etiqueta (a TI marca depois)'}</span>
             <button type="button" class="btn btn-sm btn-link p-0" data-junto="man">Trocar</button>
             <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="man-tira">Tirar</button>
             <label class="nt-extra-res"><input type="checkbox" class="form-check-input" data-reserva ${reservaJunto ? 'checked' : ''}>
@@ -876,6 +887,9 @@ Views.newTicket = async function newTicket(el) {
       pintarExtra(c);
     });
   }
+
+  // (10/12/2026) atalho "Não sei o número da etiqueta" (Solicitar manutenção)
+  document.getElementById('nt-manut-naosei')?.addEventListener('click', () => { document.getElementById('nt-manut-equip').value = 'nao_sei'; pintarEscolhaManut(); });
 
   // resolveu pelo checklist: não abre chamado
   function resolveuSozinho(c) {
@@ -1446,7 +1460,7 @@ Views.newTicket = async function newTicket(el) {
     if (observadores.length) payload.observadores = observadores.map((p) => p.id);
     if (ehMaterial) payload.materials = itens;
     else if (itensJunto.length) payload.materials = itensJunto.map((x) => ({ material_id: x.m.id, quantity: x.qtd }));
-    if (!ehManut && manutJunto) payload.manutencao_junto = { asset_id: parseInt(manutJunto, 10), reserva: reservaJunto };
+    if (!ehManut && manutJunto) payload.manutencao_junto = manutJunto === 'nao_sei' ? { nao_sei: true, reserva: reservaJunto } : { asset_id: parseInt(manutJunto, 10), reserva: reservaJunto };
     if (ehManut) payload.reserva = document.querySelector('input[name="nt-reserva"]:checked')?.value === 'sim';
     const pediuReserva = ehManut ? payload.reserva : (!!manutJunto && reservaJunto);
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
@@ -1458,7 +1472,7 @@ Views.newTicket = async function newTicket(el) {
     if (chooseEntity) payload.entity_id = parseInt(entityId, 10);
     if (locSel.value) payload.location_id = parseInt(locSel.value, 10);
     const assetSel = document.getElementById('nt-asset');
-    if (ehManut) payload.asset_id = parseInt(manutSel.value, 10);
+    if (ehManut) { if (manutSel.value === 'nao_sei') payload.asset_escolha = 'nao_sei'; else payload.asset_id = parseInt(manutSel.value, 10); }
     else if (pedeEquip) {
       if (['nao_aplica', 'nao_encontrei'].includes(equipSel.value)) payload.asset_escolha = equipSel.value;
       else if (equipSel.value) payload.asset_id = parseInt(equipSel.value, 10);

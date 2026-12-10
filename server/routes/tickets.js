@@ -688,7 +688,10 @@ async function criarChamado(req, res) {
   // (07/12/2026) Manutenção junto: categoria comum com a chave "Manutenção" ligada (o equipamento vem em manutencao_junto)
   const idManut = catFlags.is_manutencao ? asset_id
     : (catFlags.extras && catFlags.extras.manutencao && !catFlags.is_material ? req.body?.manutencao_junto?.asset_id : null);
-  if (catFlags.is_manutencao || idManut) {
+  // (10/12/2026) não sabe o número da etiqueta: abre sem o equipamento; a TI marca depois e aí a manutenção abre
+  const manutNaoSei = catFlags.is_manutencao ? (!asset_id && escolhaEquip === 'nao_sei')
+    : !!(catFlags.extras && catFlags.extras.manutencao && !catFlags.is_material && req.body?.manutencao_junto?.nao_sei);
+  if ((catFlags.is_manutencao || idManut) && !manutNaoSei) {
     const a = /^\d+$/.test(String(idManut || '')) ? (await query('SELECT id, name, asset_tag, status, entity_id, location_id, controle, type, responsible_user_id FROM assets WHERE id = $1', [idManut])).rows[0] : null;
     if (!a) return res.status(422).json({ error: 'Escolha o equipamento que precisa de manutenção.', asset_obrigatorio: true });
     if (!catFlags.is_manutencao && String(a.entity_id) !== String(entId)) return res.status(422).json({ error: 'Esse equipamento não é da empresa do chamado.' });
@@ -702,6 +705,7 @@ async function criarChamado(req, res) {
     if (aberta) return res.status(409).json({ error: 'Esse equipamento já está em manutenção. Acompanhe em Itens em manutenção.', manutencao_id: aberta.id });
     manutAsset = a;
   }
+  if (manutNaoSei) assetPendente = true;
   if (catFlags.requires_asset && !catFlags.is_manutencao && !asset_id) {
     if (escolhaEquip === 'nao_encontrei') assetPendente = true;
     else if (escolhaEquip === 'nao_aplica') assetNaoAplica = true;
@@ -839,8 +843,18 @@ async function criarChamado(req, res) {
     if (assetPendente || assetNaoAplica) {
       await query('UPDATE tickets SET asset_pendente = $2, asset_nao_aplica = $3 WHERE id = $1', [ticketId, assetPendente, assetNaoAplica]);
     }
+    // (10/12/2026) manutenção sem a etiqueta: guarda o pedido (e o reserva) para abrir quando a TI marcar o equipamento
+    if (manutNaoSei) {
+      const reservaNs = catFlags.is_manutencao ? req.body?.reserva === true : req.body?.manutencao_junto?.reserva === true;
+      await query('UPDATE tickets SET manut_pendente = true, manut_pendente_reserva = $2 WHERE id = $1', [ticketId, reservaNs]);
+      const equipeNs = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
+      for (const r of equipeNs.rows) {
+        await notify.createInApp(r.id, `#${ticketId}: falta marcar o equipamento da manutenção`,
+          `${user.name} pediu manutenção mas não sabe o número da etiqueta${reservaNs ? ' (precisa de reserva)' : ''}. Veja qual é o equipamento e marque no chamado: a manutenção abre quando você marcar.`, ticketId).catch(() => {});
+      }
+    }
     // não achou a etiqueta: a equipe é avisada para marcar depois qual é o equipamento
-    if (assetPendente) {
+    if (assetPendente && !manutNaoSei) {
       const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
       for (const r of equipe.rows) {
         await notify.createInApp(r.id, `#${ticketId}: falta marcar o equipamento`, `${user.name} não encontrou a etiqueta. Veja qual é o equipamento e marque no chamado.`, ticketId).catch(() => {});
@@ -1218,6 +1232,14 @@ router.patch('/:id', async (req, res) => {
         add('asset_id = ?', asset_id);
         changes.push(['asset', ticket.asset_name, a.rows[0].name]);
       }
+      // (10/12/2026) manutenção esperando o equipamento: só equipamento em uso e sem outra manutenção aberta
+      if (ticket.manut_pendente) {
+        const ea = (await query('SELECT id, name, asset_tag, status, controle, type FROM assets WHERE id = $1', [asset_id])).rows[0];
+        if (!ehEquipamento(ea)) return res.status(422).json({ error: 'Para a manutenção, marque um equipamento com etiqueta (computador, notebook, impressora...).' });
+        if (['DISPOSED', 'LOST', 'ORDERED'].includes(ea.status)) return res.status(422).json({ error: 'Esse equipamento não está em uso (descartado, extraviado ou ainda não chegou).' });
+        const abertaM = (await query(`SELECT id FROM manutencoes WHERE asset_id = $1 AND status NOT IN ('devolvida','sem_conserto','cancelada')`, [asset_id])).rows[0];
+        if (abertaM) return res.status(409).json({ error: 'Esse equipamento já está em outra manutenção aberta.', manutencao_id: abertaM.id });
+      }
       if (ticket.asset_pendente) add('asset_pendente = ?', false); // o técnico marcou o equipamento
       if (ticket.asset_nao_aplica) add('asset_nao_aplica = ?', false);
     } else if (ticket.asset_id) {
@@ -1234,6 +1256,26 @@ router.patch('/:id', async (req, res) => {
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
      VALUES ($1, $2, 'system', $3)`,
     [req.params.id, user.id, `${user.name} atualizou os dados do chamado.`]);
+
+  // (10/12/2026) a manutenção que esperava o equipamento (a pessoa não sabia a etiqueta) abre agora
+  if (ticket.manut_pendente && asset_id) {
+    const ea = (await query('SELECT id, name, asset_tag, status, entity_id, location_id FROM assets WHERE id = $1', [asset_id])).rows[0];
+    const desc = (await query(`SELECT content FROM ticket_messages WHERE ticket_id = $1 AND kind = 'comment' ORDER BY id LIMIT 1`, [ticket.id])).rows[0];
+    const problema = String((desc && desc.content) || ticket.description || '').trim().slice(0, 2000) || 'Manutenção pedida pelo chamado';
+    await query(
+      `INSERT INTO manutencoes (asset_id, ticket_id, entity_id, location_id, problema, estado_antes, pedido_por, etapas, status_at, status_by, precisa_reserva)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, jsonb_build_object('pedida', now()), now(), $8, $9)`,
+      [ea.id, ticket.id, ea.entity_id, ea.location_id, problema, ea.status, ticket.requester_id, user.id, !!ticket.manut_pendente_reserva]);
+    await query('UPDATE tickets SET manut_pendente = false WHERE id = $1', [ticket.id]);
+    await query(`INSERT INTO asset_history (asset_id, user_id, action, field, new_value) VALUES ($1,$2,'Maintenance','manutencao',$3)`,
+      [ea.id, user.id, `Manutenção pedida (chamado #${ticket.id}): ${problema.slice(0, 200)}`]);
+    await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
+      [ticket.id, user.id, `${user.name} marcou o equipamento ${ea.name}${ea.asset_tag ? ` (${ea.asset_tag})` : ''}: a manutenção foi aberta${ticket.manut_pendente_reserva ? ', com o pedido de reserva' : ''}.`]);
+    if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
+      await notify.createInApp(ticket.requester_id, `#${ticket.id}: a TI identificou o equipamento`,
+        `${ea.name}${ea.asset_tag ? ` (${ea.asset_tag})` : ''}: a manutenção foi aberta. Acompanhe em Meus pedidos > Manutenção.`, ticket.id, '#/meus-pedidos?aba=manutencoes').catch(() => {});
+    }
+  }
 
   const updated = await loadTicket(req.params.id);
   if (changes.some((c) => c[0] === 'estimated_at')) {

@@ -239,10 +239,10 @@ Views.ticketDetail = function ticketDetail(id) {
     if (t.asset_pendente && !t.asset_id) {
       avisos.push(canEdit || can.resolve
         ? `<div class="alert alert-warning small d-flex flex-wrap gap-2 align-items-center" id="aviso-equip"><i class="bi bi-upc-scan"></i>
-            <div class="flex-grow-1"><b>${esc(t.requester_name || 'O usuário')} não encontrou a etiqueta do equipamento.</b> Marque qual é:</div>
+            <div class="flex-grow-1"><b>${esc(t.requester_name || 'O usuário')} ${t.manut_pendente ? 'pediu manutenção mas não sabe o número da etiqueta.' : 'não encontrou a etiqueta do equipamento.'}</b> ${t.manut_pendente ? 'Marque qual é o equipamento: a manutenção abre quando você marcar.' : 'Marque qual é:'}</div>
             <select class="form-select form-select-sm" id="eq-pend" style="max-width:320px"><option value="">Carregando...</option></select>
             <button class="btn btn-sm btn-warning" id="eq-pend-ok">Marcar</button></div>`
-        : '<div class="small text-muted mb-3"><i class="bi bi-upc-scan me-1"></i>Você não encontrou a etiqueta do equipamento: a TI vai identificar qual é.</div>');
+        : `<div class="small text-muted mb-3"><i class="bi bi-upc-scan me-1"></i>${t.manut_pendente ? 'Você não sabe o número da etiqueta: a TI vai identificar o equipamento e abrir a manutenção.' : 'Você não encontrou a etiqueta do equipamento: a TI vai identificar qual é.'}</div>`);
     }
     // chamado perdido: veio do SGO com um CNPJ (ou sem) que não bate com nenhum local: a TI escolhe o local aqui
     const perdido = t.origem && !t.location_id && [1, 2, 3, 4].includes(Number(t.status));

@@ -1890,3 +1890,8 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('conta_setor_inicial');
   END IF;
 END $marco$;
+
+-- (10/12/2026) Manutenção sem saber a etiqueta: o chamado abre com o equipamento pendente (asset_pendente) e
+--   manut_pendente; quando o técnico marca o equipamento no chamado, a manutenção abre (com o reserva, se pediram).
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS manut_pendente BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS manut_pendente_reserva BOOLEAN NOT NULL DEFAULT false;
