@@ -270,7 +270,7 @@ Views.consultaSefaz = async function consultaSefaz(el) {
     const u = a.ultima;
     const detalhe = !u ? 'Aguardando a primeira leitura.'
       : servidor ? `${u.situacao === 'falha' ? esc((u.detalhe && u.detalhe.resposta) || 'não respondeu') : `respondeu em ${u.ms} ms`} · verificado às ${soHora(u.em)}`
-        : u.situacao === 'sem_leitura' ? `O portal nacional não abriu (às ${soHora(u.em)}). Isso não quer dizer que a SEFAZ está fora.`
+        : u.situacao === 'sem_leitura' ? `O portal nacional não abriu (às ${soHora(u.em)}). Isso não quer dizer que a SEFAZ está fora.${Roles.isStaff(API.user || {}) && u.detalhe && u.detalhe.erro ? `<small class="d-block mt-1">Motivo (só a equipe da ORCIM vê): ${esc(u.detalhe.erro)}</small>` : ''}`
           : `conferido pelo Portal Nacional${u.detalhe && u.detalhe.verificado_portal ? ` às ${esc(u.detalhe.verificado_portal.split(' ')[1] || u.detalhe.verificado_portal)}` : ''} · lido às ${soHora(u.em)}`;
     return `<div class="cs-card cs-${cls}">
       <div class="cs-card-topo">

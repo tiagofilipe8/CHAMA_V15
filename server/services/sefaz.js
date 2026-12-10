@@ -28,17 +28,54 @@ const PRINCIPAIS = ['Autorização4', 'Retorno Autorização4', 'Status Serviço
 const limpar = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&#233;/g, 'é').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 // a página do portal pede um cookie (redireciona com AspxAutoDetectCookieSupport): segue os redirecionamentos levando o cookie
-async function baixarPortal() {
-  let url = PORTAL; const cookies = {};
-  for (let i = 0; i < 5; i += 1) {
-    const r = await fetch(url, {
-      redirect: 'manual', signal: AbortSignal.timeout(15000),
-      headers: { 'User-Agent': 'Mozilla/5.0 (Central de Servicos; consulta de disponibilidade)', Cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') },
+// (10/12/2026) com o https do Node, e não mais o fetch: num servidor o fetch dava só "fetch failed", sem o motivo.
+//   - IPv4 e 15 s de espera; o motivo exato do erro (código) fica gravado na leitura.
+//   - A verificação do certificado continua ligada. O portal usa a cadeia nova do Let's Encrypt (YR2 > Root YR > ISRG
+//     Root X1) e um Node antigo não conhece o Root YR: os intermediários públicos vão junto (server/certs), para o Node
+//     completar a cadeia até a ISRG Root X1, que ele já conhece.
+const https = require('https');
+const fs = require('fs');
+const path = require('path');
+let CAS = null;
+function cas() {
+  if (CAS) return CAS;
+  let extras = [];
+  try {
+    const pem = fs.readFileSync(path.join(__dirname, '..', 'certs', 'portal-nfe-intermediarios.pem'), 'utf8');
+    extras = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
+  } catch { /* sem o arquivo: só as raízes do Node */ }
+  CAS = [...tls.rootCertificates, ...extras];
+  return CAS;
+}
+function pedir(url, cookies) {
+  return new Promise((ok, falha) => {
+    const u = new URL(url);
+    const req = https.request({
+      host: u.hostname, port: u.port || 443, path: u.pathname + u.search, method: 'GET', family: 4, servername: u.hostname,
+      ca: cas(), timeout: 15000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Central de Servicos; consulta de disponibilidade)', Accept: 'text/html',
+        Cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; '),
+      },
+    }, (res) => {
+      const partes = [];
+      res.on('data', (c) => partes.push(c));
+      res.on('end', () => ok({ status: res.statusCode, headers: res.headers, corpo: Buffer.concat(partes).toString('utf8') }));
+      res.on('error', falha);
     });
-    (r.headers.getSetCookie ? r.headers.getSetCookie() : []).forEach((c) => { const [kv] = c.split(';'); const p = kv.indexOf('='); if (p > 0) cookies[kv.slice(0, p).trim()] = kv.slice(p + 1).trim(); });
-    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), url).toString(); await r.arrayBuffer().catch(() => {}); continue; }
-    if (!r.ok) throw new Error(`portal respondeu ${r.status}`);
-    return r.text();
+    req.on('timeout', () => req.destroy(Object.assign(new Error('não respondeu em 15 s'), { code: 'TIMEOUT' })));
+    req.on('error', falha);
+    req.end();
+  });
+}
+async function baixarPortal(url0 = PORTAL) {
+  let url = url0; const cookies = {};
+  for (let i = 0; i < 6; i += 1) {
+    const r = await pedir(url, cookies);
+    [].concat(r.headers['set-cookie'] || []).forEach((c) => { const [kv] = String(c).split(';'); const p = kv.indexOf('='); if (p > 0) cookies[kv.slice(0, p).trim()] = kv.slice(p + 1).trim(); });
+    if (r.status >= 300 && r.status < 400 && r.headers.location) { url = new URL(r.headers.location, url).toString(); continue; }
+    if (r.status !== 200) throw new Error(`portal respondeu ${r.status}`);
+    return r.corpo;
   }
   throw new Error('portal: redirecionamentos demais');
 }
@@ -72,7 +109,9 @@ async function checarPortal() {
       : d.mg.some((s) => s.cor === 'vermelha' || s.cor === 'amarela') ? 'lento' : 'ok';
     return { alvo: 'portal_nfe_mg', situacao, ms: Date.now() - t0, detalhe: d };
   } catch (e) {
-    return { alvo: 'portal_nfe_mg', situacao: 'sem_leitura', ms: Date.now() - t0, detalhe: { erro: String(e.message || e).slice(0, 200) } };
+    // o motivo exato (ex.: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY: ...", "ENOTFOUND", "TIMEOUT"), para a ORCIM ver na tela
+    const motivo = `${e.code ? `${e.code}: ` : ''}${String(e.message || e)}${e.cause ? ` (${e.cause.code || e.cause.message || ''})` : ''}`;
+    return { alvo: 'portal_nfe_mg', situacao: 'sem_leitura', ms: Date.now() - t0, detalhe: { erro: motivo.slice(0, 240) } };
   }
 }
 
@@ -152,4 +191,4 @@ function startScheduler() {
   setTimeout(() => { checar().catch(() => {}); }, 15000).unref?.();
 }
 
-module.exports = { checar, resumo, idadeUltima, startScheduler, lerTabela };
+module.exports = { checar, resumo, idadeUltima, startScheduler, lerTabela, baixarPortal };
