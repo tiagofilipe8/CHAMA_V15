@@ -198,6 +198,20 @@ Views.newTicket = async function newTicket(el) {
                  </div>
                  <div id="nt-mat-box" class="nt-mat mb-2" style="display:none"></div>
                  <div id="nt-para-box" class="nt-para mb-2" style="display:none"></div>
+                 <div id="nt-colab-box" class="nt-colab mb-2 d-none">
+                   <div class="nt-colab-tit" id="nt-colab-tit"><i class="bi bi-person-plus"></i> O notebook é para um colaborador novo?</div>
+                   <div class="nt-reserva-ops" role="radiogroup" aria-labelledby="nt-colab-tit">
+                     <label class="nt-reserva-op"><input type="radio" name="nt-colab" value="nao" checked> <span>Não</span></label>
+                     <label class="nt-reserva-op"><input type="radio" name="nt-colab" value="sim"> <span>Sim, para um colaborador novo</span></label>
+                   </div>
+                   <div class="row g-2 mt-1 d-none" id="nt-colab-dados">
+                     <div class="col-md-7"><label class="form-label small mb-1" for="nt-colab-nome"><i class="bi bi-person me-1"></i>Nome completo do colaborador novo <span class="text-danger">*</span></label>
+                       <input class="form-control" id="nt-colab-nome" maxlength="120" autocomplete="off" placeholder="Nome e sobrenome"></div>
+                     <div class="col-md-5"><label class="form-label small mb-1" for="nt-colab-zap"><i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-danger">*</span></label>
+                       <input class="form-control" id="nt-colab-zap" inputmode="tel" maxlength="16" placeholder="(31) 98765-4321" autocomplete="off"></div>
+                     <div class="col-12 form-text">A ORCIM fala direto com o colaborador novo para entregar o notebook e passar os acessos. O WhatsApp precisa do DDD e dos 9 dígitos do celular.</div>
+                   </div>
+                 </div>
                  <div class="nt-net mb-2 d-none" id="nt-net">
                    <i class="bi bi-speedometer2"></i>
                    <span><b>Internet lenta?</b> Faça o teste de velocidade: o resultado entra na descrição e ajuda a TI a ver se é a internet do local.</span>
@@ -382,6 +396,7 @@ Views.newTicket = async function newTicket(el) {
 
   async function modoMaterial(on) {
     ehMaterial = on;
+    setTimeout(() => { try { pintarColab(); } catch { /* ainda carregando */ } }, 0);
     travarLocalDoPedido(on);
     const boxM = document.getElementById('nt-mat-box');
     textosPasso2();
@@ -515,7 +530,32 @@ Views.newTicket = async function newTicket(el) {
     }
     pintarResumo();
   }
+  // (10/12/2026) notebook para colaborador novo: a caixa aparece quando o pedido tem notebook
+  const ehNotebook = (m) => !!m && m.tipo === 'equipamento' && (String(m.asset_type || '').toUpperCase() === 'NOTEBOOK' || /notebook|laptop/i.test(m.name || ''));
+  let colabPadraoFeito = '';
+  function pintarColab() {
+    const box = document.getElementById('nt-colab-box');
+    if (!box) return;
+    let junto = []; try { junto = itensJunto; } catch { /* ainda não existe */ }
+    const tem = ehMaterial ? (materiais || []).some((m) => qtdDe(m) > 0 && ehNotebook(m)) : junto.some((x) => ehNotebook(x.m));
+    box.classList.toggle('d-none', !tem);
+    // na categoria "Funcionário novo", já vem marcado Sim (uma vez por categoria)
+    let cat = null; try { cat = catsData.find((x) => String(x.id) === String(pickedSimple)); } catch { /* sem categoria */ }
+    if (tem && cat && colabPadraoFeito !== String(cat.id) && /funcion[aá]rio novo/i.test(cat.name || '')) {
+      colabPadraoFeito = String(cat.id);
+      box.querySelector('input[name="nt-colab"][value="sim"]').checked = true;
+    }
+    const sim = tem && (box.querySelector('input[name="nt-colab"]:checked') || {}).value === 'sim';
+    document.getElementById('nt-colab-dados').classList.toggle('d-none', !sim);
+  }
+  document.querySelectorAll('input[name="nt-colab"]').forEach((r) => r.addEventListener('change', pintarColab));
+  // máscara do WhatsApp: (31) 98765-4321
+  document.getElementById('nt-colab-zap').addEventListener('input', (e) => {
+    const d = e.target.value.replace(/\D/g, '').slice(0, 11);
+    e.target.value = d.length > 7 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d;
+  });
   function pintarResumo() {
+    pintarColab();
     const box = document.getElementById('nt-mat-resumo');
     if (!box || !materiais) return;
     const escolhidos = materiais.filter((m) => qtdDe(m) > 0);
@@ -885,6 +925,7 @@ Views.newTicket = async function newTicket(el) {
         }
       }
       pintarExtra(c);
+      pintarColab();
     });
   }
 
@@ -1401,7 +1442,9 @@ Views.newTicket = async function newTicket(el) {
     const desc = document.getElementById('nt-desc').value.trim();
     // Erros ficam escritos em vermelho no próprio passo (não somem sozinhos)
     const limparErros = () => {
-      document.querySelectorAll('.nt-erro').forEach((x) => x.remove());
+      // (10/12/2026) só os avisos criados aqui (role="alert"): a mensagem fixa "Não achamos equipamentos..." também
+      //   tem a classe nt-erro e era apagada de vez
+      document.querySelectorAll('.nt-erro[role="alert"]').forEach((x) => x.remove());
       document.querySelectorAll('.nt-tem-erro').forEach((x) => x.classList.remove('nt-tem-erro'));
     };
     const erroNo = (box, msg) => {
@@ -1414,10 +1457,11 @@ Views.newTicket = async function newTicket(el) {
       aviso.innerHTML = `<i class="bi bi-exclamation-circle-fill me-1"></i>${esc(msg)}`;
       box.appendChild(aviso);
       const sair = () => { aviso.remove(); box.classList.remove('nt-tem-erro'); };
-      ['input', 'change', 'click'].forEach((ev) => box.addEventListener(ev, (e) => { if (!aviso.contains(e.target)) sair(); }, { once: true }));
       box.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const foco = box.querySelector('textarea, select:not([disabled]), input:not([type="hidden"]):not([hidden]):not(.visually-hidden), button');
       foco?.focus({ preventScroll: true });
+      // (10/12/2026) só depois do foco: sair do campo em que a pessoa estava dispara "change" e apagava o aviso na hora
+      ['input', 'change', 'click'].forEach((ev) => box.addEventListener(ev, (e) => { if (!aviso.contains(e.target)) sair(); }, { once: true }));
     };
     limparErros();
     document.getElementById('nt-erro-envio').innerHTML = '';
@@ -1441,6 +1485,13 @@ Views.newTicket = async function newTicket(el) {
     if (ehMaterial && paraQuem.tipo === 'outro_local' && !paraQuem.location_id) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Escolha para qual local vai o pedido.'); return; }
     if (ehMaterial && paraQuem.tipo === 'pessoa' && !paraQuem.user_id && !String(paraQuem.nome || '').trim()) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Diga para quem é o pedido.'); return; }
     const manutSel = document.getElementById('nt-manut-equip');
+    // (10/12/2026) notebook para colaborador novo: nome completo e WhatsApp com DDD + 9 dígitos
+    const colabBox = document.getElementById('nt-colab-box');
+    const colabSim = colabBox && !colabBox.classList.contains('d-none') && (colabBox.querySelector('input[name="nt-colab"]:checked') || {}).value === 'sim';
+    const colabNome = (document.getElementById('nt-colab-nome').value || '').trim().replace(/\s+/g, ' ');
+    const colabZap = (document.getElementById('nt-colab-zap').value || '').replace(/\D/g, '');
+    if (colabSim && colabNome.split(' ').length < 2) { erroNo(colabBox, 'Escreva o nome completo do colaborador novo (nome e sobrenome).'); return; }
+    if (colabSim && !/^\d{2}9\d{8}$/.test(colabZap)) { erroNo(colabBox, 'Coloque o WhatsApp do colaborador novo com o DDD e os 9 dígitos do celular, ex.: (31) 98765-4321.'); return; }
     if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
     if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-3'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Descreva o que você precisa.'); return; }
     if (!pickedImpact) { erroNo(document.getElementById('nt-step-4'), 'Diga se isso está afetando a operação.'); return; }
@@ -1458,6 +1509,7 @@ Views.newTicket = async function newTicket(el) {
     if (contatoZap) payload.contato_whatsapp = contatoZap;
     const observadores = obsPick.escolhidos();
     if (observadores.length) payload.observadores = observadores.map((p) => p.id);
+    if (colabSim) payload.novo_colaborador = { nome: colabNome, whatsapp: colabZap };
     if (ehMaterial) payload.materials = itens;
     else if (itensJunto.length) payload.materials = itensJunto.map((x) => ({ material_id: x.m.id, quantity: x.qtd }));
     if (!ehManut && manutJunto) payload.manutencao_junto = manutJunto === 'nao_sei' ? { nao_sei: true, reserva: reservaJunto } : { asset_id: parseInt(manutJunto, 10), reserva: reservaJunto };

@@ -625,6 +625,16 @@ async function criarChamado(req, res) {
   // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
   //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
   const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null;
+  // (10/12/2026) notebook para colaborador novo: nome completo e WhatsApp com DDD + 9 dígitos (obrigatórios quando vem)
+  let novoColab = null;
+  if (req.body?.novo_colaborador) {
+    const nc = req.body.novo_colaborador;
+    const ncNome = String(nc.nome || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    const ncZap = String(nc.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{11}$)/, '');
+    if (ncNome.split(' ').length < 2) return res.status(422).json({ error: 'Escreva o nome completo do colaborador novo.' });
+    if (!/^\d{2}9\d{8}$/.test(ncZap)) return res.status(422).json({ error: 'O WhatsApp do colaborador novo precisa do DDD e dos 9 dígitos do celular, ex.: (31) 98765-4321.' });
+    novoColab = { nome: ncNome, zap: ncZap };
+  }
   const contatoCargo = String(req.body?.contato_cargo || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null;
   const contatoZap = zapDigitos(req.body?.contato_whatsapp);
   if (contatoZap === false) return res.status(422).json({ error: 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.' });
@@ -842,6 +852,11 @@ async function criarChamado(req, res) {
        VALUES ($1, $2, 'comment', $3)`, [ticketId, user.id, description]);
     if (assetPendente || assetNaoAplica) {
       await query('UPDATE tickets SET asset_pendente = $2, asset_nao_aplica = $3 WHERE id = $1', [ticketId, assetPendente, assetNaoAplica]);
+    }
+    if (novoColab) {
+      await query('UPDATE tickets SET novo_colab_nome = $2, novo_colab_whatsapp = $3 WHERE id = $1', [ticketId, novoColab.nome, novoColab.zap]);
+      await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
+        [ticketId, user.id, `O notebook é para um colaborador novo: ${novoColab.nome}, WhatsApp (${novoColab.zap.slice(0, 2)}) ${novoColab.zap.slice(2, 7)}-${novoColab.zap.slice(7)}.`]);
     }
     // (10/12/2026) manutenção sem a etiqueta: guarda o pedido (e o reserva) para abrir quando a TI marcar o equipamento
     if (manutNaoSei) {

@@ -1895,3 +1895,8 @@ END $marco$;
 --   manut_pendente; quando o técnico marca o equipamento no chamado, a manutenção abre (com o reserva, se pediram).
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS manut_pendente BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS manut_pendente_reserva BOOLEAN NOT NULL DEFAULT false;
+
+-- (10/12/2026) Notebook para colaborador novo: o nome completo e o WhatsApp (DDD + 9 dígitos) de quem vai receber,
+--   para a ORCIM falar direto com ele (entrega e acessos).
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS novo_colab_nome TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS novo_colab_whatsapp TEXT;

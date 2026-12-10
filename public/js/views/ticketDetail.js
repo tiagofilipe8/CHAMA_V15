@@ -154,6 +154,12 @@ Views.ticketDetail = function ticketDetail(id) {
       `${quemPediu ? esc(quemPediu) : '<span class="text-muted">nome não informado</span>'}${t.contato_cargo ? ` <span class="td-cargo">· ${esc(t.contato_cargo)}</span>` : ''}${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}`,
       zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
         title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
+    // (10/12/2026) notebook para colaborador novo: o nome e o WhatsApp dele; a ORCIM chama com um clique
+    const colabTexto = t.novo_colab_nome ? `Olá, ${t.novo_colab_nome.split(/\s+/)[0]}! Aqui é ${user.name || 'a equipe'}, da TI da ORCIM, sobre o seu notebook (chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? `, ${t.location_name}` : ''}).` : '';
+    const colabItem = t.novo_colab_nome ? respItem('bi-person-plus', 'Colaborador novo',
+      `${esc(t.novo_colab_nome)}${t.novo_colab_whatsapp ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(t.novo_colab_whatsapp))}</small>` : ''}`,
+      t.novo_colab_whatsapp && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp-colab" href="${t.exemplo ? '#' : esc(linkWhatsapp(t.novo_colab_whatsapp, colabTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
+        title="Falar com o colaborador novo no WhatsApp"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
     // Observadores (07/12/2026): quem foi marcado para acompanhar (recebe os avisos). Todo mundo que vê o chamado marca mais gente;
     //   tira: a própria pessoa (Sair), quem a marcou, quem abriu o chamado e a equipe
     const obsLista = t.watchers || [];
@@ -185,6 +191,7 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="card-header"><i class="bi bi-people me-1"></i> Responsáveis</div>
         <div class="resp-lista">
           ${contatoItem}
+          ${colabItem}
           ${respItem('bi-building', 'Empresa',
             empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold"><i class="bi bi-exclamation-triangle"></i> Não atribuída</span>' : esc(t.entity_name || '—'),
             podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'}" data-bs-toggle="modal" data-bs-target="#modal-entity" title="Atribuir este chamado a uma empresa${empresaWaPadrao ? ' (obrigatório antes de resolver)' : ''}"><i class="bi bi-building-add"></i> ${empresaWaPadrao ? 'Atribuir' : 'Trocar'}</button>` : '',

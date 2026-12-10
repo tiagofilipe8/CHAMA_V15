@@ -5822,3 +5822,8 @@ span.pd-cot-abrir { display: block; }
 .lsp-mover .form-select { width: auto; min-width: 180px; }
 .lsp-mover label { display: inline-flex; align-items: center; gap: 4px; }
 .lsp-vinc { margin-top: 6px; }
+
+/* Abrir chamado (10/12/2026): notebook para colaborador novo */
+.nt-colab { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.nt-colab-tit { font-weight: 600; font-size: .92rem; margin-bottom: 6px; }
+.nt-colab-tit .bi { color: var(--primary); }
