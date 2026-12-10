@@ -55,7 +55,7 @@ Views.tickets = async function tickets(el, opts = {}) {
   const abaMine = opts.mine ? (new URLSearchParams(location.hash.split('?')[1] || '').get('aba') || 'todos') : '';
   const aba = opts.watching ? 'observador' : opts.team ? 'equipe' : opts.mine ? abaMine : (isClient ? 'abertos' : '');
   const ABAS = isClient
-    ? [['abertos', '#/tickets', 'bi-person', 'Abertos por mim'], ['observador', '#/watching', 'bi-eye', 'Como observador'],
+    ? [['abertos', '#/tickets?aba=abertos', 'bi-person', 'Abertos por mim'], ['observador', '#/watching', 'bi-eye', 'Como observador'],
       ...(isManager ? [['equipe', '#/team-tickets', 'bi-people', 'Da equipe']] : [])]
     : [['todos', '#/mine', 'bi-ticket-detailed', 'Todos os meus'], ['comigo', '#/mine?aba=comigo', 'bi-person-gear', 'Atribuídos a mim'],
       ['abertos', '#/mine?aba=abertos', 'bi-person', 'Abertos por mim'], ['observador', '#/watching', 'bi-eye', 'Como observador']];

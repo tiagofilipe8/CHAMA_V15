@@ -39,6 +39,9 @@ function buildNav(u) {
   // Para o cliente a lista "Chamados" ja e a dele: o atalho aponta para ela e ela sai do grupo.
   const listaJaEMinha = client || (!can('ticket.view_all') && !can('ticket.view_company'));
   items.push({ top: true, href: listaJaEMinha ? '#/tickets' : '#/mine', icon: 'bi-ticket-detailed', label: 'Meus chamados' });
+  // (10/12/2026) logo abaixo, ligados por um "L": as abas de Meus chamados (como em Meus pedidos)
+  items.push({ href: listaJaEMinha ? '#/tickets?aba=abertos' : '#/mine?aba=abertos', icon: 'bi-person', label: 'Abertos por mim', sub: true, g: 'g-solto' });
+  items.push({ href: '#/watching', icon: 'bi-eye', label: 'Como observador', sub: true, g: 'g-solto' });
   // Meus pedidos: os pedidos de material que eu fiz, com sininho quando mudam (a caminho, chegou, entregue...)
   if (can('ticket.create')) {
     items.push({ pedidos: true, href: '#/meus-pedidos', icon: 'bi-bag-check', label: 'Meus pedidos' });
@@ -609,9 +612,7 @@ function activeNav() {
     const target = href.replace(/^#/, '');
     a.classList.toggle('active',
       target === '/dashboard' ? path === target
-        : path === target || path.startsWith(target + '/') || (!exato && path.startsWith(target + '?'))
-          // (09/12/2026) as abas de Meus chamados: "Como observador" acende Meus chamados
-          || (a.id === 'nav-mine' && /^\/watching($|\?)/.test(path)));
+        : path === target || path.startsWith(target + '/') || (!exato && path.startsWith(target + '?')));
   });
   const cta = document.querySelector('#side-nav .nav-cta');
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
