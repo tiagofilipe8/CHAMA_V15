@@ -402,9 +402,7 @@ async function abrirChamado({ user, descricao, assunto, telefone }) {
   await query(
     `INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id)
      VALUES ($1, NULL, 1, $2)`, [ticketId, user.id]);
-  await query(
-    `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
-     VALUES ($1, $2, 'comment', $3)`, [ticketId, user.id, texto]);
+  // (10/12/2026) a mensagem que abriu o chamado já é a descrição: não repete como comentário
   await query(
     `INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value)
      VALUES ($1, $2, 'created', NULL, $3)`,

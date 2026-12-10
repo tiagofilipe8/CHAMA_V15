@@ -265,7 +265,10 @@ Views.ticketDetail = function ticketDetail(id) {
     const avisosHtml = avisos.join('');
 
     // ---------------- Conversa (mensagens) e Alterações (linhas automáticas + histórico dos campos) ----------------
-    const msgsConversa = (t.messages || []).filter((m) => m.kind !== 'system');
+    // (10/12/2026) chamados antigos: o 1º comentário era a cópia da descrição; não mostra de novo
+    const primeiroCom = (t.messages || []).find((m) => m.kind === 'comment');
+    const copiaDaDescricao = primeiroCom && String(primeiroCom.content || '').trim() === String(t.description || '').trim() ? primeiroCom : null;
+    const msgsConversa = (t.messages || []).filter((m) => m.kind !== 'system' && m !== copiaDaDescricao);
     const VISIVEIS = 6; // as mais antigas ficam atrás do "Mostrar anteriores": a conversa não fica comprida
     const timeline = msgsConversa.map((m, i) => {
       const antiga = i < msgsConversa.length - VISIVEIS;

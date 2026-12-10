@@ -847,9 +847,7 @@ async function criarChamado(req, res) {
     await query(
       `INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id)
        VALUES ($1, NULL, 1, $2)`, [ticketId, user.id]);
-    await query(
-      `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
-       VALUES ($1, $2, 'comment', $3)`, [ticketId, user.id, description]);
+    // (10/12/2026) a descrição não vira o primeiro comentário: ela já aparece no topo do chamado
     if (assetPendente || assetNaoAplica) {
       await query('UPDATE tickets SET asset_pendente = $2, asset_nao_aplica = $3 WHERE id = $1', [ticketId, assetPendente, assetNaoAplica]);
     }
