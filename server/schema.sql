@@ -1875,3 +1875,18 @@ BEGIN
     PERFORM setval('tickets_id_seq', GREATEST((SELECT last_value FROM tickets_id_seq), (SELECT max(id) FROM tickets_excluidos)), true);
   END IF;
 END $excluidos$;
+
+-- (10/12/2026) CONTA DE SETOR EXPLÍCITA: users.conta_setor. O "Novo setor" (Localizações) marca; vincular a pessoa a um
+--   setor desmarca; Cadastros > Usuários tem a caixinha. Na primeira vez, marca as contas que o sistema já tratava como
+--   setor (perfil Usuário ligado a um local, fora a conta do posto e fora as pessoas de setor com login).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS conta_setor BOOLEAN NOT NULL DEFAULT false;
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'conta_setor_inicial') THEN
+    UPDATE users u SET conta_setor = true
+     WHERE u.role = 'client' AND COALESCE(u.client_level, 1) <> 2 AND u.location_id IS NOT NULL
+       AND u.name <> COALESCE((SELECT l.name FROM locations l WHERE l.id = u.location_id), '')
+       AND NOT EXISTS (SELECT 1 FROM setor_pessoas sp WHERE sp.user_id = u.id);
+    INSERT INTO schema_marcos (nome) VALUES ('conta_setor_inicial');
+  END IF;
+END $marco$;

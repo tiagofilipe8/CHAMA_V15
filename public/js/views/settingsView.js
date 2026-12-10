@@ -89,7 +89,7 @@ Views.adminUsers = async function adminUsers(el) {
             <td>${ehDaOrcim(u.role)
               ? '<span class="tag-onde tag-orcim ms-0"><i class="bi bi-boxes"></i>ORCIM</span>'
               : `<span class="tag-onde tag-empresa ms-0"><i class="bi bi-building"></i>${esc(u.entity_name || 'sem empresa')}</span>${(u.extra_entity_ids || []).length ? `<br><small class="text-muted">+${u.extra_entity_ids.length} empresa(s)</small>` : ''}`}</td>
-            <td>${ehDaOrcim(u.role) ? '<span class="text-muted">—</span>' : esc(u.location_name || '—')}${u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'todos' ? '<br><span class="tg tg-blue" title="Atende todos os locais da empresa"><i class="bi bi-geo"></i> todos os locais</span>'
+            <td>${ehDaOrcim(u.role) ? '<span class="text-muted">—</span>' : esc(u.location_name || '—')}${u.setor_nome ? `<br><span class="tg tg-violet" title="Pessoa do setor"><i class="bi bi-diagram-3"></i> ${esc(u.setor_nome)}</span>` : ''}${u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'todos' ? '<br><span class="tg tg-blue" title="Atende todos os locais da empresa"><i class="bi bi-geo"></i> todos os locais</span>'
               : u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'lista' && (u.extra_location_ids || []).length ? `<br><span class="tg tg-blue" title="Atende outros locais além do cadastro"><i class="bi bi-geo"></i> +${u.extra_location_ids.length} ${u.extra_location_ids.length === 1 ? 'local' : 'locais'}</span>` : ''}</td>
             <td>${esc(u.email || '')}<br><small class="text-muted">${esc(u.phone || '')}</small></td>
             <td>${u.active ? '<span class="tg tg-green">Ativo</span>' : '<span class="tg tg-gray">Inativo</span>'}</td>
@@ -213,7 +213,12 @@ Views.adminUsers = async function adminUsers(el) {
         <div class="row f-so-empresa">
           <div class="col-md-6 mb-2"><label class="form-label small">Localização (posto)</label>
             <select class="form-select" id="f-location"><option value="">—</option></select>
-            <div class="form-text">O local principal: vem marcado ao abrir chamado.</div></div>
+            <div class="form-text">A localização base: vem marcada ao abrir chamado.</div></div>
+          <div class="col-12 mb-2" id="f-conta-setor-box"><label class="form-check-label small d-flex align-items-center gap-2"><input class="form-check-input mt-0" type="checkbox" id="f-conta-setor" ${u && u.conta_setor ? 'checked' : ''}>
+            <span><b>Conta de setor</b> <span class="text-muted">— o login de um setor (ex.: Escritório Central), usado por várias pessoas</span></span></label></div>
+          <div class="col-md-6 mb-2" id="f-setor-box"><label class="form-label small"><i class="bi bi-diagram-3 me-1"></i>Setor</label>
+            <select class="form-select" id="f-setor"><option value="">— nenhum —</option></select>
+            <div class="form-text" id="f-setor-dica">A pessoa entra nas pessoas do setor e continua com o login dela.</div></div>
           <div class="col-md-6 mb-2 multi-empresa" id="f-extra-box" style="display:none"><label class="form-label small">Outras empresas que o gestor acompanha</label>
             <select class="form-select" id="f-extra" multiple size="4"></select>
             <div class="form-text">Segure Ctrl para escolher mais de uma.</div></div>
@@ -280,6 +285,27 @@ Views.adminUsers = async function adminUsers(el) {
     const extraSel = m.querySelector('#f-extra');
     // (09/12/2026) "Locais que atende" (só para o perfil Usuário): só o do cadastro, alguns ou todos os da empresa
     const alcLista = m.querySelector('#f-alc-lista');
+    // (10/12/2026) Setor: os setores da empresa escolhida, por local (a conta do próprio setor e a do posto não entram)
+    const setorSel = m.querySelector('#f-setor');
+    let setoresEmp = [];
+    const ehContaDoPosto = !!(u && u.location_name && String(u.name || '').trim() === String(u.location_name).trim());
+    function pintarSetores() {
+      const atual = setorSel.value || String((u && u.setor_id) || '');
+      setorSel.innerHTML = '<option value="">— nenhum —</option>' + setoresEmp.filter((g) => g.setores.length).map((g) => `<optgroup label="${esc(g.local)}">${g.setores
+        .filter((s) => !u || String(s.id) !== String(u.id)).map((s) => `<option value="${s.id}" data-loc="${g.locId}" data-local="${esc(g.local)}">${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
+      setorSel.value = setoresEmp.some((g) => g.setores.some((s) => String(s.id) === String(atual))) ? atual : '';
+      dicaSetor();
+    }
+    function dicaSetor() {
+      const op = setorSel.selectedOptions[0]; const dica = m.querySelector('#f-setor-dica');
+      if (!op || !op.value) { dica.textContent = 'A pessoa entra nas pessoas do setor e continua com o login dela.'; return; }
+      const outro = String(locSel.value || '') !== String(op.dataset.loc);
+      dica.innerHTML = `O setor fica em <b>${esc(op.dataset.local)}</b>.${outro ? ` <a href="#" id="f-setor-usar">Usar como localização base</a>` : ''}`;
+      m.querySelector('#f-setor-usar')?.addEventListener('click', (ev) => { ev.preventDefault(); locSel.value = op.dataset.loc; locSel.dispatchEvent(new Event('change')); dicaSetor(); });
+    }
+    setorSel.addEventListener('change', () => { if (setorSel.value && !locSel.value) { locSel.value = setorSel.selectedOptions[0].dataset.loc; locSel.dispatchEvent(new Event('change')); } dicaSetor(); });
+    if (ehContaDoPosto) m.querySelector('#f-setor-box').hidden = true;
+    const contaSetorChk = m.querySelector('#f-conta-setor');
     // (09/12/2026) Pessoas do setor: incluir e tirar na hora (não depende do Salvar)
     const pBox = m.querySelector('#f-pessoas-box');
     if (pBox) {
@@ -325,6 +351,8 @@ Views.adminUsers = async function adminUsers(el) {
         locSel.innerHTML = '<option value="">— nenhuma —</option>' + locs.map((l) =>
           `<option value="${l.id}" ${u && String(u.location_id) === String(l.id) ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
         locsCache = locs;
+        setoresEmp = locs.map((l) => ({ locId: String(l.id), local: l.name, setores: l.setores || [] }));
+        pintarSetores();
       } catch { locSel.innerHTML = '<option value="">—</option>'; locsCache = []; }
       pintarAlcance();
     };
@@ -334,6 +362,8 @@ Views.adminUsers = async function adminUsers(el) {
       m.querySelector('#f-profile-help').textContent = p ? p.help : '';
       m.querySelector('#f-extra-box').style.display = v === 'client:2' && Roles.isMaster(_u) ? '' : 'none';
       m.querySelector('#f-alcance-box').hidden = !(lado === 'empresa' && v === 'client:1');
+      m.querySelector('#f-conta-setor-box').hidden = ehContaDoPosto || !(lado === 'empresa' && v === 'client:1');
+      m.querySelector('#f-setor-box').hidden = ehContaDoPosto || !(lado === 'empresa' && /^client:/.test(v)) || (v === 'client:1' && contaSetorChk.checked);
     };
     // ORCIM: perfis da equipe, sem empresa nem local. Empresa: Gestor ou Usuário, com empresa e local.
     const onLado = () => {
@@ -351,6 +381,7 @@ Views.adminUsers = async function adminUsers(el) {
         `<option value="${e.id}" ${u && (u.extra_entity_ids || []).map(String).includes(String(e.id)) ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
     }
     profSel.onchange = onProfile;
+    contaSetorChk.addEventListener('change', onProfile); // (10/12/2026) marcada: some o campo Setor
     entSel.addEventListener('change', loadLocs);
     onLado();
     loadLocs();
@@ -391,6 +422,7 @@ Views.adminUsers = async function adminUsers(el) {
       if (Roles.isMaster(_u)) {
         body.extra_entity_ids = lado === 'empresa' && profVal === 'client:2' ? Array.from(extraSel.selectedOptions).map((o) => o.value) : [];
       }
+      if (lado === 'empresa' && profVal === 'client:1' && !ehContaDoPosto) body.conta_setor = !!contaSetorChk.checked; // (10/12/2026)
       if (lado === 'empresa' && profVal === 'client:1') {
         body.locais_alcance = alcValor();
         body.extra_location_ids = body.locais_alcance === 'lista' ? [...alcLista.querySelectorAll('input:checked:not(:disabled)')].map((i) => i.value) : [];
@@ -406,8 +438,18 @@ Views.adminUsers = async function adminUsers(el) {
         if (!pass) { toast('Informe a senha inicial.', 'warning'); return; }
       }
       try {
-        if (u) await API.patch('/users/' + u.id, body);
-        else await API.post('/users', body);
+        let salvo = null;
+        if (u) salvo = await API.patch('/users/' + u.id, body);
+        else salvo = await API.post('/users', body);
+        // (10/12/2026) o setor: vincula, troca ou tira (a conta continua)
+        const idSalvo = (salvo && salvo.user && salvo.user.id) || (u && u.id);
+        const setorNovo = m.querySelector('#f-setor-box').hidden ? String((u && u.setor_id) || '') : setorSel.value;
+        if (idSalvo && setorNovo !== String((u && u.setor_id) || '')) {
+          try {
+            if (setorNovo) await API.post(`/users/${setorNovo}/pessoas`, { user_id: idSalvo });
+            else await API.del(`/users/${idSalvo}/setor`);
+          } catch (e2) { showError(e2); }
+        }
         modal.hide(); m.addEventListener('hidden.bs.modal', () => m.remove());
         toast('Usuário salvo.', 'success');
         load();
@@ -1400,6 +1442,22 @@ Views.adminLocations = async function adminLocations(el) {
     ? `https://www.openstreetmap.org/?mlat=${encodeURIComponent(l.latitude)}&mlon=${encodeURIComponent(l.longitude)}#map=17/${encodeURIComponent(l.latitude)}/${encodeURIComponent(l.longitude)}` : null);
   // (09/12/2026) acordeão de cada local: os setores (contas ligadas ao local) e, em cada setor, as pessoas
   const locAbertos = new Set(); const setAbertos = new Set(); const pessoasCache = new Map();
+  // (10/12/2026) os usuários da empresa, para vincular a um setor (carrega na primeira vez que precisa)
+  let usuariosCache = null; let usuariosCarregando = false;
+  const carregarUsuarios = () => {
+    if (usuariosCache || usuariosCarregando || !(Roles.isMaster(u) || Roles.can(u, 'users.manage'))) return;
+    usuariosCarregando = true;
+    API.get('/users').then((l) => { usuariosCache = l || []; }).catch(() => { usuariosCache = []; }).finally(() => { usuariosCarregando = false; pintar(); });
+  };
+  const opcoesVincular = (l, s) => {
+    if (!usuariosCache) return '<option value="">Carregando…</option>';
+    const contasSetor = new Set(todas.flatMap((x) => (x.setores || []).map((y) => String(y.id))));
+    const lista = usuariosCache.filter((x) => x.role === 'client' && x.active !== false && String(x.entity_id) === String(l.entity_id)
+      && String(x.id) !== String(s.id) && !contasSetor.has(String(x.id)) && String(x.setor_id || '') !== String(s.id)
+      && !(x.location_name && String(x.name || '').trim() === String(x.location_name).trim()))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return '<option value="">Escolha um usuário…</option>' + lista.map((x) => `<option value="${x.id}">${esc(x.name)} · ${Number(x.client_level) === 2 ? 'Gestor' : 'Usuário'} · ${esc(x.location_name || 'sem local')}${x.setor_nome ? ` · hoje em ${esc(x.setor_nome)}` : ''}</option>`).join('');
+  };
   const podeUsuarios = Roles.isMaster(u) || Roles.can(u, 'users.manage');
   const painelSetores = (l) => `<div class="lsp" data-painel="${l.id}">
       <div class="lsp-topo"><span><i class="bi bi-diagram-3"></i> <b>Setores</b> de ${esc(l.name)}</span>
@@ -1409,7 +1467,11 @@ Views.adminLocations = async function adminLocations(el) {
         return `<div class="lsp-setor ${ab ? 'aberto' : ''}">
           <button type="button" class="lsp-cab" data-abre-setor="${s.id}" aria-expanded="${ab}"><i class="bi bi-chevron-right lsp-seta"></i><i class="bi bi-diagram-3-fill lsp-ico"></i><b>${esc(s.name)}</b><small>@${esc(s.username || '')}</small>
             <span class="tg tg-gray ms-auto" title="Pessoas do setor"><i class="bi bi-person"></i>${ps ? ps.length : (s.pessoas || 0)}</span></button>
-          ${ab ? `<div class="lsp-corpo">${!ps ? '<small class="text-muted">Carregando…</small>' : `
+          ${ab ? `<div class="lsp-corpo">${podeUsuarios ? `<div class="lsp-mover">
+              <i class="bi bi-arrow-left-right"></i><span>Mover o setor para</span>
+              <select class="form-select form-select-sm lsp-mover-loc" data-setor="${s.id}"><option value="">outro local…</option>${todas.filter((x) => x.active && String(x.entity_id) === String(l.entity_id) && String(x.id) !== String(l.id)).sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+              <label class="small"><input type="checkbox" class="lsp-mover-levar" data-setor="${s.id}" checked> levar as pessoas com login</label>
+              <button type="button" class="btn btn-sm btn-outline-secondary lsp-mover-bt" data-setor="${s.id}">Mover</button></div>` : ''}${!ps ? '<small class="text-muted">Carregando…</small>' : `
             ${ps.length ? ps.map((p) => `<div class="lsp-pessoa"><i class="bi bi-person"></i><span class="lsp-nome">${esc(p.nome)}</span>
                 ${p.user_id ? `<span class="tg ${Number(p.client_level) === 2 ? 'tg-violet' : 'tg-blue'}" title="Tem login próprio"><i class="bi bi-key"></i>${Number(p.client_level) === 2 ? 'Gestor' : 'Usuário'} · @${esc(p.username || '')}</span>`
                   : podeUsuarios ? `<button type="button" class="btn btn-sm btn-link lsp-acesso" data-setor="${s.id}" data-pid="${p.id}" data-loc="${l.id}"><i class="bi bi-key"></i> Dar acesso</button>`
@@ -1417,7 +1479,9 @@ Views.adminLocations = async function adminLocations(el) {
                 <button type="button" class="sp-x lsp-tirar ms-auto" data-setor="${s.id}" data-pid="${p.id}" title="Tirar do setor${p.user_id ? ' (o login dela continua)' : ''}" aria-label="Tirar ${esc(p.nome)}"><i class="bi bi-x"></i></button></div>`).join('')
               : '<small class="text-muted d-block mb-1">Ninguém neste setor ainda.</small>'}
             <div class="input-group input-group-sm lsp-add"><input class="form-control lsp-input" data-setor="${s.id}" maxlength="120" placeholder="Nome da pessoa (ex.: Kelvyn)"><button type="button" class="btn btn-outline-primary lsp-incluir" data-setor="${s.id}"><i class="bi bi-plus-lg"></i> Incluir</button></div>
-            <small class="text-muted d-block mt-1">Sem login, a pessoa usa a conta do setor. Com "Dar acesso", ganha login próprio de Usuário ou Gestor.</small>`}</div>` : ''}
+            ${podeUsuarios ? `<div class="input-group input-group-sm lsp-add lsp-vinc"><select class="form-select lsp-vinc-sel" data-setor="${s.id}">${opcoesVincular(l, s)}</select><button type="button" class="btn btn-outline-primary lsp-vinc-bt" data-setor="${s.id}" data-loc="${l.id}"><i class="bi bi-link-45deg"></i> Vincular</button></div>
+              <label class="small d-block mt-1"><input type="checkbox" class="lsp-vinc-local" data-setor="${s.id}" checked> mudar a localização base da pessoa para ${esc(l.name)}</label>` : ''}
+            <small class="text-muted d-block mt-1">Sem login, a pessoa usa a conta do setor. Com "Dar acesso", ganha login próprio; com "Vincular", entra quem já tem login.</small>`}</div>` : ''}
         </div>`;
       }).join('') : '<div class="small text-muted">Nenhum setor neste local ainda.</div>'}
     </div>`;
@@ -1458,7 +1522,7 @@ Views.adminLocations = async function adminLocations(el) {
       if (!v.name) { toast('Escreva o nome do setor.', 'warning'); return false; }
       if (v.name.toLowerCase() === String(l.name).trim().toLowerCase()) { toast('Use o nome do setor (ex.: Escritório Central), não o do local.', 'warning'); return false; }
       await API.post('/users', { name: v.name, username: v.username, password: v.password, email: v.email || undefined, phone: v.phone ? v.phone.replace(/\D/g, '') : undefined,
-        role: 'client', client_level: 1, entity_id: l.entity_id, location_id: l.id, locais_alcance: 'um' });
+        role: 'client', client_level: 1, entity_id: l.entity_id, location_id: l.id, locais_alcance: 'um', conta_setor: true });
       toast(`Setor ${v.name} criado em ${l.name}.`, 'success');
       locAbertos.add(String(l.id)); load();
       return true;
@@ -1585,11 +1649,41 @@ Views.adminLocations = async function adminLocations(el) {
       if (setAbertos.has(sid)) setAbertos.delete(sid);
       else {
         setAbertos.add(sid);
+        carregarUsuarios();
         if (!pessoasCache.has(sid)) API.get(`/users/${sid}/pessoas`).then((r) => { pessoasCache.set(sid, r.pessoas || []); atualizarContagem(sid); pintar(); }).catch(() => { pessoasCache.set(sid, []); pintar(); });
       }
       pintar(); return;
     }
     const nv = t.closest('.lsp-novo'); if (nv) { novoSetor(todas.find((x) => String(x.id) === nv.dataset.loc)); return; }
+    // (10/12/2026) vincular um usuário que já existe
+    const vb = t.closest('.lsp-vinc-bt');
+    if (vb) {
+      const sid = vb.dataset.setor; const sel = document.querySelector(`.lsp-vinc-sel[data-setor="${sid}"]`);
+      if (!sel || !sel.value) { sel?.focus(); return; }
+      const mudar = !!document.querySelector(`.lsp-vinc-local[data-setor="${sid}"]`)?.checked;
+      try {
+        const r = await API.post(`/users/${sid}/pessoas`, { user_id: Number(sel.value), mudar_local: mudar });
+        pessoasCache.set(String(sid), r.pessoas || []); atualizarContagem(sid); usuariosCache = null; carregarUsuarios();
+        toast('Usuário vinculado ao setor.', 'success'); pintar();
+      } catch (e) { showError(e); }
+      return;
+    }
+    // (10/12/2026) mover o setor para outro local
+    const mb = t.closest('.lsp-mover-bt');
+    if (mb) {
+      const sid = mb.dataset.setor; const sel = document.querySelector(`.lsp-mover-loc[data-setor="${sid}"]`);
+      if (!sel || !sel.value) { sel?.focus(); return; }
+      const levar = !!document.querySelector(`.lsp-mover-levar[data-setor="${sid}"]`)?.checked;
+      const destino = sel.selectedOptions[0].textContent;
+      const okM = await confirmDialog({ title: 'Mover o setor', body: `O setor vai para <b>${esc(destino)}</b>${levar ? ', com as pessoas que têm login' : ''}. Os chamados e os itens dele continuam como estão.`, confirmText: 'Mover' });
+      if (!okM) return;
+      try {
+        const r = await API.post(`/users/${sid}/mover`, { location_id: Number(sel.value), levar_pessoas: levar });
+        locAbertos.add(String(sel.value)); usuariosCache = null;
+        toast(`Setor movido para ${r.local}${r.levadas ? ` (${r.levadas} pessoa(s) com login junto)` : ''}.`, 'success'); load();
+      } catch (e) { showError(e); }
+      return;
+    }
     const inc = t.closest('.lsp-incluir'); if (inc) { incluirPessoa(inc.dataset.setor); return; }
     const ac = t.closest('.lsp-acesso'); if (ac) { darAcesso(ac.dataset.setor, ac.dataset.pid, todas.find((x) => String(x.id) === ac.dataset.loc)); return; }
     const tr = t.closest('.lsp-tirar');

@@ -822,8 +822,7 @@ async function criarChamado(req, res) {
       ]);
     const ticketId = rows[0].id;
     // (09/12/2026) conta de setor: quem pediu entra nas pessoas do setor (se ainda não estiver)
-    if (contatoNome && contatoNome.length >= 2 && user.role === 'client' && Number(user.client_level) !== 2 && user.location_id
-      && String(user.name || '').trim() !== String(user.location_name || '').trim()) {
+    if (contatoNome && contatoNome.length >= 2 && user.role === 'client' && user.conta_setor && user.location_id) {
       await query(`INSERT INTO setor_pessoas (setor_user_id, nome) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM setor_pessoas WHERE user_id = $1)
                    ON CONFLICT (setor_user_id, (lower(nome))) DO NOTHING`, [user.id, contatoNome]).catch(() => {});
     }

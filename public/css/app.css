@@ -5816,3 +5816,9 @@ span.pd-cot-abrir { display: block; }
 /* (09/12/2026) chamado excluído: o botão Voltar com o tamanho normal (o ícone grande é só o da lixeira) */
 .td-excluido .btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
 .td-excluido .btn .bi { font-size: 1em !important; display: inline-block !important; margin: 0 !important; color: inherit !important; opacity: 1 !important; }
+
+/* Localizações (10/12/2026): mover o setor e vincular um usuário que já existe */
+.lsp-mover { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: .82rem; color: var(--muted); }
+.lsp-mover .form-select { width: auto; min-width: 180px; }
+.lsp-mover label { display: inline-flex; align-items: center; gap: 4px; }
+.lsp-vinc { margin-top: 6px; }
