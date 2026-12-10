@@ -5827,3 +5827,12 @@ span.pd-cot-abrir { display: block; }
 .nt-colab { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .nt-colab-tit { font-weight: 600; font-size: .92rem; margin-bottom: 6px; }
 .nt-colab-tit .bi { color: var(--primary); }
+/* (10/12/2026) Triagem/editar: os itens pedidos com a quantidade e o botão de tirar */
+.e-itens { border-top: 1px solid var(--border); padding-top: 10px; }
+.e-item { display: grid; grid-template-columns: 1fr 84px 48px 36px; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--border); }
+.e-item-nome { min-width: 0; font-size: .88rem; }
+.e-item-nome small { display: block; color: var(--muted); font-size: .74rem; }
+.e-item-un { font-size: .8rem; color: var(--muted); }
+.e-item.tirar .e-item-nome { text-decoration: line-through; opacity: .55; }
+.e-item.tirar .e-item-qtd { opacity: .4; }
+.e-item.travado { opacity: .75; }

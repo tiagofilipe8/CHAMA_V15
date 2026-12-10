@@ -814,6 +814,7 @@ Views.ticketDetail = function ticketDetail(id) {
         const d = new Date(iso);
         return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
       };
+      const podeItens = !!(can.resolve || Roles.can(user, 'inventory.manage'));
       return `<div class="modal fade" id="modal-edit" tabindex="-1">
         <div class="modal-dialog modal-lg"><div class="modal-content">
           <div class="modal-header"><h6>${triage ? 'Triagem / editar' : 'Editar'} · ${esc(t.number)}</h6>
@@ -847,6 +848,16 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="mb-2"><label class="form-label small">Equipamento (inventário)</label>
               <select class="form-select" id="e-asset"><option value="">— sem equipamento —</option></select>
             </div>
+            ${(t.materials || []).length ? `<div class="e-itens mt-3">
+              <label class="form-label small mb-1">Itens pedidos</label>
+              ${t.materials.map((m) => { const pode = podeItens && m.status === 'solicitado'; return `<div class="e-item${pode ? '' : ' travado'}" data-mid="${m.id}" data-qtd="${m.quantity}">
+                <span class="e-item-nome">${esc(m.name)}<small>${esc(({ solicitado: 'Pedido', comprado: 'Comprado', chegou: 'Separado', rota: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' })[m.status] || m.status)}</small></span>
+                <input type="number" class="form-control form-control-sm e-item-qtd" min="1" max="999" value="${m.quantity}" ${pode ? '' : 'disabled'} aria-label="Quantidade de ${esc(m.name)}">
+                <span class="e-item-un">${esc(m.unit || 'un')}</span>
+                ${pode ? `<button type="button" class="btn btn-sm btn-outline-danger e-item-tirar" title="Tirar do pedido" aria-label="Tirar ${esc(m.name)} do pedido"><i class="bi bi-trash"></i></button>` : '<span class="e-item-tirar-vazio"></span>'}
+              </div>`; }).join('')}
+              <div class="form-text">A quantidade muda e o item sai só enquanto está como <b>Pedido</b> (depois de comprado, mude pela situação do item). Cada mudança fica em Alterações, com quem fez.</div>
+            </div>` : ''}
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -924,7 +935,23 @@ Views.ticketDetail = function ticketDetail(id) {
       });
 
       let editSimpleMode = false;
+      // (10/12/2026) tirar um item: marca a linha (sai de verdade ao Salvar)
+      el.querySelectorAll('#modal-edit .e-item-tirar').forEach((b) => b.addEventListener('click', () => {
+        const linha = b.closest('.e-item'); linha.classList.toggle('tirar');
+        b.innerHTML = linha.classList.contains('tirar') ? '<i class="bi bi-arrow-counterclockwise"></i>' : '<i class="bi bi-trash"></i>';
+        b.title = linha.classList.contains('tirar') ? 'Desfazer' : 'Tirar do pedido';
+      }));
       el.querySelector('#btn-save-edit')?.addEventListener('click', async () => {
+        // os itens primeiro: quantidade mudada e itens tirados
+        let mexeuItens = false;
+        try {
+          for (const linha of el.querySelectorAll('#modal-edit .e-item:not(.travado)')) {
+            const mid = linha.dataset.mid;
+            if (linha.classList.contains('tirar')) { await API.del(`/tickets/${t.id}/materials/${mid}`); mexeuItens = true; continue; }
+            const q = parseInt(linha.querySelector('.e-item-qtd').value, 10);
+            if (q !== Number(linha.dataset.qtd)) { await API.patch(`/tickets/${t.id}/materials/${mid}/quantidade`, { quantity: q }); mexeuItens = true; }
+          }
+        } catch (e) { showError(e); return; }
         const body = {
           title: el.querySelector('#e-title').value.trim(),
           description: el.querySelector('#e-desc').value.trim(),
@@ -947,7 +974,7 @@ Views.ticketDetail = function ticketDetail(id) {
           hideModal('modal-edit');
           toast('Chamado atualizado.', 'success'); afterReload();
         } catch (e) {
-          if (e.status === 422 && /Nenhuma alteração/.test(e.message)) { hideModal('modal-edit'); return; }
+          if (e.status === 422 && /Nenhuma alteração/.test(e.message)) { hideModal('modal-edit'); if (mexeuItens) { toast('Itens atualizados.', 'success'); afterReload(); } return; }
           showError(e);
         }
       });

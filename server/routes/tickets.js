@@ -2163,6 +2163,39 @@ router.post('/:id/materials', async (req, res) => {
   res.status(201).json({ ok: true, adicionados: itens.length });
 });
 
+// (10/12/2026) Triagem/editar: mudar a quantidade de um item ou tirar o item do pedido. Só enquanto está "Pedido"
+//   (depois de comprado, cada unidade já virou item no inventário: aí muda pela situação). Fica em Alterações, com quem.
+const linhaItem = (m, q) => `${q} ${m.unit || 'un'} · ${m.name}`;
+router.patch('/:id/materials/:mid/quantidade', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeMexerPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
+  const q = parseInt(req.body && req.body.quantity, 10);
+  if (!(q > 0 && q <= 999)) return res.status(422).json({ error: 'Quantidade inválida (de 1 a 999).' });
+  const { rows: [m] } = await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id]);
+  if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
+  if (m.status !== 'solicitado') return res.status(422).json({ error: `"${m.name}" já está como ${SITUACAO_MATERIAL[m.status] || m.status}: a quantidade só muda enquanto o item está como Pedido.` });
+  if (Number(m.quantity) === q) return res.json({ ok: true, igual: true });
+  await query('UPDATE ticket_materials SET quantity = $2 WHERE id = $1', [m.id, q]);
+  await addHistory(ticket.id, req.user.id, 'material_qtd', linhaItem(m, m.quantity), linhaItem(m, q));
+  const updated = await loadTicket(ticket.id);
+  emitUpdate(updated, await notify.summary(updated));
+  res.json({ ok: true });
+});
+router.delete('/:id/materials/:mid', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeMexerPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
+  const { rows: [m] } = await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id]);
+  if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
+  if (m.status !== 'solicitado') return res.status(422).json({ error: `"${m.name}" já está como ${SITUACAO_MATERIAL[m.status] || m.status}: para tirar, cancele o item na situação.` });
+  await query('DELETE FROM ticket_materials WHERE id = $1', [m.id]);
+  await addHistory(ticket.id, req.user.id, 'material_removed', linhaItem(m, m.quantity), null);
+  const updated = await loadTicket(ticket.id);
+  emitUpdate(updated, await notify.summary(updated));
+  res.json({ ok: true });
+});
+
 router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req, res));
 // Só preço, posto, destino ou categoria do equipamento (sem mudar a situação)
 router.patch('/:id/materials/:mid', (req, res) => { const { status, ...resto } = req.body || {}; req.body = resto; return atualizarItemPedido(req, res); });

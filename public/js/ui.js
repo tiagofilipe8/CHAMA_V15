@@ -50,7 +50,7 @@ const LABELS = {
     priority: 'Urgência', location: 'Localização', needed_by: 'Data de necessidade',
     estimated_at: 'Previsão de atendimento', due_at: 'Prazo (SLA)', asset: 'Equipamento',
     title: 'Título', description: 'Descrição alterada', watcher_added: 'Observador adicionado',
-    watcher_removed: 'Observador removido', materials_added: 'Item pedido para o chamado', solution: 'Solução registrada',
+    watcher_removed: 'Observador removido', materials_added: 'Item pedido para o chamado', material_qtd: 'Quantidade de item mudou', material_removed: 'Item tirado do pedido', solution: 'Solução registrada',
     approved: 'Solução aprovada', rejected: 'Solução reprovada', resolution: 'Encerramento',
   },
   equipmentAction: {
