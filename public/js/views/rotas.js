@@ -356,14 +356,24 @@ const Rotas = (() => {
   //   Item que ainda é Pedido e tem no Estoque da ORCIM: o botão Separar tira de lá e ele já entra na rota
   const disponivel = (m) => ['chegou', 'rota'].includes(m.status);
   const MOTIVO = { solicitado: 'ainda não foi separado', comprado: 'ainda não chegou na ORCIM' };
+  // (10/12/2026) a ORCIM ainda não controla o estoque pelo sistema: o pedido não separado também pode ir (desmarcado
+  //   por padrão; marcado fica em "dentro" e, ao iniciar a rota, vai "a caminho do local" sem passar pelo estoque)
+  const semSeparar = (m) => ['solicitado', 'comprado'].includes(m.status);
   // modo: 'planejar' (caixinha marcada = vai nesta rota) | 'entregar' (rota em andamento) | 'ver' (só olhar)
-  function itemLevar(m, { modo, fora, naOrcim, podeMexer, separar }) {
+  function itemLevar(m, { modo, fora, dentro, naOrcim, podeMexer, separar }) {
     const nome = Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etapa: false, etiqueta: false });
     const meio = `<span class="ro-lv-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="ro-lv-nome">${nome}${matDetalhe(m)}</span>
       <a class="ro-lv-tk" href="#/tickets/${m.ticket_id}" title="Chamado do pedido">${esc(m.ticket_number)}</a>`;
     const o = naOrcim[m.id];
     const tagOrcim = o && m.status === 'solicitado'
       ? `<span class="pd-tag lv-orcim ${usaOrcim(m, naOrcim) ? '' : 'pouco'}" title="${esc(o.itens.map((a) => `${a.asset_tag ? `${a.asset_tag} · ` : ''}${a.name}`).join('\n'))}"><i class="bi bi-boxes"></i>${usaOrcim(m, naOrcim) ? 'tem na ORCIM' : `a ORCIM tem só ${o.disponivel}`}</span>` : '';
+    if (modo === 'planejar' && !disponivel(m, naOrcim) && podeMexer && dentro && semSeparar(m)) {
+      const vai = dentro.has(String(m.id));
+      return `<label class="ro-lv-item sem-estoque ${vai ? 'marcado' : 'fora'}" title="Ainda não passou pelo Estoque da ORCIM: marque se vai levar mesmo assim">
+        <input type="checkbox" class="form-check-input" data-levar-sem="${m.id}" ${vai ? 'checked' : ''}>
+        ${meio}<span class="ro-lv-st">${tagOrcim}${pedidoTag(m.status)}<small class="text-muted ro-lv-sem-tx">${vai ? 'vai sem passar pelo estoque' : `${MOTIVO[m.status]}: marque se vai levar`}</small></span>
+        ${separar && m.status === 'solicitado' && usaOrcim(m, naOrcim) ? `<button type="button" class="btn btn-sm btn-outline-success ro-separar" data-separar="${m.id}" data-t="${m.ticket_id}" title="Tira do Estoque da ORCIM e já entra na rota"><i class="bi bi-box-arrow-right"></i> Separar</button>` : ''}</label>`;
+    }
     if (modo === 'planejar' && !disponivel(m, naOrcim)) {
       return `<div class="ro-lv-item indisp" title="Não dá para levar ainda">
         <input type="checkbox" class="form-check-input" disabled>
@@ -408,15 +418,22 @@ const Rotas = (() => {
     return `<div class="ro-lv-item">${meio}</div>`;
   }
   // quantos itens (pedidos que podem ir + manutenções para buscar/devolver) e quantos estão marcados
-  const contarLevar = (itens, fora, naOrcim, manuts = [], foraM = new Set()) => {
+  const contarLevar = (itens, fora, naOrcim, manuts = [], foraM = new Set(), dentro = null) => {
     const abertos = itens.filter((m) => m.status !== 'entregue' && disponivel(m, naOrcim));
+    const semEst = dentro ? itens.filter((m) => !disponivel(m, naOrcim) && semSeparar(m)) : [];
     const ms = manuts.filter((o) => tipoManut(o) !== 'conserto');
-    return { total: abertos.length + ms.length, marcados: abertos.filter((m) => !fora.has(String(m.id))).length + ms.filter((o) => !foraM.has(String(o.id))).length };
+    return { total: abertos.length + semEst.length + ms.length,
+      marcados: abertos.filter((m) => !fora.has(String(m.id))).length + semEst.filter((m) => dentro.has(String(m.id))).length + ms.filter((o) => !foraM.has(String(o.id))).length };
   };
   // ao marcar/desmarcar: atualiza o conjunto "fora" (pedidos) ou "foraM" (manutenção), a aparência da linha e chama "depois"
-  const ligarCaixas = (raiz, fora, depois, foraM = new Set()) => raiz.querySelectorAll('[data-levar], [data-manut]').forEach((c) => c.addEventListener('change', () => {
-    const conj = c.dataset.manut ? foraM : fora; const idc = c.dataset.manut || c.dataset.levar;
-    if (c.checked) conj.delete(idc); else conj.add(idc);
+  const ligarCaixas = (raiz, fora, depois, foraM = new Set(), dentro = null) => raiz.querySelectorAll('[data-levar], [data-manut], [data-levar-sem]').forEach((c) => c.addEventListener('change', () => {
+    if (c.dataset.levarSem) { // (10/12/2026) sem passar pelo estoque: marcado = vai
+      if (dentro) { if (c.checked) dentro.add(c.dataset.levarSem); else dentro.delete(c.dataset.levarSem); }
+      const tx = c.closest('.ro-lv-item').querySelector('.ro-lv-sem-tx'); if (tx) tx.textContent = c.checked ? 'vai sem passar pelo estoque' : 'ainda não foi separado: marque se vai levar';
+    } else {
+      const conj = c.dataset.manut ? foraM : fora; const idc = c.dataset.manut || c.dataset.levar;
+      if (c.checked) conj.delete(idc); else conj.add(idc);
+    }
     const lin = c.closest('.ro-lv-item'); lin.classList.toggle('marcado', c.checked); lin.classList.toggle('fora', !c.checked);
     if (depois) depois();
   }));
@@ -706,6 +723,7 @@ const Rotas = (() => {
     let modoOrdem = 'curto'; // 'curto' (o sistema calcula) | 'manual' (a pessoa arrastou)
     let ordemManual = null; let fimId = '';
     const fora = new Set(); // pedidos desmarcados
+    const dentro = new Set(); // (10/12/2026) pedidos ainda não separados que vão mesmo assim
     const foraM = new Set(); // manutenções desmarcadas (buscar ou devolver)
     const foraC = new Set(); // chamados desmarcados na checklist da parada (não atende nesta rota)
     let naOrcim = {};
@@ -722,6 +740,7 @@ const Rotas = (() => {
       escolhidos.forEach(pegar);
       modoOrdem = 'manual'; ordemManual = [...escolhidos];
       (plano.itens_fora || []).forEach((x) => fora.add(String(x)));
+      (plano.itens_dentro || []).forEach((x) => dentro.add(String(x)));
       (plano.manut_fora || []).forEach((x) => foraM.add(String(x)));
       (plano.chamados_fora || []).forEach((x) => foraC.add(String(x)));
     }
@@ -1074,7 +1093,7 @@ const Rotas = (() => {
       if (faltaOrcim.length) Object.assign(naOrcim, await procurarOrcim(faltaOrcim));
       if (passo !== 3) return;
       const url = mapsUrl(ordem, pontoInicio());
-      const op = { modo: 'planejar', fora, foraM, naOrcim, podeMexer: true };
+      const op = { modo: 'planejar', fora, dentro, foraM, naOrcim, podeMexer: true };
       const manutsRota = ordem.flatMap((p) => p.manut || []);
       const blocos = ordem.map((p, i) => {
         const lista = itensDaParada(p, foraC).filter((m) => m.status !== 'entregue');
@@ -1095,7 +1114,7 @@ const Rotas = (() => {
         </div>
         <div class="ro-levar-box">
           <div class="ro-levar-cab">${U.caixaPixel(24)}<span><b>O que levar</b><small id="ro-lv-conta"></small></span>
-            ${contarLevar(itens, fora, naOrcim, manutsRota, foraM).total ? '<button type="button" class="btn btn-sm btn-link ms-auto" id="ro-lv-todos"></button>' : ''}</div>
+            ${contarLevar(itens, fora, naOrcim, manutsRota, foraM, dentro).total ? '<button type="button" class="btn btn-sm btn-link ms-auto" id="ro-lv-todos"></button>' : ''}</div>
           ${blocos || '<div class="ro-sem-ch">Nenhum material pedido nem item de manutenção nessas paradas.</div>'}
         </div>
         <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="2"><i class="bi bi-arrow-left"></i> Locais e ordem</button>
@@ -1106,16 +1125,17 @@ const Rotas = (() => {
       </div>`;
       resumoPelasRuas(tela, ordem, pontoInicio(), url); // km e tempo pelas ruas, quando o traçado chegar
       const conta = () => {
-        const c = contarLevar(itens, fora, naOrcim, manutsRota, foraM);
-        const txt = $('#ro-lv-conta'); if (txt) txt.textContent = c.total ? `${c.marcados} de ${c.total} marcados para esta rota · desmarque o que não vai. O que ainda não chegou fica desmarcado e o gestor é avisado quando a rota começar.` : 'Nada para levar ou buscar nessas paradas.';
+        const c = contarLevar(itens, fora, naOrcim, manutsRota, foraM, dentro);
+        const txt = $('#ro-lv-conta'); if (txt) txt.textContent = c.total ? `${c.marcados} de ${c.total} marcados para esta rota · marque o que vai. O que ainda não foi separado pode ir sem passar pelo estoque; o que ficar desmarcado, o gestor é avisado quando a rota começar.` : 'Nada para levar ou buscar nessas paradas.';
         const bt = $('#ro-lv-todos'); if (bt) bt.textContent = c.marcados === c.total ? 'Desmarcar todos' : 'Marcar todos';
       };
-      ligarCaixas(tela, fora, conta, foraM);
+      ligarCaixas(tela, fora, conta, foraM, dentro);
       $('#ro-lv-todos')?.addEventListener('click', () => {
-        const c = contarLevar(itens, fora, naOrcim, manutsRota, foraM);
+        const c = contarLevar(itens, fora, naOrcim, manutsRota, foraM, dentro);
         const todosMarcados = c.marcados === c.total;
-        tela.querySelectorAll('[data-levar], [data-manut]').forEach((cx) => {
+        tela.querySelectorAll('[data-levar], [data-manut], [data-levar-sem]').forEach((cx) => {
           cx.checked = !todosMarcados;
+          if (cx.dataset.levarSem) { if (todosMarcados) dentro.delete(cx.dataset.levarSem); else dentro.add(cx.dataset.levarSem); const l2 = cx.closest('.ro-lv-item'); l2.classList.toggle('marcado', !todosMarcados); l2.classList.toggle('fora', todosMarcados); return; }
           const conj = cx.dataset.manut ? foraM : fora; const idc = cx.dataset.manut || cx.dataset.levar;
           if (todosMarcados) conj.add(idc); else conj.delete(idc);
           const l = cx.closest('.ro-lv-item'); l.classList.toggle('marcado', !todosMarcados); l.classList.toggle('fora', todosMarcados);
@@ -1133,7 +1153,8 @@ const Rotas = (() => {
         const idsM = new Set(manutsRota.map((o) => String(o.id)));
         const idsC = new Set(ordem.flatMap((p) => (p.chamados || []).map((c) => String(c.id))));
         const corpo = { data: campos.dia, technician_id: campos.tec || null, nota: campos.nota.trim(), locais: ordem.map((p) => p.location_id),
-          itens_fora: [...fora].filter((x) => ids.has(x)), manut_fora: [...foraM].filter((x) => idsM.has(x)), chamados_fora: [...foraC].filter((x) => idsC.has(x)) };
+          itens_fora: [...fora].filter((x) => ids.has(x)), manut_fora: [...foraM].filter((x) => idsM.has(x)), chamados_fora: [...foraC].filter((x) => idsC.has(x)),
+          itens_dentro: [...dentro].filter((x) => ids.has(x)) };
         const btn = $('#ro-salvar'); btn.disabled = true;
         try {
           let id = plano ? plano.id : null;
@@ -1178,6 +1199,7 @@ const Rotas = (() => {
         score: l ? l.score : 0, chamados: l ? l.chamados : [], atrasados: l ? l.atrasados : 0, manut: manutMap.get(String(p.location_id)) || [] };
     });
     const fora = new Set((r.itens_fora || []).map(String));
+    const dentro = new Set((r.itens_dentro || []).map(String)); // (10/12/2026) não separados que vão mesmo assim
     const foraM = new Set((r.manut_fora || []).map(String));
     const foraC = new Set((r.chamados_fora || []).map(String)); // chamados desmarcados na checklist
     const todasManut = ordem.flatMap((p) => p.manut);
@@ -1193,7 +1215,7 @@ const Rotas = (() => {
     const h = r.hoje || hojeIso();
     const podeComecar = r.pode_agendar && r.status === 'agendada' && r.data <= h;
     const podeConcluir = r.pode_agendar && r.status !== 'concluida' && r.data <= h && (r.status === 'em_andamento' || sit === 'nao_concluida');
-    const op = { modo, fora, foraM, naOrcim, podeMexer: podeEntregar() && r.pode_agendar && r.status !== 'concluida', separar: veOrcim() };
+    const op = { modo, fora, dentro, foraM, naOrcim, podeMexer: podeEntregar() && r.pode_agendar && r.status !== 'concluida', separar: veOrcim() };
     // a checklist de chamados muda até iniciar a rota (depois, os itens já saíram com o que estava marcado)
     const mexeChecklist = !!r.pode_agendar && r.status === 'agendada';
     const quem = [r.started_at ? `começou ${fmt.dateTime(r.started_at)}${r.started_by_name ? ` (${esc(r.started_by_name)})` : ''}` : '',
@@ -1287,7 +1309,7 @@ const Rotas = (() => {
     if (saida === 'gps' && !Saida.cache) usarGps();
     const abertos = todosItens.filter((m) => m.status !== 'entregue');
     const resumoLevar = () => {
-      const c = contarLevar(todosItens, fora, naOrcim, todasManut, foraM);
+      const c = contarLevar(todosItens, fora, naOrcim, todasManut, foraM, dentro);
       const s = el.querySelector('#ro-lv-resumo');
       if (s) s.innerHTML = c.total && modo === 'planejar' ? `<i class="bi bi-box-seam"></i> ${c.marcados} de ${c.total} marcados para levar ou buscar` : '';
     };
@@ -1298,7 +1320,7 @@ const Rotas = (() => {
       clearTimeout(esperaC);
       esperaC = setTimeout(async () => {
         try {
-          await API.request('PUT', `/rotas/${r.id}/itens`, { itens_fora: [...fora], manut_fora: [...foraM], chamados_fora: [...foraC] });
+          await API.request('PUT', `/rotas/${r.id}/itens`, { itens_fora: [...fora], manut_fora: [...foraM], chamados_fora: [...foraC], itens_dentro: [...dentro] });
           recarregar();
         } catch (e) { showError(e); }
       }, 700);
@@ -1309,9 +1331,9 @@ const Rotas = (() => {
       resumoLevar();
       clearTimeout(espera);
       espera = setTimeout(async () => {
-        try { await API.request('PUT', `/rotas/${r.id}/itens`, { itens_fora: [...fora], manut_fora: [...foraM], chamados_fora: [...foraC] }); } catch (e) { showError(e); }
+        try { await API.request('PUT', `/rotas/${r.id}/itens`, { itens_fora: [...fora], manut_fora: [...foraM], chamados_fora: [...foraC], itens_dentro: [...dentro] }); } catch (e) { showError(e); }
       }, 400);
-    }, foraM);
+    }, foraM, dentro);
     // manutenção na parada (rota em andamento): buscou o item ou devolveu consertado
     const mudarManut = async (b, status, msg) => {
       b.disabled = true;
@@ -1352,11 +1374,12 @@ const Rotas = (() => {
     el.querySelector('#ro-imprimir').addEventListener('click', () => imprimir(el));
     el.querySelector('#ro-comecar')?.addEventListener('click', async () => {
       // Iniciar rota: os itens separados e marcados (que ainda não saíram) ficam "a caminho do local" e quem pediu é avisado
-      const sair = podeEntregar() ? abertos.filter((m) => m.status !== 'rota' && disponivel(m, naOrcim) && !fora.has(String(m.id))) : [];
+      // (10/12/2026) e os ainda não separados que foram marcados (vão sem passar pelo estoque)
+      const sair = podeEntregar() ? abertos.filter((m) => m.status !== 'rota' && ((disponivel(m, naOrcim) && !fora.has(String(m.id))) || (semSeparar(m) && dentro.has(String(m.id))))) : [];
       // itens consertados marcados voltam junto ("a caminho do local")
       const voltam = podeEntregar() ? todasManut.filter((o) => o.status === 'pronta' && !foraM.has(String(o.id))) : [];
       const nSai = sair.length + voltam.length;
-      if (!await confirmDialog({ title: 'Iniciar rota', body: `${nSai ? `${nSai} item(ns) separados e marcados saem da ORCIM e ficam a caminho do local; quem pediu é avisado. ` : ''}O gestor de cada local recebe um aviso do que ainda não vai nesta rota. A rota fica em andamento até você concluir no fim do dia.`, confirmText: 'Iniciar rota' })) return;
+      if (!await confirmDialog({ title: 'Iniciar rota', body: `${nSai ? `${nSai} item(ns) marcados ficam a caminho do local; quem pediu é avisado. ` : ''}O gestor de cada local recebe um aviso do que ainda não vai nesta rota. A rota fica em andamento até você concluir no fim do dia.`, confirmText: 'Iniciar rota' })) return;
       let falhou = 0;
       for (const m of sair) {
         try { await API.post(`/tickets/${m.ticket_id}/materials/${m.id}/rota`, { destino: m.destino || 'inventario' }); } catch (e) { falhou += 1; showError(e); }

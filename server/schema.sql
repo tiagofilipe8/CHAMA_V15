@@ -1900,3 +1900,7 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS manut_pendente_reserva BOOLEAN NOT 
 --   para a ORCIM falar direto com ele (entrega e acessos).
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS novo_colab_nome TEXT;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS novo_colab_whatsapp TEXT;
+
+-- (10/12/2026) Rota: itens de pedido que vão sem passar pelo Estoque da ORCIM (ainda Pedido ou aguardando chegar):
+--   ficam desmarcados por padrão no "O que levar"; os marcados ficam aqui e, ao iniciar a rota, vão "a caminho do local".
+ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS itens_dentro BIGINT[] NOT NULL DEFAULT '{}';

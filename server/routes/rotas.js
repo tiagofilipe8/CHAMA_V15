@@ -25,7 +25,7 @@ const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America
 const dataBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 
 // campos de uma rota (com as paradas); $1.. vêm de quem chama
-const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.manut_fora, p.chamados_fora,
+const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.itens_dentro, p.manut_fora, p.chamados_fora,
             p.started_at, p.concluded_at, p.fechada_em, t.name AS technician_name, c.name AS created_by_name,
             si.name AS started_by_name, co.name AS concluded_by_name,
             (SELECT json_agg(json_build_object('location_id', s.location_id, 'location_name', l.name, 'city', l.city, 'address', l.address,
@@ -134,7 +134,7 @@ async function lerPlano(b, { dataAntiga } = {}) {
     if (!tecnico) return { error: 'Técnico inválido.' };
   }
   const nomes = locais.map((id) => achados.find((l) => String(l.id) === id).name);
-  return { data: b.data, locais, nomes, tecnico, nota: String(b.nota || '').trim().slice(0, 500) || null, itensFora: lerItensFora(b.itens_fora),
+  return { data: b.data, locais, nomes, tecnico, nota: String(b.nota || '').trim().slice(0, 500) || null, itensFora: lerItensFora(b.itens_fora), itensDentro: lerItensFora(b.itens_dentro),
     manutFora: lerItensFora(b.manut_fora), chamadosFora: lerItensFora(b.chamados_fora) };
 }
 
@@ -181,9 +181,9 @@ router.post('/', async (req, res) => {
   const v = await lerPlano(req.body || {});
   if (v.error) return res.status(422).json({ error: v.error });
   const plano = await withTransaction(async (q) => {
-    const { rows } = await q(`INSERT INTO route_plans (data, technician_id, nota, created_by, itens_fora, manut_fora, chamados_fora)
-       VALUES ($1, $2, $3, $4, $5::bigint[], $6::bigint[], $7::bigint[]) RETURNING id`,
-      [v.data, v.tecnico ? v.tecnico.id : null, v.nota, req.user.id, v.itensFora, v.manutFora, v.chamadosFora]);
+    const { rows } = await q(`INSERT INTO route_plans (data, technician_id, nota, created_by, itens_fora, manut_fora, chamados_fora, itens_dentro)
+       VALUES ($1, $2, $3, $4, $5::bigint[], $6::bigint[], $7::bigint[], $8::bigint[]) RETURNING id`,
+      [v.data, v.tecnico ? v.tecnico.id : null, v.nota, req.user.id, v.itensFora, v.manutFora, v.chamadosFora, v.itensDentro]);
     await gravarParadas(q, rows[0].id, v);
     return rows[0];
   });
@@ -204,8 +204,8 @@ router.put('/:id(\\d+)', async (req, res) => {
   const v = await lerPlano(req.body || {}, { dataAntiga: p.data });
   if (v.error) return res.status(422).json({ error: v.error });
   await withTransaction(async (q) => {
-    await q('UPDATE route_plans SET data = $2, technician_id = $3, nota = $4, itens_fora = $5::bigint[], manut_fora = $6::bigint[], chamados_fora = $7::bigint[] WHERE id = $1',
-      [p.id, v.data, v.tecnico ? v.tecnico.id : null, v.nota, v.itensFora, v.manutFora, v.chamadosFora]);
+    await q('UPDATE route_plans SET data = $2, technician_id = $3, nota = $4, itens_fora = $5::bigint[], manut_fora = $6::bigint[], chamados_fora = $7::bigint[], itens_dentro = $8::bigint[] WHERE id = $1',
+      [p.id, v.data, v.tecnico ? v.tecnico.id : null, v.nota, v.itensFora, v.manutFora, v.chamadosFora, v.itensDentro]);
     await gravarParadas(q, p.id, v);
   });
   // avisa: todos os locais se o dia mudou; senão, só os locais que entraram agora
@@ -225,9 +225,10 @@ router.put('/:id(\\d+)/itens', async (req, res) => {
   if (!p) return res.status(404).json({ error: 'Rota não encontrada.' });
   if (p.status === 'concluida') return res.status(422).json({ error: 'Essa rota já foi concluída.' });
   const b = req.body || {};
-  await query('UPDATE route_plans SET itens_fora = $2::bigint[], manut_fora = $3::bigint[], chamados_fora = $4::bigint[] WHERE id = $1',
+  await query('UPDATE route_plans SET itens_fora = $2::bigint[], manut_fora = $3::bigint[], chamados_fora = $4::bigint[], itens_dentro = $5::bigint[] WHERE id = $1',
     [p.id, lerItensFora(b.itens_fora), b.manut_fora !== undefined ? lerItensFora(b.manut_fora) : (p.manut_fora || []).map(String),
-      b.chamados_fora !== undefined ? lerItensFora(b.chamados_fora) : (p.chamados_fora || []).map(String)]);
+      b.chamados_fora !== undefined ? lerItensFora(b.chamados_fora) : (p.chamados_fora || []).map(String),
+      b.itens_dentro !== undefined ? lerItensFora(b.itens_dentro) : (p.itens_dentro || []).map(String)]);
   res.json({ ok: true });
 });
 
