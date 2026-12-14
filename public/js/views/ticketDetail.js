@@ -211,12 +211,6 @@ Views.ticketDetail = function ticketDetail(id) {
     const manutNovo = (t.manutencoes || []).some((m) => depoisDoAviso(m.status_at));
     // sem técnico e eu posso assumir ou escolher: a linha do técnico fica piscando até alguém pegar
     const tecPiscando = !t.assigned_name && [1, 2, 3, 4].includes(Number(t.status)) && (can.take || can.assign);
-    const respItem = (icone, rotulo, valor, acoes = '', extra = '') => `
-      <div class="resp-item ${extra}">
-        <i class="bi ${icone} resp-ico"></i>
-        <div class="resp-tx"><span class="resp-rot">${rotulo}</span><span class="resp-val">${valor}</span></div>
-        ${acoes ? `<div class="resp-acoes">${acoes}</div>` : ''}
-      </div>`;
     // pedido que veio do SGO: quem pediu de verdade, onde, quando dá para ir e a avaliação do gerente
     const telSgo = t.solicitante_contato ? String(t.solicitante_contato).replace(/[^\d+]/g, '') : '';
     // pedido que veio do SGO: o contato que o sistema do cliente mandou pela API, num aviso padrão no corpo do chamado
@@ -268,10 +262,6 @@ Views.ticketDetail = function ticketDetail(id) {
     const iniciais = (quemPediu || t.requester_name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
     // (10/12/2026) notebook para colaborador novo: o nome e o WhatsApp dele; a ORCIM chama com um clique
     const colabTexto = t.novo_colab_nome ? `Olá, ${t.novo_colab_nome.split(/\s+/)[0]}! Aqui é ${user.name || 'a equipe'}, da TI da ORCIM, sobre o seu notebook (chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? `, ${t.location_name}` : ''}).` : '';
-    const colabItem = t.novo_colab_nome ? respItem('bi-person-plus', 'Colaborador novo',
-      `${esc(t.novo_colab_nome)}${t.novo_colab_whatsapp ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(t.novo_colab_whatsapp))}</small>` : ''}`,
-      t.novo_colab_whatsapp && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp-colab" href="${t.exemplo ? '#' : esc(linkWhatsapp(t.novo_colab_whatsapp, colabTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
-        title="Falar com o colaborador novo no WhatsApp"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
     // Observadores (07/12/2026): quem foi marcado para acompanhar (recebe os avisos). Todo mundo que vê o chamado marca mais gente;
     //   tira: a própria pessoa (Sair), quem a marcou, quem abriu o chamado e a equipe
     const obsLista = t.watchers || [];
@@ -298,48 +288,87 @@ Views.ticketDetail = function ticketDetail(id) {
             <button type="button" class="btn btn-sm btn-link" id="td-obs-cancel">Cancelar</button></div>
         </div>` : ''}
       </div>`;
-    // (14/12/2026) Solicitante: quem pediu (com o WhatsApp), a empresa, o setor e o local
-    const solicCard = `
-      <div class="card panel-card mb-3 resp-card td-solic">
-        <div class="card-header"><i class="bi bi-person-vcard me-1"></i> Solicitante</div>
-        <div class="td-solic-topo">
-          <span class="td-avatar" aria-hidden="true">${esc(iniciais)}</span>
-          <div class="td-solic-tx">
-            <b>${quemPediu ? esc(quemPediu) : '<span class="text-muted fw-normal">nome não informado</span>'}${!contaCompartilhada && !t.origem ? tagOnde({ role: t.requester_role, level: t.requester_level, entity: t.requester_entity }) : ''}</b>
-            ${contaCompartilhada ? `<small><i class="bi bi-people"></i> pela conta ${t.requester_conta_setor ? 'do setor' : 'do local'} ${esc(t.requester_conta_nome || t.requester_name || '')}</small>` : ''}
-            ${t.origem ? `<small><i class="bi bi-plug"></i> pelo ${esc(t.requester_conta_nome || 'SGO')}</small>` : ''}
-            ${t.contato_cargo ? `<small><i class="bi bi-briefcase"></i> ${esc(t.contato_cargo)}</small>` : ''}
-            ${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}
-            ${t.requester_email && !contaCompartilhada ? `<small><i class="bi bi-envelope"></i> ${esc(t.requester_email)}</small>` : ''}
-            ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}
-          </div>
-          ${zapBtn ? `<div class="td-solic-zap">${zapBtn}</div>` : ''}
-        </div>
-        <div class="resp-lista">
-          ${respItem('bi-building', 'Empresa',
-            empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold"><i class="bi bi-exclamation-triangle"></i> Não atribuída</span>' : esc(t.entity_name || '—'),
-            podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'}" data-bs-toggle="modal" data-bs-target="#modal-entity" title="Atribuir este chamado a uma empresa${empresaWaPadrao ? ' (obrigatório antes de resolver)' : ''}"><i class="bi bi-building-add"></i> ${empresaWaPadrao ? 'Atribuir' : 'Trocar'}</button>` : '',
-            empresaWaPadrao ? 'resp-alerta' : '')}
-          ${setorNome ? respItem('bi-diagram-3', 'Setor', esc(setorNome)) : ''}
-          ${respItem('bi-geo-alt', 'Local', t.location_name ? `${esc(t.location_name)}${t.location_code ? ` <small>${esc(t.location_code)}</small>` : ''}` : '<span class="text-muted">—</span>')}
-          ${colabItem}
+    // (14/12/2026) Informações: um cartão só, rótulo à esquerda e o valor (com ícone) à direita: quem pediu, empresa, setor,
+    //   local, categoria, urgência, situação, técnico, moderador, previsão, precisa até, prazo e tempo decorrido. As ações de
+    //   cada linha (Trocar, Alterar, Assumir, WhatsApp) ficam ao lado ou embaixo do valor.
+    const infoLinha = (rotulo, valor, { icone = '', acoes = '', abaixo = '', extra = '' } = {}) => `
+      <div class="td-info-linha ${extra}">
+        <span class="td-info-rot">${rotulo}</span>
+        <div class="td-info-val">${icone ? `<i class="bi ${icone}" aria-hidden="true"></i>` : ''}<div class="td-info-tx">${valor}</div></div>
+        ${acoes ? `<div class="td-info-acoes">${acoes}</div>` : ''}
+        ${abaixo ? `<div class="td-info-abaixo">${abaixo}</div>` : ''}
+      </div>`;
+    const quemPediuHtml = `<div class="td-info-pessoa"><span class="td-avatar" aria-hidden="true">${esc(iniciais)}</span><div>
+        <b>${quemPediu ? esc(quemPediu) : '<span class="text-muted fw-normal">nome não informado</span>'}</b>
+        ${contaCompartilhada ? `<small><i class="bi bi-people"></i> pela conta ${t.requester_conta_setor ? 'do setor' : 'do local'} ${esc(t.requester_conta_nome || t.requester_name || '')}</small>` : ''}
+        ${t.origem ? `<small><i class="bi bi-plug"></i> pelo ${esc(t.requester_conta_nome || 'SGO')}</small>` : ''}
+        ${t.contato_cargo ? `<small><i class="bi bi-briefcase"></i> ${esc(t.contato_cargo)}</small>` : ''}
+        ${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}
+        ${t.requester_email && !contaCompartilhada ? `<small><i class="bi bi-envelope"></i> ${esc(t.requester_email)}</small>` : ''}
+        ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}
+      </div></div>`;
+    const diaHora = (d) => `${new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })} · ${new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}`;
+    const infoCard = `
+      <div class="card panel-card mb-3 td-info">
+        <div class="card-header"><i class="bi bi-info-circle me-1"></i> Informações</div>
+        <div class="td-info-lista">
+          ${infoLinha('Solicitante', quemPediuHtml, { abaixo: zapBtn })}
+          ${infoLinha('Empresa', empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold">Não atribuída</span>' : esc(t.entity_name || '—'), {
+            icone: 'bi-building',
+            acoes: podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'} td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-entity" title="${empresaWaPadrao ? 'Atribuir este chamado a uma empresa (obrigatório antes de resolver)' : 'Trocar a empresa do chamado'}" aria-label="Trocar a empresa"><i class="bi bi-arrow-left-right"></i></button>` : '',
+            extra: empresaWaPadrao ? 'td-info-alerta' : '' })}
+          ${setorNome ? infoLinha('Setor', esc(setorNome), { icone: 'bi-diagram-3' }) : ''}
+          ${infoLinha('Local', t.location_name ? `${esc(t.location_name)}${t.location_code ? ` <small>${esc(t.location_code)}</small>` : ''}` : '<span class="text-muted">—</span>', { icone: 'bi-geo-alt' })}
+          ${infoLinha('Categoria', esc(t.display_category || '—'), { icone: 'bi-tag' })}
+          ${infoLinha('Urgência', badgeImpact(t), { icone: 'bi-lightning-charge' })}
+          ${infoLinha('Situação', badgeStatus(t.status), {
+            icone: 'bi-flag',
+            acoes: can.status ? '<button class="btn btn-sm btn-outline-secondary td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-status" title="Mudar a situação" aria-label="Mudar a situação"><i class="bi bi-arrow-repeat"></i></button>' : '' })}
+          ${infoLinha('Técnico', t.assigned_name ? `${esc(t.assigned_name)}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>', {
+            icone: 'bi-person-badge', abaixo: tecAcoes.join(''),
+            extra: t.assigned_name ? (tecnicoNovo ? 'atencao pisca-3' : '') : `td-info-alerta ${tecPiscando ? 'pisca-atencao' : ''}` })}
+          ${infoLinha('Moderador', t.moderator_name ? esc(t.moderator_name) : '<span class="text-muted">—</span>', { icone: 'bi-shield-check' })}
+          ${infoLinha('Previsão', t.estimated_at ? `<b>${esc(diaHora(t.estimated_at))}</b>` : '<span class="text-muted">ainda não definida</span>', { icone: 'bi-calendar-check' })}
+          ${infoLinha('Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>', { icone: 'bi-calendar-event' })}
+          ${t.due_at ? infoLinha('Prazo SLA', esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
+          ${infoLinha('Tempo decorrido', esc(fmtDuration(t.created_at, t.closed_at || t.resolved_at)), { icone: 'bi-clock' })}
+          ${t.novo_colab_nome ? infoLinha('Colaborador novo', `${esc(t.novo_colab_nome)}${t.novo_colab_whatsapp ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(t.novo_colab_whatsapp))}</small>` : ''}`, {
+            icone: 'bi-person-plus',
+            abaixo: t.novo_colab_whatsapp && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp-colab" href="${t.exemplo ? '#' : esc(linkWhatsapp(t.novo_colab_whatsapp, colabTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'} title="Falar com o colaborador novo no WhatsApp"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '' }) : ''}
         </div>
       </div>`;
-    const respCard = `
-      <div class="card panel-card mb-3 resp-card">
-        <div class="card-header"><i class="bi bi-activity me-1"></i> Atendimento</div>
-        <div class="resp-lista">
-          ${respItem('bi-flag', 'Situação', badgeStatus(t.status),
-            can.status ? '<button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-status"><i class="bi bi-arrow-repeat"></i> Alterar</button>' : '')}
-          ${respItem('bi-person-badge', 'Técnico',
-            t.assigned_name ? `${esc(t.assigned_name)}${tagOnde({ role: t.assigned_role })}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>',
-            tecAcoes.join(''), t.assigned_name ? (tecnicoNovo ? 'atencao pisca-3' : '') : `resp-alerta ${tecPiscando ? 'pisca-atencao' : ''}`)}
-          ${respItem('bi-shield-check', 'Moderador', t.moderator_name ? esc(t.moderator_name) : '<span class="text-muted">—</span>')}
-          ${respItem('bi-lightning-charge', 'Urgência', badgeImpact(t))}
-          ${respItem('bi-calendar-check', 'Previsão', t.estimated_at ? `<b>${fmt.dateTime(t.estimated_at)}</b>` : '<span class="text-muted">ainda não definida</span>')}
-          ${respItem('bi-calendar-event', 'Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>')}
+    // (14/12/2026) SLA: o anel mostra quanto do prazo ainda resta, com o tempo que falta (ou o atraso). Fechado: se foi no prazo.
+    const slaCard = (() => {
+      if (!t.due_at) return '';
+      const ini = new Date(t.created_at).getTime();
+      const fim = new Date(t.due_at).getTime();
+      const fechado = [5, 6, 7].includes(Number(t.status));
+      const agora = fechado ? new Date(t.resolved_at || t.closed_at || Date.now()).getTime() : Date.now();
+      const resta = fim - agora;
+      const pct = Math.max(0, Math.min(100, Math.round((resta / Math.max(fim - ini, 60000)) * 100)));
+      const dur = (ms) => {
+        const m = Math.round(Math.abs(ms) / 60000); const d = Math.floor(m / 1440); const h = Math.floor((m % 1440) / 60); const mm = m % 60;
+        return d ? `${d}d ${h}h` : h ? `${h}h ${String(mm).padStart(2, '0')}min` : `${mm}min`;
+      };
+      const tom = resta < 0 ? 'atrasado' : pct <= 20 ? 'perto' : pct <= 50 ? 'meio' : 'folga';
+      const [rotulo, valor] = fechado
+        ? (resta >= 0 ? ['Resolvido no prazo', `${dur(resta)} de folga`] : ['Resolvido com atraso', `de ${dur(resta)}`])
+        : (resta >= 0 ? ['Tempo restante', dur(resta)] : ['Atrasado há', dur(resta)]);
+      const R = 34;
+      const C = 2 * Math.PI * R;
+      return `
+      <div class="card panel-card mb-3 td-sla td-sla-${tom}">
+        <div class="card-header"><i class="bi bi-stopwatch me-1"></i> SLA${Number(t.status) === 4 ? ' <span class="tg tg-amber ms-1">em pausa</span>' : ''}</div>
+        <div class="td-sla-corpo">
+          <svg class="td-sla-anel" viewBox="0 0 84 84" role="img" aria-label="${pct}% do prazo ainda disponível">
+            <circle cx="42" cy="42" r="${R}" class="td-sla-fundo"></circle>
+            <circle cx="42" cy="42" r="${R}" class="td-sla-arco" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}" transform="rotate(-90 42 42)"></circle>
+            <text x="42" y="47" text-anchor="middle" class="td-sla-pct">${pct}%</text>
+          </svg>
+          <div class="td-sla-tx"><span>${rotulo}</span><b>${esc(valor)}</b><small>Prazo: ${esc(diaHora(t.due_at))}</small></div>
         </div>
       </div>`;
+    })();
 
     // ---------------- Aprovacao pendente (box para o cliente) ----------------
     const approvalBox = canClientApprove ? `
@@ -599,21 +628,18 @@ Views.ticketDetail = function ticketDetail(id) {
 
         <div class="col-lg-4">
           ${/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-success w-100 td-fechar-lado" data-clica="${/act-resolve/.test(principal) ? 'act-resolve' : 'act-encerrar-usuario'}">${principal.replace(/^<button[^>]*>/, '').replace(/<\/button>$/, '')}</button>` : ''}
-          ${solicCard}
-          ${respCard}
+          ${infoCard}
+          ${slaCard}
           ${atividadeCard}
           ${obsCard}
           ${sgoCard}
           <div class="card panel-card mb-3">
-            <div class="card-header"><i class="bi bi-info-circle me-1"></i> Detalhes</div>
+            <div class="card-header"><i class="bi bi-card-list me-1"></i> Mais detalhes</div>
             <div class="card-body p-0">
               <table class="table table-sm mb-0 info-table">
                 <tbody>
-                  <tr><th>Categoria</th><td>${esc(t.display_category || '—')}${triage && t.simple_category_name ? `<br><small class="text-muted">Na lista simples: ${esc(t.simple_category_icon || '')} ${esc(t.simple_category_name)}</small>` : ''}</td></tr>
-                  ${t.due_at ? `<tr><th>Prazo (SLA)</th><td>${fmt.dateTime(t.due_at)}</td></tr>` : ''}
                   <tr><th>Equipamento</th><td>${t.asset_id ? Item.titulo({ asset_id: t.asset_id, asset_name: t.asset_name || 'Equipamento', asset_tag: t.asset_tag, type: t.asset_type, status: t.asset_status, location_id: t.asset_location_id, location_name: t.asset_location_name, entity_id: t.entity_id, manut_status: ((t.manutencoes || []).find((m) => String(m.asset_id) === String(t.asset_id) && !MANUT_FIM.includes(m.status)) || {}).status, manut_vezes: ((t.manutencoes || [])[0] || {}).manut_vezes }) : t.asset_pendente ? '<span class="tg tg-amber"><i class="bi bi-upc-scan"></i> etiqueta não encontrada</span>' : t.asset_nao_aplica ? '<span class="text-muted">Não se aplica (item sem etiqueta)</span>' : '<span class="text-muted">—</span>'}</td></tr>
                   <tr><th>Abertura</th><td>${fmt.dateTime(t.created_at)}</td></tr>
-                  <tr><th>Tempo decorrido</th><td>${fmtDuration(t.created_at, t.closed_at || t.resolved_at)}</td></tr>
                   <tr><th>Atribuído em</th><td>${t.assigned_at ? fmt.dateTime(t.assigned_at) : '—'}</td></tr>
                   ${t.assigned_at ? `<tr><th>Desde a atribuição</th><td>${fmtDuration(t.assigned_at, t.resolved_at || t.closed_at)}</td></tr>` : ''}
                   ${t.resolved_at ? `<tr><th>Resolvido em</th><td>${fmt.dateTime(t.resolved_at)}</td></tr>` : ''}

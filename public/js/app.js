@@ -418,7 +418,7 @@ function renderNav() {
     document.getElementById('side-title').textContent = 'Central de Serviços';
     if (user.entity_logo) {
       const logoBox = document.getElementById('side-logo');
-      logoBox.innerHTML = '';
+      logoBox.innerHTML = ''; logoBox.classList.remove('orcim');
       const img = document.createElement('img');
       img.src = user.entity_logo;
       img.alt = user.entity_name || 'Logo da entidade';
@@ -427,7 +427,7 @@ function renderNav() {
     }
   } else if (user.entity_logo) {
     const logoBox = document.getElementById('side-logo');
-    logoBox.innerHTML = '';
+    logoBox.innerHTML = ''; logoBox.classList.remove('orcim');
     const img = document.createElement('img');
     img.src = user.entity_logo;
     img.alt = user.entity_name || 'Logo da entidade';
@@ -1046,7 +1046,7 @@ async function boot() {
     if (s.versao) document.getElementById('side-versao').textContent = `Versão ${s.versao}`;
     const logoBox = document.getElementById('side-logo');
     if (s.logo) {
-      logoBox.innerHTML = '';
+      logoBox.innerHTML = ''; logoBox.classList.remove('orcim');
       const img = document.createElement('img');
       img.src = s.logo; img.alt = 'Logo';
       logoBox.appendChild(img);
