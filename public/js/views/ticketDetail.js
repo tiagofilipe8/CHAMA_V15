@@ -11,32 +11,73 @@ const fotosDoChamado = (t) => (t.attachments || []).filter(ehFotoDoChamado).map(
   info: `${f.file_size ? `${(f.file_size / 1024 / 1024).toFixed(1)} MB · ` : ''}${f.uploaded_by_name || '—'} · ${fmt.dateTime(f.created_at)}`,
 }));
 
-// (14/12/2026) Carrossel no topo do chamado: cards pequenos e verticais dos chamados em aberto (os mesmos da lista
-//   de Chamados; para o usuário, os dele), com o atual em destaque, para ir de um chamado a outro sem voltar à lista.
+// (14/12/2026) Carrossel no topo do chamado: cartões baixos dos chamados em aberto (os mesmos da lista de Chamados;
+//   para o usuário, os dele), com o atual em destaque, para ir de um chamado a outro sem voltar à lista. Cada cartão tem o
+//   número no ingresso vermelho; passando o mouse (ou com o foco do teclado), abre uma janelinha com mais detalhes.
 const TdCarrossel = (() => {
   let cache = null; // a última lista carregada (aparece na hora ao trocar de chamado e se atualiza por trás)
   const TOM = { 4: 'u-stop', 3: 'u-soon', 2: 'u-slow', 1: 'u-req' };
+  const numDe = (x) => String(x.number || x.id).replace(/^#/, '');
   const card = (x, atual) => `<a class="tdc-card ${TOM[x.priority] || 'u-req'}${String(x.id) === String(atual) ? ' atual' : ''}" href="#/tickets/${x.id}" data-id="${x.id}"
-      title="${esc(`#${x.number || x.id} · ${x.title || ''}`)}"${String(x.id) === String(atual) ? ' aria-current="page"' : ''}>
-      <span class="tdc-num">#${esc(String(x.number || x.id).replace(/^#/, ""))}</span>
+      aria-label="${esc(`Chamado #${numDe(x)}: ${x.title || ''}`)}"${String(x.id) === String(atual) ? ' aria-current="page"' : ''}>
+      <span class="tdc-top">${ingresso(numDe(x))}<span class="tdc-st">${esc(LABELS.status[x.status] || '')}</span></span>
       <span class="tdc-tit">${esc(x.title || '')}</span>
-      ${x.location_name ? `<span class="tdc-loc"><i class="bi bi-geo-alt-fill"></i>${esc(x.location_name)}</span>` : ''}
-      <span class="tdc-st">${esc(LABELS.status[x.status] || '')}</span>
     </a>`;
   const lista = (atual) => {
     if (!cache) return '<div class="tdc-carregando">Carregando chamados…</div>';
-    const itens = cache.some((x) => String(x.id) === String(atual)) ? cache : cache.concat([]);
-    if (itens.length < 2) return '';
+    if (cache.length < 2) return '';
     return `<button type="button" class="tdc-seta" data-dir="-1" aria-label="Chamados anteriores"><i class="bi bi-chevron-left"></i></button>
-      <div class="tdc-trilho">${itens.map((x) => card(x, atual)).join('')}</div>
+      <div class="tdc-trilho">${cache.map((x) => card(x, atual)).join('')}</div>
       <button type="button" class="tdc-seta" data-dir="1" aria-label="Próximos chamados"><i class="bi bi-chevron-right"></i></button>`;
   };
+  // a janelinha de detalhes (uma só, no corpo da página, para não ser cortada pelo trilho que rola)
+  let pop = null;
+  const esconder = () => { if (pop) pop.classList.remove('on'); };
+  const mostrar = (a) => {
+    const x = (cache || []).find((c) => String(c.id) === String(a.dataset.id));
+    if (!x) return;
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.className = 'tdc-pop';
+      pop.id = 'tdc-pop';
+      pop.setAttribute('role', 'tooltip');
+      document.body.appendChild(pop);
+      window.addEventListener('hashchange', esconder);
+    }
+    const quem = x.contato_nome || x.requester_name || '';
+    const desc = String(x.description || '').replace(/\s+/g, ' ').trim();
+    pop.innerHTML = `<div class="tdc-pop-cab">${ingresso(numDe(x))}${badgeStatus(x.status)}${x.impact_name || x.priority ? badgeImpact(x) : ''}</div>
+      <div class="tdc-pop-tit">${esc(x.title || '')}</div>
+      ${desc ? `<div class="tdc-pop-desc">${esc(desc.length > 180 ? desc.slice(0, 180) + '…' : desc)}</div>` : ''}
+      <dl class="tdc-pop-dl">
+        ${x.location_name ? `<div><dt><i class="bi bi-geo-alt"></i> Local</dt><dd>${esc(x.location_name)}</dd></div>` : ''}
+        ${quem ? `<div><dt><i class="bi bi-person"></i> Quem pediu</dt><dd>${esc(quem)}</dd></div>` : ''}
+        <div><dt><i class="bi bi-person-badge"></i> Técnico</dt><dd>${x.assigned_name ? esc(x.assigned_name) : '<span class="text-muted">sem técnico</span>'}</dd></div>
+        ${x.display_category ? `<div><dt><i class="bi bi-tag"></i> Categoria</dt><dd>${esc(x.display_category)}</dd></div>` : ''}
+        <div><dt><i class="bi bi-clock"></i> Aberto</dt><dd>${esc(fmt.dateTime(x.created_at))}</dd></div>
+      </dl>`;
+    pop.classList.add('on');
+    const r = a.getBoundingClientRect();
+    const w = pop.offsetWidth;
+    pop.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8)}px`;
+    const h = pop.offsetHeight;
+    pop.style.top = `${r.bottom + 8 + h > window.innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8}px`;
+  };
   const pintar = (box, atual, centralizar) => {
+    esconder();
     box.innerHTML = lista(atual);
     box.classList.toggle('d-none', !box.innerHTML.trim());
     const trilho = box.querySelector('.tdc-trilho');
     if (!trilho) return;
     box.querySelectorAll('.tdc-seta').forEach((b) => b.addEventListener('click', () => trilho.scrollBy({ left: Number(b.dataset.dir) * trilho.clientWidth * 0.8, behavior: 'smooth' })));
+    trilho.querySelectorAll('.tdc-card').forEach((a) => {
+      a.addEventListener('mouseenter', () => mostrar(a));
+      a.addEventListener('focus', () => mostrar(a));
+      a.addEventListener('mouseleave', esconder);
+      a.addEventListener('blur', esconder);
+      a.setAttribute('aria-describedby', 'tdc-pop');
+    });
+    trilho.addEventListener('scroll', esconder, { passive: true });
     const a = trilho.querySelector('.atual');
     if (a && centralizar) trilho.scrollLeft = a.offsetLeft - (trilho.clientWidth - a.offsetWidth) / 2;
   };
@@ -54,9 +95,11 @@ const TdCarrossel = (() => {
         if (!rows.some((x) => String(x.id) === String(t.id))) rows = [t].concat(rows);
         // mais urgente primeiro, depois o mais antigo (a mesma ideia do quadro)
         rows.sort((a, b) => (b.priority || 0) - (a.priority || 0) || new Date(a.created_at) - new Date(b.created_at));
-        const antes = JSON.stringify(cache && cache.map((x) => [x.id, x.status, x.title]));
-        cache = rows.map((x) => ({ id: x.id, number: x.number, title: x.title, priority: x.priority, status: x.status, location_name: x.location_name, created_at: x.created_at }));
-        if (document.body.contains(box) && antes !== JSON.stringify(cache.map((x) => [x.id, x.status, x.title]))) pintar(box, t.id, true);
+        const antes = JSON.stringify(cache && cache.map((x) => [x.id, x.status, x.title, x.assigned_name]));
+        cache = rows.map((x) => ({ id: x.id, number: x.number, title: x.title, priority: x.priority, status: x.status, location_name: x.location_name,
+          created_at: x.created_at, description: String(x.description || '').slice(0, 400), requester_name: x.requester_name, contato_nome: x.contato_nome,
+          assigned_name: x.assigned_name, impact_name: x.impact_name, display_category: x.display_category }));
+        if (document.body.contains(box) && antes !== JSON.stringify(cache.map((x) => [x.id, x.status, x.title, x.assigned_name]))) pintar(box, t.id, true);
       } catch { if (!cache) box.classList.add('d-none'); }
     },
   };
@@ -486,7 +529,7 @@ Views.ticketDetail = function ticketDetail(id) {
                   ${antesCard || contatoApi ? `<div class="mt-3">${antesCard}${contatoApi}</div>` : ''}
                 </div>
                 ${(can.add_items || soProprio) && !t.exemplo ? `<button type="button" class="td-add-req td-add-item" title="Pedir uma peça, material ou equipamento neste chamado: entra no pedido e ${isRequester ? 'você acompanha' : 'quem abriu acompanha'} em Meus pedidos">
-                  <span class="td-add-mais" aria-hidden="true"><i class="bi bi-plus-lg"></i></span><span>Adicionar requisição de item</span></button>` : ''}
+                  <span class="td-add-mais" aria-hidden="true"><i class="bi bi-cart-plus"></i></span><span>Adicionar requisição de item</span></button>` : ''}
               </div>
             </div>
             <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
