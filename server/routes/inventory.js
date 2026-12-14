@@ -457,6 +457,8 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
   const add = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
   // preserva boolean false (nao vira null)
   for (const f of fields) if (req.body[f] !== undefined) add(f, req.body[f] === false ? false : (req.body[f] || null));
+  // (14/12/2026) a unidade tem o preço dela (Recebido na ORCIM com valores diferentes): o pedido não regrava
+  if (b.preco_proprio !== undefined) add('preco_proprio', !!b.preco_proprio);
   // controle por unidade / quantidade (0 é válido: esgotado)
   if (b.controle !== undefined || b.quantity !== undefined) {
     const ctl = lerControle(b, asset);

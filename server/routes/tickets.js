@@ -1963,7 +1963,7 @@ async function seguirItensDaOrcim(q, ticket, m, vivos, situacao, user) {
 // Deixa os equipamentos do item iguais à situação do pedido (dentro de uma transação)
 async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   const ids = (m.asset_ids || []).map(String);
-  let vivos = ids.length ? (await q('SELECT id, status, controle, name, quantity, price FROM assets WHERE id = ANY($1::bigint[]) AND entity_id IS NOT NULL', [ids])).rows : [];
+  let vivos = ids.length ? (await q('SELECT id, status, controle, name, quantity, price, preco_proprio FROM assets WHERE id = ANY($1::bigint[]) AND entity_id IS NOT NULL', [ids])).rows : [];
   const apagar = async (lista) => { if (lista.length) await q('DELETE FROM assets WHERE id = ANY($1::bigint[])', [lista.map((a) => a.id)]); };
   if (situacao === 'cancelado') { await devolverParaOrcim(q, ticket, vivos, user); return []; }
   // separado do Estoque da ORCIM: são os itens de verdade (com etiqueta, série, quantidade). Não viram outro registro:
@@ -2031,13 +2031,14 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   }
   const atuais = vivos.map((a) => String(a.id));
   for (const a of vivos) {
-    await q(`UPDATE assets SET status = $2, price = $3, location_id = $4, type = $5 WHERE id = $1`, [a.id, estado, m.price, local, tipo]);
+    // (14/12/2026) unidade com preço próprio (Recebido com valores diferentes) fica com o dela
+    await q(`UPDATE assets SET status = $2, price = CASE WHEN preco_proprio THEN price ELSE $3 END, location_id = $4, type = $5 WHERE id = $1`, [a.id, estado, m.price, local, tipo]);
     if (a.status !== estado) {
       await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','status',$3,$4)`,
         [a.id, user.id, a.status, estado]);
       if (estado === 'STOCK') {
         await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note) VALUES ($1,'entry',$2,$3,$4,$5,$6)`,
-          [a.id, user.id, ticket.entity_id, local, m.price, `Entregue pelo pedido #${ticket.id}`]);
+          [a.id, user.id, ticket.entity_id, local, a.preco_proprio ? a.price : m.price, `Entregue pelo pedido #${ticket.id}`]);
       }
     }
   }
@@ -2096,8 +2097,9 @@ async function atualizarItemPedido(req, res, forcar = {}) {
       if (preco !== null && (!Number.isFinite(preco) || preco < 0 || preco >= 1e10)) return res.status(422).json({ error: 'Preço inválido numa cotação.' });
       let link = String((c && c.link) || '').trim().slice(0, 500);
       if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
-      if (!loja && preco === null && !link) continue; // linha vazia
-      lista.push({ loja, preco, link: link || null, escolhida: !!(c && c.escolhida) });
+      if (!loja && preco === null && !link && !String((c && c.modelo) || '').trim()) continue; // linha vazia
+      const modelo = String((c && c.modelo) || '').trim().replace(/\s+/g, ' ').slice(0, 120); // (14/12/2026) o modelo cotado
+      lista.push({ loja, modelo, preco, link: link || null, escolhida: !!(c && c.escolhida) });
     }
     let marcada = false;
     lista.forEach((c) => { if (c.escolhida) { if (marcada) c.escolhida = false; marcada = true; } });
@@ -2220,6 +2222,99 @@ async function atualizarItemPedido(req, res, forcar = {}) {
 //   em Meus pedidos, e o administrador mestre vê em Pedidos.
 //   POST /tickets/:id/materials { itens: [{ material_id, quantity }] }
 // ---------------------------------------------------------------------
+// (14/12/2026) Cotação: lê a página do link da loja e devolve o preço, o modelo (título do produto) e a loja, quando a
+//   página informa (dados estruturados de produto ou as etiquetas de preço). Muitas lojas bloqueiam leitura automática:
+//   aí volta vazio e a pessoa digita. Só endereços públicos (não lê a rede interna), até 3 redirecionamentos, 8 s e 3 MB.
+const dnsP = require('dns').promises;
+const netMod = require('net');
+const ipPrivado = (ip) => {
+  if (netMod.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const x = ip.toLowerCase();
+  return x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80') || (x.startsWith('::ffff:') && ipPrivado(x.slice(7)));
+};
+async function urlPublica(u) {
+  let url; try { url = new URL(u); } catch { return null; }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+  if (url.port && !['80', '443'].includes(url.port)) return null;
+  const ends = await dnsP.lookup(url.hostname, { all: true }).catch(() => []);
+  if (!ends.length || ends.some((e) => ipPrivado(e.address))) return null;
+  return url;
+}
+const numPreco = (v) => {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? v : null;
+  let t = String(v).replace(/[^\d.,]/g, '');
+  if (!t) return null;
+  const ult = Math.max(t.lastIndexOf(','), t.lastIndexOf('.'));
+  if (ult >= 0 && t.length - ult - 1 === 2) t = t.slice(0, ult).replace(/[.,]/g, '') + '.' + t.slice(ult + 1);
+  else t = t.replace(/[.,]/g, '');
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 && n < 1e9 ? Math.round(n * 100) / 100 : null;
+};
+const desHtml = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+function lerProduto(html, host) {
+  const meta = (nome) => {
+    const re = new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${nome}["'][^>]*>`, 'i');
+    const tag = (html.match(re) || [])[0]; if (!tag) return null;
+    return desHtml((tag.match(/content=["']([^"']*)["']/i) || [])[1]);
+  };
+  let preco = null; let nome = null; let marca = null;
+  // 1) dados estruturados (JSON-LD) de produto
+  const blocos = html.match(/<script[^>]+application\/ld\+json[^>]*>[\s\S]*?<\/script>/gi) || [];
+  const visita = (o) => {
+    if (!o || typeof o !== 'object' || (preco && nome)) return;
+    if (Array.isArray(o)) { o.forEach(visita); return; }
+    const tipo = [].concat(o['@type'] || []).map(String);
+    if (tipo.some((x) => /Product/i.test(x))) {
+      nome = nome || (o.name ? desHtml(o.name) : null);
+      marca = marca || (o.brand ? desHtml(typeof o.brand === 'object' ? o.brand.name : o.brand) : null);
+      for (const of of [].concat(o.offers || [])) {
+        const p = numPreco(of && (of.price ?? of.lowPrice ?? (of.priceSpecification && [].concat(of.priceSpecification)[0] && [].concat(of.priceSpecification)[0].price)));
+        if (p) { preco = preco || p; break; }
+      }
+    }
+    if (o['@graph']) visita(o['@graph']);
+  };
+  for (const b of blocos) { try { visita(JSON.parse(b.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '').trim())); } catch { /* bloco inválido */ } }
+  // 2) etiquetas de preço da página
+  preco = preco || numPreco(meta('product:price:amount')) || numPreco(meta('og:price:amount')) || numPreco(meta('price')) || numPreco(meta('twitter:data1'));
+  nome = nome || meta('og:title') || desHtml((html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1]) || null;
+  const loja = meta('og:site_name') || host.replace(/^www\./, '').split('.')[0].replace(/^./, (c) => c.toUpperCase());
+  return { preco, modelo: nome ? nome.slice(0, 120) : null, marca, loja: loja ? loja.slice(0, 80) : null };
+}
+const leiturasLink = new Map(); // user -> [horários] (no máximo 20 por minuto)
+router.post('/cotacao/ler-link', async (req, res) => {
+  if (!has(req.user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+  const agoraMs = Date.now();
+  const recentes = (leiturasLink.get(String(req.user.id)) || []).filter((x) => agoraMs - x < 60000);
+  if (recentes.length >= 20) return res.status(429).json({ error: 'Muitos links lidos em pouco tempo. Espere um minuto.' });
+  recentes.push(agoraMs); leiturasLink.set(String(req.user.id), recentes);
+  let atual = String((req.body || {}).url || '').trim().slice(0, 500);
+  if (atual && !/^https?:\/\//i.test(atual)) atual = `https://${atual}`;
+  try {
+    for (let i = 0; i < 4; i += 1) {
+      const url = await urlPublica(atual);
+      if (!url) return res.json({ ok: false, motivo: 'Link inválido ou de endereço interno.' });
+      const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000),
+        credentials: 'omit', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'pt-BR,pt;q=0.9' } });
+      if ([301, 302, 303, 307, 308].includes(r.status) && r.headers.get('location')) { atual = new URL(r.headers.get('location'), url).toString(); continue; }
+      if (!r.ok) return res.json({ ok: false, motivo: `A loja não deixou ler a página (${r.status}).` });
+      if (!/html/i.test(r.headers.get('content-type') || '')) return res.json({ ok: false, motivo: 'O link não é uma página de produto.' });
+      if (Number(r.headers.get('content-length') || 0) > 3e6) return res.json({ ok: false, motivo: 'A página é grande demais para ler.' });
+      let html = ''; const dec = new TextDecoder();
+      for await (const pedaco of r.body) { html += dec.decode(pedaco, { stream: true }); if (html.length > 3e6) break; }
+      const p = lerProduto(html, url.hostname);
+      return res.json({ ok: !!p.preco, ...p, motivo: p.preco ? null : 'A página não informa o preço de um jeito que dê para ler.' });
+    }
+    return res.json({ ok: false, motivo: 'Redirecionamentos demais.' });
+  } catch (e) {
+    return res.json({ ok: false, motivo: 'Não consegui abrir o link (demorou ou a loja bloqueou).' });
+  }
+});
+
 router.post('/:id/materials', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });

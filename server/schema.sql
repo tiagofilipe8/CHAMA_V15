@@ -1913,3 +1913,7 @@ ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS setores BIGINT[] NOT NULL DEFAU
 -- (14/12/2026) Teste de internet pedido pela ORCIM: a equipe vê quem está com o sistema aberto e manda testar a internet
 --   do navegador da pessoa. O teste fica no histórico como origem 'orcim', com quem pediu.
 ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS pedido_por BIGINT REFERENCES users(id) ON DELETE SET NULL;
+
+-- (14/12/2026) Recebido na ORCIM: cada unidade pode ter o preço dela (comprou 2 monitores por valores diferentes).
+--   Com preco_proprio, a troca de etapa do pedido não regrava o preço da unidade com o preço da linha.
+ALTER TABLE assets ADD COLUMN IF NOT EXISTS preco_proprio BOOLEAN NOT NULL DEFAULT false;

@@ -390,11 +390,11 @@
     { alvo: '#pd-resumo', titulo: 'Filtros', texto: 'Clique numa etapa, num tipo ou em <b>Sem preço</b> para ver só aquilo.' },
   ]);
   def('pedidos-atender', [
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="atender"]', '.pd-prox', '#pd-lista'], titulo: 'Atender', texto: 'Clique no item (ou em <b>Atender</b>) e diga de onde ele sai.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="cotar"]', '.pd-prox', '#pd-lista'], titulo: 'Cotar ou Temos em estoque', texto: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado. Se já tem no Estoque da ORCIM, use <b>Temos em estoque</b>.' },
     { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Três caminhos', texto: '<b>Tem no estoque do local</b> (dá baixa e quem pediu pega lá), <b>Separar para a rota</b> (sai do Estoque da ORCIM na hora) ou <b>Comprar</b> (entra no inventário com o preço).' },
   ]);
   def('pedidos-receber', [
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Receber', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', falta: 'O botão aparece nos itens comprados.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Recebido', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', falta: 'O botão aparece nos itens comprados.' },
     { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Depois', texto: 'O item fica <b>Separado para rota</b> e vai na próxima rota do local.' },
   ]);
   def('pedidos-entregar', [
@@ -402,7 +402,7 @@
     { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Na rota', texto: 'Ao <b>Iniciar rota</b>, fica a caminho do local; na parada, <b>Entregue</b> ou <b>Não entregue</b>. Quem pediu também pode confirmar com <b>Recebi</b>.' },
   ]);
   def('pedidos-preco', [
-    { ir: telaEx('pedido', '#/pedidos'), alvo: ['[data-sem-preco]', '#pd-resumo'], titulo: 'Sem preço', texto: 'Mostra só o que ainda não tem preço. O preço também entra no <b>Receber</b>.', falta: 'O filtro aparece quando tem item sem preço.' },
+    { ir: telaEx('pedido', '#/pedidos'), alvo: ['[data-sem-preco]', '#pd-resumo'], titulo: 'Sem preço', texto: 'Mostra só o que ainda não tem preço. O preço também entra no <b>Recebido</b>.', falta: 'O filtro aparece quando tem item sem preço.' },
   ]);
 
   // ---------- Estoque da ORCIM ----------

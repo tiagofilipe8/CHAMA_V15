@@ -48,8 +48,9 @@ const PedidoUI = (() => {
   const montaRota = () => { const x = API.user || {}; return Roles.isMaster(x) || (ehEquipe() && (Roles.can(x, 'ticket.work') || Roles.can(x, 'ticket.assign'))); };
   // próxima etapa de cada item: o que o botão diz e faz
   const PROXIMA = {
-    solicitado: { nome: 'Atender', ic: 'bi-hand-index-thumb', cls: 'btn-primary', acao: 'atender', dica: 'Dizer de onde sai: estoque do local, ORCIM ou compra' },
-    comprado: { nome: 'Receber', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', dica: 'Chegou na ORCIM: confira o preço e, se for equipamento, a série e a etiqueta de cada unidade' },
+    // (14/12/2026) Cotar abre as cotações (loja, modelo, preço, link); "Temos em estoque" fica ao lado
+    solicitado: { nome: 'Cotar', ic: 'bi-cash-coin', cls: 'btn-primary', acao: 'cotar', dica: 'Abrir as cotações: loja, modelo, preço e link de cada orçamento; depois marque qual foi comprado' },
+    comprado: { nome: 'Recebido', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', dica: 'Chegou na ORCIM: confira o preço de cada unidade e, se for equipamento, a série e a etiqueta. Entra no inventário da ORCIM' },
     chegou: { nome: 'Montar rota', ic: 'bi-signpost-split', cls: 'btn-outline-primary', acao: 'montar', dica: 'Separado, mas nenhuma rota marcada passa no local: montar uma' },
     rota: { nome: 'Resolver entrega', ic: 'bi-truck', cls: 'btn-outline-secondary', acao: 'atender', dica: 'A rota deste item já fechou: diga se foi entregue ou não' },
   };
@@ -90,31 +91,31 @@ const PedidoUI = (() => {
           : `<span title="Preço de cada unidade">${invMoeda(m.price)}/un${Number(m.quantity) > 1 && total !== null ? ` · <b>${invMoeda(total)}</b>` : ''}</span>`)
         : `<span class="pd-falta" title="Preço ainda não informado">sem preço</span>`) : '',
       m.fornecedor || m.nota_fiscal ? `<span title="Compra"><i class="bi bi-receipt"></i>${esc([m.fornecedor, m.nota_fiscal ? `NF ${m.nota_fiscal}` : ''].filter(Boolean).join(' · '))}</span>` : '',
-      !compacto ? `<span title="Categoria no inventário"><i class="bi ${INV_ICONES[catDaLinha(m)] || 'bi-tag'}"></i>${esc(INV_TYPES[catDaLinha(m)] || '')}</span>` : '',
       bloqueado ? '' : prev
-        ? `<span class="${prev < hoje ? 'pd-atraso' : ''}" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><i class="bi bi-calendar-event"></i>prev. ${prev.slice(8, 10)}/${prev.slice(5, 7)}${prev < hoje ? ' · atrasada' : ''}</span>`
-        : '<span class="pd-falta" title="Entrega prevista no local"><i class="bi bi-calendar-event"></i>sem previsão</span>',
+        ? `<button type="button" class="pd-prev-bt ${prev < hoje ? 'pd-atraso' : ''}" title="Previsão de chegada no local (quem pediu vê em Meus pedidos). Clique para mudar"><i class="bi bi-calendar-event"></i>chega ${prev.slice(8, 10)}/${prev.slice(5, 7)}${prev < hoje ? ' · atrasada' : ''}</button>`
+        : '<button type="button" class="pd-prev-bt pd-falta" title="Marcar a previsão de chegada no local"><i class="bi bi-calendar-plus"></i>previsão de chegada</button>',
     ].filter(Boolean).join('');
     const linhaCot = (c, i) => `<div class="pd-cot-it ${c.escolhida ? 'on' : ''}" data-i="${i}">
         <input type="radio" class="form-check-input pd-cot-esc" name="cot-${m.id}" ${c.escolhida ? 'checked' : ''} title="Usar esta cotação" aria-label="Usar esta cotação">
         <input class="form-control form-control-sm pd-cot-loja" value="${esc(c.loja || '')}" maxlength="80" placeholder="Loja ou fornecedor" aria-label="Loja ou fornecedor">
+        <input class="form-control form-control-sm pd-cot-modelo" value="${esc(c.modelo || '')}" maxlength="120" placeholder="Modelo" aria-label="Modelo cotado">
         <input type="number" min="0" step="0.01" class="form-control form-control-sm pd-cot-preco" value="${c.preco ?? ''}" placeholder="R$/un" aria-label="Preço de cada unidade">
-        <input class="form-control form-control-sm pd-cot-link" value="${esc(c.link || '')}" maxlength="500" placeholder="Link (opcional)" aria-label="Link da cotação">
+        <input class="form-control form-control-sm pd-cot-link" value="${esc(c.link || '')}" maxlength="500" placeholder="Cole o link: o preço vem sozinho" aria-label="Link da cotação">
         ${c.link ? `<a class="btn btn-sm btn-link pd-cot-abrir" href="${esc(c.link)}" target="_blank" rel="noopener noreferrer" title="Abrir o link"><i class="bi bi-box-arrow-up-right"></i></a>` : '<span class="pd-cot-abrir" aria-hidden="true"></span>'}
+        ${st === 'solicitado' ? '<button type="button" class="btn btn-sm btn-outline-success pd-cot-comprar" title="Escolher este orçamento e marcar o item como comprado"><i class="bi bi-cart-check"></i> Comprar esta</button>' : '<span></span>'}
         <button type="button" class="btn btn-sm btn-link text-danger pd-cot-del" title="Tirar esta cotação" aria-label="Tirar esta cotação"><i class="bi bi-x-lg"></i></button>
+        <small class="pd-cot-msg"></small>
       </div>`;
-    const blocoCot = vePreco && ehEquip ? `<div class="pd-cot" data-cot>
-        <div class="pd-cot-tit"><i class="bi bi-cash-coin"></i> Cotações <small>preço de cada unidade em cada loja · marque a escolhida: ela vira o preço do item</small></div>
+    const blocoCot = vePreco ? `<div class="pd-cot" data-cot>
+        <div class="pd-cot-tit"><i class="bi bi-cash-coin"></i> Cotações <small>loja, modelo e preço de cada unidade · cole o link e o preço vem sozinho (quando a loja deixa) · "Comprar esta" marca o item como comprado</small></div>
         <div class="pd-cot-lista">${cot.map(linhaCot).join('')}</div>
         <button type="button" class="btn btn-sm btn-outline-primary pd-cot-add" ${cot.length >= 8 ? 'disabled' : ''}><i class="bi bi-plus-lg"></i> Adicionar cotação</button>
       </div>` : '';
     const catsLinha = InvCat.doGrupo(m.tipo || 'periferico');
     const campos = bloqueado ? '' : `<div class="pd-campos">
-        ${vePreco && (!ehEquip || !cot.length) ? `<label class="pd-campo" title="Preço de cada unidade"><span>R$/un</span><input type="number" min="0" step="0.01" class="form-control form-control-sm pd-preco" value="${m.price ?? ''}" placeholder="0,00">
+        ${vePreco && !cot.length ? `<label class="pd-campo" title="Preço de cada unidade"><span>R$/un</span><input type="number" min="0" step="0.01" class="form-control form-control-sm pd-preco" value="${m.price ?? ''}" placeholder="0,00">
           ${total !== null ? `<small class="pd-total">= ${invMoeda(total)}</small>` : ''}</label>` : ''}
-        <label class="pd-campo" title="Categoria no inventário"><span><i class="bi bi-tag"></i></span><select class="form-select form-select-sm pd-tipo">
-          ${(catsLinha.length ? catsLinha : InvCat.lista).map((c) => `<option value="${esc(c.chave)}" ${c.chave === catDaLinha(m) ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
-        <label class="pd-campo" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><span><i class="bi bi-calendar-event"></i> Previsão</span><input type="date" class="form-control form-control-sm pd-prev" value="${prev}"></label>
+        <label class="pd-campo" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><span><i class="bi bi-calendar-event"></i> Previsão de chegada</span><input type="date" class="form-control form-control-sm pd-prev" value="${prev}"></label>
         <button type="button" class="btn btn-sm btn-link pd-editar-ok"><i class="bi bi-check2"></i> Pronto</button>
         ${blocoCot}
       </div>`;
@@ -137,7 +138,7 @@ const PedidoUI = (() => {
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
       <span class="pd-info">${resumo}${bloqueado ? '' : '<button type="button" class="btn btn-sm btn-link pd-editar" title="Editar preço, tipo e previsão" aria-label="Editar preço, tipo e previsão"><i class="bi bi-pencil"></i></button>'}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
-      ${botao}
+      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button>${botao}</span>` : botao}
       ${campos}
     </div>`;
   }
@@ -161,62 +162,55 @@ const PedidoUI = (() => {
     const precisa = Number(m.quantity) || 1;
     let doLocal = []; let outrosDoLocal = []; let orc = null; let semOrcim = false;
     if (st === 'solicitado') {
-      const [est, achados] = await Promise.all([
-        locId ? API.get(`/stock?location_id=${locId}&status=STOCK`).catch(() => []) : Promise.resolve([]),
-        API.post('/orcim/procurar', { materiais: [{ id: m.id, name: m.name }] }).catch(() => null),
-      ]);
-      // itens livres do estoque do local (sem pedido em andamento nem manutenção)
-      const livres = (est || []).filter((a) => !['comprado', 'chegou', 'rota'].includes(a.pedido_status) && !a.manut_status && !(a.controle === 'quantidade' && !(Number(a.quantity) > 0)));
-      doLocal = livres.filter((a) => combina(m.name, a.name));
-      outrosDoLocal = livres.filter((a) => !doLocal.includes(a));
+      // (14/12/2026) o estoque do local saiu desta janela por enquanto: só o Estoque da ORCIM e a compra
+      const achados = await API.post('/orcim/procurar', { materiais: [{ id: m.id, name: m.name }] }).catch(() => null);
       if (achados === null) semOrcim = true; else orc = achados[m.id] || null;
     }
     const comoItem = { name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' };
+    const cotJan = Array.isArray(m.cotacoes) ? m.cotacoes : [];
     const opcaoLocal = (a, marcar) => `<label class="pd-opc-it"><input type="checkbox" class="form-check-input" data-local="${a.id}" ${marcar ? 'checked' : ''}>
       ${Item.titulo(a, { link: false, local: false, estado: false })}</label>`;
 
     const md = document.createElement('div');
     md.className = 'modal fade';
     md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-hand-index-thumb me-1"></i> Atender o pedido</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-seam me-1"></i> ${st === 'solicitado' ? 'Temos em estoque ou comprar?' : 'Próximo passo do item'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${pedidoTag(st)}</div>
         ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
         <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> · pedido por ${esc(t.requester_name || '—')}</div>
         ${st === 'solicitado' ? `
-        <div class="pd-at-tit">De onde sai este item?</div>
-        <div class="pd-opcoes">
-          <div class="pd-opc ${doLocal.length ? 'tem' : ''}">
-            <div class="pd-opc-cab"><i class="bi bi-box-seam"></i><span><b>Tem no estoque do local</b><small>Estoque de T.I. de ${esc(locNome)}</small></span></div>
-            ${doLocal.length ? `<div class="pd-opc-lista">${doLocal.map((a, i) => opcaoLocal(a, i === 0)).join('')}</div>` : `<div class="pd-opc-nao">Não achei "${esc(m.name)}" no estoque de ${esc(locNome)}.</div>`}
-            ${outrosDoLocal.length ? `<details class="pd-opc-mais"><summary>Outros itens do estoque do local (${outrosDoLocal.length})</summary><div class="pd-opc-lista">${outrosDoLocal.map((a) => opcaoLocal(a, false)).join('')}</div></details>` : ''}
-            ${doLocal.length || outrosDoLocal.length ? `<button type="button" class="btn btn-sm btn-success" data-acao="local"><i class="bi bi-box-arrow-up"></i> Usar do estoque do local</button>
-              <small class="pd-opc-nota">Dá baixa no estoque do local e avisa quem pediu para pegar lá. O pedido fica entregue.</small>` : ''}
-          </div>
+        <div class="pd-opcoes pd-opcoes-2">
           <div class="pd-opc ${orc && orc.disponivel >= precisa ? 'tem' : ''}">
-            <div class="pd-opc-cab"><i class="bi bi-boxes"></i><span><b>Tem na ORCIM</b><small>Estoque da ORCIM</small></span></div>
+            <div class="pd-opc-cab"><i class="bi bi-boxes"></i><span><b>Temos em estoque</b><small>Estoque da ORCIM</small></span></div>
             ${semOrcim ? '<div class="pd-opc-nao">Só a equipe da ORCIM vê o Estoque da ORCIM.</div>'
-              : orc ? `<div class="pd-opc-lista">${orc.itens.map((a) => `<div class="pd-opc-it">${Item.titulo({ ...a, entity_id: null }, { link: false, local: false, estado: false })}</div>`).join('')}</div>
-              <div class="small ${orc.disponivel >= precisa ? 'text-success' : 'text-warning-emphasis'}">${orc.disponivel >= precisa ? `Tem ${orc.disponivel}: dá para atender.` : `Tem só ${orc.disponivel} — o pedido é de ${precisa}.`}</div>`
-              : `<div class="pd-opc-nao">Não achei "${esc(m.name)}" no Estoque da ORCIM.</div>`}
+    : orc ? `<div class="pd-opc-lista">${orc.itens.map((a) => `<div class="pd-opc-it">${Item.titulo({ ...a, entity_id: null }, { link: false, local: false, estado: false })}</div>`).join('')}</div>
+              <div class="small ${orc.disponivel >= precisa ? 'text-success' : 'text-warning-emphasis'}">${orc.disponivel >= precisa ? `Tem ${orc.disponivel}: dá para atender.` : `Tem só ${orc.disponivel}: o pedido é de ${precisa}.`}</div>`
+      : `<div class="pd-opc-nao">Não achei "${esc(m.name)}" no Estoque da ORCIM.</div>`}
             ${orc && orc.disponivel >= precisa ? `<button type="button" class="btn btn-sm btn-success" data-acao="orcim"><i class="bi bi-bag-check"></i> Separar para a rota</button>
-              <small class="pd-opc-nota">O item sai do Estoque da ORCIM agora e fica separado para a rota de ${esc(locNome)}. Ao iniciar a rota, fica a caminho do local.</small>` : ''}
+              <small class="pd-opc-nota">Sai do Estoque da ORCIM agora e fica separado para a rota de ${esc(locNome)}.</small>` : ''}
           </div>
           <div class="pd-opc">
-            <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>vai chegar na ORCIM</small></span></div>
-            <div class="pd-opc-campos">
-              ${vePreco ? `<label>Preço de cada unidade<input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco value="${m.price ?? ''}" placeholder="0,00"></label>` : ''}
-              <label>Tipo no inventário<select class="form-select form-select-sm" data-tipo>${Object.entries(INV_TYPES).map(([k, v]) => `<option value="${k}" ${k === (m.asset_type || 'PERIPHERAL') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-              <label>Entrega prevista no local<input type="date" class="form-control form-control-sm" data-prev value="${m.previsao ? String(m.previsao).slice(0, 10) : ''}"></label>
-            </div>
-            <button type="button" class="btn btn-sm btn-primary" data-acao="comprar"><i class="bi bi-cart-check"></i> Marcar como comprado</button>
-            <small class="pd-opc-nota">Já entra no inventário "a caminho da ORCIM", com o preço.</small>
+            <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>cote, escolha o orçamento e marque como comprado</small></span></div>
+            ${vePreco && cotJan.length ? `<div class="pd-jan-cots">${cotJan.map((c, i) => `<div class="pd-jan-cot ${c.escolhida ? 'on' : ''}">
+                <span class="pd-jan-cot-tx"><b>${esc(c.loja || 'Sem loja')}</b>${c.modelo ? `<small>${esc(c.modelo)}</small>` : ''}</span>
+                <span class="pd-jan-cot-preco">${c.preco != null ? invMoeda(c.preco) : '<span class="text-muted">sem preço</span>'}</span>
+                ${c.preco != null ? `<button type="button" class="btn btn-sm btn-outline-success" data-acao="comprar-cot" data-i="${i}"><i class="bi bi-cart-check"></i> Comprar esta</button>` : '<span></span>'}
+              </div>`).join('')}</div>` : vePreco ? '<div class="pd-opc-nao">Nenhuma cotação ainda.</div>' : ''}
+            ${vePreco ? `<button type="button" class="btn btn-sm btn-primary" data-acao="cotar"><i class="bi bi-cash-coin"></i> ${cotJan.length ? 'Ver e editar as cotações' : 'Fazer as cotações'}</button>` : ''}
+            <details class="pd-jan-direto"><summary>Já comprei sem cotação</summary>
+              <div class="pd-opc-campos">
+                ${vePreco ? `<label>Preço de cada unidade<input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco value="${m.price ?? ''}" placeholder="0,00"></label>` : ''}
+                <label>Previsão de chegada no local<input type="date" class="form-control form-control-sm" data-prev value="${m.previsao ? String(m.previsao).slice(0, 10) : ''}"></label>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-primary" data-acao="comprar"><i class="bi bi-cart-check"></i> Marcar como comprado</button>
+            </details>
           </div>
-        </div>` : `
+        </div>        </div>` : `
         <div class="pd-at-tit">Próximo passo</div>
         <div class="pd-opcoes">
           ${st === 'comprado' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-box-arrow-in-down"></i><span><b>Chegou na ORCIM?</b><small>confira e receba: fica separado para a rota de ${esc(locNome)}</small></span></div>
-            <button type="button" class="btn btn-sm btn-success" data-acao="receber"><i class="bi bi-box-arrow-in-down"></i> Receber</button></div>` : ''}
+            <button type="button" class="btn btn-sm btn-success" data-acao="receber"><i class="bi bi-box-arrow-in-down"></i> Recebido</button></div>` : ''}
           ${st === 'chegou' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-bag-check"></i><span><b>Separado para ${esc(locNome)}</b><small>${m.rota ? `vai na rota ${m.rota.id} de ${String(m.rota.data).slice(8, 10)}/${String(m.rota.data).slice(5, 7)}: ao iniciar a rota, fica a caminho do local` : 'nenhuma rota marcada passa no local ainda'}</small></span></div>
             <div class="d-flex gap-2 flex-wrap">${m.rota ? (ehEquipe() ? `<a class="btn btn-sm btn-outline-primary" href="#/rotas/${m.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${m.rota.id}</a>` : '') : montaRota() ? '<a class="btn btn-sm btn-outline-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}
               <button type="button" class="btn btn-sm btn-outline-success" data-acao="entregar"><i class="bi bi-check2-circle"></i> Entregar direto</button>
@@ -249,6 +243,19 @@ const PedidoUI = (() => {
           await API.post(`${url}/do-local`, { asset_ids: ids });
           feito('Usado do estoque do local. Quem pediu foi avisado para pegar lá.');
         });
+      } else if (acao === 'comprar-cot') {
+        enviar(b, async () => {
+          const c = cotJan[Number(b.dataset.i)];
+          if (!await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
+            body: `${esc(c.modelo || m.name)}${c.loja ? ` na <b>${esc(c.loja)}</b>` : ''} por <b>${invMoeda(Number(c.preco))}</b> cada.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário.` })) { b.disabled = false; return; }
+          await API.request('PATCH', url, { cotacoes: cotJan.map((x, i) => ({ ...x, escolhida: i === Number(b.dataset.i) })) });
+          await API.post(`${url}/status`, { status: 'comprado', price: c.preco, fornecedor: c.loja || null });
+          feito('Comprado: a caminho da ORCIM (já está no inventário).');
+        });
+      } else if (acao === 'cotar') {
+        // fecha e abre as cotações na linha do item
+        reabrir = () => { const bt = document.querySelector(`.pd-editavel[data-mat="${m.id}"] .pd-prox[data-prox="cotar"]`); if (bt) bt.click(); };
+        bm.hide();
       } else if (acao === 'orcim') {
         enviar(b, async () => { await API.post(`${url}/separar`, {}); feito('Separado para a rota: o item saiu do Estoque da ORCIM.'); });
       } else if (acao === 'receber') {
@@ -266,7 +273,7 @@ const PedidoUI = (() => {
         });
       } else if (acao === 'comprar') {
         enviar(b, async () => {
-          const corpo = { status: 'comprado', asset_type: md.querySelector('[data-tipo]').value };
+          const corpo = { status: 'comprado' };
           const preco = md.querySelector('[data-preco]'); if (preco && preco.value !== '') corpo.price = preco.value;
           const prev = md.querySelector('[data-prev]').value; if (prev) corpo.previsao = prev;
           await API.post(`${url}/status`, corpo); feito('Comprado: a caminho da ORCIM (já está no inventário).');
@@ -312,7 +319,7 @@ const PedidoUI = (() => {
     const comprado = m.etapas && m.etapas.comprado ? String(m.etapas.comprado).slice(0, 10) : hoje;
     const empresa = t.entity_name || 'empresa';
     const unidade = (a, i) => `<fieldset class="pd-unidade" data-id="${a.id}">
-        <legend>Unidade ${i + 1} de ${unidades.length}${i === 0 && unidades.length > 1 ? ' <button type="button" class="btn btn-sm btn-link p-0 ms-2" data-copiar>copiar fabricante, modelo e garantia para as outras</button>' : ''}</legend>
+        <legend>Unidade ${i + 1} de ${unidades.length}${i === 0 && unidades.length > 1 ? ` <button type="button" class="btn btn-sm btn-link p-0 ms-2" data-copiar><i class="bi bi-copy"></i> copiar fabricante, modelo, garantia${vePreco ? ' e preço' : ''} para as outras</button>` : ''}</legend>
         <div class="row g-2">
           <label class="col-md-4"><span>Etiqueta da ORCIM</span><input class="form-control form-control-sm inv-etq" data-f="asset_tag" maxlength="60" value="${esc(a.asset_tag || '')}" placeholder="a que foi colada"></label>
           <label class="col-md-4"><span>Etiqueta da ${esc(empresa)}</span><input class="form-control form-control-sm inv-etq" data-f="etiqueta_empresa" maxlength="60" value="${esc(a.etiqueta_empresa || '')}" placeholder="se tiver"></label>
@@ -320,11 +327,12 @@ const PedidoUI = (() => {
           <label class="col-md-4"><span>Fabricante</span><input class="form-control form-control-sm inv-upper" data-f="manufacturer" maxlength="120" value="${esc(a.manufacturer || '')}"></label>
           <label class="col-md-4"><span>Modelo</span><input class="form-control form-control-sm inv-upper" data-f="model" maxlength="120" value="${esc(a.model || '')}"></label>
           <label class="col-md-4"><span>Garantia até</span><input type="date" class="form-control form-control-sm" data-f="warranty_expiration" value="${a.warranty_expiration ? String(a.warranty_expiration).slice(0, 10) : ''}"></label>
+          ${vePreco && unidades.length > 1 ? `<label class="col-md-4"><span>Preço desta unidade</span><input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco-un value="${a.preco_proprio && a.price != null ? a.price : ''}" placeholder="igual ao da compra"></label>` : ''}
         </div></fieldset>`;
     const md = document.createElement('div');
     md.className = 'modal fade pd-receber';
     md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-arrow-in-down me-1"></i> Receber na ORCIM</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-arrow-in-down me-1"></i> Recebido na ORCIM</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body">
         <div class="pd-rec-cab">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etiqueta: false })}
           <small>${esc(nomeTipo)} · <b>${esc(String(m.quantity))} ${esc(m.unit || 'un')}</b> · chamado ${ingresso(t.id)} · vai para ${esc(m.location_name || t.location_name || 'o posto')}</small></div>
@@ -340,7 +348,7 @@ const PedidoUI = (() => {
         ${unidades.length ? `<section class="pd-rec-sec"><h6><i class="bi bi-upc"></i> Cada unidade <small>a etiqueta pode ficar para depois: a ficha avisa que falta</small></h6>${unidades.map(unidade).join('')}</section>`
     : `<section class="pd-rec-sec"><h6><i class="bi bi-stack"></i> Quantidade</h6><p class="mb-0">Chegaram <b>${esc(String(m.quantity))} ${esc(m.unit || 'un')}</b> de ${esc(m.name)}. ${grupo === 'cons' ? 'Consumível: entra contado junto, sem etiqueta.' : 'Periférico: entra contado junto, sem etiqueta.'}</p></section>`}
       </div>
-      <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary btn-sm" data-ok><i class="bi bi-check2"></i> Receber na ORCIM</button></div>
+      <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary btn-sm" data-ok><i class="bi bi-check2"></i> Confirmar: recebido na ORCIM</button></div>
     </div></div>`;
     document.body.appendChild(md);
     const bm = new bootstrap.Modal(md);
@@ -351,18 +359,41 @@ const PedidoUI = (() => {
     md.querySelectorAll('.pd-unidade').forEach((u) => u.addEventListener('input', () => u.classList.remove('erro')));
     // total ao lado do preço
     const precoIn = md.querySelector('[data-preco]');
-    const pintarTotal = () => { const box = md.querySelector('[data-total]'); if (!box) return; const p = Number(precoIn.value); box.textContent = precoIn.value !== '' && p >= 0 ? `Total: ${invMoeda(p * (Number(m.quantity) || 1))}` : ''; };
+    // (14/12/2026) cada unidade pode ter o preço dela (vazio = o preço da compra); o total soma tudo
+    const precosUn = () => [...md.querySelectorAll('.pd-unidade')].map((u) => { const v = (u.querySelector('[data-preco-un]') || {}).value; return v !== undefined && v !== '' ? Number(v) : null; });
+    const pintarTotal = () => {
+      const box = md.querySelector('[data-total]'); if (!box || !precoIn) return;
+      const geral = precoIn.value !== '' ? Number(precoIn.value) : null;
+      const un = precosUn();
+      if (un.some((x) => x !== null)) {
+        const vals = un.map((x) => (x !== null ? x : geral));
+        box.textContent = vals.every((x) => x !== null) ? `Total: ${invMoeda(vals.reduce((a, b) => a + b, 0))} (preços diferentes por unidade)` : 'Informe o preço da compra ou o de cada unidade.';
+      } else box.textContent = geral !== null && geral >= 0 ? `Total: ${invMoeda(geral * (Number(m.quantity) || 1))}` : '';
+    };
     if (precoIn) { precoIn.addEventListener('input', pintarTotal); pintarTotal(); }
+    md.querySelectorAll('[data-preco-un]').forEach((i) => i.addEventListener('input', pintarTotal));
     // a primeira unidade preenchida vale para as outras (fabricante, modelo, garantia)
     md.querySelector('[data-copiar]')?.addEventListener('click', () => {
       const [primeira, ...resto] = md.querySelectorAll('.pd-unidade');
-      resto.forEach((fs) => ['manufacturer', 'model', 'warranty_expiration'].forEach((k) => { fs.querySelector(`[data-f="${k}"]`).value = primeira.querySelector(`[data-f="${k}"]`).value; }));
+      // a etiqueta da ORCIM e o nº de série são de cada unidade: não copiam
+      resto.forEach((fs) => {
+        ['manufacturer', 'model', 'warranty_expiration'].forEach((k) => { fs.querySelector(`[data-f="${k}"]`).value = primeira.querySelector(`[data-f="${k}"]`).value; });
+        const p = fs.querySelector('[data-preco-un]'); if (p) p.value = primeira.querySelector('[data-preco-un]').value;
+      });
+      pintarTotal();
       toast('Copiado para as outras unidades.', 'success');
     });
     md.querySelector('[data-ok]').addEventListener('click', async () => {
       const b = md.querySelector('[data-ok]');
       const preco = precoIn ? precoIn.value.trim() : '';
-      if (precoIn && (preco === '' || Number(preco) < 0)) { toast('Informe o preço de cada unidade.', 'warning'); precoIn.focus(); return; }
+      const un = precosUn();
+      const temUn = un.some((x) => x !== null);
+      if (precoIn && !temUn && (preco === '' || Number(preco) < 0)) { toast('Informe o preço de cada unidade.', 'warning'); precoIn.focus(); return; }
+      if (precoIn && temUn && preco === '' && un.some((x) => x === null)) { toast('Informe o preço da compra (vale para as unidades sem preço próprio) ou o de cada unidade.', 'warning'); precoIn.focus(); return; }
+      // preços diferentes: cada unidade fica com o dela (marcada para o pedido não regravar) e a linha fica com a média
+      const valsUn = un.map((x) => (x !== null ? x : Number(preco)));
+      const diferentes = temUn && new Set(valsUn.map((x) => x.toFixed(2))).size > 1;
+      const precoLinha = temUn ? (valsUn.reduce((a, b) => a + b, 0) / valsUn.length).toFixed(2) : preco;
       const fornecedor = md.querySelector('[data-fornecedor]').value.trim();
       const nota = md.querySelector('[data-nota]').value.trim();
       const dataCompra = md.querySelector('[data-comprado]').value || null;
@@ -378,14 +409,18 @@ const PedidoUI = (() => {
         for (const fs of fsets) {
           const corpo = { purchase_date: dataCompra, fornecedor: fornecedor || null, nota_fiscal: nota || null };
           fs.querySelectorAll('[data-f]').forEach((i) => { const v = i.value.trim(); corpo[i.dataset.f] = v ? (i.type === 'date' ? v : v.toUpperCase()) : null; });
+          if (precoIn) {
+            const idx = fsets.indexOf(fs);
+            if (diferentes) { corpo.price = valsUn[idx]; corpo.preco_proprio = true; } else corpo.preco_proprio = false;
+          }
           try { await API.patch(`/inventory/assets/${fs.dataset.id}`, corpo); } catch (err) { fs.classList.add('erro'); throw err; }
         }
         // periférico e consumível: o registro contado junto também guarda a compra
         for (const a of porQtd) await API.patch(`/inventory/assets/${a.id}`, { purchase_date: dataCompra, fornecedor: fornecedor || null, nota_fiscal: nota || null });
         // 2) a linha do pedido: preço, fornecedor, nota e a etapa "Separado para rota"
-        await API.post(`${url}/status`, { status: 'chegou', ...(precoIn ? { price: preco } : {}), fornecedor: fornecedor || null, nota_fiscal: nota || null });
+        await API.post(`${url}/status`, { status: 'chegou', ...(precoIn ? { price: precoLinha } : {}), fornecedor: fornecedor || null, nota_fiscal: nota || null });
         bm.hide();
-        toast(`${m.name}: recebido e separado para a rota.`, 'success');
+        toast(`${m.name}: recebido na ORCIM (no inventário) e separado para a rota.`, 'success');
         if (depois) depois();
       } catch (err) { b.disabled = false; showError(err); }
     });
@@ -400,13 +435,13 @@ const PedidoUI = (() => {
         try { await API.request('PATCH', url, campos); toast('Salvo.', 'success'); if (depois) depois(); } catch (e) { showError(e); if (depois) depois(); }
       };
       row.querySelector('.pd-preco')?.addEventListener('change', (e) => salvarCampos({ price: e.target.value === '' ? null : e.target.value }));
-      row.querySelector('.pd-tipo')?.addEventListener('change', (e) => salvarCampos({ asset_type: e.target.value }));
       row.querySelector('.pd-prev')?.addEventListener('change', (e) => salvarCampos({ previsao: e.target.value || null }));
       // cotações: qualquer mudança grava a lista toda (linha vazia não conta); a escolhida vira o preço
       const cotBox = row.querySelector('[data-cot]');
       if (cotBox) {
         const lerCot = () => [...cotBox.querySelectorAll('.pd-cot-it')].map((it) => ({
           loja: it.querySelector('.pd-cot-loja').value.trim(),
+          modelo: it.querySelector('.pd-cot-modelo').value.trim(),
           preco: it.querySelector('.pd-cot-preco').value === '' ? null : it.querySelector('.pd-cot-preco').value,
           link: it.querySelector('.pd-cot-link').value.trim(),
           escolhida: it.querySelector('.pd-cot-esc').checked,
@@ -422,7 +457,46 @@ const PedidoUI = (() => {
           } catch (e) { showError(e); if (depois) depois(); }
         };
         const ligarCot = (it) => {
-          it.querySelectorAll('.pd-cot-loja, .pd-cot-preco, .pd-cot-link').forEach((inp) => inp.addEventListener('change', () => salvarCot(false)));
+          it.querySelectorAll('.pd-cot-loja, .pd-cot-modelo, .pd-cot-preco').forEach((inp) => inp.addEventListener('change', () => salvarCot(false)));
+          // (14/12/2026) colou o link: a Central lê a página e preenche o que estiver vazio (preço, modelo, loja)
+          const link = it.querySelector('.pd-cot-link'); const msg = it.querySelector('.pd-cot-msg');
+          let lido = '';
+          const lerLink = async () => {
+            const u = link.value.trim();
+            if (!u || u === lido) { salvarCot(false); return; }
+            lido = u; msg.className = 'pd-cot-msg'; msg.innerHTML = '<span class="spinner-border spinner-border-sm"></span> lendo o preço na página...';
+            let r = null; try { r = await API.post('/tickets/cotacao/ler-link', { url: u }); } catch { r = null; }
+            const vazio = (sel) => !it.querySelector(sel).value.trim();
+            if (r && r.preco && vazio('.pd-cot-preco')) it.querySelector('.pd-cot-preco').value = r.preco;
+            if (r && r.modelo && vazio('.pd-cot-modelo')) it.querySelector('.pd-cot-modelo').value = r.modelo;
+            if (r && r.loja && vazio('.pd-cot-loja')) it.querySelector('.pd-cot-loja').value = r.loja;
+            msg.className = `pd-cot-msg ${r && r.ok ? 'ok' : 'falha'}`;
+            msg.textContent = r && r.ok ? `Preço lido da página: ${invMoeda(r.preco)}. Confira antes de comprar.` : `${(r && r.motivo) || 'Não consegui ler o preço.'} Digite o preço.`;
+            salvarCot(false);
+          };
+          link.addEventListener('change', lerLink);
+          link.addEventListener('paste', () => setTimeout(lerLink, 50));
+          // Comprar esta: vira a escolhida (o preço do item), e o item fica comprado (a caminho da ORCIM), com a loja
+          it.querySelector('.pd-cot-comprar')?.addEventListener('click', async (ev) => {
+            const b = ev.currentTarget;
+            const loja = it.querySelector('.pd-cot-loja').value.trim(); const modelo = it.querySelector('.pd-cot-modelo').value.trim();
+            const preco = it.querySelector('.pd-cot-preco').value;
+            if (preco === '') { showError(new Error('Informe o preço desta cotação antes de comprar.')); return; }
+            const ok = await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
+              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''} por <b>${invMoeda(Number(preco))}</b> cada.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário.` });
+            if (!ok) return;
+            b.disabled = true;
+            cotBox.querySelectorAll('.pd-cot-esc').forEach((r) => { r.checked = false; });
+            it.querySelector('.pd-cot-esc').checked = true;
+            try {
+              await API.request('PATCH', url, { cotacoes: lerCot() });
+              const prevIn = row.querySelector('.pd-prev');
+              await API.post(`${url}/status`, { status: 'comprado', price: preco, fornecedor: loja || null, ...(prevIn && prevIn.value ? { previsao: prevIn.value } : {}) });
+              editando.delete(row.dataset.mat);
+              toast('Comprado: a caminho da ORCIM (já está no inventário).', 'success');
+              if (depois) depois();
+            } catch (e) { b.disabled = false; showError(e); }
+          });
           it.querySelector('.pd-cot-esc').addEventListener('change', () => {
             cotBox.querySelectorAll('.pd-cot-it').forEach((x) => x.classList.toggle('on', x.querySelector('.pd-cot-esc').checked));
             salvarCot(true);
@@ -437,14 +511,17 @@ const PedidoUI = (() => {
           lista.insertAdjacentHTML('beforeend', `<div class="pd-cot-it" data-i="${n}">
             <input type="radio" class="form-check-input pd-cot-esc" name="cot-${row.dataset.mat}" ${n ? '' : 'checked'} title="Usar esta cotação" aria-label="Usar esta cotação">
             <input class="form-control form-control-sm pd-cot-loja" maxlength="80" placeholder="Loja ou fornecedor" aria-label="Loja ou fornecedor">
+            <input class="form-control form-control-sm pd-cot-modelo" maxlength="120" placeholder="Modelo" aria-label="Modelo cotado">
             <input type="number" min="0" step="0.01" class="form-control form-control-sm pd-cot-preco" placeholder="R$/un" aria-label="Preço de cada unidade">
-            <input class="form-control form-control-sm pd-cot-link" maxlength="500" placeholder="Link (opcional)" aria-label="Link da cotação">
+            <input class="form-control form-control-sm pd-cot-link" maxlength="500" placeholder="Cole o link: o preço vem sozinho" aria-label="Link da cotação">
             <span class="pd-cot-abrir" aria-hidden="true"></span>
+            ${row.querySelector('.pd-estoque') ? '<button type="button" class="btn btn-sm btn-outline-success pd-cot-comprar" title="Escolher este orçamento e marcar o item como comprado"><i class="bi bi-cart-check"></i> Comprar esta</button>' : '<span></span>'}
             <button type="button" class="btn btn-sm btn-link text-danger pd-cot-del" title="Tirar esta cotação" aria-label="Tirar esta cotação"><i class="bi bi-x-lg"></i></button>
+            <small class="pd-cot-msg"></small>
           </div>`);
           const it = lista.lastElementChild;
           ligarCot(it);
-          it.querySelector('.pd-cot-loja').focus();
+          it.querySelector('.pd-cot-link').focus();
           if (lista.children.length >= 8) cotBox.querySelector('.pd-cot-add').disabled = true;
         });
       }
@@ -455,9 +532,18 @@ const PedidoUI = (() => {
       };
       row.querySelector('.pd-editar')?.addEventListener('click', () => abrirCampos(!row.classList.contains('editando')));
       row.querySelector('.pd-editar-ok')?.addEventListener('click', () => abrirCampos(false));
+      row.querySelector('.pd-prev-bt')?.addEventListener('click', () => { abrirCampos(true); const d = row.querySelector('.pd-prev'); if (d) { d.focus(); try { d.showPicker(); } catch { /* sem o calendário */ } } });
+      const cotar = () => {
+        abrirCampos(true);
+        const cb = row.querySelector('[data-cot]');
+        if (cb && !cb.querySelector('.pd-cot-it')) cb.querySelector('.pd-cot-add')?.click();
+        else cb?.querySelector('.pd-cot-link, .pd-cot-loja')?.focus();
+        cb?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      };
       // clicar no item abre a janela "Atender o pedido"; o botão faz a próxima etapa
       const dados = linhas.get(String(row.dataset.mat));
       const abrir = () => { if (dados) atender(dados.t, dados.m, dados.op, depois); };
+      row.querySelector('.pd-estoque')?.addEventListener('click', abrir);
       const botao = row.querySelector('.pd-prox');
       if (!botao || !dados) return;
       const nome = row.querySelector('.pd-nome');
@@ -465,6 +551,7 @@ const PedidoUI = (() => {
       nome.addEventListener('click', (e) => { if (!e.target.closest('a, [data-href]')) abrir(); });
       botao.addEventListener('click', async () => {
         const acao = botao.dataset.prox;
+        if (acao === 'cotar') { cotar(); return; }
         if (acao === 'atender' || acao === 'info') { abrir(); return; }
         if (acao === 'receber') { receber(dados.t, dados.m, dados.op, depois); return; }
         if (acao === 'verrota' && dados.m.rota) { location.hash = `#/rotas/${dados.m.rota.id}`; return; }

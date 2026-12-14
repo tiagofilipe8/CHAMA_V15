@@ -6122,3 +6122,33 @@ span.pd-cot-abrir { display: block; }
   animation: td-sino 1.2s ease-in-out 3; }
 @keyframes td-sino { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-16deg); } 40% { transform: rotate(14deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(4deg); } }
 @media (prefers-reduced-motion: reduce) { .td-aba-sino { animation: none; } }
+/* (14/12/2026) Pedidos: cotação com modelo, link que lê o preço e "Comprar esta"; Temos em estoque ao lado do Cotar */
+.pd-cot-it { grid-template-columns: auto minmax(110px, 1fr) minmax(130px, 1.3fr) minmax(86px, .6fr) minmax(130px, 1.3fr) 32px auto 32px; }
+.pd-cot-msg { grid-column: 2 / -1; font-size: .76rem; color: var(--muted); }
+.pd-cot-msg:empty { display: none; }
+.pd-cot-msg.ok { color: var(--bs-success, #198754); }
+.pd-cot-msg.falha { color: var(--bs-warning-text-emphasis, #b9770e); }
+.pd-cot-comprar { white-space: nowrap; }
+.pd-botoes { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.pd-prev-bt { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.pd-prev-bt:hover { color: var(--primary); text-decoration: underline; }
+@media (max-width: 767px) {
+  .pd-cot-it { grid-template-columns: auto 1fr 1fr 32px; }
+  .pd-cot-it .pd-cot-modelo { grid-column: 2 / span 2; grid-row: 2; }
+  .pd-cot-it .pd-cot-link { grid-column: 2 / span 2; grid-row: 3; }
+  .pd-cot-it .pd-cot-abrir { grid-row: 3; grid-column: 4; }
+  .pd-cot-it .pd-cot-comprar { grid-column: 2 / span 2; grid-row: 4; }
+  .pd-cot-it .pd-cot-msg { grid-row: 5; }
+}
+/* (14/12/2026) janela do item do pedido: Temos em estoque | Comprar (com as cotações) */
+.pd-opcoes.pd-opcoes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 767px) { .pd-opcoes.pd-opcoes-2 { grid-template-columns: 1fr; } }
+.pd-jan-cots { display: grid; gap: 6px; }
+.pd-jan-cot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.pd-jan-cot.on { border-color: var(--primary); background: var(--primary-soft); }
+.pd-jan-cot-tx { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.pd-jan-cot-tx small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-jan-cot-preco { font-weight: 700; white-space: nowrap; }
+.pd-jan-direto { margin-top: 4px; }
+.pd-jan-direto summary { font-size: .82rem; color: var(--muted); cursor: pointer; }
+.pd-jan-direto[open] summary { margin-bottom: 6px; }
