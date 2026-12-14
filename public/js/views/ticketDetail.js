@@ -312,7 +312,8 @@ Views.ticketDetail = function ticketDetail(id) {
         </div>` : ''}
       </div>`;
     // (14/12/2026) Informações: um cartão só, rótulo à esquerda e o valor (com ícone) à direita: quem pediu, empresa, setor,
-    //   local, categoria, urgência, situação, técnico, moderador, previsão, precisa até, prazo e tempo decorrido. As ações de
+    //   local, categoria, urgência, situação, técnico, previsão, precisa até, prazo e tempo decorrido (o moderador não aparece:
+    //   ele só recebe os avisos do chamado). As ações de
     //   cada linha (Trocar, Alterar, Assumir, WhatsApp) ficam ao lado ou embaixo do valor.
     const infoLinha = (rotulo, valor, { icone = '', acoes = '', abaixo = '', extra = '' } = {}) => `
       <div class="td-info-linha ${extra}">
@@ -350,7 +351,6 @@ Views.ticketDetail = function ticketDetail(id) {
           ${infoLinha('Técnico', t.assigned_name ? `${esc(t.assigned_name)}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>', {
             icone: 'bi-person-badge', abaixo: tecAcoes.join(''),
             extra: t.assigned_name ? (tecnicoNovo ? 'atencao pisca-3' : '') : `td-info-alerta ${tecPiscando ? 'pisca-atencao' : ''}` })}
-          ${infoLinha('Moderador', t.moderator_name ? esc(t.moderator_name) : '<span class="text-muted">—</span>', { icone: 'bi-shield-check' })}
           ${infoLinha('Previsão', t.estimated_at ? `<b>${esc(diaHora(t.estimated_at))}</b>` : '<span class="text-muted">ainda não definida</span>', { icone: 'bi-calendar-check' })}
           ${infoLinha('Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>', { icone: 'bi-calendar-event' })}
           ${t.due_at ? infoLinha('Prazo SLA', esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
