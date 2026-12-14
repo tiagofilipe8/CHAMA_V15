@@ -89,6 +89,10 @@ const canResolve = (u, t) => canStatusAny(u, t) || canWork(u, t);
 const needsApproval = (u) => !isMaster(u) && !has(u, 'ticket.resolve_direct');
 const canApprove = (u, t) => has(u, 'ticket.approve') && (isRequester(u, t) || inScope(u, t));
 const canCancel = (u, t) => has(u, 'ticket.cancel') && (isRequester(u, t) || inScope(u, t));
+// (14/12/2026) Reabrir um chamado resolvido ou fechado: o técnico (quem atende chamados e vê este chamado, mesmo que
+//   outro técnico tenha fechado), a coordenação, e quem pediu (este, até o prazo de reabrir quando foi a equipe que fechou)
+const reopenEquipe = (u, t) => canStatusAny(u, t) || canWork(u, t) || (has(u, 'ticket.work') && inScope(u, t));
+const canReopen = (u, t) => !!t && [5, 6].includes(Number(t.status)) && (reopenEquipe(u, t) || (isRequester(u, t) && (has(u, 'ticket.cancel') || has(u, 'ticket.create'))));
 // Editar o chamado pela equipe (triagem e quem atende)
 const canEditTicket = (u, t) => canTriage(u, t) || canWork(u, t);
 // (14/12/2026) "Alterar chamado": quem abriu muda o que ele mesmo informou (título, descrição, data de necessidade,
@@ -115,6 +119,8 @@ function ticketAbilities(u, t) {
     needs_approval: needsApproval(u),
     approve: canApprove(u, t),
     cancel: canCancel(u, t),
+    reopen: canReopen(u, t),
+    reopen_equipe: !!t && [5, 6].includes(Number(t.status)) && reopenEquipe(u, t),
     internal_notes: canInternal(u),
     manager_note: has(u, 'ticket.manager_note') && inScope(u, t),
     rating: has(u, 'ticket.rating'),
@@ -360,6 +366,8 @@ module.exports = {
   needsApproval,
   canApprove,
   canCancel,
+  canReopen,
+  reopenEquipe,
   canEditTicket,
   canAlterarProprio,
   canMessage,

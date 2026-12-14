@@ -197,9 +197,11 @@ Views.ticketDetail = function ticketDetail(id) {
       extras.push('<button type="button" class="dropdown-item text-danger" id="act-cancel"><i class="bi bi-slash-circle"></i> Cancelar chamado</button>');
     }
     const prazoReabrirAcabou = t.reopen_until && new Date(t.reopen_until) < new Date();
-    if (can.cancel && !can.status && [5, 6].includes(t.status) && !prazoReabrirAcabou && !t.closed_by_requester) {
-      if (principal) extras.push('<button type="button" class="dropdown-item" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> Não resolveu? Reabrir</button>');
-      else principal = '<button type="button" class="btn btn-outline-primary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> Não resolveu? Reabrir</button>';
+    // (14/12/2026) reabrir: o técnico (sempre) e quem pediu (até o prazo, quando foi a equipe que fechou)
+    if (can.reopen && [5, 6].includes(t.status) && (can.reopen_equipe || !prazoReabrirAcabou)) {
+      const rot = can.reopen_equipe ? 'Reabrir chamado' : 'Não resolveu? Reabrir';
+      if (principal) extras.push(`<button type="button" class="dropdown-item" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${rot}</button>`);
+      else principal = `<button type="button" class="btn btn-outline-primary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${rot}</button>`;
     }
     if (isManager) {
       extras.push('<button type="button" class="dropdown-item" id="act-note-focus"><i class="bi bi-chat-square-quote"></i> Instrução para a equipe</button>');
@@ -933,7 +935,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
       el.querySelector('#act-cancel')?.addEventListener('click', () => TicketModals.cancelar(t, { onDone: () => afterReload() }));
 
-      el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { onDone: () => afterReload() }));
+      el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { equipe: !!can.reopen_equipe, onDone: () => afterReload() }));
 
       el.querySelector('#act-note-focus')?.addEventListener('click', () => { el.querySelector('.td-aba[data-aba="conversa"]')?.click(); el.querySelector('#msg-content').scrollIntoView({ block: 'center' }); el.querySelector('#msg-content').focus(); });
 

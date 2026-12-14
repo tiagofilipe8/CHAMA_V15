@@ -436,9 +436,9 @@ const TicketModals = (() => {
         <div class="modal-header"><h6><i class="bi bi-arrow-counterclockwise me-1"></i> Reabrir · ${esc(t.number)}</h6>
           <button class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
-          <label class="form-label small fw-semibold mb-1">O que não ficou resolvido? *</label>
-          <textarea class="form-control" data-f="nota" rows="3" maxlength="1000" placeholder="Ex.: a impressora voltou a travar no dia seguinte"></textarea>
-          ${t.reopen_until ? `<div class="form-text">Dá para reabrir até ${esc(fmt.dateTime(t.reopen_until))}.</div>` : ''}
+          <label class="form-label small fw-semibold mb-1">${opts.equipe ? 'Por que reabrir?' : 'O que não ficou resolvido?'} *</label>
+          <textarea class="form-control" data-f="nota" rows="3" maxlength="1000" placeholder="${opts.equipe ? 'Ex.: o posto ligou dizendo que a impressora travou de novo' : 'Ex.: a impressora voltou a travar no dia seguinte'}"></textarea>
+          ${opts.equipe ? '<div class="form-text">O chamado volta para "Em andamento" e quem pediu é avisado.</div>' : t.reopen_until ? `<div class="form-text">Dá para reabrir até ${esc(fmt.dateTime(t.reopen_until))}.</div>` : ''}
         </div>
         <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
           <button class="btn btn-primary" data-f="save"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button></div>
@@ -446,7 +446,7 @@ const TicketModals = (() => {
     return open(html, (m, finish) => {
       const nota = m.querySelector('[data-f="nota"]');
       m.querySelector('[data-f="save"]').addEventListener('click', async () => {
-        if (!nota.value.trim()) { toast('Conte o que não ficou resolvido.', 'warning'); nota.focus(); return; }
+        if (!nota.value.trim()) { toast(opts.equipe ? 'Conte por que o chamado está sendo reaberto.' : 'Conte o que não ficou resolvido.', 'warning'); nota.focus(); return; }
         try {
           await API.post(`/tickets/${t.id}/status`, { status: 3, comment: nota.value.trim() });
           toast('Chamado reaberto.', 'success'); finish(true);

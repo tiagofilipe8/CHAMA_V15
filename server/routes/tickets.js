@@ -10,7 +10,7 @@ const InvCat = require('../services/invCategorias');
 const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canAddItems, canWork,
-  canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canAlterarProprio, canMessage,
+  canStatusAny, canResolve, needsApproval, canApprove, canCancel, canReopen, reopenEquipe, canEditTicket, canAlterarProprio, canMessage,
   canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos, ehContaPessoal,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
@@ -1504,7 +1504,16 @@ router.post('/:id/status', async (req, res) => {
   }
   const triage = canTriage(user, ticket);
   const full = canStatusAny(user, ticket) || canWork(user, ticket);
-  if (!full) {
+  // (14/12/2026) reabrir (resolvido ou fechado -> em andamento): o técnico e quem pediu, sempre contando o motivo
+  const reabrindo = toStatus === 3 && [5, 6].includes(Number(ticket.status));
+  if (reabrindo && !full && reopenEquipe(user, ticket)) {
+    if (!String(comment || '').trim()) return res.status(422).json({ error: 'Conte por que o chamado está sendo reaberto.', reopen_reason: true });
+  } else if (reabrindo && !full && canReopen(user, ticket)) {
+    if (ticket.reopen_until && new Date(ticket.reopen_until) < new Date()) {
+      return res.status(403).json({ error: `O prazo para reabrir (${DIAS_PARA_REABRIR} dias depois do fechamento) acabou. Abra um chamado novo e cite o #${ticket.id}.` });
+    }
+    if (!String(comment || '').trim()) return res.status(422).json({ error: 'Conte o que não ficou resolvido.', reopen_reason: true });
+  } else if (!full) {
     // quem so pode cancelar/reabrir os proprios chamados
     const allowed = canCancel(user, ticket) && (
       (toStatus === 7 && ![5, 6, 7].includes(ticket.status)) || // cancelar
