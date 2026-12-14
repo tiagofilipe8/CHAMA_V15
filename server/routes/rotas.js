@@ -28,6 +28,8 @@ const dataBR = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 const CAMPOS = `p.id, to_char(p.data, 'YYYY-MM-DD') AS data, p.nota, p.status, p.technician_id, p.created_by, p.created_at, p.itens_fora, p.itens_dentro, p.manut_fora, p.chamados_fora,
             p.started_at, p.concluded_at, p.fechada_em, t.name AS technician_name, c.name AS created_by_name,
             si.name AS started_by_name, co.name AS concluded_by_name,
+            (SELECT COALESCE(json_agg(json_build_object('id', su.id, 'name', su.name, 'location_id', su.location_id, 'location_name', sl.name) ORDER BY su.name), '[]'::json)
+               FROM users su LEFT JOIN locations sl ON sl.id = su.location_id WHERE su.id = ANY(p.setores)) AS setores,
             (SELECT json_agg(json_build_object('location_id', s.location_id, 'location_name', l.name, 'city', l.city, 'address', l.address,
                      'latitude', l.latitude, 'longitude', l.longitude, 'entity_id', l.entity_id, 'ordem', s.ordem) ORDER BY s.ordem)
                FROM route_plan_stops s JOIN locations l ON l.id = s.location_id WHERE s.plan_id = p.id) AS paradas`;
@@ -100,6 +102,14 @@ router.get('/hoje', async (req, res) => {
 });
 
 // Quem pode ir (técnicos e admin mestre)
+// (14/12/2026) setores para a rota: as contas de setor ativas, com o local a que pertencem
+router.get('/setores', async (req, res) => {
+  if (!ehEquipe(req.user)) return res.status(403).json({ error: 'Acesso negado.' });
+  const { rows } = await query(`SELECT u.id, u.name, u.location_id, l.name AS location_name, e.name AS entity_name
+      FROM users u JOIN locations l ON l.id = u.location_id LEFT JOIN entities e ON e.id = l.entity_id
+     WHERE u.active AND u.conta_setor AND l.active ORDER BY l.name, u.name`);
+  res.json(rows);
+});
 router.get('/tecnicos', async (req, res) => {
   if (!ehEquipe(req.user)) return res.status(403).json({ error: 'Acesso negado.' });
   const { rows } = await query(`SELECT id, name FROM users WHERE active AND role IN ('technician','admin','moderator') ORDER BY (role = 'technician') DESC, name`);
@@ -133,8 +143,16 @@ async function lerPlano(b, { dataAntiga } = {}) {
     tecnico = (await query(`SELECT id, name FROM users WHERE id = $1 AND active AND role IN ('technician','admin','moderator')`, [b.technician_id])).rows[0];
     if (!tecnico) return { error: 'Técnico inválido.' };
   }
+  // (14/12/2026) setores: o local de cada setor entra na rota (no fim, se ainda não estiver)
+  const idsSetor = [...new Set((Array.isArray(b.setores) ? b.setores : []).map(String).filter((x) => /^\d+$/.test(x)))].slice(0, 30);
+  const setores = idsSetor.length ? (await query(`SELECT u.id, u.location_id, l.name AS location_name FROM users u JOIN locations l ON l.id = u.location_id
+      WHERE u.id::text = ANY($1::text[]) AND u.conta_setor`, [idsSetor])).rows : [];
+  if (setores.length !== idsSetor.length) return { error: 'Algum setor não existe mais.' };
+  for (const st of setores) {
+    if (!locais.includes(String(st.location_id))) { locais.push(String(st.location_id)); achados.push({ id: st.location_id, name: st.location_name }); }
+  }
   const nomes = locais.map((id) => achados.find((l) => String(l.id) === id).name);
-  return { data: b.data, locais, nomes, tecnico, nota: String(b.nota || '').trim().slice(0, 500) || null, itensFora: lerItensFora(b.itens_fora), itensDentro: lerItensFora(b.itens_dentro),
+  return { data: b.data, locais, nomes, tecnico, setores: setores.map((x) => x.id), nota: String(b.nota || '').trim().slice(0, 500) || null, itensFora: lerItensFora(b.itens_fora), itensDentro: lerItensFora(b.itens_dentro),
     manutFora: lerItensFora(b.manut_fora), chamadosFora: lerItensFora(b.chamados_fora) };
 }
 
@@ -181,9 +199,9 @@ router.post('/', async (req, res) => {
   const v = await lerPlano(req.body || {});
   if (v.error) return res.status(422).json({ error: v.error });
   const plano = await withTransaction(async (q) => {
-    const { rows } = await q(`INSERT INTO route_plans (data, technician_id, nota, created_by, itens_fora, manut_fora, chamados_fora, itens_dentro)
-       VALUES ($1, $2, $3, $4, $5::bigint[], $6::bigint[], $7::bigint[], $8::bigint[]) RETURNING id`,
-      [v.data, v.tecnico ? v.tecnico.id : null, v.nota, req.user.id, v.itensFora, v.manutFora, v.chamadosFora, v.itensDentro]);
+    const { rows } = await q(`INSERT INTO route_plans (data, technician_id, nota, created_by, itens_fora, manut_fora, chamados_fora, itens_dentro, setores)
+       VALUES ($1, $2, $3, $4, $5::bigint[], $6::bigint[], $7::bigint[], $8::bigint[], $9::bigint[]) RETURNING id`,
+      [v.data, v.tecnico ? v.tecnico.id : null, v.nota, req.user.id, v.itensFora, v.manutFora, v.chamadosFora, v.itensDentro, v.setores]);
     await gravarParadas(q, rows[0].id, v);
     return rows[0];
   });
@@ -204,8 +222,8 @@ router.put('/:id(\\d+)', async (req, res) => {
   const v = await lerPlano(req.body || {}, { dataAntiga: p.data });
   if (v.error) return res.status(422).json({ error: v.error });
   await withTransaction(async (q) => {
-    await q('UPDATE route_plans SET data = $2, technician_id = $3, nota = $4, itens_fora = $5::bigint[], manut_fora = $6::bigint[], chamados_fora = $7::bigint[], itens_dentro = $8::bigint[] WHERE id = $1',
-      [p.id, v.data, v.tecnico ? v.tecnico.id : null, v.nota, v.itensFora, v.manutFora, v.chamadosFora, v.itensDentro]);
+    await q('UPDATE route_plans SET data = $2, technician_id = $3, nota = $4, itens_fora = $5::bigint[], manut_fora = $6::bigint[], chamados_fora = $7::bigint[], itens_dentro = $8::bigint[], setores = $9::bigint[] WHERE id = $1',
+      [p.id, v.data, v.tecnico ? v.tecnico.id : null, v.nota, v.itensFora, v.manutFora, v.chamadosFora, v.itensDentro, v.setores]);
     await gravarParadas(q, p.id, v);
   });
   // avisa: todos os locais se o dia mudou; senão, só os locais que entraram agora

@@ -1904,3 +1904,6 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS novo_colab_whatsapp TEXT;
 -- (10/12/2026) Rota: itens de pedido que vão sem passar pelo Estoque da ORCIM (ainda Pedido ou aguardando chegar):
 --   ficam desmarcados por padrão no "O que levar"; os marcados ficam aqui e, ao iniciar a rota, vão "a caminho do local".
 ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS itens_dentro BIGINT[] NOT NULL DEFAULT '{}';
+
+-- (14/12/2026) Rotas: os setores atendidos (contas de setor, users.conta_setor). O local de cada setor entra na rota.
+ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS setores BIGINT[] NOT NULL DEFAULT '{}';

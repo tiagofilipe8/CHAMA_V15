@@ -214,7 +214,16 @@ async function candidatosObservador(entityId, ids = null) {
   return rows.map((u) => ({ id: u.id, name: u.name, location_name: u.location_name, papel: papelObservador(u), orcim: EQUIPE_ORCIM.includes(u.role) }));
 }
 // grava os observadores (só os válidos; quem abriu o chamado já recebe tudo) e deixa escrito no chamado
-async function adicionarObservadores(ticket, ids, actor) {
+// (14/12/2026) a conta do local (perfil Local: usuário da empresa ligado ao local e com o nome dele) acompanha
+//   sozinha os chamados daquele local, como observadora
+async function contasDoLocal(locationId) {
+  if (!locationId) return [];
+  const { rows } = await query(
+    `SELECT u.id FROM users u JOIN locations l ON l.id = u.location_id
+      WHERE u.location_id = $1 AND u.active AND u.role = 'client' AND lower(trim(u.name)) = lower(trim(l.name))`, [locationId]);
+  return rows.map((r) => r.id);
+}
+async function adicionarObservadores(ticket, ids, actor, opcoes = {}) {
   const validos = ids.length ? await candidatosObservador(ticket.entity_id, ids) : [];
   const novos = [];
   for (const w of validos) {
@@ -228,7 +237,9 @@ async function adicionarObservadores(ticket, ids, actor) {
     const nomes = novos.map((w) => w.name).join(', ');
     await addHistory(ticket.id, actor.id, 'watcher_added', null, nomes);
     await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`,
-      [ticket.id, actor.id, `${actor.name} marcou ${nomes} para acompanhar o chamado (observador).`]);
+      [ticket.id, actor.id, opcoes.doLocal
+        ? `${nomes} passou a acompanhar o chamado (observador), por ser a conta do local do chamado.`
+        : `${actor.name} marcou ${nomes} para acompanhar o chamado (observador).`]);
   }
   return novos;
 }
@@ -373,15 +384,16 @@ router.get('/', async (req, res) => {
     frag(`t.category_id IN (WITH RECURSIVE d AS (SELECT id FROM categories WHERE id = ?
            UNION ALL SELECT c.id FROM categories c JOIN d ON c.parent_id = d.id) SELECT id FROM d)`, category_id);
   }
-  if (assigned === 'me') frag(`t.assigned_user_id = ?`, req.user.id);
+  // (14/12/2026) os que eu resolvi também contam como meus (mesmo se o técnico do chamado for outro)
+  if (assigned === 'me') frag(`(t.assigned_user_id = ? OR t.resolved_by_id = ?)`, [req.user.id, req.user.id]);
   else if (assigned && /^\d+$/.test(assigned)) frag(`t.assigned_user_id = ?`, parseInt(assigned, 10));
   else if (assigned === 'none') frag(`t.assigned_user_id IS NULL`, []);
   if (requester === 'me') frag(`t.requester_id = ?`, req.user.id);
   else if (requester && /^\d+$/.test(requester)) frag(`t.requester_id = ?`, parseInt(requester, 10));
   // "Meus chamados": os que eu abri, os que estao comigo (tecnico) e os que acompanho (observador)
   if (req.query.mine === 'me') {
-    frag(`(t.requester_id = ? OR t.assigned_user_id = ?
-           OR EXISTS (SELECT 1 FROM ticket_watchers w3 WHERE w3.ticket_id = t.id AND w3.user_id = ?))`, [req.user.id, req.user.id, req.user.id]);
+    frag(`(t.requester_id = ? OR t.assigned_user_id = ? OR t.resolved_by_id = ?
+           OR EXISTS (SELECT 1 FROM ticket_watchers w3 WHERE w3.ticket_id = t.id AND w3.user_id = ?))`, [req.user.id, req.user.id, req.user.id, req.user.id]);
   }
   if (watching === 'me') frag(`EXISTS (SELECT 1 FROM ticket_watchers w2 WHERE w2.ticket_id = t.id AND w2.user_id = ?)`, req.user.id);
   if (q && /^#?\d+$/.test(String(q).trim())) {
@@ -409,8 +421,8 @@ router.get('/contagem-abas', async (req, res) => {
   const { rows: [c] } = await query(
     `SELECT count(*) FILTER (WHERE t.requester_id = $1)::int AS abertos,
             count(*) FILTER (WHERE ${obs('wa')})::int AS observador,
-            count(*) FILTER (WHERE t.assigned_user_id = $1)::int AS comigo,
-            count(*) FILTER (WHERE t.requester_id = $1 OR t.assigned_user_id = $1 OR ${obs('wb')})::int AS todos,
+            count(*) FILTER (WHERE t.assigned_user_id = $1 OR t.resolved_by_id = $1)::int AS comigo,
+            count(*) FILTER (WHERE t.requester_id = $1 OR t.assigned_user_id = $1 OR t.resolved_by_id = $1 OR ${obs('wb')})::int AS todos,
             count(*)::int AS equipe
        FROM tickets t
       WHERE t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''}`, [req.user.id, ...scope.params]);
@@ -938,6 +950,9 @@ async function criarChamado(req, res) {
     }
     const observadores = idsObservadores.length
       ? await adicionarObservadores({ id: ticketId, entity_id: entId, requester_id: user.id }, idsObservadores, user) : [];
+    // (14/12/2026) a conta do local do chamado acompanha sozinha (se não foi ela quem abriu)
+    const idsDoLocal = (await contasDoLocal(locId)).filter((i) => !idsObservadores.map(String).includes(String(i)));
+    if (idsDoLocal.length) observadores.push(...await adicionarObservadores({ id: ticketId, entity_id: entId, requester_id: user.id }, idsDoLocal, user, { doLocal: true }));
 
     const ticket = await loadTicket(ticketId);
     await notify.ticketCreated(ticket, await notify.summary(ticket));
@@ -1265,6 +1280,12 @@ router.patch('/:id', async (req, res) => {
   await query(`UPDATE tickets SET ${fields.join(', ')} WHERE id = $1`, params);
   for (const [action, oldV, newV] of changes) await addHistory(ticket.id, user.id, action, oldV, newV);
   if (triage) await claimModerator(ticket, user);
+  // (14/12/2026) local novo no chamado: a conta do local passa a acompanhar (observador)
+  let observadoresDoLocal = [];
+  if (location_id && changes.some((c) => c[0] === 'location')) {
+    const ids = await contasDoLocal(location_id);
+    if (ids.length) observadoresDoLocal = await adicionarObservadores(ticket, ids, user, { doLocal: true });
+  }
   await query(
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
      VALUES ($1, $2, 'system', $3)`,
@@ -1291,6 +1312,7 @@ router.patch('/:id', async (req, res) => {
   }
 
   const updated = await loadTicket(req.params.id);
+  for (const w of observadoresDoLocal) await notify.watcherAdded(updated, w, user).catch(() => {});
   if (changes.some((c) => c[0] === 'estimated_at')) {
     await notify.estimateChanged(updated, user);
   }

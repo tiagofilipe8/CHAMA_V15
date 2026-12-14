@@ -11,6 +11,57 @@ const fotosDoChamado = (t) => (t.attachments || []).filter(ehFotoDoChamado).map(
   info: `${f.file_size ? `${(f.file_size / 1024 / 1024).toFixed(1)} MB · ` : ''}${f.uploaded_by_name || '—'} · ${fmt.dateTime(f.created_at)}`,
 }));
 
+// (14/12/2026) Carrossel no topo do chamado: cards pequenos e verticais dos chamados em aberto (os mesmos da lista
+//   de Chamados; para o usuário, os dele), com o atual em destaque, para ir de um chamado a outro sem voltar à lista.
+const TdCarrossel = (() => {
+  let cache = null; // a última lista carregada (aparece na hora ao trocar de chamado e se atualiza por trás)
+  const TOM = { 4: 'u-stop', 3: 'u-soon', 2: 'u-slow', 1: 'u-req' };
+  const card = (x, atual) => `<a class="tdc-card ${TOM[x.priority] || 'u-req'}${String(x.id) === String(atual) ? ' atual' : ''}" href="#/tickets/${x.id}" data-id="${x.id}"
+      title="${esc(`#${x.number || x.id} · ${x.title || ''}`)}"${String(x.id) === String(atual) ? ' aria-current="page"' : ''}>
+      <span class="tdc-num">#${esc(String(x.number || x.id).replace(/^#/, ""))}</span>
+      <span class="tdc-tit">${esc(x.title || '')}</span>
+      ${x.location_name ? `<span class="tdc-loc"><i class="bi bi-geo-alt-fill"></i>${esc(x.location_name)}</span>` : ''}
+      <span class="tdc-st">${esc(LABELS.status[x.status] || '')}</span>
+    </a>`;
+  const lista = (atual) => {
+    if (!cache) return '<div class="tdc-carregando">Carregando chamados…</div>';
+    const itens = cache.some((x) => String(x.id) === String(atual)) ? cache : cache.concat([]);
+    if (itens.length < 2) return '';
+    return `<button type="button" class="tdc-seta" data-dir="-1" aria-label="Chamados anteriores"><i class="bi bi-chevron-left"></i></button>
+      <div class="tdc-trilho">${itens.map((x) => card(x, atual)).join('')}</div>
+      <button type="button" class="tdc-seta" data-dir="1" aria-label="Próximos chamados"><i class="bi bi-chevron-right"></i></button>`;
+  };
+  const pintar = (box, atual, centralizar) => {
+    box.innerHTML = lista(atual);
+    box.classList.toggle('d-none', !box.innerHTML.trim());
+    const trilho = box.querySelector('.tdc-trilho');
+    if (!trilho) return;
+    box.querySelectorAll('.tdc-seta').forEach((b) => b.addEventListener('click', () => trilho.scrollBy({ left: Number(b.dataset.dir) * trilho.clientWidth * 0.8, behavior: 'smooth' })));
+    const a = trilho.querySelector('.atual');
+    if (a && centralizar) trilho.scrollLeft = a.offsetLeft - (trilho.clientWidth - a.offsetWidth) / 2;
+  };
+  return {
+    html: (atual) => lista(atual),
+    async ligar(box, t, user) {
+      if (!box) return;
+      pintar(box, t.id, true);
+      const p = new URLSearchParams({ status: 'open', limit: '200' });
+      if (Roles.isClient(user)) p.set('requester', 'me');
+      try {
+        let rows = await API.get('/tickets?' + p.toString());
+        rows = Array.isArray(rows) ? rows : (rows.items || rows.rows || []);
+        // o chamado aberto agora entra mesmo se já estiver resolvido (fica no começo)
+        if (!rows.some((x) => String(x.id) === String(t.id))) rows = [t].concat(rows);
+        // mais urgente primeiro, depois o mais antigo (a mesma ideia do quadro)
+        rows.sort((a, b) => (b.priority || 0) - (a.priority || 0) || new Date(a.created_at) - new Date(b.created_at));
+        const antes = JSON.stringify(cache && cache.map((x) => [x.id, x.status, x.title]));
+        cache = rows.map((x) => ({ id: x.id, number: x.number, title: x.title, priority: x.priority, status: x.status, location_name: x.location_name, created_at: x.created_at }));
+        if (document.body.contains(box) && antes !== JSON.stringify(cache.map((x) => [x.id, x.status, x.title]))) pintar(box, t.id, true);
+      } catch { if (!cache) box.classList.add('d-none'); }
+    },
+  };
+})();
+
 Views.ticketDetail = function ticketDetail(id) {
   return async function renderDetail(el, opts = {}) {
     const user = API.user || {};
@@ -320,6 +371,7 @@ Views.ticketDetail = function ticketDetail(id) {
     try { abaInicial = sessionStorage.getItem('td_aba') === 'alteracoes' ? 'alteracoes' : 'conversa'; } catch { /* padrão */ }
 
     el.innerHTML = `
+      <div class="td-carrossel" id="td-carrossel" aria-label="Outros chamados">${TdCarrossel.html(t.id)}</div>
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
         <div>
           <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -509,6 +561,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
     // ---------------- acoes ----------------
     function afterReload() { renderDetail(el, { silent: true }); }
+    TdCarrossel.ligar(el.querySelector('#td-carrossel'), t, user);
 
     // (07/12/2026) Adicionar item: a TI pede a peça no próprio chamado, pelo catálogo (as 3 abas e as categorias).
     //   Escolhe um ou mais itens, ajusta a quantidade e manda: entram no pedido deste chamado (Meus pedidos, Pedidos, rota).

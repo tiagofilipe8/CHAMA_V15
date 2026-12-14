@@ -487,6 +487,7 @@ const Rotas = (() => {
     const semLink = modoPosto || !ehEquipe();
     const tag = semLink ? 'div' : 'a';
     const info = [`<i class="bi bi-person-badge"></i> ${esc(r.technician_name || 'técnico a definir')}`,
+      (r.setores || []).length ? `<i class="bi bi-people-fill"></i> ${esc(r.setores.map((x) => x.name).join(', '))}` : '',
       r.n_chamados != null ? `${r.n_chamados} chamado(s) aberto(s)` : '', r.n_itens ? `${r.n_itens} item(ns) de pedido` : '', r.nota ? esc(r.nota) : ''].filter(Boolean);
     return `<${tag} class="card panel-card ro-cartao ro-${situacao(r)} ${passa ? 'meu' : ''}" ${semLink ? '' : `href="#/rotas/${r.id}"`}>
       <span class="ro-data"><b>${d.getDate()}</b><small>${MES3[d.getMonth()]}</small><small>${DIA_SEMANA[d.getDay()]}</small></span>
@@ -656,12 +657,12 @@ const Rotas = (() => {
     const editarId = /^\d+$/.test(qs.get('editar') || '') ? qs.get('editar') : null;
     const h = hojeIso();
     el.innerHTML = spinner();
-    let urg; let todos = []; let tecnicos = []; let futuras = { rotas: [] }; let plano = null; let manuts = { itens: [] }; let baseOrcim = null;
+    let urg; let todos = []; let tecnicos = []; let futuras = { rotas: [] }; let plano = null; let manuts = { itens: [] }; let baseOrcim = null; let setoresLista = [];
     try {
-      [urg, todos, tecnicos, futuras, plano, manuts, baseOrcim] = await Promise.all([
+      [urg, todos, tecnicos, futuras, plano, manuts, baseOrcim, setoresLista] = await Promise.all([
         API.get('/dashboard/urgencia'), API.get('/locations?active=true').catch(() => []), API.get('/rotas/tecnicos').catch(() => []),
         API.get(`/rotas?de=${h}&ate=${somaDias(h, 60)}`).catch(() => ({ rotas: [] })), editarId ? API.get(`/rotas/${editarId}`) : null,
-        API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })), API.get('/settings/base-orcim').catch(() => null)]);
+        API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })), API.get('/settings/base-orcim').catch(() => null), API.get('/rotas/setores').catch(() => [])]);
     } catch (e) { el.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
     // Base da ORCIM (Dados da empresa): a rota sugere sair dela
     const temBase = !!(baseOrcim && Number.isFinite(Number(baseOrcim.latitude)) && Number.isFinite(Number(baseOrcim.longitude)));
@@ -731,6 +732,7 @@ const Rotas = (() => {
     const campos = {
       dia: plano ? plano.data : (/^\d{4}-\d{2}-\d{2}$/.test(diaPedido || '') && diaPedido >= h ? diaPedido : h),
       tec: plano ? String(plano.technician_id || '') : String(eu().id),
+      setores: plano ? (plano.setores || []).map((x) => String(x.id)) : [], // (14/12/2026) contas de setor atendidas
       nota: plano ? plano.nota || '' : '',
     };
     // rota de outro dia sai da Base da ORCIM (a localização de agora só vale para hoje)
@@ -756,7 +758,7 @@ const Rotas = (() => {
       return ps.length ? maisCurto(ps, pontoInicio(), fimId) : [];
     };
 
-    const PASSOS = [[1, 'Dia e técnico'], [2, 'Locais e ordem'], [3, 'O que levar e agendar']];
+    const PASSOS = [[1, 'Dia, técnico e setor'], [2, 'Locais e ordem'], [3, 'O que levar e agendar']];
     el.innerHTML = `<div class="ro-passos ro-nao-imprime">${PASSOS.map(([n, t]) => `<button type="button" class="ro-passo-bt" data-ir="${n}"><span class="ro-pn">${n}</span>${t}</button>`).join('<i class="bi bi-chevron-right"></i>')}
         ${plano ? `<a class="btn btn-sm btn-link ms-auto" href="#/rotas/${plano.id}">Voltar sem salvar</a>` : ''}</div>
       <div id="ro-tela"></div>`;
@@ -909,7 +911,12 @@ const Rotas = (() => {
             <button type="button" class="btn btn-sm ${campos.dia === amanha ? 'btn-primary' : 'btn-outline-secondary'}" data-dia="${amanha}">Amanhã</button></span>
           <label>Técnico<select class="form-select form-select-sm" id="ro-tec"><option value="">— a definir —</option>
             ${tecnicos.map((t) => `<option value="${t.id}" ${String(t.id) === campos.tec ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+          ${setoresLista.length ? `<label>Setor<select class="form-select form-select-sm" id="ro-setor"><option value="">+ adicionar setor</option>
+            ${setoresLista.filter((st) => !campos.setores.includes(String(st.id))).map((st) => `<option value="${st.id}">${esc(st.name)} · ${esc(st.location_name)}</option>`).join('')}</select></label>` : ''}
         </div>
+        ${campos.setores.length ? `<div class="ro-setores">${campos.setores.map((sid) => { const st = setoresLista.find((x) => String(x.id) === sid) || (plano && (plano.setores || []).find((x) => String(x.id) === sid)) || { name: 'Setor', location_name: '' };
+          return `<span class="ro-setor-chip"><i class="bi bi-people-fill"></i>${esc(st.name)}<small>${esc(st.location_name || '')}</small><button type="button" data-tirar-setor="${sid}" aria-label="Tirar o setor ${esc(st.name)}"><i class="bi bi-x"></i></button></span>`; }).join('')}
+          <small class="text-muted">O local de cada setor já entra na rota.</small></div>` : ''}
         <div class="ro-dia-info">
           <div class="ro-dia-linha"><i class="bi bi-calendar-event"></i><span><b>${esc(nomeDia(campos.dia))}</b>${!['hoje', 'amanhã', 'ontem'].includes(nomeDia(campos.dia)) ? '' : ` · ${dataCurta(campos.dia)}`}</span></div>
           ${doTec.length ? `<div class="ro-dia-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span><b>${esc(tec.name)}</b> já tem ${doTec.length === 1 ? 'uma rota' : `${doTec.length} rotas`} neste dia: ${doTec.map((r) => `${numRota(r)} ${esc((r.paradas || []).map((p) => p.location_name).join(' → ') || 'sem paradas')}`).join(' · ')}. Dá para agendar mesmo assim, ou escolha outro dia ou técnico.</span></div>` : ''}
@@ -935,6 +942,15 @@ const Rotas = (() => {
       $('#ro-dia').addEventListener('change', (e) => mudarDia(e.target.value));
       tela.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => mudarDia(b.dataset.dia)));
       $('#ro-tec').addEventListener('change', (e) => { campos.tec = e.target.value; telaDia(); });
+      // (14/12/2026) setor: entra na lista e o local dele vira parada da rota
+      $('#ro-setor')?.addEventListener('change', (e) => {
+        const st = setoresLista.find((x) => String(x.id) === e.target.value); if (!st) return;
+        campos.setores.push(String(st.id));
+        const lid = String(st.location_id);
+        if (pegar(lid) && !escolhidos.includes(lid)) { escolhidos.push(lid); if (ordemManual) ordemManual.push(lid); ajustou(); }
+        telaDia();
+      });
+      tela.querySelectorAll('[data-tirar-setor]').forEach((b) => b.addEventListener('click', () => { campos.setores = campos.setores.filter((x) => x !== b.dataset.tirarSetor); telaDia(); }));
       $('[data-ir2]').addEventListener('click', () => ir(2));
     }
     // dia e técnico escolhidos (em cima dos passos 2 e 3, com o atalho para trocar)
@@ -942,6 +958,7 @@ const Rotas = (() => {
       const tec = tecnicos.find((t) => String(t.id) === campos.tec);
       return `<div class="ro-quando"><i class="bi bi-calendar-event"></i><b>${esc(nomeDia(campos.dia))}</b>${!['hoje', 'amanhã', 'ontem'].includes(nomeDia(campos.dia)) ? '' : ` · ${dataCurta(campos.dia)}`}
         <span class="ro-quando-sep">·</span><i class="bi bi-person-badge"></i>${tec ? esc(tec.name) : '<span class="text-muted">técnico a definir</span>'}
+        ${campos.setores.length ? `<span class="ro-quando-sep">·</span><i class="bi bi-people-fill"></i>${esc(campos.setores.map((sid) => (setoresLista.find((x) => String(x.id) === sid) || {}).name || 'Setor').join(', '))}` : ''}
         <button type="button" class="btn btn-sm btn-link" data-ir2="1"><i class="bi bi-pencil"></i> trocar</button></div>`;
     };
 
@@ -1152,7 +1169,7 @@ const Rotas = (() => {
         const ids = new Set(itens.map((m) => String(m.id)));
         const idsM = new Set(manutsRota.map((o) => String(o.id)));
         const idsC = new Set(ordem.flatMap((p) => (p.chamados || []).map((c) => String(c.id))));
-        const corpo = { data: campos.dia, technician_id: campos.tec || null, nota: campos.nota.trim(), locais: ordem.map((p) => p.location_id),
+        const corpo = { data: campos.dia, technician_id: campos.tec || null, nota: campos.nota.trim(), locais: ordem.map((p) => p.location_id), setores: campos.setores,
           itens_fora: [...fora].filter((x) => ids.has(x)), manut_fora: [...foraM].filter((x) => idsM.has(x)), chamados_fora: [...foraC].filter((x) => idsC.has(x)),
           itens_dentro: [...dentro].filter((x) => ids.has(x)) };
         const btn = $('#ro-salvar'); btn.disabled = true;
@@ -1250,6 +1267,7 @@ const Rotas = (() => {
           ${r.pode_agendar && r.status === 'concluida' ? '<button type="button" class="btn btn-link" id="ro-reabrir">Reabrir</button>' : ''}
         </div></div>
           <div class="ro-cab-info"><span><i class="bi bi-person-badge"></i> ${esc(r.technician_name || 'técnico a definir')}</span>
+            ${(r.setores || []).length ? `<span><i class="bi bi-people-fill"></i> ${r.setores.map((x) => `${esc(x.name)}${x.location_name ? ` <small class="text-muted">(${esc(x.location_name)})</small>` : ''}`).join(', ')}</span>` : ''}
             <span id="ro-lv-resumo"></span>
             ${r.nota ? `<span><i class="bi bi-chat-left-text"></i> ${esc(r.nota)}</span>` : ''}</div>
           ${r.status === 'nao_concluida' ? `<div class="ro-fechada"><i class="bi bi-lock-fill"></i><span><b>Não concluída.</b> O dia passou sem concluir e o sistema fechou a rota${r.fechada_em ? ` em ${fmt.date(r.fechada_em)}` : ''}.</span>
