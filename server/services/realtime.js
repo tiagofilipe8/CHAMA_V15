@@ -10,6 +10,9 @@ function room(name) {
 }
 
 let io = null;
+// (14/12/2026) quem está com o sistema aberto agora: cada aba conectada (fora as prévias de cargo), com desde quando,
+//   o aparelho e a conexão que o navegador informa e se a aba está à vista. Só na memória: some ao fechar a aba.
+const conectados = new Map(); // socket.id -> { user_id, desde, aparelho, conexao, visivel }
 
 function initSocket(server) {
   const { Server } = require('socket.io');
@@ -37,6 +40,16 @@ function initSocket(server) {
   });
 
   io.on('connection', (socket) => {
+    if (socket.user && !socket.user.preview) {
+      conectados.set(socket.id, { user_id: String(socket.user.id), desde: new Date(), aparelho: null, conexao: null, visivel: true });
+      socket.on('presenca', (d) => {
+        const c = conectados.get(socket.id); if (!c || !d || typeof d !== 'object') return;
+        if (['celular', 'notebook', 'pc', 'computador'].includes(d.aparelho)) c.aparelho = d.aparelho;
+        c.conexao = ['wifi', 'cabo', 'movel'].includes(d.conexao) ? d.conexao : null;
+        c.visivel = d.visivel !== false;
+      });
+      socket.on('disconnect', () => conectados.delete(socket.id));
+    }
     if (socket.user) {
       const px = socket.user.preview ? `${socket.user.preview}:` : '';
       socket.join(`${px}user:${socket.user.id}`);
@@ -108,8 +121,25 @@ function emitBroadcastRoles(roles, event, payload) {
   for (const r of roles) io.to(room(`role:${r}`)).emit(event, payload);
 }
 
+// por pessoa: as abas abertas juntas (desde a primeira; à vista se alguma está)
+function onlineAgora() {
+  const porUsuario = new Map();
+  for (const c of conectados.values()) {
+    const p = porUsuario.get(c.user_id) || { user_id: c.user_id, desde: c.desde, abas: 0, visivel: false, aparelho: null, conexao: null };
+    p.abas += 1;
+    if (c.desde < p.desde) p.desde = c.desde;
+    if (c.visivel) p.visivel = true;
+    p.aparelho = p.aparelho || c.aparelho; p.conexao = p.conexao || c.conexao;
+    porUsuario.set(c.user_id, p);
+  }
+  return [...porUsuario.values()];
+}
+const estaOnline = (userId) => [...conectados.values()].some((c) => c.user_id === String(userId));
+
 module.exports = {
   initSocket,
+  onlineAgora,
+  estaOnline,
   getIO,
   emitToUsers,
   emitToEntities,

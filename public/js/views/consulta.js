@@ -146,7 +146,7 @@ Views.consultaInternet = async function consultaInternet(el) {
       return `<tr class="${r.desconsiderado ? 'ci-descons' : ''} ${lote ? 'ci-lote' : ''}" data-chave="${chave(r)}" ${tit}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small>${lote ? '<span class="tg tg-blue ci-lote-tag" title="Teste de 15 minutos: várias rodadas curtas"><i class="bi bi-hourglass-split"></i> 15 min</span>' : ''}</td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
-          <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : ''}</td>
+          <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : r.origem === 'orcim' ? `<small class="d-block text-muted"><i class="bi bi-broadcast"></i> pedido pela TI${r.pedido_por_nome ? ` (${esc(r.pedido_por_nome)})` : ''}</small>` : ''}</td>
           <td class="text-nowrap" data-rot="Aparelho"><span class="ci-ap" title="${esc(ap[2])}"><i class="bi ${ap[0]}"></i> ${ap[1]}</span></td>
           <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${comoRot[r.conexao_como] || 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
@@ -238,6 +238,76 @@ Views.consultaInternet = async function consultaInternet(el) {
   const sair = () => { if (!location.hash.startsWith('#/consulta/internet')) { ctl.cancelar(); window.removeEventListener('hashchange', sair); } };
   window.addEventListener('hashchange', sair);
   carregarLista();
+};
+
+// (14/12/2026) Quem está online — só a equipe da ORCIM: quem está com o sistema aberto agora e um botão para testar a
+//   internet do navegador da pessoa (ela vê um aviso no canto enquanto testa). O resultado chega aqui e vai para o
+//   histórico do Teste de internet como "pedido pela TI".
+Views.consultaOnline = async function consultaOnline(el) {
+  const user = API.user || {};
+  if (!['admin', 'moderator', 'technician'].includes(user.role)) { el.innerHTML = emptyState('Só a equipe da ORCIM vê esta tela', '', 'bi-lock'); return; }
+  const ROT = { admin: 'ORCIM', moderator: 'ORCIM · Moderador', technician: 'ORCIM · Técnico' };
+  const papel = (p) => ROT[p.role] || (p.conta_setor ? 'Setor' : Roles.ehUsuarioDoLocal({ ...p, location_id: p.location_name ? 1 : null }) ? 'Local' : (p.role === 'admin_local' || Number(p.client_level) >= 2) ? 'Gestor' : 'Usuário');
+  const desde = (d) => { const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 60000)); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)} h ${m % 60} min`; };
+  const N = TesteInternet.num;
+  el.innerHTML = `<div class="card panel-card ci-hist"><div class="card-body">
+      <div class="ci-hist-topo"><h6 class="mb-0"><i class="bi bi-broadcast"></i> Com o sistema aberto agora <span class="tg tg-gray" id="on-n">…</span></h6>
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="on-atualizar"><i class="bi bi-arrow-clockwise"></i> Atualizar</button></div>
+      <p class="small text-muted mt-2 mb-2">O teste roda no navegador da pessoa (mede a internet daquele navegador, não do PC inteiro) e só funciona com o sistema aberto. Ela vê um aviso no canto enquanto testa. Com a aba escondida, o resultado pode sair mais baixo.</p>
+      <div id="on-lista"><div class="text-muted p-2"><span class="spinner-border spinner-border-sm"></span> Carregando...</div></div>
+    </div></div>`;
+  let pessoas = [];
+  const resultado = (p) => {
+    const pd = p.pedido;
+    if (!pd) return '<span class="text-muted">—</span>';
+    if (pd.status === 'enviado') return '<span class="text-muted"><span class="spinner-border spinner-border-sm"></span> pedido enviado…</span>';
+    if (pd.status === 'rodando') return '<span class="text-info"><span class="spinner-border spinner-border-sm"></span> testando…</span>';
+    if (pd.status === 'falhou') return `<span class="text-danger" title="${esc(pd.erro || '')}"><i class="bi bi-wifi-off"></i> não deu certo</span>`;
+    if (pd.status === 'sem_resposta') return '<span class="text-muted" title="O navegador da pessoa não respondeu em 3 minutos (fechou a aba, ficou sem internet ou está com uma versão antiga da página)"><i class="bi bi-hourglass-bottom"></i> sem resposta</span>';
+    const r = pd.resultado || {};
+    const [rot, cor] = r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']);
+    return `<span class="tg ${cor}">${esc(rot)}</span> <span class="text-nowrap">↓ <b>${N(r.down_mbps)}</b> · ↑ <b>${N(r.up_mbps)}</b> Mbps · ${r.ping_ms} ms</span>${r.desconsiderado ? `<small class="d-block text-muted">${r.conexao === 'movel' ? 'nos dados móveis' : 'fora da rede do posto'}</small>` : ''}`;
+  };
+  const pintar = () => {
+    el.querySelector('#on-n').textContent = String(pessoas.length);
+    const box = el.querySelector('#on-lista');
+    if (!pessoas.length) { box.innerHTML = emptyState('Ninguém com o sistema aberto agora', '', 'bi-broadcast'); return; }
+    box.innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
+      <thead><tr><th>Pessoa</th><th>Empresa e local</th><th>Desde</th><th>Aparelho</th><th>Resultado do teste</th><th></th></tr></thead>
+      <tbody>${pessoas.map((p) => {
+        const ap = TesteInternet.APARELHO[p.aparelho]; const cx = TesteInternet.CONEXAO[p.conexao];
+        const ocupado = p.pedido && ['enviado', 'rodando'].includes(p.pedido.status);
+        return `<tr data-id="${p.id}">
+          <td data-rot="Pessoa"><b>${esc(p.name)}</b>${p.eu ? ' <small class="text-muted">(você)</small>' : ''}<small class="d-block text-muted">${esc(papel(p))}</small></td>
+          <td data-rot="Empresa e local">${esc(p.entity_name || (ROT[p.role] ? 'ORCIM' : '—'))}${p.location_name ? `<small class="d-block text-muted">${esc(p.location_name)}</small>` : ''}</td>
+          <td class="text-nowrap" data-rot="Desde">${desde(p.desde)}<small class="d-block text-muted">${p.abas > 1 ? `${p.abas} abas · ` : ''}${p.visivel ? 'na tela' : 'aba escondida'}</small></td>
+          <td class="text-nowrap" data-rot="Aparelho">${ap ? `<i class="bi ${ap[0]}"></i> ${ap[1]}` : '<span class="text-muted">—</span>'}${cx ? `<small class="d-block text-muted"><i class="bi ${cx[0]}"></i> ${cx[2]}</small>` : ''}</td>
+          <td data-rot="Resultado">${resultado(p)}</td>
+          <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-testar="${p.id}" ${ocupado ? 'disabled' : ''}><i class="bi bi-speedometer2"></i> Testar internet</button></td>
+        </tr>`; }).join('')}</tbody></table></div>`;
+    box.querySelectorAll('[data-testar]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const pd = await API.post(`/consulta/online/${b.dataset.testar}/testar`, {});
+        const p = pessoas.find((x) => String(x.id) === b.dataset.testar); if (p) p.pedido = pd;
+        pintar();
+      } catch (e) { showError(e); b.disabled = false; }
+    }));
+  };
+  const carregar = async () => {
+    try { pessoas = (await API.get('/consulta/online')).pessoas || []; pintar(); } catch (e) { el.querySelector('#on-lista').innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); }
+  };
+  el.querySelector('#on-atualizar').addEventListener('click', carregar);
+  // o andamento do teste chega pelo socket; a lista se atualiza sozinha a cada 20 s
+  const andamento = (ev) => {
+    if (!document.body.contains(el.querySelector('#on-lista'))) { document.removeEventListener('teste:andamento', andamento); return; }
+    const pd = ev.detail; const p = pessoas.find((x) => String(x.id) === String(pd.alvo));
+    if (p) { p.pedido = pd; pintar(); }
+  };
+  document.addEventListener('teste:andamento', andamento);
+  const timer = setInterval(() => { if (!document.body.contains(el.querySelector('#on-lista'))) { clearInterval(timer); return; } if (!document.hidden) carregar(); }, 20000);
+  carregar();
+  setTimeout(carregar, 2500); // a conexão desta aba termina logo depois: aí ela também aparece na lista
 };
 
 Views.consultaSefaz = async function consultaSefaz(el) {

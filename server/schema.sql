@@ -1909,3 +1909,7 @@ ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS itens_dentro BIGINT[] NOT NULL 
 
 -- (14/12/2026) Rotas: os setores atendidos (contas de setor, users.conta_setor). O local de cada setor entra na rota.
 ALTER TABLE route_plans ADD COLUMN IF NOT EXISTS setores BIGINT[] NOT NULL DEFAULT '{}';
+
+-- (14/12/2026) Teste de internet pedido pela ORCIM: a equipe vê quem está com o sistema aberto e manda testar a internet
+--   do navegador da pessoa. O teste fica no histórico como origem 'orcim', com quem pediu.
+ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS pedido_por BIGINT REFERENCES users(id) ON DELETE SET NULL;

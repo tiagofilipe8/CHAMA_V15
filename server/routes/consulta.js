@@ -3,6 +3,8 @@ const { query } = require('../db');
 const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal, ehEquipeOrcim } = require('../middleware/auth');
 const sefaz = require('../services/sefaz');
 const rede = require('../services/rede');
+const realtime = require('../services/realtime');
+const crypto = require('crypto');
 
 // ---------------------------------------------------------------------
 // Consulta Operacional (09/12/2026): o que o posto confere antes de chamar a TI.
@@ -58,8 +60,10 @@ router.get('/internet', async (req, res) => {
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
   const { rows } = await query(
     `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.rede_resultado, t.provedor, t.created_at,
-            t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name, t.editado_em, ed.name AS editado_por_nome
+            t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name, t.editado_em, ed.name AS editado_por_nome,
+            pp.name AS pedido_por_nome
        FROM testes_internet t
+       LEFT JOIN users pp ON pp.id = t.pedido_por
        LEFT JOIN locations l ON l.id = t.location_id
        LEFT JOIN entities e ON e.id = t.entity_id
        LEFT JOIN users u ON u.id = t.user_id
@@ -92,13 +96,22 @@ router.post('/internet', async (req, res) => {
   // é a rede do posto? quem é do posto (o usuário do local ou quem tem o cadastro nele) ensina a rede na primeira vez
   const confiavel = !!locId && (ehUsuarioDoLocal(u) || (isClient(u) && Number(u.location_id) === locId));
   const r = await rede.avaliar({ locId, ip: b.ip_publico, conexao: b.conexao, confiavel });
+  // (14/12/2026) teste pedido pela ORCIM (Quem está online): vale só com o pedido feito para esta pessoa
+  const pedido = b.pedido_id ? pedidos.get(String(b.pedido_id)) : null;
+  const doPedido = pedido && pedido.alvo === String(u.id) && !pedido.resultado ? pedido : null;
   const { rows: [t] } = await query(
-    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado, rede_resultado, provedor)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id, created_at, location_id, conexao, desconsiderado, rede_resultado, provedor`,
+    `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado, rede_resultado, provedor, pedido_por)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id, created_at, location_id, conexao, desconsiderado, rede_resultado, provedor`,
     [u.id, entId, locId, Number(b.down_mbps).toFixed(2), Number(b.up_mbps).toFixed(2), Math.round(Number(b.ping_ms)), b.nivel,
-      APARELHOS.includes(b.aparelho) ? b.aparelho : null, b.origem === 'chamado' ? 'chamado' : 'menu',
+      APARELHOS.includes(b.aparelho) ? b.aparelho : null, doPedido ? 'orcim' : b.origem === 'chamado' ? 'chamado' : 'menu',
       b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null),
-      b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor]);
+      b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor, doPedido ? doPedido.por : null]);
+  if (doPedido) {
+    doPedido.status = 'pronto';
+    doPedido.resultado = { teste_id: t.id, down_mbps: Number(b.down_mbps), up_mbps: Number(b.up_mbps), ping_ms: Math.round(Number(b.ping_ms)), nivel: b.nivel,
+      conexao: t.conexao, desconsiderado: t.desconsiderado, rede_resultado: t.rede_resultado, provedor: t.provedor, em: t.created_at };
+    realtime.emitToUsers([doPedido.por], 'teste:andamento', publicoPedido(doPedido));
+  }
   res.status(201).json(t);
 });
 
@@ -300,6 +313,66 @@ router.post('/sefaz/verificar', async (req, res) => {
   if (Date.now() - maisNova < 60 * 1000) return res.json({ ...r0, recente: true });
   await sefaz.checar();
   res.json(await sefaz.resumo());
+});
+
+// ---------- Quem está online (14/12/2026) ----------
+//   Só a equipe da ORCIM: vê quem está com o sistema aberto agora e pode mandar testar a internet do navegador da pessoa.
+//   O navegador dela roda o mesmo teste (mostra um aviso "A TI está testando a sua internet") e grava no histórico como
+//   origem 'orcim'. Os pedidos ficam na memória (os últimos 30 minutos): o resultado mesmo fica no histórico.
+const pedidos = new Map(); // id -> { id, alvo, por, por_nome, em, status: enviado|rodando|pronto|falhou|sem_resposta, resultado, erro }
+const publicoPedido = (p) => ({ id: p.id, alvo: p.alvo, status: p.status, em: p.em, resultado: p.resultado || null, erro: p.erro || null });
+function limparPedidos() {
+  const agora = Date.now();
+  for (const [id, p] of pedidos) {
+    if (agora - p.em > 30 * 60000) pedidos.delete(id);
+    else if (['enviado', 'rodando'].includes(p.status) && agora - p.em > 3 * 60000) { p.status = 'sem_resposta'; }
+  }
+}
+const soEquipe = (req, res, next) => (ehEquipeOrcim(req.user) ? next() : res.status(403).json({ error: 'Só a equipe da ORCIM vê quem está online.' }));
+
+// GET /api/consulta/online — quem está com o sistema aberto agora (e os pedidos de teste recentes)
+router.get('/online', soEquipe, async (req, res) => {
+  limparPedidos();
+  const lista = realtime.onlineAgora();
+  const ids = lista.map((x) => x.user_id);
+  const { rows } = ids.length ? await query(
+    `SELECT u.id, u.name, u.role, u.client_level, u.conta_setor, l.name AS location_name, e.name AS entity_name
+       FROM users u LEFT JOIN locations l ON l.id = u.location_id LEFT JOIN entities e ON e.id = u.entity_id
+      WHERE u.id::text = ANY($1::text[])`, [ids]) : { rows: [] };
+  const porId = Object.fromEntries(rows.map((r) => [String(r.id), r]));
+  const ultimoPedido = {};
+  for (const p of pedidos.values()) if (!ultimoPedido[p.alvo] || p.em > ultimoPedido[p.alvo].em) ultimoPedido[p.alvo] = p;
+  const pessoas = lista.filter((x) => porId[x.user_id]).map((x) => ({
+    ...porId[x.user_id], desde: x.desde, abas: x.abas, visivel: x.visivel, aparelho: x.aparelho, conexao: x.conexao,
+    eu: x.user_id === String(req.user.id), pedido: ultimoPedido[x.user_id] ? publicoPedido(ultimoPedido[x.user_id]) : null,
+  })).sort((a, b) => Number(['admin', 'moderator', 'technician'].includes(a.role)) - Number(['admin', 'moderator', 'technician'].includes(b.role))
+    || String(a.entity_name || '').localeCompare(String(b.entity_name || '')) || String(a.name).localeCompare(String(b.name)));
+  res.json({ pessoas, agora: new Date() });
+});
+
+// POST /api/consulta/online/:userId/testar — manda o navegador da pessoa testar a internet
+router.post('/online/:userId(\\d+)/testar', soEquipe, async (req, res) => {
+  limparPedidos();
+  const alvo = String(req.params.userId);
+  if (!realtime.estaOnline(alvo)) return res.status(409).json({ error: 'Essa pessoa não está mais com o sistema aberto.' });
+  const rodando = [...pedidos.values()].find((p) => p.alvo === alvo && ['enviado', 'rodando'].includes(p.status));
+  if (rodando) return res.status(409).json({ error: 'Já tem um teste rodando no navegador dessa pessoa. Espere terminar.' });
+  const p = { id: crypto.randomBytes(8).toString('hex'), alvo, por: String(req.user.id), por_nome: req.user.name, em: Date.now(), status: 'enviado' };
+  pedidos.set(p.id, p);
+  realtime.emitToUsers([alvo], 'teste:pedido', { pedido_id: p.id, por_nome: req.user.name });
+  res.status(201).json(publicoPedido(p));
+});
+
+// POST /api/consulta/online/pedido/:id  { status: rodando|falhou, erro } — o navegador da pessoa conta o andamento
+router.post('/online/pedido/:id', (req, res) => {
+  const p = pedidos.get(String(req.params.id));
+  if (!p || p.alvo !== String(req.user.id)) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  const st = (req.body || {}).status;
+  if (!['rodando', 'falhou'].includes(st) || p.resultado) return res.json({ ok: true });
+  p.status = st;
+  if (st === 'falhou') p.erro = String((req.body || {}).erro || 'O teste não conseguiu falar com o servidor de medição.').slice(0, 200);
+  realtime.emitToUsers([p.por], 'teste:andamento', publicoPedido(p));
+  res.json({ ok: true });
 });
 
 module.exports = router;

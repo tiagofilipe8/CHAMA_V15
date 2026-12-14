@@ -567,6 +567,55 @@ const TesteInternet = (() => {
   }
 
   // a janela (Abrir chamado): o teste do local do chamado, com "Colocar no chamado"
+  // (14/12/2026) teste pedido pela ORCIM (Consulta Operacional > Quem está online): roda o teste único aqui, sem
+  //   abrir tela, com um aviso no canto ("A TI está testando a sua internet"); grava no histórico como pedido da ORCIM.
+  let remotoRodando = false;
+  function avisoRemoto(html, fechar) {
+    let a = document.getElementById('ti-remoto-aviso');
+    if (!a) {
+      a = document.createElement('div'); a.id = 'ti-remoto-aviso'; a.setAttribute('role', 'status');
+      a.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;max-width:340px;background:var(--card,#fff);border:1px solid var(--border,#d7dee6);'
+        + 'border-left:4px solid #0e7490;border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(19,37,58,.18);font-size:.86rem;display:flex;gap:9px;align-items:flex-start';
+      document.body.appendChild(a);
+    }
+    a.innerHTML = html;
+    clearTimeout(a._t);
+    if (fechar) a._t = setTimeout(() => a.remove(), fechar);
+  }
+  async function remoto(d) {
+    if (!d || !d.pedido_id) return;
+    const contar = (status, erro) => API.post(`/consulta/online/pedido/${d.pedido_id}`, { status, erro }).catch(() => {});
+    if (remotoRodando || L) { contar('falhou', 'A pessoa já está com um teste de internet rodando.'); return; }
+    remotoRodando = true;
+    const quem = d.por_nome ? `A TI (${esc(d.por_nome)})` : 'A TI';
+    avisoRemoto(`<span class="spinner-border spinner-border-sm text-info mt-1"></span><span><b>${quem} está testando a sua internet.</b><br>Leva uns 20 segundos. Pode continuar usando o sistema.</span>`);
+    contar('rodando');
+    const t = { cancelado: false, ctl: new AbortController(), fases: [], cfg: CFG_UNICO };
+    try {
+      const ping = await medirResposta(t, () => {});
+      const down = await medirDown(t, () => {});
+      const up = await medirUp(t, () => {});
+      const [, , , nivel] = veredito({ ping, down, up });
+      let ip = '';
+      try { const tr = await fetch(`${CF}/cdn-cgi/trace`, { cache: 'no-store' }).then((x) => x.text()); ip = ((/^ip=(.+)$/m.exec(tr) || [])[1] || '').trim(); } catch { /* sem o IP */ }
+      // a conexão: a que o navegador diz ou a que a pessoa marcou neste aparelho (Wi-Fi, cabo ou não sei)
+      let marcada = ''; try { marcada = localStorage.getItem('ti_conexao') || ''; } catch { /* sem armazenamento */ }
+      const det = tipoDetectado();
+      const con = det ? { conexao: det, como: 'detectado' } : ['wifi', 'cabo'].includes(marcada) ? { conexao: marcada, como: 'informado' } : { conexao: null, como: marcada === 'nao_sei' ? 'nao_sei' : null };
+      const loc = API.user && API.user.location_id ? Number(API.user.location_id) : null;
+      await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: 'menu', pedido_id: d.pedido_id,
+        location_id: loc, conexao: con.conexao, conexao_como: con.como, ip_publico: ip || null });
+      avisoRemoto(`<i class="bi bi-check-circle-fill text-success mt-1"></i><span><b>Teste de internet feito.</b><br>Download ${num(down)} Mbps · upload ${num(up)} Mbps. O resultado foi para a TI.</span>`, 8000);
+    } catch (e) {
+      console.warn('[teste-internet] teste pedido pela TI', e);
+      contar('falhou', 'O navegador não conseguiu falar com o servidor de medição (a internet pode estar fora ou a rede bloqueia o teste).');
+      avisoRemoto('<i class="bi bi-wifi-off text-danger mt-1"></i><span><b>O teste de internet pedido pela TI não deu certo.</b><br>A internet pode estar fora do ar ou a rede bloqueia o teste.</span>', 10000);
+    } finally {
+      t.fases.forEach((c) => c.abort());
+      remotoRodando = false;
+    }
+  }
+
   function abrir(opts = {}) {
     document.getElementById('ti-modal')?.remove();
     const m = document.createElement('div');
@@ -587,6 +636,8 @@ const TesteInternet = (() => {
     modal.show();
   }
 
-  return { abrir, ligar, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, APARELHO, num, nivelDe: (r) => veredito(r)[3] };
+  // o que a aba informa para a lista "Quem está online" (aparelho, conexão, se está à vista)
+  const presenca = () => ({ aparelho: aparelho(), conexao: tipoDetectado() || null, visivel: document.visibilityState !== 'hidden' });
+  return { abrir, ligar, remoto, presenca, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, APARELHO, num, nivelDe: (r) => veredito(r)[3] };
 })();
 window.TesteInternet = TesteInternet;

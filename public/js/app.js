@@ -92,6 +92,8 @@ function buildNav(u) {
   grupo('Consulta Operacional', 'g-consulta', [
     { href: '#/consulta/internet', icon: 'bi-speedometer2', label: 'Teste de internet' },
     { href: '#/consulta/sefaz', icon: 'bi-receipt', label: 'SEFAZ MG (nota fiscal)' },
+    // (14/12/2026) só a equipe da ORCIM: quem está com o sistema aberto e o teste de internet a distância
+    ...(['admin', 'moderator', 'technician'].includes(u.role) ? [{ href: '#/consulta/online', icon: 'bi-broadcast', label: 'Quem está online' }] : []),
   ]);
 
   // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
@@ -164,6 +166,7 @@ function pageTitleFromPath() {
     '/visitas': 'Visitas da TI',
     '/consulta/internet': 'Teste de internet',
     '/consulta/sefaz': 'SEFAZ MG (nota fiscal)',
+    '/consulta/online': 'Quem está online',
     '/chat': 'Chat',
     '/estoque': 'Estoque de T.I.',
     '/pedidos': 'Pedidos',
@@ -219,6 +222,7 @@ function pageDescFromPath() {
     '/rotas/nova': 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/consulta/internet': 'Mede a internet deste aparelho agora. Cada teste fica gravado com a data e o local.',
+    '/consulta/online': 'Quem está com o sistema aberto agora. Dá para testar a internet do navegador da pessoa daqui.',
     '/consulta/sefaz': 'A SEFAZ MG está no ar? A nota do caixa (NFC-e) e a nota fiscal eletrônica (NF-e), conferidas a cada 5 minutos.',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu, os que estão com você e os que você acompanha (observador). O sininho marca os que tiveram novidade.',
@@ -636,6 +640,7 @@ const routes = [
   { re: /^#\/visitas$/, view: () => Views.visitas },
   { re: /^#\/consulta\/internet$/, view: () => Views.consultaInternet },
   { re: /^#\/consulta\/sefaz$/, view: () => Views.consultaSefaz },
+  { re: /^#\/consulta\/online$/, view: () => Views.consultaOnline },
   { re: /^#\/chat$/, view: () => Views.chat },
   { re: /^#\/chat\/(\d+)$/, view: (m) => Views.chatConversa(m[1]) },
   { re: /^#\/estoque(\?.*)?$/, view: () => () => { const loc = new URLSearchParams(location.hash.split('?')[1] || '').get('local'); location.replace(loc ? `#/inventario-teste/inventario?local=${loc}` : '#/inventario-teste/inventario'); } }, // a página saiu: o estoque do local fica no Inventário
@@ -729,7 +734,12 @@ function connectSocket() {
   socket = io({ auth: { token: API.token } });
   // a conexão voltou (servidor reiniciado, rede caiu): o que mudou nesse meio tempo não chegou como aviso
   let jaConectou = false;
-  socket.on('connect', () => { if (jaConectou) sincronizarAvisos(0); jaConectou = true; });
+  socket.on('connect', () => { if (jaConectou) sincronizarAvisos(0); jaConectou = true; avisarPresenca(); });
+  // (14/12/2026) Quem está online: a aba conta o aparelho, a conexão e se está à vista; a ORCIM pode pedir um teste de internet
+  const avisarPresenca = () => { if (socket && window.TesteInternet && TesteInternet.presenca) socket.emit('presenca', TesteInternet.presenca()); };
+  document.addEventListener('visibilitychange', avisarPresenca);
+  socket.on('teste:pedido', (d) => { if (window.TesteInternet && TesteInternet.remoto) TesteInternet.remoto(d); });
+  socket.on('teste:andamento', (p) => document.dispatchEvent(new CustomEvent('teste:andamento', { detail: p })));
   // pop-up de aviso publicado agora pela equipe da ORCIM: aparece na hora
   socket.on('aviso:novo', () => { if (window.Avisos) Avisos.verificar(); });
 
