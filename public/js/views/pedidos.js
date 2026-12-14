@@ -573,9 +573,7 @@ const PedidoUI = (() => {
       row.querySelector('.pd-estoque')?.addEventListener('click', abrir);
       const botao = row.querySelector('.pd-prox');
       if (!botao || !dados) return;
-      const nome = row.querySelector('.pd-nome');
-      nome.classList.add('pd-clicavel'); nome.title = 'Atender este item';
-      nome.addEventListener('click', (e) => { if (!e.target.closest('a, [data-href]')) abrir(); });
+      // (14/12/2026) clicar no nome do item não abre mais a janela: só os botões ao lado (Temos em estoque, Cotar, Recebido...)
       botao.addEventListener('click', async () => {
         const acao = botao.dataset.prox;
         if (acao === 'cotar') { cotar(); return; }
