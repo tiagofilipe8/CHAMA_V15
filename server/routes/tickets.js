@@ -352,6 +352,12 @@ async function saveResolution(ticket, user, r) {
             requester_rating_criteria = $8, awaiting_evaluation = FALSE
      WHERE id = $1`,
     [ticket.id, r.notes, r.cause.id, r.action, r.rating, r.ratingComment, user.id, r.criterios ? JSON.stringify(r.criterios) : null]);
+  // (14/12/2026) cada resolução guarda a sua avaliação (reaberto e resolvido de novo = 2ª avaliação; as duas contam)
+  if (r.rating !== null && r.rating !== undefined) {
+    await query(`INSERT INTO ticket_avaliacoes (ticket_id, tipo, ciclo, nota, comentario, criterios, por)
+       VALUES ($1, 'equipe', (SELECT count(*) + 1 FROM ticket_avaliacoes WHERE ticket_id = $1 AND tipo = 'equipe'), $2, $3, $4, $5)`,
+      [ticket.id, r.rating, r.ratingComment, r.criterios ? JSON.stringify(r.criterios) : null, user.id]);
+  }
   await addHistory(ticket.id, user.id, 'resolution', null, `${r.cause.name} · ${EQUIPMENT_ACTIONS[r.action]}`);
   // registra no historico de manutencoes do equipamento vinculado
   if (ticket.asset_id && !['no_change', 'no_equipment'].includes(r.action)) {
@@ -1101,14 +1107,20 @@ router.get('/:id', async (req, res) => {
   let requesterRating = null;
   if (seesRating) {
     const { rows } = await query(
-      `SELECT round(avg(requester_rating)::numeric, 1) AS avg, count(*)::int AS count
-       FROM tickets WHERE requester_id = $1 AND requester_rating IS NOT NULL`, [ticket.requester_id]);
+      `SELECT round(avg(av.nota)::numeric, 1) AS avg, count(*)::int AS count
+       FROM ticket_avaliacoes av JOIN tickets tk ON tk.id = av.ticket_id
+      WHERE tk.requester_id = $1 AND av.tipo = 'equipe' AND av.nota IS NOT NULL`, [ticket.requester_id]);
     requesterRating = rows[0];
   }
+  // (14/12/2026) todas as avaliações do chamado (a da TI só para quem vê notas; a do SGO para todos)
+  const avaliacoes = (await query(`SELECT av.id, av.tipo, av.ciclo, av.nota, av.comentario, av.criterios, av.reabriu, av.em, COALESCE(u.name, av.autor_nome) AS por_nome
+       FROM ticket_avaliacoes av LEFT JOIN users u ON u.id = av.por
+      WHERE av.ticket_id = $1 AND (av.tipo = 'sgo' OR $2) ORDER BY av.em`, [ticket.id, !!seesRating])).rows;
   res.json({
     ...decorate(ticket, req.user),
     equipment_action_label: EQUIPMENT_ACTIONS[ticket.equipment_action] || null,
     requester_rating_summary: requesterRating,
+    avaliacoes,
     messages: messages.rows,
     status_history: history.rows,
     history: events.rows,

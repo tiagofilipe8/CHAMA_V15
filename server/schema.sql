@@ -1917,3 +1917,36 @@ ALTER TABLE testes_internet ADD COLUMN IF NOT EXISTS pedido_por BIGINT REFERENCE
 -- (14/12/2026) Recebido na ORCIM: cada unidade pode ter o preço dela (comprou 2 monitores por valores diferentes).
 --   Com preco_proprio, a troca de etapa do pedido não regrava o preço da unidade com o preço da linha.
 ALTER TABLE assets ADD COLUMN IF NOT EXISTS preco_proprio BOOLEAN NOT NULL DEFAULT false;
+
+-- (14/12/2026) AVALIAÇÕES DO CHAMADO: uma linha por avaliação, para o chamado reaberto e resolvido de novo ter as duas (ou mais).
+--   tipo 'equipe': a nota (0 a 5, com o checklist) que a TI dá a quem pediu ao resolver; 'sgo': a nota (1 a 5) do gerente pelo SGO.
+--   ciclo: 1ª resolução, 2ª (depois de reaberto)... As colunas do chamado (requester_rating, avaliacao_nota) seguem com a última.
+--   Os relatórios (Causas e notas, Relatórios em PDF, a média de quem pediu) contam todas as linhas.
+CREATE TABLE IF NOT EXISTS ticket_avaliacoes (
+    id           BIGSERIAL PRIMARY KEY,
+    ticket_id    BIGINT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+    tipo         TEXT NOT NULL CHECK (tipo IN ('equipe', 'sgo')),
+    ciclo        INTEGER NOT NULL DEFAULT 1,
+    nota         SMALLINT CHECK (nota BETWEEN 0 AND 5),
+    comentario   TEXT,
+    criterios    JSONB,
+    por          BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    autor_nome   TEXT,
+    reabriu      BOOLEAN NOT NULL DEFAULT false,
+    em           TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ticket_avaliacoes_ticket ON ticket_avaliacoes(ticket_id, em);
+CREATE INDEX IF NOT EXISTS idx_ticket_avaliacoes_em ON ticket_avaliacoes(tipo, em);
+-- na primeira vez: as notas que já estavam nos chamados viram a 1ª avaliação de cada um
+DO $avaliacoes$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'ticket_avaliacoes_inicial') THEN
+    INSERT INTO ticket_avaliacoes (ticket_id, tipo, ciclo, nota, comentario, criterios, por, em)
+      SELECT id, 'equipe', 1, requester_rating, requester_rating_comment, requester_rating_criteria, resolved_by_id, COALESCE(resolved_at, closed_at, updated_at)
+        FROM tickets WHERE requester_rating IS NOT NULL;
+    INSERT INTO ticket_avaliacoes (ticket_id, tipo, ciclo, nota, comentario, em)
+      SELECT id, 'sgo', 1, avaliacao_nota, avaliacao_comentario, COALESCE(avaliado_em, closed_at, updated_at)
+        FROM tickets WHERE avaliacao_nota IS NOT NULL;
+    INSERT INTO schema_marcos (nome) VALUES ('ticket_avaliacoes_inicial');
+  END IF;
+END $avaliacoes$;

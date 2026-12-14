@@ -71,6 +71,9 @@ router.get('/', async (req, res) => {
   const FECH = 'COALESCE(t.resolved_at, t.closed_at, t.updated_at)';
   const POSTO_T = `COALESCE(l.name, 'Sem posto')`;
   const JOIN_T = 'JOIN entities e ON e.id = t.entity_id LEFT JOIN locations l ON l.id = t.location_id';
+  // (14/12/2026) as notas vêm de ticket_avaliacoes: cada avaliação conta, na data em que foi dada
+  const JOIN_AV = "JOIN ticket_avaliacoes av ON av.ticket_id = t.id AND av.tipo = 'equipe' AND av.nota IS NOT NULL";
+  const AV_EM = 'av.em';
 
   // ---- filtros do inventário (empresas que a pessoa vê; sem itens da ORCIM) ----
   const pA = [];
@@ -197,25 +200,25 @@ router.get('/', async (req, res) => {
   if (querSecao('estrelas') && veNota) {
     // média das estrelas por posto em cada semana/mês + mês atual (o do fim do período) x mês anterior
     q('estrelas_serie', `
-      SELECT e.name AS empresa, ${POSTO_T} AS posto, ${balde(FECH)} AS balde,
-             round(avg(t.requester_rating)::numeric, 2)::float AS media, count(*)::int AS n
-      FROM tickets t ${JOIN_T}
-      WHERE t.status IN (5,6) AND t.requester_rating IS NOT NULL AND ${noPeriodo(FECH)} ${fT}
+      SELECT e.name AS empresa, ${POSTO_T} AS posto, ${balde(AV_EM)} AS balde,
+             round(avg(av.nota)::numeric, 2)::float AS media, count(*)::int AS n
+      FROM tickets t ${JOIN_T} ${JOIN_AV}
+      WHERE ${noPeriodo(AV_EM)} ${fT}
       GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, pT);
     q('estrelas_mes', `
       SELECT e.name AS empresa, ${POSTO_T} AS posto,
-             round(avg(t.requester_rating) FILTER (WHERE ${FECH} >= date_trunc('month', $${iAte}::date)
-                                                   AND ${FECH} < date_trunc('month', $${iAte}::date) + interval '1 month')::numeric, 2)::float AS mes_atual,
-             count(*) FILTER (WHERE ${FECH} >= date_trunc('month', $${iAte}::date)
-                              AND ${FECH} < date_trunc('month', $${iAte}::date) + interval '1 month')::int AS n_atual,
-             round(avg(t.requester_rating) FILTER (WHERE ${FECH} >= date_trunc('month', $${iAte}::date) - interval '1 month'
-                                                   AND ${FECH} < date_trunc('month', $${iAte}::date))::numeric, 2)::float AS mes_anterior,
-             count(*) FILTER (WHERE ${FECH} >= date_trunc('month', $${iAte}::date) - interval '1 month'
-                              AND ${FECH} < date_trunc('month', $${iAte}::date))::int AS n_anterior
-      FROM tickets t ${JOIN_T}
-      WHERE t.status IN (5,6) AND t.requester_rating IS NOT NULL
-        AND ${FECH} >= date_trunc('month', $${iAte}::date) - interval '1 month'
-        AND ${FECH} < date_trunc('month', $${iAte}::date) + interval '1 month' AND $${iDe}::date IS NOT NULL ${fT}
+             round(avg(av.nota) FILTER (WHERE ${AV_EM} >= date_trunc('month', $${iAte}::date)
+                                                   AND ${AV_EM} < date_trunc('month', $${iAte}::date) + interval '1 month')::numeric, 2)::float AS mes_atual,
+             count(*) FILTER (WHERE ${AV_EM} >= date_trunc('month', $${iAte}::date)
+                              AND ${AV_EM} < date_trunc('month', $${iAte}::date) + interval '1 month')::int AS n_atual,
+             round(avg(av.nota) FILTER (WHERE ${AV_EM} >= date_trunc('month', $${iAte}::date) - interval '1 month'
+                                                   AND ${AV_EM} < date_trunc('month', $${iAte}::date))::numeric, 2)::float AS mes_anterior,
+             count(*) FILTER (WHERE ${AV_EM} >= date_trunc('month', $${iAte}::date) - interval '1 month'
+                              AND ${AV_EM} < date_trunc('month', $${iAte}::date))::int AS n_anterior
+      FROM tickets t ${JOIN_T} ${JOIN_AV}
+      WHERE TRUE
+        AND ${AV_EM} >= date_trunc('month', $${iAte}::date) - interval '1 month'
+        AND ${AV_EM} < date_trunc('month', $${iAte}::date) + interval '1 month' AND $${iDe}::date IS NOT NULL ${fT}
       GROUP BY 1, 2`, pT);
   }
   if (querSecao('problemas')) {

@@ -6166,3 +6166,7 @@ span.pd-cot-abrir { display: block; }
 .pd-tempo li.agora small { color: var(--ink); font-weight: 700; }
 @media (max-width: 767px) { .pd-tempo { margin-left: 0; } .pd-tempo li small { font-size: .56rem; white-space: normal; } }
 .pd-editavel .pd-campos { order: 11; }
+/* (14/12/2026) chamado reaberto: todas as avaliações */
+.td-avaliacoes { margin: 0 0 4px; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.td-avaliacoes li { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.td-avaliacoes small { display: block; }

@@ -307,34 +307,37 @@ router.get('/causas', async (req, res) => {
     // score por local: média das notas dos chamados daquele local + a causa que mais aparece
     query(
       `SELECT e.id AS entity_id, e.name AS entity_name, l.id AS location_id, COALESCE(l.name, 'Sem localização') AS location_name,
-              round(avg(t.requester_rating)::numeric, 2) AS media,
-              count(t.requester_rating)::int AS avaliados,
-              count(*)::int AS chamados,
-              -- checklist da nota: em quantos chamados cada item ficou "não"
-              count(t.requester_rating_criteria)::int AS com_checklist,
-              count(*) FILTER (WHERE (t.requester_rating_criteria->>'clara')::boolean IS FALSE)::int AS nao_clara,
-              count(*) FILTER (WHERE (t.requester_rating_criteria->>'disponivel')::boolean IS FALSE)::int AS nao_disponivel,
-              count(*) FILTER (WHERE (t.requester_rating_criteria->>'orientacoes')::boolean IS FALSE)::int AS nao_orientacoes,
-              count(*) FILTER (WHERE (t.requester_rating_criteria->>'sem_mau_uso')::boolean IS FALSE)::int AS nao_sem_mau_uso,
-              count(*) FILTER (WHERE (t.requester_rating_criteria->>'ajudou')::boolean IS FALSE)::int AS nao_ajudou,
-              count(*) FILTER (WHERE t.closed_by_requester)::int AS fechados_usuario,
+              -- (14/12/2026) cada avaliação conta (o chamado reaberto e resolvido de novo tem duas)
+              round(avg(av.nota)::numeric, 2) AS media,
+              count(av.nota)::int AS avaliados,
+              count(DISTINCT t.id)::int AS chamados,
+              -- checklist da nota: em quantas avaliações cada item ficou "não"
+              count(av.criterios)::int AS com_checklist,
+              count(*) FILTER (WHERE (av.criterios->>'clara')::boolean IS FALSE)::int AS nao_clara,
+              count(*) FILTER (WHERE (av.criterios->>'disponivel')::boolean IS FALSE)::int AS nao_disponivel,
+              count(*) FILTER (WHERE (av.criterios->>'orientacoes')::boolean IS FALSE)::int AS nao_orientacoes,
+              count(*) FILTER (WHERE (av.criterios->>'sem_mau_uso')::boolean IS FALSE)::int AS nao_sem_mau_uso,
+              count(*) FILTER (WHERE (av.criterios->>'ajudou')::boolean IS FALSE)::int AS nao_ajudou,
+              count(DISTINCT t.id) FILTER (WHERE t.closed_by_requester)::int AS fechados_usuario,
               (SELECT rc2.name FROM tickets t2 JOIN resolution_causes rc2 ON rc2.id = t2.resolution_cause_id
                 WHERE t2.entity_id = e.id AND t2.location_id IS NOT DISTINCT FROM l.id AND t2.status IN (5,6)
                 GROUP BY rc2.name ORDER BY count(*) DESC LIMIT 1) AS causa_principal
        FROM tickets t
        JOIN entities e ON e.id = t.entity_id
        LEFT JOIN locations l ON l.id = t.location_id
+       LEFT JOIN ticket_avaliacoes av ON av.ticket_id = t.id AND av.tipo = 'equipe' AND av.nota IS NOT NULL
        WHERE t.status IN (5,6) ${periodoFech} ${base}
        GROUP BY e.id, e.name, l.id, l.name
-       ORDER BY e.name, (count(t.requester_rating) = 0), avg(t.requester_rating) NULLS LAST, location_name`, params),
+       ORDER BY e.name, (count(av.nota) = 0), avg(av.nota) NULLS LAST, location_name`, params),
     // score individual: média das notas dadas ao solicitante
     query(
       `SELECT u.id, u.name, t.entity_id, t.location_id,
-              round(avg(t.requester_rating)::numeric, 2) AS media, count(t.requester_rating)::int AS avaliados
+              round(avg(av.nota)::numeric, 2) AS media, count(av.nota)::int AS avaliados
        FROM tickets t JOIN users u ON u.id = t.requester_id
-       WHERE t.status IN (5,6) AND t.requester_rating IS NOT NULL ${periodoFech} ${base}
+       JOIN ticket_avaliacoes av ON av.ticket_id = t.id AND av.tipo = 'equipe' AND av.nota IS NOT NULL
+       WHERE t.status IN (5,6) ${periodoFech} ${base}
        GROUP BY u.id, u.name, t.entity_id, t.location_id
-       ORDER BY avg(t.requester_rating), u.name`, params),
+       ORDER BY avg(av.nota), u.name`, params),
     // encerrados pelo próprio usuário (resolvi sozinho, aberto por engano...)
     query(
       `SELECT t.requester_close_reason AS motivo, count(*)::int AS total

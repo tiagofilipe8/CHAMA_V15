@@ -694,6 +694,10 @@ Views.ticketDetail = function ticketDetail(id) {
                   ${t.equipment_action_label ? `<tr><th>Com o equipamento</th><td>${esc(t.equipment_action_label)}</td></tr>` : ''}
                   ${t.resolution_cause_name ? `<tr><th>Causa <i class="bi bi-lock" title="Só a equipe vê"></i></th><td>${esc(t.resolution_cause_name)}</td></tr>` : ''}
                   ${t.requester_rating !== undefined && t.requester_rating !== null ? `<tr><th>Nota do usuário <i class="bi bi-lock" title="Só a equipe vê"></i></th><td>${starsHtml(t.requester_rating)} ${t.requester_rating}/5${t.requester_rating_criteria ? `<ul class="ck-resumo">${Object.entries(CHECKLIST_NOTA).map(([k, v]) => `<li class="${t.requester_rating_criteria[k] ? 'sim' : 'nao'}"><i class="bi ${t.requester_rating_criteria[k] ? 'bi-check-lg' : 'bi-x-lg'}"></i>${esc(v)}</li>`).join('')}</ul>` : ''}${t.requester_rating_comment ? `<small class="text-muted">${esc(t.requester_rating_comment)}</small>` : ''}</td></tr>` : ''}
+                  ${(t.avaliacoes || []).length > 1 ? `<tr><th>Avaliações <i class="bi bi-lock" title="Todas contam nos relatórios"></i></th><td><ol class="td-avaliacoes">${t.avaliacoes.map((a) => `<li>
+                    <b>${a.ciclo}ª ${a.tipo === 'sgo' ? 'do gerente (SGO)' : 'da TI'}</b> · ${a.nota != null ? `${starsHtml(a.nota)} ${a.nota}/5` : 'sem nota'}${a.reabriu ? ' <span class="tg tg-amber">reabriu</span>' : ''}
+                    <small class="text-muted">${esc(fmt.dateTime(a.em))}${a.por_nome ? ` · ${esc(a.por_nome)}` : ''}</small>${a.comentario ? `<div class="small">“${esc(a.comentario)}”</div>` : ''}</li>`).join('')}</ol>
+                    <small class="text-muted">O chamado foi reaberto: todas as avaliações contam nos relatórios.</small></td></tr>` : ''}
                   ${t.requester_close_reason ? `<tr><th>Encerramento pelo usuário</th><td>${esc(LABELS.encerraUsuario[t.requester_close_reason] || t.requester_close_reason)}</td></tr>` : ''}
                 </tbody>
               </table>

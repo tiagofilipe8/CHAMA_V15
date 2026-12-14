@@ -546,6 +546,10 @@ router.post('/chamados/:idExterno/avaliacao', seguro(async (req, res) => {
   const autor = lerAutor(b);
   const quem = autor ? `Avaliação de ${autor} pelo sistema do ${await nomeDaEmpresa(t.entity_id)}` : `Avaliação do ${o.nome}`;
   const texto = `${quem}: nota ${nota}${comentario ? ` — "${comentario}"` : ''}`;
+  // (14/12/2026) toda avaliação do gerente fica guardada, também a nota baixa que reabre o chamado (ela conta nos relatórios)
+  await query(`INSERT INTO ticket_avaliacoes (ticket_id, tipo, ciclo, nota, comentario, autor_nome, reabriu)
+     VALUES ($1, 'sgo', (SELECT count(*) + 1 FROM ticket_avaliacoes WHERE ticket_id = $1 AND tipo = 'sgo'), $2, $3, $4, $5)`,
+    [t.id, nota, comentario || null, autor || o.nome || null, nota < cfg.notaMinima]);
   if (nota >= cfg.notaMinima) {
     await query(`UPDATE tickets SET avaliacao_nota = $2, avaliacao_comentario = $3, avaliado_em = now(),
                    status = 6, closed_at = COALESCE(closed_at, now()), updated_at = now() WHERE id = $1`, [t.id, nota, comentario || null]);
