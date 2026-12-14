@@ -442,15 +442,26 @@ const TicketModals = (() => {
         </div>
         <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
           <button class="btn btn-primary" data-f="save"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button></div>
+        <div class="modal-footer td-reabrir-conf d-none">
+          <span class="me-auto fw-semibold"><i class="bi bi-question-circle text-warning"></i> Tem certeza que quer reabrir o chamado ${esc(t.number)}?</span>
+          <button class="btn btn-outline-secondary" data-f="nao">Não</button>
+          <button class="btn btn-primary" data-f="sim"><i class="bi bi-arrow-counterclockwise"></i> Sim, reabrir</button></div>
       </div></div></div>`;
     return open(html, (m, finish) => {
       const nota = m.querySelector('[data-f="nota"]');
-      m.querySelector('[data-f="save"]').addEventListener('click', async () => {
+      const [rodapeNormal, rodapeConf] = m.querySelectorAll('.modal-footer');
+      const confirmar = (sim) => { rodapeNormal.classList.toggle('d-none', sim); rodapeConf.classList.toggle('d-none', !sim); nota.disabled = sim; if (sim) m.querySelector('[data-f="sim"]').focus(); };
+      m.querySelector('[data-f="nao"]').addEventListener('click', () => { confirmar(false); nota.focus(); });
+      m.querySelector('[data-f="save"]').addEventListener('click', () => {
         if (!nota.value.trim()) { toast(opts.equipe ? 'Conte por que o chamado está sendo reaberto.' : 'Conte o que não ficou resolvido.', 'warning'); nota.focus(); return; }
+        confirmar(true);
+      });
+      m.querySelector('[data-f="sim"]').addEventListener('click', async (ev) => {
+        const bSim = ev.currentTarget; bSim.disabled = true;
         try {
           await API.post(`/tickets/${t.id}/status`, { status: 3, comment: nota.value.trim() });
           toast('Chamado reaberto.', 'success'); finish(true);
-        } catch (e) { showError(e); }
+        } catch (e) { bSim.disabled = false; confirmar(false); showError(e); }
       });
     }, opts);
   }

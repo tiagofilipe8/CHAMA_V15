@@ -198,10 +198,11 @@ Views.ticketDetail = function ticketDetail(id) {
     }
     const prazoReabrirAcabou = t.reopen_until && new Date(t.reopen_until) < new Date();
     // (14/12/2026) reabrir: o técnico (sempre) e quem pediu (até o prazo, quando foi a equipe que fechou)
+    //   o botão fica sempre à vista no topo (nunca escondido no menu) e, grande, no alto da coluna da direita
+    let reabrirBtn = ''; let reabrirRot = '';
     if (can.reopen && [5, 6].includes(t.status) && (can.reopen_equipe || !prazoReabrirAcabou)) {
-      const rot = can.reopen_equipe ? 'Reabrir chamado' : 'Não resolveu? Reabrir';
-      if (principal) extras.push(`<button type="button" class="dropdown-item" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${rot}</button>`);
-      else principal = `<button type="button" class="btn btn-outline-primary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${rot}</button>`;
+      reabrirRot = can.reopen_equipe ? 'Reabrir chamado' : 'Não resolveu? Reabrir';
+      reabrirBtn = `<button type="button" class="btn btn-outline-primary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${reabrirRot}</button>`;
     }
     if (isManager) {
       extras.push('<button type="button" class="dropdown-item" id="act-note-focus"><i class="bi bi-chat-square-quote"></i> Instrução para a equipe</button>');
@@ -210,7 +211,7 @@ Views.ticketDetail = function ticketDetail(id) {
       ? `<button type="button" class="btn btn-outline-secondary tdh-btn" data-bs-toggle="modal" data-bs-target="#modal-edit"><i class="bi bi-pencil"></i> ${triage ? 'Triagem / editar' : 'Editar'}</button>`
       : soProprio ? '<button type="button" class="btn btn-outline-secondary tdh-btn" data-bs-toggle="modal" data-bs-target="#modal-edit"><i class="bi bi-pencil-square"></i> Alterar chamado</button>' : '';
     const menuExtras = `<ul class="dropdown-menu dropdown-menu-end">${extras.map((x) => `<li>${x}</li>`).join('')}</ul>`;
-    const actionBar = principal || editarBtn || extras.length ? `<div class="tdh-acoes">${editarBtn}${
+    const actionBar = principal || editarBtn || reabrirBtn || extras.length ? `<div class="tdh-acoes">${editarBtn}${reabrirBtn}${
       principal && extras.length ? `<div class="btn-group">${principal}<button type="button" class="btn ${/btn-success/.test(principal) ? 'btn-success' : 'btn-outline-primary'} dropdown-toggle dropdown-toggle-split tdh-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais ações"></button>${menuExtras}</div>`
         : principal || (extras.length ? `<div class="dropdown"><button type="button" class="btn btn-outline-secondary dropdown-toggle tdh-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-three-dots"></i> Ações</button>${menuExtras}</div>` : '')
     }</div>` : '';
@@ -669,6 +670,7 @@ Views.ticketDetail = function ticketDetail(id) {
         </div>
 
         <div class="col-lg-4">
+          ${reabrirBtn && !/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-primary w-100 td-fechar-lado" data-clica="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${reabrirRot}</button>` : ''}
           ${/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-success w-100 td-fechar-lado" data-clica="${/act-resolve/.test(principal) ? 'act-resolve' : 'act-encerrar-usuario'}">${principal.replace(/^<button[^>]*>/, '').replace(/<\/button>$/, '')}</button>` : ''}
           ${tecCard}
           ${infoCard}
