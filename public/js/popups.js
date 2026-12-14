@@ -36,6 +36,77 @@ const FilaPopups = (() => {
 window.FilaPopups = FilaPopups;
 
 // ---------------------------------------------------------------
+// (14/12/2026) Primeiro acesso: quem tem conta própria (não é a conta do local nem a do setor) confere o e-mail e o
+//   WhatsApp da conta, antes dos outros pop-ups. Aparece até a pessoa salvar; "Agora não" deixa para a próxima vez que
+//   ela entrar no sistema. Depois, os dados mudam em Minha conta.
+// ---------------------------------------------------------------
+const ConferirDados = (() => {
+  const CHAVE = 'dados_agora_nao';
+  function talvez() {
+    const u = API.user;
+    if (!u || u.dados_conferidos || u.preview || !Roles.ehContaPessoal(u)) return;
+    if (/^#\/perfil/.test(location.hash)) return; // já está em Minha conta, onde os mesmos campos aparecem
+    try { if (sessionStorage.getItem(CHAVE)) return; } catch { /* sem guardar */ }
+    FilaPopups.por(abrir, 0, 'conferir_dados');
+  }
+  function abrir() {
+    return new Promise((fim) => {
+      const u = API.user || {};
+      const primeiro = String(u.name || '').trim().split(/\s+/)[0] || '';
+      const box = document.createElement('div');
+      box.innerHTML = `<div class="modal fade" id="modal-dados" tabindex="-1" aria-labelledby="md-tit">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+          <div class="modal-header"><h5 class="modal-title" id="md-tit"><i class="bi bi-person-check me-2"></i>Confira seus dados</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+          <div class="modal-body">
+            <p class="mb-3">${primeiro ? `Olá, ${esc(primeiro)}! ` : ''}A TI usa estes dados para falar com você sobre os seus chamados.
+              O WhatsApp já vem preenchido quando você abre um chamado.</p>
+            <div class="mb-2 small"><span class="text-muted">Nome:</span> <b>${esc(u.name || '')}</b>
+              <div class="form-text mt-0">É o nome do seu cadastro. Para mudar, fale com o administrador.</div></div>
+            <div class="mb-2"><label class="form-label small mb-1" for="md-email">E-mail</label>
+              <input type="email" class="form-control" id="md-email" maxlength="160" autocomplete="email" placeholder="nome@empresa.com.br" value="${esc(u.email || '')}"></div>
+            <div class="mb-1"><label class="form-label small mb-1" for="md-zap">WhatsApp com DDD</label>
+              <input type="tel" class="form-control" id="md-zap" inputmode="numeric" maxlength="16" autocomplete="tel-national" placeholder="(31) 98765-4321" value="${esc(u.phone || '')}"></div>
+            <div class="form-text">Dá para mudar depois em Minha conta (no seu nome, no alto da tela).</div>
+            <div class="text-danger small mt-2 d-none" id="md-erro" role="alert"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" id="md-depois">Agora não</button>
+            <button type="button" class="btn btn-primary" id="md-salvar"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+          </div>
+        </div></div></div>`;
+      document.body.appendChild(box);
+      const m = box.querySelector('#modal-dados');
+      const modal = new bootstrap.Modal(m);
+      const zap = m.querySelector('#md-zap');
+      zap.addEventListener('input', (e) => { if (!/^delete/.test(e.inputType || '')) zap.value = fmtWhatsapp(zap.value); });
+      zap.addEventListener('blur', () => { zap.value = fmtWhatsapp(zap.value); });
+      let salvou = false;
+      m.querySelector('#md-depois').addEventListener('click', () => modal.hide());
+      m.querySelector('#md-salvar').addEventListener('click', async () => {
+        const erro = m.querySelector('#md-erro');
+        erro.classList.add('d-none');
+        try {
+          const r = await API.patch('/auth/me', { email: m.querySelector('#md-email').value.trim(), phone: zap.value, conferido: true });
+          API.user = Object.assign(API.user || {}, r.user);
+          salvou = true;
+          modal.hide();
+          toast('Seus dados foram salvos.', 'success');
+        } catch (e) { erro.textContent = (e && e.message) || 'Não deu para salvar. Tente de novo.'; erro.classList.remove('d-none'); }
+      });
+      m.addEventListener('hidden.bs.modal', () => {
+        if (!salvou) { try { sessionStorage.setItem(CHAVE, '1'); } catch { /* sem guardar */ } }
+        box.remove();
+        fim();
+      });
+      modal.show();
+    });
+  }
+  return { talvez };
+})();
+window.ConferirDados = ConferirDados;
+
+// ---------------------------------------------------------------
 // Teste do dia: o mestre cria o teste (nome e datas) no Menu de feedback; enquanto ele durar, cada aparelho vê
 //   este aviso uma vez por dia (localStorage "teste_popup_<id>_<dia>"), com o caminho para mandar feedback e o "?"
 //   ao lado do menu para tirar dúvidas. Não aparece com o menu de feedback desligado nem na Visualização de cargos.

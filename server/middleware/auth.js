@@ -157,6 +157,7 @@ function publicUser(row) {
     extra_location_ids: row.extra_location_ids || [],
     pessoa_de_setor: !!row.pessoa_de_setor,
     conta_setor: !!row.conta_setor,
+    dados_conferidos: !!row.dados_conferidos_em, // (14/12/2026) já conferiu o e-mail e o WhatsApp da conta
     setor_id: row.setor_id || null,
     setor_nome: row.setor_nome || null,
     permissions: isMaster(row) ? ALL_KEYS.slice() : aplicarFixas(roleKeyOf(row), row.permissions),
@@ -311,6 +312,9 @@ const atendeLocal = (u, locId) => { const l = locaisPermitidos(u); return l === 
 //   o usuário do local são o pessoal da empresa. Ex.: o IP da internet do posto só aparece para a equipe da ORCIM.
 const ehEquipeOrcim = (u) => !!u && ['admin', 'moderator', 'technician'].includes(u.role);
 const ehUsuarioDoLocal = (u) => isClient(u) && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim();
+// (14/12/2026) conta de uma pessoa só (não é a conta do local nem a do setor, que várias pessoas usam): o nome de quem
+//   pede é o da conta, o WhatsApp fica salvo na conta e a própria pessoa muda o e-mail e o WhatsApp em Minha conta
+const ehContaPessoal = (u) => !!u && !(isClient(u) && u.conta_setor && u.location_id) && !ehUsuarioDoLocal(u);
 const localFixo = (u) => { const l = locaisPermitidos(u); return l === null ? null : (l[0] || 0); };
 
 module.exports = {
@@ -319,6 +323,7 @@ module.exports = {
   locaisPermitidos,
   atendeLocal,
   ehUsuarioDoLocal,
+  ehContaPessoal,
   ehEquipeOrcim,
   isMaster,
   isLocalAdmin,

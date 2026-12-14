@@ -2337,6 +2337,7 @@ Views.profile = async function profile(el) {
     API.user = me.user;
   } catch {}
   const user = API.user || {};
+  const pessoal = Roles.ehContaPessoal(user); // (14/12/2026) conta de uma pessoa: ela mesma muda o e-mail e o WhatsApp
   el.innerHTML = `
     <div class="row justify-content-center">
       <div class="col-lg-6 col-xl-5">
@@ -2347,9 +2348,27 @@ Views.profile = async function profile(el) {
             <h5 class="mb-0">${esc(user.name)}</h5>
             <span class="badge text-bg-primary mt-1">${LABELS.role[user.role]}</span>
             ${user.entity_name ? `<div class="text-muted small mt-1"><i class="bi bi-building me-1"></i>${esc(user.entity_name)}</div>` : ''}
-            <div class="text-muted small mt-2">@${esc(user.username)} · ${esc(user.email || '')}</div>
+            <div class="text-muted small mt-2">@${esc(user.username)}${user.email ? ` · ${esc(user.email)}` : ''}${user.phone ? ` · ${esc(user.phone)}` : ''}</div>
           </div>
         </div>
+        ${pessoal ? `
+        <div class="card panel-card mb-3" id="p-dados">
+          <div class="card-header"><i class="bi bi-person-lines-fill me-1"></i> Seus dados de contato</div>
+          <div class="card-body">
+            ${user.dados_conferidos ? '' : '<div class="alert alert-info small py-2"><i class="bi bi-info-circle me-1"></i>Confira se o e-mail e o WhatsApp estão certos: a TI usa para falar com você sobre os seus chamados.</div>'}
+            <div class="mb-2"><label class="form-label small" for="p-email">E-mail</label>
+              <input type="email" class="form-control" id="p-email" maxlength="160" autocomplete="email" placeholder="nome@empresa.com.br" value="${esc(user.email || '')}"></div>
+            <div class="mb-3"><label class="form-label small" for="p-zap">WhatsApp com DDD</label>
+              <input type="tel" class="form-control" id="p-zap" inputmode="numeric" maxlength="16" autocomplete="tel-national" placeholder="(31) 98765-4321" value="${esc(user.phone || '')}">
+              <div class="form-text">Vem preenchido quando você abre um chamado.</div></div>
+            <button class="btn btn-primary" id="btn-save-dados"><i class="bi bi-check-lg"></i> Salvar meus dados</button>
+          </div>
+        </div>` : `
+        <div class="card panel-card mb-3" id="p-dados">
+          <div class="card-header"><i class="bi bi-people me-1"></i> Conta usada por várias pessoas</div>
+          <div class="card-body small text-muted">Esta é a conta ${Roles.ehContaDeSetor(user) ? 'do setor' : 'do local'}: o e-mail e o telefone dela são mudados pelo administrador.
+            Ao abrir um chamado, cada pessoa coloca o próprio nome e WhatsApp.</div>
+        </div>`}
         <div class="card panel-card">
           <div class="card-header"><i class="bi bi-key me-1"></i> Alterar senha</div>
           <div class="card-body">
@@ -2364,6 +2383,21 @@ Views.profile = async function profile(el) {
         </div>
       </div>
     </div>`;
+
+  // (14/12/2026) e-mail e WhatsApp da própria conta (salvar também marca que a pessoa conferiu os dados)
+  const zapP = document.getElementById('p-zap');
+  if (zapP) {
+    zapP.addEventListener('input', (e) => { if (!/^delete/.test(e.inputType || '')) zapP.value = fmtWhatsapp(zapP.value); });
+    zapP.addEventListener('blur', () => { zapP.value = fmtWhatsapp(zapP.value); });
+    document.getElementById('btn-save-dados').onclick = async () => {
+      try {
+        const r = await API.patch('/auth/me', { email: document.getElementById('p-email').value.trim(), phone: zapP.value, conferido: true });
+        API.user = Object.assign(API.user || {}, r.user);
+        toast('Seus dados foram salvos.', 'success');
+        Views.profile(el);
+      } catch (e) { showError(e); }
+    };
+  }
 
   document.getElementById('btn-change-pass').onclick = async () => {
     const cur = document.getElementById('p-current').value;

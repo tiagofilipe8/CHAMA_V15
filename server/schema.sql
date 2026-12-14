@@ -1880,6 +1880,8 @@ END $excluidos$;
 --   setor desmarca; Cadastros > Usuários tem a caixinha. Na primeira vez, marca as contas que o sistema já tratava como
 --   setor (perfil Usuário ligado a um local, fora a conta do posto e fora as pessoas de setor com login).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS conta_setor BOOLEAN NOT NULL DEFAULT false;
+-- (14/12/2026) quando a pessoa conferiu o e-mail e o WhatsApp da própria conta (Minha conta ou a janela do primeiro acesso)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS dados_conferidos_em TIMESTAMPTZ;
 DO $marco$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'conta_setor_inicial') THEN

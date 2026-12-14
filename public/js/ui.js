@@ -220,6 +220,8 @@ const Roles = {
   // (09/12/2026) conta de setor: perfil Usuário ligado a um local, que não é a conta do próprio posto (ex.: Escritório Central)
   ehContaDeSetor: (u) => !!u && u.role === 'client' && !!u.conta_setor && !!u.location_id, // (10/12/2026) a marca do cadastro
   // (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (etiqueta "Local")
+  // (14/12/2026) conta de uma pessoa só (não é a do local nem a do setor): o nome de quem pede é o da conta e o WhatsApp fica salvo nela
+  ehContaPessoal: (u) => !!u && !Roles.ehContaDeSetor(u) && !Roles.ehUsuarioDoLocal(u),
   ehUsuarioDoLocal: (u) => !!u && u.role === 'client' && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim(),
   label(u) {
     if (!u) return '';

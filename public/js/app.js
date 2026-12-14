@@ -1121,6 +1121,8 @@ async function boot() {
   router();
   // os pop-ups, um de cada vez: a pergunta do tutorial inicial (primeira vez neste computador), o teste do dia
   //   (uma vez por dia em cada aparelho) e os avisos da equipe da ORCIM (popups.js)
+  // (14/12/2026) primeiro acesso de quem tem conta própria: confere o e-mail e o WhatsApp (antes dos outros pop-ups)
+  if (window.ConferirDados) ConferirDados.talvez();
   if (window.TutorialInicial) TutorialInicial.talvezPerguntar();
   if (window.TesteDoDia) TesteDoDia.talvez();
   if (window.Avisos) Avisos.verificar();

@@ -1172,6 +1172,20 @@ Views.newTicket = async function newTicket(el) {
     document.getElementById('nt-contato-zap').value = salvo.zap ? fmtWhatsapp(salvo.zap) : '';
     document.getElementById('nt-contato-salvo').classList.remove('d-none');
   }
+  // (14/12/2026) conta de uma pessoa só (não é a do local nem a do setor): o nome é o da conta (não dá para trocar) e o
+  //   WhatsApp vem da conta; se a pessoa mudar o WhatsApp aqui, ele fica salvo na conta quando o chamado abre
+  const contaPessoal = Roles.ehContaPessoal(user);
+  if (contaPessoal) {
+    const nomeCampo = document.getElementById('nt-contato-nome');
+    nomeCampo.value = user.name || '';
+    nomeCampo.readOnly = true;
+    nomeCampo.classList.add('bg-body-secondary');
+    nomeCampo.title = 'O nome da sua conta';
+    document.querySelector('label[for="nt-contato-nome"]').innerHTML = '<i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(da sua conta)</span>';
+    document.getElementById('nt-contato-zap').value = fmtWhatsapp(user.phone || (salvo && salvo.zap) || '');
+    document.querySelector('label[for="nt-contato-zap"]').innerHTML = '<i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-muted">(da sua conta)</span>';
+    document.getElementById('nt-contato-salvo').classList.add('d-none');
+  }
   // (09/12/2026) conta de setor (perfil Usuário ligada a um local, que não é a conta do próprio posto): o campo vira
   //   "Setor" e já vem com o nome da conta (dá para mudar); o nome pede quem do setor está abrindo
   const contaDeSetor = Roles.ehContaDeSetor(user); // (09/12/2026) a conta de uma pessoa do setor (login próprio) não é setor
@@ -1535,7 +1549,11 @@ Views.newTicket = async function newTicket(el) {
     try {
       const t = await API.post('/tickets', payload);
       gravarUltimoPosto(entityId, locSel.value);
-      guardarContato(contatoNome, contatoZap || '', contatoCargo);
+      guardarContato(contaPessoal ? '' : contatoNome, contaPessoal ? '' : (contatoZap || ''), contatoCargo);
+      // (14/12/2026) conta de uma pessoa: o WhatsApp novo fica salvo na conta (vem preenchido da próxima vez)
+      if (contaPessoal && contatoZap && contatoZap !== String(user.phone || '').replace(/\D/g, '')) {
+        API.patch('/auth/me', { phone: contatoZap }).then((r) => { API.user = Object.assign(API.user || {}, r.user); }).catch(() => {});
+      }
       if (picked.length) {
         const fd = new FormData();
         picked.forEach((f) => fd.append('files', f));

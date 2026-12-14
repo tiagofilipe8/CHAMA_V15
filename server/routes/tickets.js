@@ -11,7 +11,7 @@ const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canAddItems, canWork,
   canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
-  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos,
+  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos, ehContaPessoal,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
 const orcimEstoque = require('../services/orcimEstoque');
@@ -636,7 +636,9 @@ async function criarChamado(req, res) {
     ? [...new Set(req.body.observadores.map(String).filter((x) => /^\d+$/.test(x) && x !== String(user.id)))].slice(0, 20) : [];
   // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
   //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
-  const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null;
+  // (14/12/2026) conta de uma pessoa só (não é a do local nem a do setor): quem pede é a dona da conta, com o nome do cadastro
+  const contatoNome = ehContaPessoal(user) ? (String(user.name || '').trim() || null)
+    : (String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null);
   // (10/12/2026) notebook para colaborador novo: nome completo e WhatsApp com DDD + 9 dígitos (obrigatórios quando vem)
   let novoColab = null;
   if (req.body?.novo_colaborador) {
