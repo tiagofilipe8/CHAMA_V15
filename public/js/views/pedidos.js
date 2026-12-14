@@ -7,6 +7,26 @@
 //   "Atender" em cada item: tem no estoque do local (usa de lá), tem na ORCIM (separa) ou comprar.
 //   Quem abriu o chamado é avisado a cada mudança.
 // ---------------------------------------------------------------
+// (14/12/2026) As etapas de cada item, iguais para a ORCIM (Pedidos) e para quem pediu (Meus pedidos):
+//   Pedido -> Em cotação -> Comprado -> Recebido na ORCIM -> A caminho do local -> Entregue.
+//   Saiu do Estoque da ORCIM: Pedido -> Separado na ORCIM -> A caminho -> Entregue. Do estoque do local: Pedido -> Entregue.
+//   "Em cotação" é quando a TI já tem orçamento (sem preço para quem pediu).
+const EtapasPedido = {
+  passos(m) {
+    if (m.origem_local) return [['solicitado', 'Pedido', 'bi-hourglass-split'], ['entregue', 'Entregue', 'bi-check2-circle']];
+    const meio = m.origem_orcim ? [['chegou', 'Separado na ORCIM', 'bi-bag-check']]
+      : [['cotacao', 'Em cotação', 'bi-cash-coin'], ['comprado', 'Comprado', 'bi-cart-check'], ['chegou', 'Recebido na ORCIM', 'bi-box-arrow-in-down']];
+    return [['solicitado', 'Pedido', 'bi-hourglass-split'], ...meio, ['rota', 'A caminho do local', 'bi-truck'], ['entregue', 'Entregue', 'bi-check2-circle']];
+  },
+  atual(m, passos) {
+    const st = m.status || 'solicitado';
+    const chave = st === 'solicitado' && (m.em_cotacao || (Array.isArray(m.cotacoes) && m.cotacoes.length)) ? 'cotacao' : st;
+    return Math.max(0, passos.findIndex(([k]) => k === chave));
+  },
+  quando(m, k, criado) { return k === 'solicitado' ? criado : (m.etapas || {})[k] || null; },
+};
+window.EtapasPedido = EtapasPedido;
+
 const PedidoUI = (() => {
   // pergunta para onde vai quando é entregue
   function perguntarDestino(item) {
@@ -138,6 +158,13 @@ const PedidoUI = (() => {
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
       <span class="pd-info">${resumo}${bloqueado ? '' : '<button type="button" class="btn btn-sm btn-link pd-editar" title="Editar preço, tipo e previsão" aria-label="Editar preço, tipo e previsão"><i class="bi bi-pencil"></i></button>'}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
+      ${st !== 'cancelado' ? (() => {
+        const ps = EtapasPedido.passos(m); const at = EtapasPedido.atual(m, ps);
+        return `<ol class="pd-tempo" aria-label="Etapas do item" style="--n:${ps.length};--p:${ps.length > 1 ? (at / (ps.length - 1)) * 100 : 0}%">${ps.map(([k, nome], i) => {
+          const q = EtapasPedido.quando(m, k, t.created_at);
+          return `<li class="${i < at || st === 'entregue' ? 'feito' : i === at ? 'agora' : ''}" title="${esc(nome)}${q ? ` · ${esc(fmt.dateTime(q))}` : ''}"><span class="pd-tempo-bola"></span><small>${esc(nome)}</small></li>`;
+        }).join('')}</ol>`;
+      })() : ''}
       ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button>${botao}</span>` : botao}
       ${campos}
     </div>`;
@@ -781,9 +808,10 @@ Views.meusPedidos = async function meusPedidos(el) {
     ['entregue', 'Entregue', 'bi-check2-circle'],
   ];
   const FRASE = {
-    solicitado: 'Pedido recebido pela TI. Aguardando compra.',
+    solicitado: 'Pedido recebido pela TI.',
+    cotacao: 'A TI está cotando o item (procurando o melhor orçamento).',
     comprado: 'Comprado: está a caminho da ORCIM.',
-    chegou: 'Separado na ORCIM: vai na próxima rota para o seu local.',
+    chegou: 'Recebido na ORCIM: vai na próxima rota para o seu local.',
     rota: 'Saiu para entrega no seu local. Confirme quando receber.',
     entregue: 'Entregue.',
     cancelado: 'Este item foi cancelado.',
@@ -824,12 +852,11 @@ Views.meusPedidos = async function meusPedidos(el) {
   // linha do tempo com a data embaixo de cada etapa (a de "Pedido" é quando o chamado foi aberto)
   const linhaTempo = (p, m) => {
     if (m.status === 'cancelado') return `<div class="mp-cancel"><i class="bi bi-x-circle"></i> Cancelado${m.status_at ? ` em ${diaCurto(m.status_at)}` : ''}</div>`;
-    // saiu do Estoque da ORCIM: não teve compra (4 passos, como no rastreio dos Correios)
-    const passos = m.origem_orcim ? ETAPAS.filter(([k]) => k !== 'comprado') : ETAPAS;
-    const atual = Math.max(0, passos.findIndex(([k]) => k === (m.status || 'solicitado')));
-    const etapas = m.etapas || {};
+    // (14/12/2026) as mesmas etapas da tela Pedidos da ORCIM (Em cotação, Comprado, Recebido na ORCIM...)
+    const passos = EtapasPedido.passos(m);
+    const atual = EtapasPedido.atual(m, passos);
     const quando = (k, i) => {
-      const v = k === 'solicitado' ? p.created_at : etapas[k];
+      const v = EtapasPedido.quando(m, k, p.created_at);
       if (v) return `<em title="${esc(fmt.dateTime(v))}">${diaCurto(v)} · ${horaCurta(v)}</em>`;
       if (i < atual) return '<em class="pulou">—</em>';
       if (k === 'entregue' && m.previsao) return `<em class="prev">prev. ${diaCurto(`${String(m.previsao).slice(0, 10)}T12:00:00`)}</em>`;
@@ -903,7 +930,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         <div class="mp-itens">${ms.map((m) => `
           <div class="mp-item">
             <div class="mp-item-tx">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
-              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.para_nome ? ` · para ${esc(m.para_nome)}` : ''}</small>
+              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[(m.status || 'solicitado') === 'solicitado' && m.em_cotacao ? 'cotacao' : m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.para_nome ? ` · para ${esc(m.para_nome)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
               ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>
             ${linhaTempo(p, m)}
