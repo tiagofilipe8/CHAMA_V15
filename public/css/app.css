@@ -5839,21 +5839,24 @@ span.pd-cot-abrir { display: block; }
 /* (14/12/2026) Carrossel de chamados no topo do chamado */
 .td-carrossel { display: flex; align-items: stretch; gap: 4px; margin: -4px 0 12px; }
 .tdc-trilho { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; padding: 2px 2px 6px; flex: 1; min-width: 0; }
-/* (14/12/2026) cartões baixos: o ingresso vermelho e a situação em cima, o título numa linha */
-.tdc-card { flex: 0 0 210px; height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 10px 6px 13px;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: inherit; text-decoration: none; scroll-snap-align: start;
-  box-shadow: inset 4px 0 0 var(--u, var(--u-req)); overflow: hidden; }
-.tdc-card:hover { border-color: #b9c6d2; color: inherit; box-shadow: inset 4px 0 0 var(--u, var(--u-req)), 0 3px 10px rgba(19,37,58,.10); }
-.tdc-card.atual { border-color: var(--primary); box-shadow: inset 4px 0 0 var(--u, var(--u-req)), 0 0 0 2px var(--primary); }
+/* (14/12/2026) carrossel simples: uma linha por chamado, o número no ingresso vermelho e o título; a cor da urgência na
+   borda da esquerda; as setas só aparecem com o mouse em cima. Os detalhes ficam na janelinha. */
+.td-carrossel { margin: -6px 0 8px; }
+.tdc-trilho { gap: 6px; padding: 2px 2px 4px; scrollbar-width: none; }
+.tdc-trilho::-webkit-scrollbar { display: none; }
+.tdc-card { flex: 0 0 auto; max-width: 240px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 10px;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); text-decoration: none;
+  scroll-snap-align: start; box-shadow: inset 3px 0 0 var(--u, var(--u-req)); }
+.tdc-card:hover { color: var(--ink); border-color: var(--primary); }
+.tdc-card.atual { border-color: var(--primary); background: var(--primary-soft); color: var(--ink); }
 .tdc-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.tdc-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tdc-top .ingresso { font-size: .7rem; min-height: 1.35em; flex: none; }
-.tdc-tit { display: block; font-size: .8rem; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tdc-st { margin-left: auto; font-size: .64rem; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tdc-seta { flex: 0 0 26px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--muted); padding: 0; }
-.tdc-seta:hover { color: var(--primary); border-color: var(--primary); }
+.tdc-card .ingresso { font-size: .68rem; min-height: 1.3em; flex: none; }
+.tdc-tit { min-width: 0; font-size: .8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tdc-seta { flex: 0 0 24px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); padding: 0; opacity: 0; transition: opacity .15s; }
+.td-carrossel:hover .tdc-seta, .tdc-seta:focus-visible { opacity: 1; }
+.tdc-seta:hover { color: var(--primary); background: var(--surface-2); }
 .tdc-carregando { font-size: .8rem; color: var(--muted); padding: 6px 2px; }
-@media (max-width: 575px) { .tdc-seta { display: none; } .tdc-card { flex-basis: 170px; height: 54px; } }
+@media (max-width: 575px) { .tdc-seta { display: none; } .tdc-card { max-width: 200px; } }
 /* a janelinha de detalhes do cartão (passando o mouse ou com o foco) */
 .tdc-pop { position: fixed; z-index: 1085; width: 320px; max-width: calc(100vw - 16px); padding: 12px 14px; border-radius: 12px; display: none;
   background: var(--card); color: var(--text); border: 1px solid var(--border); box-shadow: 0 18px 40px -14px rgba(19, 37, 58, .45);
@@ -6037,3 +6040,20 @@ span.pd-cot-abrir { display: block; }
 .orcim-nuvem-traco { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
 @keyframes orcim-pulso { 0%, 100% { opacity: .2; transform: scale(.96); } 50% { opacity: .95; transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .sidebar-logo.orcim::after { animation: none; opacity: .6; } }
+
+/* (14/12/2026) Abrir chamado: nos cartões de categoria aparecem só o ícone e o nome; a explicação e os exemplos abrem
+   numa janelinha ao passar o mouse (ou com o foco do teclado), sem empurrar os outros cartões. No celular (sem mouse)
+   continuam embaixo do nome. */
+.nt-cat-mais { display: flex; flex-direction: column; gap: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .nt-simple { position: relative; }
+  .nt-simple .nt-cat-mais { position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); z-index: 30; gap: 4px; padding: 10px 12px;
+    border-radius: 10px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 16px 34px -14px rgba(19, 37, 58, .5);
+    text-align: left; white-space: normal; opacity: 0; visibility: hidden; transform: translateY(-4px); pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease, visibility .15s; }
+  .nt-simple:hover .nt-cat-mais, .nt-simple:focus-visible .nt-cat-mais { opacity: 1; visibility: visible; transform: none; }
+  .nt-simple:hover, .nt-simple:focus-visible { z-index: 31; } /* o cartão (e a janelinha) por cima dos cartões de baixo */
+  :root .nt-simple .nt-cat-mais .nt-cat-desc { color: var(--text); font-size: .8rem; opacity: 1; }
+  :root .nt-simple .nt-cat-mais .nt-cat-ex { color: var(--muted); font-size: .74rem; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .nt-simple .nt-cat-mais { transition: none; } }

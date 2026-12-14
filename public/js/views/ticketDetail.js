@@ -11,7 +11,7 @@ const fotosDoChamado = (t) => (t.attachments || []).filter(ehFotoDoChamado).map(
   info: `${f.file_size ? `${(f.file_size / 1024 / 1024).toFixed(1)} MB · ` : ''}${f.uploaded_by_name || '—'} · ${fmt.dateTime(f.created_at)}`,
 }));
 
-// (14/12/2026) Carrossel no topo do chamado: cartões baixos dos chamados em aberto (os mesmos da lista de Chamados;
+// (14/12/2026) Carrossel no topo do chamado: uma linha por chamado (o número e o título) dos chamados em aberto (os mesmos da lista de Chamados;
 //   para o usuário, os dele), com o atual em destaque, para ir de um chamado a outro sem voltar à lista. Cada cartão tem o
 //   número no ingresso vermelho; passando o mouse (ou com o foco do teclado), abre uma janelinha com mais detalhes.
 const TdCarrossel = (() => {
@@ -20,8 +20,7 @@ const TdCarrossel = (() => {
   const numDe = (x) => String(x.number || x.id).replace(/^#/, '');
   const card = (x, atual) => `<a class="tdc-card ${TOM[x.priority] || 'u-req'}${String(x.id) === String(atual) ? ' atual' : ''}" href="#/tickets/${x.id}" data-id="${x.id}"
       aria-label="${esc(`Chamado #${numDe(x)}: ${x.title || ''}`)}"${String(x.id) === String(atual) ? ' aria-current="page"' : ''}>
-      <span class="tdc-top">${ingresso(numDe(x))}<span class="tdc-st">${esc(LABELS.status[x.status] || '')}</span></span>
-      <span class="tdc-tit">${esc(x.title || '')}</span>
+      ${ingresso(numDe(x))}<span class="tdc-tit">${esc(x.title || '')}</span>
     </a>`;
   const lista = (atual) => {
     if (!cache) return '<div class="tdc-carregando">Carregando chamados…</div>';

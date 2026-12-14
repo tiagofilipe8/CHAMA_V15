@@ -1266,7 +1266,7 @@ Views.newTicket = async function newTicket(el) {
         const cartao = (c, extra = '') => `<button type="button" class="btn btn-outline-secondary nt-simple ${extra}" data-id="${c.id}" aria-pressed="false">
               <span class="nt-cat-ico">${esc(c.icon || '📌')}</span>
               <span class="nt-cat-tx"><span class="fw-semibold nt-cat-nome">${esc(c.name)}</span>
-                ${c.description ? `<small class="nt-cat-desc">${esc(c.description)}</small>` : ''}${exemplos(c)}</span>
+                ${c.description || c.examples ? `<span class="nt-cat-mais">${c.description ? `<small class="nt-cat-desc">${esc(c.description)}</small>` : ''}${exemplos(c)}</span>` : ''}</span>
             </button>`;
         const problemas = data.categories.filter((c) => !c.is_material && !c.is_manutencao);
         const pedidos = data.categories.filter((c) => c.is_material || c.is_manutencao).sort((a, b) => Number(!!b.is_material) - Number(!!a.is_material));
