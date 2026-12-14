@@ -89,8 +89,12 @@ const canResolve = (u, t) => canStatusAny(u, t) || canWork(u, t);
 const needsApproval = (u) => !isMaster(u) && !has(u, 'ticket.resolve_direct');
 const canApprove = (u, t) => has(u, 'ticket.approve') && (isRequester(u, t) || inScope(u, t));
 const canCancel = (u, t) => has(u, 'ticket.cancel') && (isRequester(u, t) || inScope(u, t));
-const canEditTicket = (u, t) => canTriage(u, t) || canWork(u, t)
-  || (isRequester(u, t) && t.status === 1 && has(u, 'ticket.create'));
+// Editar o chamado pela equipe (triagem e quem atende)
+const canEditTicket = (u, t) => canTriage(u, t) || canWork(u, t);
+// (14/12/2026) "Alterar chamado": quem abriu muda o que ele mesmo informou (título, descrição, data de necessidade,
+//   o contato e os itens que ele pediu) enquanto o chamado está aberto. O que a equipe da ORCIM cuida (técnico, situação,
+//   previsão, prazo, urgência, categoria, local, equipamento, empresa e os itens que ela pediu) ele não muda.
+const canAlterarProprio = (u, t) => isRequester(u, t) && [1, 2, 3, 4].includes(Number(t.status)) && has(u, 'ticket.create');
 const canMessage = (u, t) => canViewTicket(u, t);
 const canInternal = (u) => has(u, 'ticket.internal');
 // (07/12/2026) Adicionar item ao pedido do chamado: a TI que atende (triagem, quem resolve, quem cadastra equipamentos
@@ -105,6 +109,7 @@ function ticketAbilities(u, t) {
     assign: canAssign(u, t),
     take: canTake(u, t) && !t.assigned_user_id,
     edit: canEditTicket(u, t),
+    alterar: canAlterarProprio(u, t),
     status: canStatusAny(u, t) || canWork(u, t),
     resolve: canResolve(u, t),
     needs_approval: needsApproval(u),
@@ -356,6 +361,7 @@ module.exports = {
   canApprove,
   canCancel,
   canEditTicket,
+  canAlterarProprio,
   canMessage,
   canInternal,
   ticketAbilities,

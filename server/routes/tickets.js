@@ -10,7 +10,7 @@ const InvCat = require('../services/invCategorias');
 const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canAddItems, canWork,
-  canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canMessage,
+  canStatusAny, canResolve, needsApproval, canApprove, canCancel, canEditTicket, canAlterarProprio, canMessage,
   canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos, ehContaPessoal,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
@@ -96,6 +96,9 @@ const TICKET_SELECT = `
          COALESCE(t.solicitante_nome, u_req.name) AS requester_name, u_req.email AS requester_email,
          u_asg.name AS assigned_name, u_asg.role AS assigned_role,
          u_req.role AS requester_role, u_req.client_level AS requester_level, (SELECT re.name FROM entities re WHERE re.id = u_req.entity_id) AS requester_entity,
+         u_req.phone AS requester_phone, u_req.conta_setor AS requester_conta_setor, u_req.location_id AS requester_location_id, u_req.name AS requester_conta_nome,
+         (SELECT rl.name FROM locations rl WHERE rl.id = u_req.location_id) AS requester_local,
+         (SELECT su.name FROM setor_pessoas sp JOIN users su ON su.id = sp.setor_user_id WHERE sp.user_id = u_req.id LIMIT 1) AS requester_setor_nome,
          u_mod.name AS moderator_name,
          e.name AS entity_name, e.category_mode,
          c.name AS category_name, chama_category_path(t.category_id) AS category_path,
@@ -157,7 +160,7 @@ function decorate(ticket, user) {
     && ticket.category_mode === 'simple' && ticket.simple_category_name;
   const out = { ...ticket };
   // telefone de quem pediu pelo SGO: dado pessoal, só a equipe de TI vê
-  if (!canInternal(user)) delete out.solicitante_contato;
+  if (!canInternal(user)) { delete out.solicitante_contato; delete out.requester_phone; }
   if (!has(user, 'ticket.rating')) {
     // a nota dada ao usuario e a causa sao informacoes internas da equipe
     delete out.requester_rating;
@@ -172,11 +175,17 @@ function decorate(ticket, user) {
     number: `#${ticket.id}`,
     numero_antigo: ticket.number,
     approval: notify.APPROVAL_LABELS[ticket.approval_status],
+    // (14/12/2026) quem abriu tem conta própria (não é a conta do local nem a do setor): o nome de quem pediu é o da conta
+    requester_pessoal: !!ticket.requester_id && ehContaPessoal(dadosDoSolicitante(ticket)),
     display_category: simpleView
       ? `${ticket.simple_category_icon ? ticket.simple_category_icon + ' ' : ''}${ticket.simple_category_name}`
       : (ticket.category_path || ticket.category_name || null),
   };
 }
+
+// (14/12/2026) quem abriu o chamado, no formato que ehContaPessoal entende
+const dadosDoSolicitante = (t) => ({ role: t.requester_role, conta_setor: t.requester_conta_setor, location_id: t.requester_location_id,
+  location_name: t.requester_local, name: t.requester_conta_nome });
 
 async function addHistory(ticketId, userId, action, oldValue = null, newValue = null) {
   await query(
@@ -1064,7 +1073,7 @@ router.get('/:id', async (req, res) => {
            LEFT JOIN locations l ON l.id = u.location_id LEFT JOIN users ab ON ab.id = w.added_by
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
-                  m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name,
+                  m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name, m.status_by,
                   m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
                   m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome,
                   (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
@@ -1122,14 +1131,21 @@ router.patch('/:id', async (req, res) => {
   const triage = canTriage(user, ticket);
   const isAssignedTech = canWork(user, ticket);
 
-  if (!canEditTicket(user, ticket)) {
-    return res.status(403).json({ error: 'Você não pode editar este chamado (o solicitante só edita enquanto ele está "Novo").' });
+  // (14/12/2026) a equipe edita o chamado; quem abriu só altera o que ele mesmo informou (o resto que vier é ignorado)
+  const equipeEdita = canEditTicket(user, ticket);
+  if (!equipeEdita && !canAlterarProprio(user, ticket)) {
+    return res.status(403).json({ error: 'Você não pode alterar este chamado.' });
+  }
+  if (!equipeEdita) {
+    const DO_SOLICITANTE = ['title', 'description', 'needed_by', 'contato_nome', 'contato_cargo', 'contato_whatsapp', 'novo_colab_nome', 'novo_colab_whatsapp'];
+    req.body = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => DO_SOLICITANTE.includes(k)));
   }
   const support = triage || isAssignedTech; // pode mexer em previsao e prazo (SLA)
 
   const {
     title, description, priority, category_id, simple_category_id, due_at, asset_id,
     impact_id, location_id, needed_by, estimated_at, entity_id,
+    contato_nome, contato_cargo, contato_whatsapp, novo_colab_nome, novo_colab_whatsapp,
   } = req.body || {};
   const fields = [];
   const params = [req.params.id];
@@ -1142,7 +1158,33 @@ router.patch('/:id', async (req, res) => {
   }
   if (description !== undefined && String(description) !== ticket.description) {
     add('description = ?', String(description));
-    changes.push(['description', null, null]);
+    changes.push(['description', ticket.description, String(description)]); // (14/12/2026) o texto de antes e o novo
+  }
+  // (14/12/2026) Editar tudo: quem pediu (nome, cargo e WhatsApp) e o colaborador novo do notebook. Na conta de uma
+  //   pessoa só, o nome é o da conta e não muda aqui.
+  const textoCurto = (v, n) => String(v === null || v === undefined ? '' : v).trim().replace(/\s+/g, ' ').slice(0, n) || null;
+  if (contato_nome !== undefined && !ehContaPessoal(dadosDoSolicitante(ticket))) {
+    const v = textoCurto(contato_nome, 120);
+    if ((v || '') !== (ticket.contato_nome || '')) { add('contato_nome = ?', v); changes.push(['contato_nome', ticket.contato_nome, v]); }
+  }
+  if (contato_cargo !== undefined) {
+    const v = textoCurto(contato_cargo, 80);
+    if ((v || '') !== (ticket.contato_cargo || '')) { add('contato_cargo = ?', v); changes.push(['contato_cargo', ticket.contato_cargo, v]); }
+  }
+  if (contato_whatsapp !== undefined) {
+    const z = zapDigitos(contato_whatsapp);
+    if (z === false) return res.status(422).json({ error: 'WhatsApp de quem pediu: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.' });
+    if ((z || '') !== (ticket.contato_whatsapp || '')) { add('contato_whatsapp = ?', z || null); changes.push(['contato_whatsapp', ticket.contato_whatsapp, z || null]); }
+  }
+  if (novo_colab_nome !== undefined && ticket.novo_colab_nome) {
+    const v = textoCurto(novo_colab_nome, 120);
+    if (!v || v.split(' ').length < 2) return res.status(422).json({ error: 'Escreva o nome completo do colaborador novo (nome e sobrenome).' });
+    if (v !== ticket.novo_colab_nome) { add('novo_colab_nome = ?', v); changes.push(['novo_colab_nome', ticket.novo_colab_nome, v]); }
+  }
+  if (novo_colab_whatsapp !== undefined && ticket.novo_colab_nome) {
+    const z = String(novo_colab_whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{11}$)/, '');
+    if (!/^\d{2}9\d{8}$/.test(z)) return res.status(422).json({ error: 'O WhatsApp do colaborador novo precisa do DDD e dos 9 dígitos do celular, ex.: (31) 98765-4321.' });
+    if (z !== ticket.novo_colab_whatsapp) { add('novo_colab_whatsapp = ?', z); changes.push(['novo_colab_whatsapp', ticket.novo_colab_whatsapp, z]); }
   }
   // categoria e urgência: do perfil de opções da empresa (a nova, se a triagem trocar a empresa agora)
   const perfilAlvo = (category_id !== undefined || simple_category_id !== undefined || impact_id !== undefined)
@@ -1231,6 +1273,8 @@ router.patch('/:id', async (req, res) => {
     if (needed_by && !validDate(needed_by)) return res.status(422).json({ error: 'Data de necessidade inválida.' });
     const old = ticket.needed_by ? new Date(ticket.needed_by).toISOString().slice(0, 10) : null;
     if ((needed_by || null) !== old) {
+      // (14/12/2026) a data de necessidade é de quem abriu: só ele muda
+      if (!isRequester(user, ticket)) return res.status(403).json({ error: 'A data de necessidade só quem abriu o chamado muda.' });
       add('needed_by = ?', needed_by || null);
       changes.push(['needed_by', old, needed_by || null]);
     }
@@ -2124,6 +2168,34 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: nova previsão de entrega`,
       `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: entrega prevista para ${diaIso(novo.previsao) === hojeSP() ? 'hoje' : dataBR(diaIso(novo.previsao))}`, ticket.id, '#/meus-pedidos', 'previsao').catch(() => {});
   }
+  // (14/12/2026) o que mudou no item fora a situação fica no Histórico do chamado (o preço não aparece: é da equipe)
+  {
+    const antes = [];
+    const depois = [];
+    if (b.previsao !== undefined && diaIso(novo.previsao) !== diaIso(atual.previsao)) {
+      antes.push('previsão ' + (atual.previsao ? dataBR(diaIso(atual.previsao)) : 'sem data'));
+      depois.push('previsão ' + (novo.previsao ? dataBR(diaIso(novo.previsao)) : 'sem data'));
+    }
+    if (b.location_id !== undefined && String(atual.location_id || '') !== String(novo.location_id || '')) {
+      const nomeLoc = async (id) => (id ? ((await query('SELECT name FROM locations WHERE id = $1', [id])).rows[0] || {}).name || '—' : 'sem local');
+      antes.push('vai para ' + await nomeLoc(atual.location_id));
+      depois.push('vai para ' + await nomeLoc(novo.location_id));
+    }
+    const DESTINO = { estoque: 'Estoque de T.I.', inventario: 'inventário do local', nenhum: 'só entrega' };
+    if (!mudouSituacao && b.destino !== undefined && (atual.destino || '') !== (novo.destino || '')) {
+      antes.push('destino ' + (DESTINO[atual.destino] || '—'));
+      depois.push('destino ' + (DESTINO[novo.destino] || '—'));
+    }
+    const precoAntes = atual.price === null || atual.price === undefined ? null : Number(atual.price);
+    const precoDepois = novo.price === null || novo.price === undefined ? null : Number(novo.price);
+    if ((b.price !== undefined && precoAntes !== precoDepois)
+      || (b.fornecedor !== undefined && (atual.fornecedor || '') !== (txtCompra(b.fornecedor) || ''))
+      || (b.nota_fiscal !== undefined && (atual.nota_fiscal || '') !== (txtCompra(b.nota_fiscal) || ''))) depois.push('dados da compra atualizados');
+    if (depois.length) {
+      await addHistory(ticket.id, user.id, 'material_campos', atual.quantity + ' ' + (atual.unit || 'un') + ' · ' + atual.name,
+        antes.length ? antes.join(' · ') + ' → ' + depois.join(' · ') : depois.join(' · '));
+    }
+  }
   if (mudouSituacao) {
     const posto = novo.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [novo.location_id])).rows[0]?.name : ticket.location_name;
     const onde = novo.status === 'entregue' && novo.destino === 'estoque' ? ' (Estoque de T.I.)' : '';
@@ -2149,7 +2221,8 @@ router.post('/:id/materials', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
   const user = req.user;
-  if (!canAddItems(user, ticket)) {
+  // (14/12/2026) quem abriu também inclui itens que esqueceu de pedir, enquanto o chamado está aberto
+  if (!canAddItems(user, ticket) && !canAlterarProprio(user, ticket)) {
     return res.status(403).json({ error: [6, 7].includes(Number(ticket.status)) ? 'O chamado já foi fechado ou cancelado.' : 'Só a equipe de TI que atende o chamado adiciona itens.' });
   }
   const pedidos = (Array.isArray(req.body?.itens) ? req.body.itens : [])
@@ -2188,14 +2261,18 @@ router.post('/:id/materials', async (req, res) => {
 // (10/12/2026) Triagem/editar: mudar a quantidade de um item ou tirar o item do pedido. Só enquanto está "Pedido"
 //   (depois de comprado, cada unidade já virou item no inventário: aí muda pela situação). Fica em Alterações, com quem.
 const linhaItem = (m, q) => `${q} ${m.unit || 'un'} · ${m.name}`;
+// (14/12/2026) quem abriu o chamado mexe só nos itens que ele mesmo pediu (os da equipe da ORCIM, não)
+const itemDeQuemAbriu = (m, ticket) => !m.status_by || String(m.status_by) === String(ticket.requester_id);
+const podeMexerNoItem = (user, ticket, m) => podeMexerPedido(user, ticket) || (canAlterarProprio(user, ticket) && itemDeQuemAbriu(m, ticket));
 router.patch('/:id/materials/:mid/quantidade', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
-  if (!podeMexerPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
+  if (!podeMexerPedido(req.user, ticket) && !canAlterarProprio(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
   const q = parseInt(req.body && req.body.quantity, 10);
   if (!(q > 0 && q <= 999)) return res.status(422).json({ error: 'Quantidade inválida (de 1 a 999).' });
   const { rows: [m] } = await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id]);
   if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
+  if (!podeMexerNoItem(req.user, ticket, m)) return res.status(403).json({ error: 'Esse item foi a equipe da ORCIM que pediu: só ela muda.' });
   if (m.status !== 'solicitado') return res.status(422).json({ error: `"${m.name}" já está como ${SITUACAO_MATERIAL[m.status] || m.status}: a quantidade só muda enquanto o item está como Pedido.` });
   if (Number(m.quantity) === q) return res.json({ ok: true, igual: true });
   await query('UPDATE ticket_materials SET quantity = $2 WHERE id = $1', [m.id, q]);
@@ -2207,9 +2284,10 @@ router.patch('/:id/materials/:mid/quantidade', async (req, res) => {
 router.delete('/:id/materials/:mid', async (req, res) => {
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
-  if (!podeMexerPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
+  if (!podeMexerPedido(req.user, ticket) && !canAlterarProprio(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
   const { rows: [m] } = await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id]);
   if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
+  if (!podeMexerNoItem(req.user, ticket, m)) return res.status(403).json({ error: 'Esse item foi a equipe da ORCIM que pediu: só ela tira.' });
   if (m.status !== 'solicitado') return res.status(422).json({ error: `"${m.name}" já está como ${SITUACAO_MATERIAL[m.status] || m.status}: para tirar, cancele o item na situação.` });
   await query('DELETE FROM ticket_materials WHERE id = $1', [m.id]);
   await addHistory(ticket.id, req.user.id, 'material_removed', linhaItem(m, m.quantity), null);

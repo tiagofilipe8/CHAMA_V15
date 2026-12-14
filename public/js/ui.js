@@ -52,6 +52,9 @@ const LABELS = {
     title: 'Título', description: 'Descrição alterada', watcher_added: 'Observador adicionado',
     watcher_removed: 'Observador removido', materials_added: 'Item pedido para o chamado', material_qtd: 'Quantidade de item mudou', material_removed: 'Item tirado do pedido', solution: 'Solução registrada',
     approved: 'Solução aprovada', rejected: 'Solução reprovada', resolution: 'Encerramento',
+    // (14/12/2026) editar tudo e os itens do pedido
+    contato_nome: 'Nome de quem pediu', contato_cargo: 'Cargo de quem pediu', contato_whatsapp: 'WhatsApp de quem pediu',
+    novo_colab_nome: 'Nome do colaborador novo', novo_colab_whatsapp: 'WhatsApp do colaborador novo', material_campos: 'Item do pedido mudou',
   },
   equipmentAction: {
     repaired: 'Reparado / consertado no local',
@@ -289,6 +292,7 @@ function fmtHistValue(action, v) {
   if (v === null || v === undefined || v === '') return '';
   if (action === 'estimated_at' || action === 'due_at') return fmt.dateTime(v);
   if (action === 'needed_by') return fmt.date(String(v).slice(0, 10) + 'T12:00:00');
+  if (/whatsapp$/.test(action)) return fmtWhatsapp(v);
   return String(v);
 }
 

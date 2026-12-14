@@ -5858,3 +5858,108 @@ span.pd-cot-abrir { display: block; }
 .ro-setor-chip small { font-weight: 400; color: var(--muted); }
 .ro-setor-chip button { border: 0; background: transparent; color: var(--muted); padding: 0 3px; line-height: 1; }
 .ro-setor-chip button:hover { color: var(--danger, #d7263d); }
+
+/* ===================== Tela do chamado no layout novo (14/12/2026) =====================
+   Cabeçalho com o ícone, o número, a situação, o título, a empresa e a hora; ações à direita (Editar, a principal e o
+   menu ao lado). Um cartão com as abas Descrição, Conversa, Histórico e Anexos; à direita Solicitante, Atendimento,
+   Atividade recente, Observadores e Detalhes. */
+.tdh { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin: 6px 0 18px; }
+.tdh-voltar { flex: none; width: 36px; height: 36px; margin-top: 4px; border-radius: 10px; display: grid; place-items: center;
+  color: var(--muted); background: var(--card); border: 1px solid var(--border); text-decoration: none; }
+.tdh-voltar:hover { color: var(--primary); border-color: var(--primary); }
+.tdh-ico { flex: none; width: 74px; height: 74px; border-radius: 20px; display: grid; place-items: center; font-size: 34px; color: #fff;
+  background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 10px 24px -12px rgba(14, 124, 102, .7); }
+.tdh-tx { flex: 1 1 320px; min-width: 0; }
+.tdh-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tdh-tags .ingresso { font-size: .95rem; padding: 3px 10px 3px 16px; }
+.tdh-tit { font-size: clamp(1.35rem, 2.3vw, 1.85rem); font-weight: 700; line-height: 1.15; margin: 10px 0 6px; color: var(--ink); overflow-wrap: anywhere; }
+.tdh-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); font-size: .92rem; }
+.tdh-meta span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tdh-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
+.tdh-btn { padding: .55rem 1rem; border-radius: 10px; font-weight: 600; }
+.tdh-acoes .dropdown-toggle-split { padding-left: .7rem; padding-right: .7rem; }
+.tdh-acoes .dropdown-item { display: flex; align-items: center; gap: 8px; padding: .5rem 1rem; }
+@media (max-width: 767.98px) {
+  .tdh-ico { width: 56px; height: 56px; font-size: 26px; border-radius: 16px; }
+  .tdh-acoes { margin-left: 0; width: 100%; }
+}
+/* o cartão das abas */
+.td-main { overflow: hidden; }
+.td-tabs { display: flex; gap: 4px; padding: 0 14px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.td-tabs .td-aba { display: inline-flex; align-items: center; gap: 7px; padding: 14px 12px 12px; font-size: .95rem; white-space: nowrap;
+  border-bottom: 3px solid transparent; }
+.td-tabs .td-aba i { font-size: 1.05rem; }
+.td-tabs .td-aba.on { border-bottom-color: var(--primary); color: var(--ink); }
+.td-main > .td-painel { padding: 18px 20px; }
+.td-main .ticket-desc { font-size: 1rem; line-height: 1.65; color: var(--text); }
+.td-anexos-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.td-main .alt-lista { max-height: 560px; }
+.td-main .alt-item { font-size: .86rem; padding: 8px 2px; }
+.td-main .alt-item small { font-size: .74rem; }
+.alt-antes summary { display: inline; cursor: pointer; color: var(--primary); font-size: .8rem; margin-left: 6px; }
+.alt-antes div { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); white-space: normal; }
+.alt-antes div span { display: block; font-size: .68rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+/* Solicitante */
+.td-solic-topo { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.td-avatar { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem;
+  color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary-soft); }
+.td-solic-tx { flex: 1 1 150px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.td-solic-tx b { font-size: 1.02rem; color: var(--ink); overflow-wrap: anywhere; }
+.td-solic-tx small { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.td-solic-tx small i { margin-right: 4px; }
+.td-solic-zap { flex: none; }
+/* Atividade recente */
+.td-ativ-lista { list-style: none; margin: 0; padding: 14px 16px 4px; }
+.td-ativ-lista li { position: relative; padding: 0 0 14px 24px; font-size: .86rem; color: var(--text); }
+.td-ativ-lista li::before { content: ''; position: absolute; left: 5px; top: 14px; bottom: -2px; width: 2px; background: var(--border); }
+.td-ativ-lista li:last-child::before { display: none; }
+.td-ativ-ponto { position: absolute; left: 0; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft); }
+.td-ativ-lista small { display: block; color: var(--muted); font-size: .74rem; }
+.td-ativ-lista .tag-onde { display: none; }
+/* janela Editar: os grupos */
+.e-sec { margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--border); font-size: .78rem; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .04em; }
+.e-sec i { margin-right: 4px; }
+/* (14/12/2026) aba Detalhes: a descrição, os anexos e a conversa, cada um numa caixa com o seu cabeçalho.
+   Hierarquia: abas (nível 1) > cabeçalho da caixa, com ícone, título e contador (nível 2) > o conteúdo (nível 3). */
+.td-main > .td-painel[data-painel="detalhes"] { padding: 16px 18px 0; }
+.td-main > #td-conversa { padding-bottom: 18px; }
+.td-bloco { border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 0 16px 16px; min-width: 0; }
+.td-bloco > .td-sec, .td-bloco > .td-anexos-barra { margin: 0 -16px 14px; padding: 11px 16px; background: var(--surface-2);
+  border-bottom: 1px solid var(--border); border-radius: 14px 14px 0 0; }
+.td-sec { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 1rem; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.td-sec > i { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 1rem;
+  color: var(--primary); background: var(--primary-soft); }
+.td-sec b { font-size: .75rem; font-weight: 700; color: var(--muted); background: var(--surface-3); border-radius: 999px; padding: 1px 8px; }
+.td-sec .td-sec-nota { font-size: .82rem; font-weight: 400; color: var(--muted); }
+.td-sec .tl-novo { font-size: .75rem; }
+.td-anexos-barra .td-sec { margin: 0; padding: 0; background: none; border: 0; }
+.td-anexos-barra { margin-bottom: 10px; }
+.td-desc-bloco .ticket-desc { font-size: 1rem; line-height: 1.65; }
+/* a caixa "+ Adicionar requisição de item", do lado da descrição */
+.td-desc-linha { display: flex; gap: 14px; align-items: stretch; }
+.td-desc-bloco { flex: 1 1 auto; }
+.td-add-req { flex: 0 0 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 12px;
+  border: 2px dashed var(--primary); border-radius: 14px; background: var(--primary-soft); color: var(--primary); font-weight: 700;
+  font-size: .95rem; line-height: 1.25; text-align: center; cursor: pointer; transition: background .15s, color .15s; }
+.td-add-mais { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; font-size: 1.6rem;
+  background: var(--card); border: 1px solid var(--primary); }
+.td-add-req:hover { background: var(--primary); color: #fff; }
+.td-add-req:hover .td-add-mais { background: rgba(255, 255, 255, .18); border-color: #fff; }
+.td-add-req:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 575.98px) {
+  .td-desc-linha { flex-direction: column; }
+  .td-add-req { flex: none; flex-direction: row; justify-content: flex-start; padding: 12px 14px; }
+  .td-add-mais { width: 40px; height: 40px; font-size: 1.3rem; }
+}
+@media (prefers-reduced-motion: reduce) { .td-add-req { transition: none; } }
+/* (14/12/2026) Fechar / Resolver chamado bem à vista: maior no alto e também no começo da coluna da direita */
+.tdh-acoes .btn-success.tdh-btn { padding: .7rem 1.35rem; font-size: 1.05rem; font-weight: 700; box-shadow: 0 8px 20px -10px rgba(14, 124, 102, .9); }
+.tdh-acoes .btn-success.dropdown-toggle-split { padding-left: .8rem; padding-right: .8rem; }
+.td-fechar-lado { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 1rem; padding: .85rem 1rem;
+  font-size: 1.1rem; font-weight: 700; border-radius: 12px; box-shadow: 0 10px 24px -12px rgba(14, 124, 102, .9); }
+.td-fechar-lado i { font-size: 1.25rem; }
+/* (14/12/2026) Anexos sem nenhum arquivo: só o cabeçalho, sem a faixa vazia embaixo */
+.td-bloco:has(> #td-att-list:empty):not(:has(> .td-galeria)) { padding-bottom: 0; }
+.td-bloco:has(> #td-att-list:empty):not(:has(> .td-galeria)) > .td-anexos-barra { margin-bottom: 0; border-bottom: 0; border-radius: 14px; }

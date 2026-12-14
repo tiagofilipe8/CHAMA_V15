@@ -96,6 +96,8 @@ Views.ticketDetail = function ticketDetail(id) {
     const canClientApprove = t.approval_status === 'pending' && !!can.approve;
     const support = !!can.estimate; // pode alterar previsao/prazo
     const canEdit = !!can.edit;
+    // (14/12/2026) quem abriu, sem ser da equipe que atende: "Alterar chamado" (só o que ele mesmo informou)
+    const soProprio = !canEdit && !!can.alterar;
     // Chamado do WhatsApp ainda na empresa padrao: o tecnico que vai resolver
     // tambem precisa atribuir empresa (obrigatorio antes de resolver).
     const empresaWaPadrao = !!t.via_whatsapp
@@ -105,38 +107,47 @@ Views.ticketDetail = function ticketDetail(id) {
     // ---------------- Barra de acoes ----------------
     // Só as ações principais. Empresa, técnico, situação e moderador ficam no card "Responsáveis",
     // cada um com a sua ação ao lado (Trocar, Assumir, Alterar).
-    const actions = [];
+    // (14/12/2026) no alto, à direita: Editar, a ação principal (Resolver, Fechar, Resolvi...) e as outras no menu ao lado dela
     // quem pode fechar direto (o solicitante ainda reabre em até 3 dias) vê "Fechar chamado"
     const fechaDireto = !can.needs_approval;
     // quem abriu o chamado usa só o "Resolvi / não preciso mais" (sem o "Fechar chamado" ao lado, que seria repetido)
     const mostraEncerrarUsuario = isRequester && can.cancel && [1, 2, 3, 4].includes(t.status);
+    let principal = '';
     if (can.resolve && !mostraEncerrarUsuario && (![5, 6, 7].includes(t.status) || (t.status === 5 && t.awaiting_evaluation))) {
-      actions.push(t.awaiting_evaluation
-        ? '<button class="btn btn-success btn-sm" id="act-resolve"><i class="bi bi-clipboard-check"></i> Avaliar e fechar</button>'
-        : `<button class="btn btn-success btn-sm" id="act-resolve"><i class="bi bi-check2-circle"></i> ${fechaDireto ? 'Fechar chamado' : 'Resolver chamado'}</button>`);
-    }
-    if (can.status && [1, 2, 3].includes(t.status)) {
-      actions.push('<button class="btn btn-outline-warning btn-sm" id="act-pause"><i class="bi bi-pause-circle"></i> Pausar</button>');
+      principal = t.awaiting_evaluation
+        ? '<button type="button" class="btn btn-success tdh-btn" id="act-resolve"><i class="bi bi-clipboard-check"></i> Avaliar e fechar</button>'
+        : `<button type="button" class="btn btn-success tdh-btn" id="act-resolve"><i class="bi bi-check2-circle"></i> ${fechaDireto ? 'Fechar chamado' : 'Resolver chamado'}</button>`;
     }
     // quem abriu: "Resolvi / não preciso mais" (com motivo)
     if (mostraEncerrarUsuario) {
-      actions.push('<button class="btn btn-outline-success btn-sm" id="act-encerrar-usuario"><i class="bi bi-check2-square"></i> Resolvi / não preciso mais</button>');
+      principal = '<button type="button" class="btn btn-success tdh-btn" id="act-encerrar-usuario"><i class="bi bi-check2-square"></i> Resolvi / não preciso mais</button>';
     }
-    if (canEdit) {
-      actions.push(`<button class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modal-edit"><i class="bi bi-pencil"></i> ${triage ? 'Triagem / editar' : 'Editar'}</button>`);
+    const extras = [];
+    if (can.status && [1, 2, 3].includes(t.status)) {
+      extras.push('<button type="button" class="dropdown-item" id="act-pause"><i class="bi bi-pause-circle text-warning"></i> Pausar</button>');
+    }
+    if (can.status) {
+      extras.push('<button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-status"><i class="bi bi-arrow-repeat"></i> Mudar a situação</button>');
     }
     if (can.cancel && !can.status && !isRequester && [1, 2, 3, 4].includes(t.status)) {
-      actions.push(`<button class="btn btn-outline-danger btn-sm" id="act-cancel"><i class="bi bi-slash-circle"></i> Cancelar chamado</button>`);
+      extras.push('<button type="button" class="dropdown-item text-danger" id="act-cancel"><i class="bi bi-slash-circle"></i> Cancelar chamado</button>');
     }
     const prazoReabrirAcabou = t.reopen_until && new Date(t.reopen_until) < new Date();
     if (can.cancel && !can.status && [5, 6].includes(t.status) && !prazoReabrirAcabou && !t.closed_by_requester) {
-      actions.push(`<button class="btn btn-outline-primary btn-sm" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> Não resolveu? Reabrir</button>`);
+      if (principal) extras.push('<button type="button" class="dropdown-item" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> Não resolveu? Reabrir</button>');
+      else principal = '<button type="button" class="btn btn-outline-primary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> Não resolveu? Reabrir</button>';
     }
     if (isManager) {
-      actions.push(`<button class="btn btn-outline-warning btn-sm" id="act-note-focus"><i class="bi bi-chat-square-quote"></i> Instrução</button>`);
+      extras.push('<button type="button" class="dropdown-item" id="act-note-focus"><i class="bi bi-chat-square-quote"></i> Instrução para a equipe</button>');
     }
-    const actionBar = actions.length
-      ? `<div class="d-flex flex-wrap gap-2 mb-3">${actions.join('')}</div>` : '';
+    const editarBtn = canEdit
+      ? `<button type="button" class="btn btn-outline-secondary tdh-btn" data-bs-toggle="modal" data-bs-target="#modal-edit"><i class="bi bi-pencil"></i> ${triage ? 'Triagem / editar' : 'Editar'}</button>`
+      : soProprio ? '<button type="button" class="btn btn-outline-secondary tdh-btn" data-bs-toggle="modal" data-bs-target="#modal-edit"><i class="bi bi-pencil-square"></i> Alterar chamado</button>' : '';
+    const menuExtras = `<ul class="dropdown-menu dropdown-menu-end">${extras.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+    const actionBar = principal || editarBtn || extras.length ? `<div class="tdh-acoes">${editarBtn}${
+      principal && extras.length ? `<div class="btn-group">${principal}<button type="button" class="btn ${/btn-success/.test(principal) ? 'btn-success' : 'btn-outline-primary'} dropdown-toggle dropdown-toggle-split tdh-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais ações"></button>${menuExtras}</div>`
+        : principal || (extras.length ? `<div class="dropdown"><button type="button" class="btn btn-outline-secondary dropdown-toggle tdh-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-three-dots"></i> Ações</button>${menuExtras}</div>` : '')
+    }</div>` : '';
 
     // ---------------- Responsáveis (empresa, técnico, situação, moderador) ----------------
     const comigo = String(t.assigned_user_id || '') === String(user.id) && ![5, 6, 7].includes(t.status);
@@ -197,14 +208,21 @@ Views.ticketDetail = function ticketDetail(id) {
     // Quem pediu (03/12/2026): o nome e o WhatsApp com DDD que a pessoa deixou ao abrir (opcionais; a conta do local
     //   é usada por várias pessoas). A equipe da ORCIM chama no WhatsApp com um clique, já com a mensagem do chamado.
     //   Pedido do SGO: usa o telefone que veio pela API, se for um número com DDD.
-    const zapNum = t.contato_whatsapp || (t.origem ? zapDigitos(t.solicitante_contato) || '' : '');
+    // (14/12/2026) sem WhatsApp no chamado, a equipe vê o telefone da conta de quem abriu (só a equipe recebe esse dado)
+    const zapNum = t.contato_whatsapp || (t.origem ? zapDigitos(t.solicitante_contato) || '' : '')
+      || (t.requester_phone ? zapDigitos(t.requester_phone) || '' : '');
     const equipeOrcim = ['admin', 'moderator', 'technician'].includes(user.role);
-    const quemPediu = t.contato_nome || (t.origem ? t.solicitante_nome : '') || '';
+    // (14/12/2026) quem pediu: na conta de uma pessoa, ela mesma (o nome da conta); na conta do local ou do setor, o nome
+    //   que a pessoa escreveu ao abrir; pelo SGO, o nome que veio do SGO
+    const contaCompartilhada = !t.origem && !!t.requester_id && !t.requester_pessoal;
+    const quemPediu = t.origem ? (t.contato_nome || t.solicitante_nome || '')
+      : t.requester_pessoal ? (t.requester_conta_nome || t.contato_nome || t.requester_name || '') : (t.contato_nome || '');
     const zapTexto = `Olá${quemPediu ? `, ${quemPediu.split(/\s+/)[0]}` : ''}! Aqui é ${user.name || 'a equipe'}, da TI, sobre o chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? ` (${t.location_name})` : ''}: ${t.title || ''}`;
-    const contatoItem = quemPediu || zapNum || t.contato_cargo ? respItem('bi-person-lines-fill', 'Quem pediu',
-      `${quemPediu ? esc(quemPediu) : '<span class="text-muted">nome não informado</span>'}${t.contato_cargo ? ` <span class="td-cargo">· ${esc(t.contato_cargo)}</span>` : ''}${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}`,
-      zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
-        title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '') : '';
+    const zapBtn = zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
+        title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '';
+    // o setor: a própria conta do setor, ou o setor em que a pessoa está cadastrada
+    const setorNome = t.requester_conta_setor ? t.requester_conta_nome : (t.requester_setor_nome || '');
+    const iniciais = (quemPediu || t.requester_name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
     // (10/12/2026) notebook para colaborador novo: o nome e o WhatsApp dele; a ORCIM chama com um clique
     const colabTexto = t.novo_colab_nome ? `Olá, ${t.novo_colab_nome.split(/\s+/)[0]}! Aqui é ${user.name || 'a equipe'}, da TI da ORCIM, sobre o seu notebook (chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? `, ${t.location_name}` : ''}).` : '';
     const colabItem = t.novo_colab_nome ? respItem('bi-person-plus', 'Colaborador novo',
@@ -237,22 +255,46 @@ Views.ticketDetail = function ticketDetail(id) {
             <button type="button" class="btn btn-sm btn-link" id="td-obs-cancel">Cancelar</button></div>
         </div>` : ''}
       </div>`;
-    const respCard = `
-      <div class="card panel-card mb-3 resp-card">
-        <div class="card-header"><i class="bi bi-people me-1"></i> Responsáveis</div>
+    // (14/12/2026) Solicitante: quem pediu (com o WhatsApp), a empresa, o setor e o local
+    const solicCard = `
+      <div class="card panel-card mb-3 resp-card td-solic">
+        <div class="card-header"><i class="bi bi-person-vcard me-1"></i> Solicitante</div>
+        <div class="td-solic-topo">
+          <span class="td-avatar" aria-hidden="true">${esc(iniciais)}</span>
+          <div class="td-solic-tx">
+            <b>${quemPediu ? esc(quemPediu) : '<span class="text-muted fw-normal">nome não informado</span>'}${!contaCompartilhada && !t.origem ? tagOnde({ role: t.requester_role, level: t.requester_level, entity: t.requester_entity }) : ''}</b>
+            ${contaCompartilhada ? `<small><i class="bi bi-people"></i> pela conta ${t.requester_conta_setor ? 'do setor' : 'do local'} ${esc(t.requester_conta_nome || t.requester_name || '')}</small>` : ''}
+            ${t.origem ? `<small><i class="bi bi-plug"></i> pelo ${esc(t.requester_conta_nome || 'SGO')}</small>` : ''}
+            ${t.contato_cargo ? `<small><i class="bi bi-briefcase"></i> ${esc(t.contato_cargo)}</small>` : ''}
+            ${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}
+            ${t.requester_email && !contaCompartilhada ? `<small><i class="bi bi-envelope"></i> ${esc(t.requester_email)}</small>` : ''}
+            ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}
+          </div>
+          ${zapBtn ? `<div class="td-solic-zap">${zapBtn}</div>` : ''}
+        </div>
         <div class="resp-lista">
-          ${contatoItem}
-          ${colabItem}
           ${respItem('bi-building', 'Empresa',
             empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold"><i class="bi bi-exclamation-triangle"></i> Não atribuída</span>' : esc(t.entity_name || '—'),
             podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'}" data-bs-toggle="modal" data-bs-target="#modal-entity" title="Atribuir este chamado a uma empresa${empresaWaPadrao ? ' (obrigatório antes de resolver)' : ''}"><i class="bi bi-building-add"></i> ${empresaWaPadrao ? 'Atribuir' : 'Trocar'}</button>` : '',
-            empresaWaPadrao ? 'resp-alerta' : 'multi-empresa')}
+            empresaWaPadrao ? 'resp-alerta' : '')}
+          ${setorNome ? respItem('bi-diagram-3', 'Setor', esc(setorNome)) : ''}
+          ${respItem('bi-geo-alt', 'Local', t.location_name ? `${esc(t.location_name)}${t.location_code ? ` <small>${esc(t.location_code)}</small>` : ''}` : '<span class="text-muted">—</span>')}
+          ${colabItem}
+        </div>
+      </div>`;
+    const respCard = `
+      <div class="card panel-card mb-3 resp-card">
+        <div class="card-header"><i class="bi bi-activity me-1"></i> Atendimento</div>
+        <div class="resp-lista">
+          ${respItem('bi-flag', 'Situação', badgeStatus(t.status),
+            can.status ? '<button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-status"><i class="bi bi-arrow-repeat"></i> Alterar</button>' : '')}
           ${respItem('bi-person-badge', 'Técnico',
             t.assigned_name ? `${esc(t.assigned_name)}${tagOnde({ role: t.assigned_role })}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>',
             tecAcoes.join(''), t.assigned_name ? (tecnicoNovo ? 'atencao pisca-3' : '') : `resp-alerta ${tecPiscando ? 'pisca-atencao' : ''}`)}
-          ${respItem('bi-flag', 'Situação', badgeStatus(t.status),
-            can.status ? '<button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal-status"><i class="bi bi-arrow-repeat"></i> Alterar</button>' : '')}
           ${respItem('bi-shield-check', 'Moderador', t.moderator_name ? esc(t.moderator_name) : '<span class="text-muted">—</span>')}
+          ${respItem('bi-lightning-charge', 'Urgência', badgeImpact(t))}
+          ${respItem('bi-calendar-check', 'Previsão', t.estimated_at ? `<b>${fmt.dateTime(t.estimated_at)}</b>` : '<span class="text-muted">ainda não definida</span>')}
+          ${respItem('bi-calendar-event', 'Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>')}
         </div>
       </div>`;
 
@@ -353,7 +395,13 @@ Views.ticketDetail = function ticketDetail(id) {
       </li>`;
     }).join('');
     const nAntigas = Math.max(0, msgsConversa.length - VISIVEIS);
-    const linhaHist = (h) => `<b>${esc(LABELS.history[h.action] || h.action)}</b>${
+    // (14/12/2026) descrição: o texto de antes e o novo (abre num clique); item do pedido: o item e o que mudou nele
+    const linhaHist = (h) => (h.action === 'description' && (h.old_value || h.new_value)
+      ? `<b>${esc(LABELS.history.description)}</b><details class="alt-antes"><summary>ver antes e depois</summary>
+          <div><span>Antes</span>${esc(h.old_value || '—').replace(/\n/g, '<br>')}</div><div><span>Depois</span>${esc(h.new_value || '—').replace(/\n/g, '<br>')}</div></details>`
+      : h.action === 'material_campos' ? `<b>${esc(LABELS.history.material_campos)}</b>: ${esc(h.old_value || '')} — ${esc(h.new_value || '')}`
+        : linhaHistPadrao(h));
+    const linhaHistPadrao = (h) => `<b>${esc(LABELS.history[h.action] || h.action)}</b>${
       h.action === 'description' || h.action === 'solution' ? ''
         : ['integracao', 'avaliacao_sgo', 'reaberto_sgo'].includes(h.action) ? (h.new_value ? `: ${esc(h.new_value)}` : '')
         : (h.old_value || h.new_value) ? `: ${h.old_value ? `<span class="text-muted text-decoration-line-through">${esc(fmtHistValue(h.action, h.old_value))}</span> → ` : ''}${esc(fmtHistValue(h.action, h.new_value) || '—')}` : ''}`;
@@ -367,69 +415,89 @@ Views.ticketDetail = function ticketDetail(id) {
     const listaAlt = alteracoes.map((x) => `<li class="alt-item ${x.nova ? 'tl-nova' : ''}"><span class="alt-tx">${x.html}</span>
         <small>${esc(x.quem || 'Sistema')}${x.tag} · ${fmt.dateTime(x.quando)}${x.nova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</small></li>`).join('')
       || '<li class="alt-item text-muted">Nenhuma alteração ainda.</li>';
-    let abaInicial = 'conversa';
-    try { abaInicial = sessionStorage.getItem('td_aba') === 'alteracoes' ? 'alteracoes' : 'conversa'; } catch { /* padrão */ }
+    // (14/12/2026) abas do chamado: Detalhes (a descrição, os anexos e a conversa juntos) e Histórico (a escolhida fica
+    //   lembrada nesta aba do navegador); com alteração nova, abre no Histórico
+    const ABAS = ['detalhes', 'alteracoes'];
+    const convNova = msgsConversa.some((m) => depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id));
+    let abaInicial = 'detalhes';
+    try { const s = sessionStorage.getItem('td_aba'); if (ABAS.includes(s)) abaInicial = s; } catch { /* padrão */ }
+    if (convNova) abaInicial = 'detalhes'; else if (altNova) abaInicial = 'alteracoes';
+    const naDetalhes = abaInicial === 'detalhes' ? '' : 'd-none';
+    const nAnexos = (t.attachments || []).length;
+    // "Hoje, 14:32", "Ontem, 09:10" ou "12/12/2026, 08:00"
+    const diaSP = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const fmtQuando = (d) => {
+      if (!d) return '';
+      const dia = diaSP(d);
+      const hora = new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+      return `${dia === diaSP(Date.now()) ? 'Hoje' : dia === diaSP(Date.now() - 864e5) ? 'Ontem' : dia}, ${hora}`;
+    };
+    const icoChamado = (t.materials || []).length ? 'bi-box-seam' : (t.manutencoes || []).length || t.manut_pendente ? 'bi-tools' : 'bi-headset';
+    // Atividade recente: as últimas mudanças (o resto em Histórico)
+    const recentes = alteracoes.slice(0, 4);
+    const atividadeCard = recentes.length ? `
+      <div class="card panel-card mb-3 td-ativ">
+        <div class="card-header d-flex align-items-center gap-2"><span class="flex-grow-1"><i class="bi bi-clock-history me-1"></i> Atividade recente</span>
+          <button type="button" class="btn btn-link btn-sm p-0 td-ver-hist">Ver tudo <i class="bi bi-arrow-right"></i></button></div>
+        <ul class="td-ativ-lista">${recentes.map((x) => `<li><span class="td-ativ-ponto" aria-hidden="true"></span>
+          <small>${esc(fmtQuando(x.quando))}</small><div>${x.html.replace(/<details[\s\S]*<\/details>/, '')}</div><small>${esc(x.quem || 'Sistema')}</small></li>`).join('')}</ul>
+      </div>` : '';
 
     el.innerHTML = `
       <div class="td-carrossel" id="td-carrossel" aria-label="Outros chamados">${TdCarrossel.html(t.id)}</div>
-      <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
-        <div>
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <h4 class="mb-0">${ingresso(t.number, 'grande')}</h4>
+      <div class="tdh">
+        <a class="tdh-voltar" href="#/tickets" title="Voltar para os chamados" aria-label="Voltar para os chamados"><i class="bi bi-arrow-left"></i></a>
+        <div class="tdh-ico" aria-hidden="true"><i class="bi ${icoChamado}"></i></div>
+        <div class="tdh-tx">
+          <div class="tdh-tags">
+            ${ingresso(t.number)}
             ${badgeStatus(t.status)}
             ${t.origem ? seloSgo(t) : ''}
             ${badgeImpact(t)}
             ${t.approval_status !== 'none' ? `<span class="badge bd-approval-${t.approval_status}">${LABELS.approval[t.approval_status]}</span>` : ''}
           </div>
-          <h5 class="mt-1 mb-0">${esc(t.title)}</h5>
-          <small class="text-muted"><span class="multi-empresa">${esc(t.entity_name || '')} · </span>${t.location_name ? esc(t.location_name) + ' · ' : ''}${esc(t.display_category || '')}</small>
-          ${empresaWaPadrao ? `<div class="mt-1"><span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Empresa não atribuída — obrigatório antes de resolver</span></div>` : ''}
+          <h1 class="tdh-tit">${esc(t.title)}</h1>
+          <div class="tdh-meta">
+            <span><i class="bi bi-building"></i>${esc(t.entity_name || '—')}</span>
+            ${t.location_name ? `<span><i class="bi bi-geo-alt"></i>${esc(t.location_name)}</span>` : ''}
+            ${t.display_category ? `<span><i class="bi bi-tag"></i>${esc(t.display_category)}</span>` : ''}
+            <span title="Aberto em ${esc(fmt.dateTime(t.created_at))}"><i class="bi bi-clock"></i>${esc(fmtQuando(t.created_at))}</span>
+          </div>
+          ${empresaWaPadrao ? `<div class="mt-2"><span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Empresa não atribuída — obrigatório antes de resolver</span></div>` : ''}
         </div>
-        <div class="d-flex gap-2">
-          <a class="btn btn-sm btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left"></i> Voltar</a>
-        </div>
+        ${actionBar}
       </div>
 
-      ${actionBar}
       ${avisosHtml}
       ${approvalBox}
 
       <div class="row g-3">
         <div class="col-lg-8">
-          <div class="card panel-card mb-3">
-            <div class="card-header"><i class="bi bi-card-text me-1"></i> Descrição</div>
-            <div class="card-body">
-              <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
+          <div class="card panel-card mb-3 td-main">
+            <div class="td-tabs td-abas" role="tablist" aria-label="Partes do chamado">
+              <button type="button" class="td-aba ${abaInicial === 'detalhes' ? 'on' : ''}" data-aba="detalhes" role="tab"><i class="bi bi-file-earmark-text"></i> Detalhes${convNova ? '<span class="td-aba-ponto" title="Tem mensagem nova"></span>' : ''}</button>
+              <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="Tudo o que mudou no chamado: situação, campos, técnico, itens, com quem fez"><i class="bi bi-clock-history"></i> Histórico <b>${alteracoes.length}</b>${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
             </div>
-          </div>
-          ${antesCard}
-          ${contatoApi}
-          ${(t.manutencoes || []).length ? `
-          <div class="card panel-card mb-3 td-manut ${manutNovo ? 'atencao pisca-3' : ''}">
-            <div class="card-header d-flex align-items-center flex-wrap gap-2"><span><i class="bi bi-tools me-1"></i> Manutenção do item${manutNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
-              ${Roles.can(user, 'inventory.manage') && Roles.isStaff(user) ? '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/manutencao"><i class="bi bi-arrow-repeat"></i> Mudar a etapa</a>' : '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/meus-pedidos?aba=manutencao"><i class="bi bi-bag-check"></i> Meus pedidos</a>'}</div>
-            <div class="mp-itens">${t.manutencoes.map((m) => ManutUI.item(m, { problema: false })).join('')}</div>
-          </div>` : ''}
-          ${(t.materials || []).length ? `
-          <div class="card panel-card mb-3 ${pedidoNovo ? 'atencao pisca-3' : ''}">
-            <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
-              ${can.add_items && !t.exemplo ? '<button type="button" class="btn btn-sm btn-outline-primary py-0 td-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>' : ''}</div>
-            <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'inventory.secrets'), locais: [] })).join('')}</div>
-          </div>` : can.add_items ? `
-          <div class="td-item-dica mb-3">
-            <i class="bi bi-box-seam"></i>
-            <span>Precisa de uma peça ou item para resolver? Peça aqui: entra no pedido deste chamado e o solicitante acompanha em Meus pedidos.</span>
-            <button type="button" class="btn btn-sm btn-outline-primary td-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>
-          </div>` : ''}
-
-          <div class="card panel-card mb-3">
-            <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
-              <span class="text-nowrap"><i class="bi bi-paperclip me-1"></i> Anexos <span class="badge text-bg-secondary">${(t.attachments||[]).length}</span></span>
-              <span class="d-flex gap-2">
-                <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-att"><i class="bi bi-paperclip me-1"></i>Anexar arquivo</button>
-                <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-photo"><i class="bi bi-camera me-1"></i>Tirar foto</button>
-              </span>
+            <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
+              <div class="td-desc-linha">
+                <div class="td-bloco td-desc-bloco">
+                  <div class="td-sec"><i class="bi bi-file-earmark-text"></i> Descrição</div>
+                  <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
+                  ${antesCard || contatoApi ? `<div class="mt-3">${antesCard}${contatoApi}</div>` : ''}
+                </div>
+                ${(can.add_items || soProprio) && !t.exemplo ? `<button type="button" class="td-add-req td-add-item" title="Pedir uma peça, material ou equipamento neste chamado: entra no pedido e ${isRequester ? 'você acompanha' : 'quem abriu acompanha'} em Meus pedidos">
+                  <span class="td-add-mais" aria-hidden="true"><i class="bi bi-plus-lg"></i></span><span>Adicionar requisição de item</span></button>` : ''}
+              </div>
             </div>
+            <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
+              <div class="td-bloco">
+              <div class="td-anexos-barra">
+                <div class="td-sec mb-0"><i class="bi bi-paperclip"></i> Anexos <b>${nAnexos}</b>${nAnexos ? '' : '<span class="td-sec-nota">nenhum ainda</span>'}</div>
+                <span class="d-flex gap-2">
+                  <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-att"><i class="bi bi-paperclip me-1"></i>Anexar arquivo</button>
+                  <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-photo"><i class="bi bi-camera me-1"></i>Tirar foto</button>
+                </span>
+              </div>
             ${fotosDoChamado(t).length ? `<div class="td-galeria" id="td-galeria">${Galeria.miniaturas(fotosDoChamado(t), { rotulo: 'Fotos do chamado' })}</div>` : ''}
             <div class="list-group list-group-flush" id="td-att-list">${(t.attachments||[]).filter(f => !ehFotoDoChamado(f)).map(f => {
               const isImg = /^image\//.test(f.mime_type || '');
@@ -444,17 +512,15 @@ Views.ticketDetail = function ticketDetail(id) {
                 <a href="${url}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i></a>
                 <button class="btn btn-sm btn-outline-danger td-del-att" data-att="${f.id}" title="Remover"><i class="bi bi-trash"></i></button>
               </div>`;
-            }).join('') || ((t.attachments||[]).length ? '' : '<div class="p-3 text-muted small">Nenhum anexo</div>')}</div>
+            }).join('')}</div>
             <input type="file" id="td-att-input" multiple hidden accept="${ANEXO_ACCEPT}">
             <input type="file" id="td-photo-input" accept="image/*" capture="environment" hidden>
+              </div>
           </div>
 
-          <div class="card panel-card conversa-card">
-            <div class="card-header td-abas-cab"><div class="td-abas" role="tablist" aria-label="Conversa e alterações do chamado">
-              <button type="button" class="td-aba ${abaInicial === 'conversa' ? 'on' : ''}" data-aba="conversa" role="tab"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b></button>
-              <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="O que mudou no chamado: situação, campos, técnico, itens"><i class="bi bi-clock-history"></i> Alterações <b>${alteracoes.length}</b>${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
-            </div></div>
-            <div class="card-body td-painel ${abaInicial === 'conversa' ? '' : 'd-none'}" data-painel="conversa">
+            <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes" id="td-conversa">
+              <div class="td-bloco">
+              <div class="td-sec"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b>${convNova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</div>
               ${nAntigas ? `<button type="button" class="btn btn-link btn-sm p-0 mb-2 td-ver-antigas"><i class="bi bi-chevron-up"></i> Mostrar ${nAntigas} ${nAntigas === 1 ? 'mensagem anterior' : 'mensagens anteriores'}</button>` : ''}
               ${msgsConversa.length ? `<ul class="timeline mb-0">${timeline}</ul>` : '<div class="text-muted small">Nenhuma mensagem ainda.</div>'}
               <div class="d-flex gap-2 mt-3">
@@ -468,28 +534,39 @@ Views.ticketDetail = function ticketDetail(id) {
                 <input class="form-check-input" type="checkbox" id="msg-internal">
                 <label class="form-check-label small" for="msg-internal"><i class="bi bi-lock me-1"></i>Nota interna (só a equipe vê; o cliente não vê)</label>
               </div>` : ''}
+              </div>
             </div>
             <div class="card-body td-painel ${abaInicial === 'alteracoes' ? '' : 'd-none'}" data-painel="alteracoes">
               <ul class="alt-lista">${listaAlt}</ul>
             </div>
           </div>
+          ${(t.manutencoes || []).length ? `
+          <div class="card panel-card mb-3 td-manut ${manutNovo ? 'atencao pisca-3' : ''}">
+            <div class="card-header d-flex align-items-center flex-wrap gap-2"><span><i class="bi bi-tools me-1"></i> Manutenção do item${manutNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
+              ${Roles.can(user, 'inventory.manage') && Roles.isStaff(user) ? '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/manutencao"><i class="bi bi-arrow-repeat"></i> Mudar a etapa</a>' : '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/meus-pedidos?aba=manutencao"><i class="bi bi-bag-check"></i> Meus pedidos</a>'}</div>
+            <div class="mp-itens">${t.manutencoes.map((m) => ManutUI.item(m, { problema: false })).join('')}</div>
+          </div>` : ''}
+          ${(t.materials || []).length ? `
+          <div class="card panel-card mb-3 ${pedidoNovo ? 'atencao pisca-3' : ''}">
+            <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
+</div>
+            <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'inventory.secrets'), locais: [] })).join('')}</div>
+          </div>` : ''}
         </div>
 
         <div class="col-lg-4">
+          ${/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-success w-100 td-fechar-lado" data-clica="${/act-resolve/.test(principal) ? 'act-resolve' : 'act-encerrar-usuario'}">${principal.replace(/^<button[^>]*>/, '').replace(/<\/button>$/, '')}</button>` : ''}
+          ${solicCard}
           ${respCard}
+          ${atividadeCard}
+          ${obsCard}
           ${sgoCard}
           <div class="card panel-card mb-3">
-            <div class="card-header"><i class="bi bi-info-circle me-1"></i> Informações</div>
+            <div class="card-header"><i class="bi bi-info-circle me-1"></i> Detalhes</div>
             <div class="card-body p-0">
               <table class="table table-sm mb-0 info-table">
                 <tbody>
-                  <tr><th>Solicitante</th><td>${esc(t.requester_name || '—')}${t.solicitante_nome ? '' : tagOnde({ role: t.requester_role, level: t.requester_level, entity: t.requester_entity })}<br><small class="text-muted">${esc(t.requester_email || '')}</small>
-                    ${t.requester_rating_summary && t.requester_rating_summary.count ? `<br><small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}</td></tr>
-                  <tr><th>Localização</th><td>${t.location_name ? esc(t.location_name) + (t.location_code ? ` <small class="text-muted">(${esc(t.location_code)})</small>` : '') : '<span class="text-muted">—</span>'}</td></tr>
                   <tr><th>Categoria</th><td>${esc(t.display_category || '—')}${triage && t.simple_category_name ? `<br><small class="text-muted">Na lista simples: ${esc(t.simple_category_icon || '')} ${esc(t.simple_category_name)}</small>` : ''}</td></tr>
-                  <tr><th>Urgência</th><td>${esc(t.impact_name || LABELS.priority[t.priority] || '—')}</td></tr>
-                  <tr><th>Precisa até</th><td>${t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>'}</td></tr>
-                  <tr><th>Previsão</th><td>${t.estimated_at ? `<b>${fmt.dateTime(t.estimated_at)}</b>` : '<span class="text-muted">ainda não definida</span>'}</td></tr>
                   ${t.due_at ? `<tr><th>Prazo (SLA)</th><td>${fmt.dateTime(t.due_at)}</td></tr>` : ''}
                   <tr><th>Equipamento</th><td>${t.asset_id ? Item.titulo({ asset_id: t.asset_id, asset_name: t.asset_name || 'Equipamento', asset_tag: t.asset_tag, type: t.asset_type, status: t.asset_status, location_id: t.asset_location_id, location_name: t.asset_location_name, entity_id: t.entity_id, manut_status: ((t.manutencoes || []).find((m) => String(m.asset_id) === String(t.asset_id) && !MANUT_FIM.includes(m.status)) || {}).status, manut_vezes: ((t.manutencoes || [])[0] || {}).manut_vezes }) : t.asset_pendente ? '<span class="tg tg-amber"><i class="bi bi-upc-scan"></i> etiqueta não encontrada</span>' : t.asset_nao_aplica ? '<span class="text-muted">Não se aplica (item sem etiqueta)</span>' : '<span class="text-muted">—</span>'}</td></tr>
                   <tr><th>Abertura</th><td>${fmt.dateTime(t.created_at)}</td></tr>
@@ -508,8 +585,6 @@ Views.ticketDetail = function ticketDetail(id) {
               </table>
             </div>
           </div>
-
-          ${obsCard}
 
           ${Roles.isMaster(user) ? '<div class="text-end mb-3"><button type="button" class="btn btn-sm btn-link text-danger p-0" id="act-excluir"><i class="bi bi-trash"></i> Excluir chamado</button></div>' : ''}
           ${t.approval_status === 'pending' && !canClientApprove ? `
@@ -532,6 +607,8 @@ Views.ticketDetail = function ticketDetail(id) {
       if (q.get('resolve') && can.resolve) TicketModals.resolve(t, { onDone: () => afterReload() });
       else if (q.get('assign') && can.assign) TicketModals.assign(t, { onDone: () => afterReload() });
     }
+    // (14/12/2026) o botão grande da coluna da direita faz o mesmo que o do alto
+    el.querySelector('.td-fechar-lado')?.addEventListener('click', (ev) => el.querySelector('#' + ev.currentTarget.dataset.clica)?.click());
     el.querySelector('#act-resolve')?.addEventListener('click', () => TicketModals.resolve(t, { toStatus: (fechaDireto || t.awaiting_evaluation) ? 6 : 5, onDone: () => afterReload() }));
     el.querySelector('#act-pause')?.addEventListener('click', () => TicketModals.pause(t, { onDone: () => afterReload() }));
     // pedido de material: preço, posto, tipo e situação de cada item (ligado ao inventário)
@@ -576,7 +653,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
         <div class="modal-body">
           <p class="small text-muted mb-2">Escolha no catálogo. O item entra no pedido deste chamado e segue o caminho normal: comprar, separar, rota e entrega.
-            ${esc(t.requester_name || 'O solicitante')} é avisado e acompanha em Meus pedidos.</p>
+            ${isRequester ? 'Você acompanha em Meus pedidos.' : `${esc(t.requester_name || 'O solicitante')} é avisado e acompanha em Meus pedidos.`}</p>
           <div id="ai-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
           <div class="ai-lista mt-3" id="ai-lista" aria-live="polite"></div>
         </div>
@@ -748,7 +825,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
       el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { onDone: () => afterReload() }));
 
-      el.querySelector('#act-note-focus')?.addEventListener('click', () => el.querySelector('#msg-content').focus());
+      el.querySelector('#act-note-focus')?.addEventListener('click', () => { el.querySelector('.td-aba[data-aba="detalhes"]')?.click(); el.querySelector('#msg-content').scrollIntoView({ block: 'center' }); el.querySelector('#msg-content').focus(); });
 
       // chamado perdido: escolher o local (e, se quiser, gravar o CNPJ nele para os próximos pedidos)
       const selPerdido = el.querySelector('#td-perdido-loc');
@@ -792,6 +869,12 @@ Views.ticketDetail = function ticketDetail(id) {
         b.querySelector('.td-aba-ponto')?.remove();
         try { sessionStorage.setItem('td_aba', aba); } catch { /* ok */ }
       }));
+      // Atividade recente > Ver tudo: abre a aba Histórico
+      el.querySelector('.td-ver-hist')?.addEventListener('click', () => {
+        const aba = el.querySelector('.td-aba[data-aba="alteracoes"]');
+        aba?.click();
+        el.querySelector('.td-main')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
       el.querySelector('.td-ver-antigas')?.addEventListener('click', (ev) => {
         el.querySelectorAll('.tl-antiga').forEach((li) => li.classList.remove('d-none'));
         ev.currentTarget.remove();
@@ -871,27 +954,32 @@ Views.ticketDetail = function ticketDetail(id) {
         return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
       };
       const podeItens = !!(can.resolve || Roles.can(user, 'inventory.manage'));
+      // (14/12/2026) quem abriu (Alterar chamado) mexe só nos itens que ele mesmo pediu, enquanto estão como Pedido
+      const itemMeu = (m) => !m.status_by || String(m.status_by) === String(t.requester_id);
+      const podeNoItem = (m) => m.status === 'solicitado' && (podeItens || (soProprio && itemMeu(m)));
       return `<div class="modal fade" id="modal-edit" tabindex="-1">
         <div class="modal-dialog modal-lg"><div class="modal-content">
-          <div class="modal-header"><h6>${triage ? 'Triagem / editar' : 'Editar'} · ${esc(t.number)}</h6>
+          <div class="modal-header"><h6>${soProprio ? 'Alterar chamado' : triage ? 'Triagem / editar' : 'Editar'} · ${esc(t.number)}</h6>
             <button class="btn-close" data-bs-dismiss="modal"></button></div>
           <div class="modal-body">
+            ${soProprio ? '<div class="alert alert-light border small py-2 mb-3"><i class="bi bi-info-circle me-1"></i>Aqui você muda o que você mesmo informou ou esqueceu de colocar: o título, a descrição, a data de necessidade, o seu contato e os itens que você pediu. O resto (técnico, situação, previsão, urgência...) é com a equipe da ORCIM.</div>' : ''}
             <div class="mb-2"><label class="form-label small">Título</label>
               <input class="form-control" id="e-title" value="${esc(t.title)}"></div>
             <div class="mb-2"><label class="form-label small">Descrição</label>
               <textarea class="form-control" id="e-desc" rows="4">${esc(t.description)}</textarea></div>
-            <div class="row">
+            ${soProprio ? '' : `<div class="row">
               <div class="col-md-6 mb-2"><label class="form-label small">Categoria</label>
                 <select class="form-select" id="e-cat"><option value="">Carregando...</option></select>
                 ${triage && t.simple_category_name ? `<div class="form-text">Na lista simples: "${esc(t.simple_category_name)}". Aqui você pode detalhar (ex.: Rede › Problemas de conexão › DNS).</div>` : ''}</div>
               <div class="col-md-6 mb-2"><label class="form-label small">Urgência</label>
                 <select class="form-select" id="e-impact"><option value="">Carregando...</option></select></div>
-            </div>
+            </div>`}
             <div class="row">
-              <div class="col-md-6 mb-2"><label class="form-label small">Localização</label>
-                <select class="form-select" id="e-location"><option value="">Carregando...</option></select></div>
-              <div class="col-md-6 mb-2"><label class="form-label small">Precisa até (data de necessidade)</label>
-                <input class="form-control" type="date" id="e-needed" value="${t.needed_by ? String(t.needed_by).slice(0, 10) : ''}"></div>
+              ${soProprio ? '' : `<div class="col-md-6 mb-2"><label class="form-label small">Localização</label>
+                <select class="form-select" id="e-location"><option value="">Carregando...</option></select></div>`}
+              <div class="col-md-6 mb-2"><label class="form-label small" for="e-needed">Precisa até (data de necessidade)</label>
+                <input class="form-control" type="date" id="e-needed" value="${t.needed_by ? String(t.needed_by).slice(0, 10) : ''}"${isRequester ? '' : ' disabled'}>
+                ${isRequester ? '' : '<div class="form-text"><i class="bi bi-lock me-1"></i>Só quem abriu o chamado muda esta data.</div>'}</div>
             </div>
             ${support ? `
             <div class="row">
@@ -901,18 +989,40 @@ Views.ticketDetail = function ticketDetail(id) {
               <div class="col-md-6 mb-2"><label class="form-label small">Prazo (SLA)</label>
                 <input class="form-control" type="datetime-local" id="e-due" value="${toLocalInput(t.due_at)}"></div>
             </div>` : ''}
-            <div class="mb-2"><label class="form-label small">Equipamento (inventário)</label>
+            ${soProprio ? '' : `<div class="mb-2"><label class="form-label small">Equipamento (inventário)</label>
               <select class="form-select" id="e-asset"><option value="">— sem equipamento —</option></select>
+            </div>`}
+            <!-- (14/12/2026) editar tudo: quem pediu, o colaborador novo e a empresa -->
+            <div class="e-sec"><i class="bi bi-person-vcard"></i> Quem pediu</div>
+            <div class="row">
+              <div class="col-md-5 mb-2"><label class="form-label small" for="e-ct-nome">Nome</label>
+                <input class="form-control${t.requester_pessoal ? ' bg-body-secondary' : ''}" id="e-ct-nome" maxlength="120" value="${esc(t.requester_pessoal ? (t.requester_conta_nome || t.contato_nome || '') : (t.contato_nome || ''))}"${t.requester_pessoal ? ' readonly title="É o nome da conta de quem abriu"' : ''}></div>
+              <div class="col-md-3 mb-2"><label class="form-label small" for="e-ct-cargo">Cargo</label>
+                <input class="form-control" id="e-ct-cargo" maxlength="80" value="${esc(t.contato_cargo || '')}"></div>
+              <div class="col-md-4 mb-2"><label class="form-label small" for="e-ct-zap">WhatsApp com DDD</label>
+                <input class="form-control e-zap" id="e-ct-zap" type="tel" inputmode="numeric" maxlength="16" placeholder="(31) 98765-4321" value="${esc(t.contato_whatsapp ? fmtWhatsapp(t.contato_whatsapp) : '')}"></div>
             </div>
-            ${(t.materials || []).length ? `<div class="e-itens mt-3">
+            ${t.requester_pessoal ? '<div class="form-text mt-0 mb-2">O nome é o da conta de quem abriu o chamado.</div>' : ''}
+            ${t.novo_colab_nome ? `<div class="e-sec"><i class="bi bi-person-plus"></i> Colaborador novo (notebook)</div>
+            <div class="row">
+              <div class="col-md-7 mb-2"><label class="form-label small" for="e-colab-nome">Nome completo</label>
+                <input class="form-control" id="e-colab-nome" maxlength="120" value="${esc(t.novo_colab_nome)}"></div>
+              <div class="col-md-5 mb-2"><label class="form-label small" for="e-colab-zap">WhatsApp com DDD</label>
+                <input class="form-control e-zap" id="e-colab-zap" type="tel" inputmode="numeric" maxlength="16" value="${esc(fmtWhatsapp(t.novo_colab_whatsapp || ''))}"></div>
+            </div>` : ''}
+            ${podeAtribuirEmpresa ? `<div class="small mb-2"><i class="bi bi-building me-1"></i>Empresa: <b>${esc(t.entity_name || '—')}</b>
+              <button type="button" class="btn btn-link btn-sm p-0 align-baseline ms-1 e-trocar-empresa">Trocar a empresa</button></div>` : ''}
+            ${(t.materials || []).length || can.add_items || soProprio ? `<div class="e-itens mt-3">
               <label class="form-label small mb-1">Itens pedidos</label>
-              ${t.materials.map((m) => { const pode = podeItens && m.status === 'solicitado'; return `<div class="e-item${pode ? '' : ' travado'}" data-mid="${m.id}" data-qtd="${m.quantity}">
+              ${(t.materials || []).map((m) => { const pode = podeNoItem(m); return `<div class="e-item${pode ? '' : ' travado'}" data-mid="${m.id}" data-qtd="${m.quantity}"${!pode && soProprio && !itemMeu(m) ? ' title="Pedido pela equipe da ORCIM: só ela muda"' : ''}>
                 <span class="e-item-nome">${esc(m.name)}<small>${esc(({ solicitado: 'Pedido', comprado: 'Comprado', chegou: 'Separado', rota: 'A caminho', entregue: 'Entregue', cancelado: 'Cancelado' })[m.status] || m.status)}</small></span>
                 <input type="number" class="form-control form-control-sm e-item-qtd" min="1" max="999" value="${m.quantity}" ${pode ? '' : 'disabled'} aria-label="Quantidade de ${esc(m.name)}">
                 <span class="e-item-un">${esc(m.unit || 'un')}</span>
                 ${pode ? `<button type="button" class="btn btn-sm btn-outline-danger e-item-tirar" title="Tirar do pedido" aria-label="Tirar ${esc(m.name)} do pedido"><i class="bi bi-trash"></i></button>` : '<span class="e-item-tirar-vazio"></span>'}
               </div>`; }).join('')}
-              <div class="form-text">A quantidade muda e o item sai só enquanto está como <b>Pedido</b> (depois de comprado, mude pela situação do item). Cada mudança fica em Alterações, com quem fez.</div>
+              ${(t.materials || []).length ? '' : '<div class="small text-muted mb-1">Nenhum item pedido neste chamado.</div>'}
+              ${(can.add_items || soProprio) && !t.exemplo ? '<button type="button" class="btn btn-sm btn-outline-primary mb-1 e-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>' : ''}
+              <div class="form-text">A quantidade muda e o item sai só enquanto está como <b>Pedido</b>${soProprio ? ' e se foi você que pediu' : ' (depois de comprado, mude pela situação do item)'}. Cada mudança fica no Histórico, com quem fez.</div>
             </div>` : ''}
           </div>
           <div class="modal-footer">
@@ -997,6 +1107,17 @@ Views.ticketDetail = function ticketDetail(id) {
         b.innerHTML = linha.classList.contains('tirar') ? '<i class="bi bi-arrow-counterclockwise"></i>' : '<i class="bi bi-trash"></i>';
         b.title = linha.classList.contains('tirar') ? 'Desfazer' : 'Tirar do pedido';
       }));
+      // (14/12/2026) Editar: WhatsApp com a máscara, Adicionar item e Trocar a empresa (abrem as janelas de sempre)
+      el.querySelectorAll('#modal-edit .e-zap').forEach((z) => {
+        z.addEventListener('input', (e) => { if (!/^delete/.test(e.inputType || '')) z.value = fmtWhatsapp(z.value); });
+        z.addEventListener('blur', () => { z.value = fmtWhatsapp(z.value); });
+      });
+      el.querySelector('#modal-edit .e-add-item')?.addEventListener('click', () => { hideModal('modal-edit'); adicionarItens(); });
+      el.querySelector('#modal-edit .e-trocar-empresa')?.addEventListener('click', () => {
+        hideModal('modal-edit');
+        const me = el.querySelector('#modal-entity');
+        if (me) bootstrap.Modal.getOrCreateInstance(me).show();
+      });
       el.querySelector('#btn-save-edit')?.addEventListener('click', async () => {
         // os itens primeiro: quantidade mudada e itens tirados
         let mexeuItens = false;
@@ -1011,20 +1132,28 @@ Views.ticketDetail = function ticketDetail(id) {
         const body = {
           title: el.querySelector('#e-title').value.trim(),
           description: el.querySelector('#e-desc').value.trim(),
-          needed_by: el.querySelector('#e-needed').value || null,
         };
-        const catVal = el.querySelector('#e-cat').value;
+        // (14/12/2026) a data de necessidade vai só de quem abriu; o que não aparece na janela (Alterar chamado) não vai
+        const needSel = el.querySelector('#e-needed');
+        if (needSel && !needSel.disabled) body.needed_by = needSel.value || null;
+        const catVal = el.querySelector('#e-cat')?.value;
         if (catVal) body[editSimpleMode ? 'simple_category_id' : 'category_id'] = parseInt(catVal, 10);
-        const imp = el.querySelector('#e-impact').value;
+        const imp = el.querySelector('#e-impact')?.value;
         if (imp) body.impact_id = parseInt(imp, 10);
         const locSel = el.querySelector('#e-location');
-        if (!locSel.disabled) body.location_id = locSel.value ? parseInt(locSel.value, 10) : null;
+        if (locSel && !locSel.disabled) body.location_id = locSel.value ? parseInt(locSel.value, 10) : null;
         const est = el.querySelector('#e-estimated');
         if (est) body.estimated_at = est.value ? new Date(est.value).toISOString() : null;
         const due = el.querySelector('#e-due');
         if (due) body.due_at = due.value ? new Date(due.value).toISOString() : null;
-        const assetVal = el.querySelector('#e-asset')?.value;
-        body.asset_id = assetVal ? parseInt(assetVal, 10) : null;
+        const assetSel = el.querySelector('#e-asset');
+        if (assetSel) body.asset_id = assetSel.value ? parseInt(assetSel.value, 10) : null;
+        // (14/12/2026) quem pediu e o colaborador novo (o servidor só grava o que mudou, com o antes e o depois)
+        const ctNome = el.querySelector('#e-ct-nome');
+        if (ctNome && !ctNome.readOnly) body.contato_nome = ctNome.value.trim();
+        if (el.querySelector('#e-ct-cargo')) body.contato_cargo = el.querySelector('#e-ct-cargo').value.trim();
+        if (el.querySelector('#e-ct-zap')) body.contato_whatsapp = el.querySelector('#e-ct-zap').value;
+        if (el.querySelector('#e-colab-nome')) { body.novo_colab_nome = el.querySelector('#e-colab-nome').value.trim(); body.novo_colab_whatsapp = el.querySelector('#e-colab-zap').value; }
         try {
           await API.patch(`/tickets/${t.id}`, body);
           hideModal('modal-edit');
