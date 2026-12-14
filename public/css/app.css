@@ -6068,3 +6068,12 @@ span.pd-cot-abrir { display: block; }
 .tdc-aba:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .tdc-vazio { align-self: center; font-size: .8rem; color: var(--muted); padding: 0 6px; }
 @media (max-width: 575px) { .tdc-aba { padding: 0 7px; } }
+/* (14/12/2026) Carrossel do chamado em quadradinhos: o número em cima e o título embaixo (até 3 linhas) */
+.td-carrossel { align-items: center; }
+.tdc-card { flex: 0 0 104px; width: 104px; max-width: none; height: 96px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px;
+  padding: 9px 9px 8px 11px; border-radius: 12px; }
+.tdc-tit { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: .76rem; line-height: 1.22; overflow-wrap: anywhere; }
+.tdc-seta { align-self: center; height: 96px; }
+.tdc-abas { flex-direction: column; align-items: stretch; height: auto; align-self: center; }
+.tdc-aba { height: 34px; text-align: left; }
+@media (max-width: 575px) { .tdc-card { flex-basis: 92px; width: 92px; height: 88px; } }

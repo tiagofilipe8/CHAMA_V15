@@ -100,10 +100,8 @@ const TdCarrossel = (() => {
     html: (atual) => lista(atual),
     async ligar(box, t, user) {
       if (!box) return;
-      // começa na aba lembrada; o chamado aberto agora decide quando é aberto ou resolvido
-      try { aba = sessionStorage.getItem('tdc_aba') === 'resolvidos' ? 'resolvidos' : 'abertos'; } catch { /* padrão */ }
-      if ([5, 6].includes(Number(t.status))) aba = 'resolvidos';
-      else if ([1, 2, 3, 4].includes(Number(t.status))) aba = 'abertos';
+      // (14/12/2026) a principal é sempre a dos chamados em aberto; Resolvidos · 7 dias só quando a pessoa clica
+      aba = 'abertos';
       pintar(box, t.id, true);
       const base = Roles.isClient(user) ? { requester: 'me' } : {};
       const pa = new URLSearchParams({ ...base, status: 'open', limit: '200' });
