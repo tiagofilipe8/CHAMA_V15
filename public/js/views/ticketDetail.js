@@ -330,10 +330,38 @@ Views.ticketDetail = function ticketDetail(id) {
         ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}
       </div></div>`;
     const diaHora = (d) => `${new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })} · ${new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}`;
+    // (14/12/2026) Técnico em destaque, no alto da coluna da direita: a foto (as iniciais), o nome ou "Ninguém assumiu
+    //   ainda" bem claro, e Assumir / Escolher logo embaixo (sem rolar a tela)
+    const semTecnico = !t.assigned_name;
+    const iniciaisTec = String(t.assigned_name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+    const tecCard = `
+      <div class="card panel-card mb-3 td-tec ${semTecnico ? 'sem' : ''} ${semTecnico ? (tecPiscando ? 'pisca-atencao' : '') : (tecnicoNovo ? 'atencao pisca-3' : '')}">
+        <div class="td-tec-corpo">
+          <span class="td-tec-foto" aria-hidden="true">${semTecnico ? '<i class="bi bi-person-dash"></i>' : esc(iniciaisTec)}</span>
+          <div class="td-tec-tx">
+            <small class="td-tec-rot">Técnico</small>
+            ${semTecnico
+    ? `<b class="td-tec-nome">Ninguém assumiu ainda</b><small>${[5, 6, 7].includes(Number(t.status)) ? 'O chamado foi encerrado sem técnico.' : 'O chamado está esperando um técnico.'}</small>`
+    : `<b class="td-tec-nome">${esc(t.assigned_name)}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}</b>${t.assigned_at ? `<small>assumiu ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}`}
+          </div>
+        </div>
+        ${tecAcoes.length ? `<div class="td-tec-acoes">${tecAcoes.join('')}</div>` : ''}
+      </div>`;
     const infoCard = `
       <div class="card panel-card mb-3 td-info">
         <div class="card-header"><i class="bi bi-info-circle me-1"></i> Informações</div>
         <div class="td-info-lista">
+          <!-- (14/12/2026) primeiro o que pede ação (quem atende, a situação, a urgência e os prazos); depois quem pediu e onde -->
+          <div class="td-info-grupo"><i class="bi bi-headset"></i> Atendimento</div>
+          ${infoLinha('Situação', badgeStatus(t.status), {
+            icone: 'bi-flag',
+            acoes: can.status ? '<button class="btn btn-sm btn-outline-secondary td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-status" title="Mudar a situação" aria-label="Mudar a situação"><i class="bi bi-arrow-repeat"></i></button>' : '' })}
+          ${infoLinha('Urgência', badgeImpact(t), { icone: 'bi-lightning-charge' })}
+          ${infoLinha('Previsão', t.estimated_at ? `<b>${esc(diaHora(t.estimated_at))}</b>` : '<span class="text-muted">ainda não definida</span>', { icone: 'bi-calendar-check' })}
+          ${t.due_at ? infoLinha('Prazo SLA', esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
+          ${infoLinha('Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>', { icone: 'bi-calendar-event' })}
+          ${infoLinha('Tempo decorrido', esc(fmtDuration(t.created_at, t.closed_at || t.resolved_at)), { icone: 'bi-clock' })}
+          <div class="td-info-grupo"><i class="bi bi-person-lines-fill"></i> Quem pediu e onde</div>
           ${infoLinha('Solicitante', quemPediuHtml, { abaixo: zapBtn })}
           ${infoLinha('Empresa', empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold">Não atribuída</span>' : esc(t.entity_name || '—'), {
             icone: 'bi-building',
@@ -342,17 +370,6 @@ Views.ticketDetail = function ticketDetail(id) {
           ${setorNome ? infoLinha('Setor', esc(setorNome), { icone: 'bi-diagram-3' }) : ''}
           ${infoLinha('Local', t.location_name ? `${esc(t.location_name)}${t.location_code ? ` <small>${esc(t.location_code)}</small>` : ''}` : '<span class="text-muted">—</span>', { icone: 'bi-geo-alt' })}
           ${infoLinha('Categoria', esc(t.display_category || '—'), { icone: 'bi-tag' })}
-          ${infoLinha('Urgência', badgeImpact(t), { icone: 'bi-lightning-charge' })}
-          ${infoLinha('Situação', badgeStatus(t.status), {
-            icone: 'bi-flag',
-            acoes: can.status ? '<button class="btn btn-sm btn-outline-secondary td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-status" title="Mudar a situação" aria-label="Mudar a situação"><i class="bi bi-arrow-repeat"></i></button>' : '' })}
-          ${infoLinha('Técnico', t.assigned_name ? `${esc(t.assigned_name)}${comigo ? ' <span class="tg tg-teal">você</span>' : ''}${t.assigned_at ? `<small>desde ${esc(fmt.timeAgo(t.assigned_at))}</small>` : ''}` : '<span class="tg tg-amber">Não atribuído</span>', {
-            icone: 'bi-person-badge', abaixo: tecAcoes.join(''),
-            extra: t.assigned_name ? (tecnicoNovo ? 'atencao pisca-3' : '') : `td-info-alerta ${tecPiscando ? 'pisca-atencao' : ''}` })}
-          ${infoLinha('Previsão', t.estimated_at ? `<b>${esc(diaHora(t.estimated_at))}</b>` : '<span class="text-muted">ainda não definida</span>', { icone: 'bi-calendar-check' })}
-          ${infoLinha('Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>', { icone: 'bi-calendar-event' })}
-          ${t.due_at ? infoLinha('Prazo SLA', esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
-          ${infoLinha('Tempo decorrido', esc(fmtDuration(t.created_at, t.closed_at || t.resolved_at)), { icone: 'bi-clock' })}
           ${t.novo_colab_nome ? infoLinha('Colaborador novo', `${esc(t.novo_colab_nome)}${t.novo_colab_whatsapp ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(t.novo_colab_whatsapp))}</small>` : ''}`, {
             icone: 'bi-person-plus',
             abaixo: t.novo_colab_whatsapp && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp-colab" href="${t.exemplo ? '#' : esc(linkWhatsapp(t.novo_colab_whatsapp, colabTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'} title="Falar com o colaborador novo no WhatsApp"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '' }) : ''}
@@ -510,11 +527,12 @@ Views.ticketDetail = function ticketDetail(id) {
       || '<li class="alt-item text-muted">Nenhuma alteração ainda.</li>';
     // (14/12/2026) abas do chamado: Detalhes (a descrição, os anexos e a conversa juntos) e Histórico (a escolhida fica
     //   lembrada nesta aba do navegador); com alteração nova, abre no Histórico
-    const ABAS = ['detalhes', 'alteracoes'];
+    // (14/12/2026) Conversa ganhou aba própria, com sininho quando tem mensagem nova (e abre nela)
+    const ABAS = ['detalhes', 'conversa', 'alteracoes'];
     const convNova = msgsConversa.some((m) => depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id));
     let abaInicial = 'detalhes';
     try { const s = sessionStorage.getItem('td_aba'); if (ABAS.includes(s)) abaInicial = s; } catch { /* padrão */ }
-    if (convNova) abaInicial = 'detalhes'; else if (altNova) abaInicial = 'alteracoes';
+    if (convNova) abaInicial = 'conversa'; else if (altNova) abaInicial = 'alteracoes';
     const naDetalhes = abaInicial === 'detalhes' ? '' : 'd-none';
     const nAnexos = (t.attachments || []).length;
     // "Hoje, 14:32", "Ontem, 09:10" ou "12/12/2026, 08:00"
@@ -568,7 +586,8 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="col-lg-8">
           <div class="card panel-card mb-3 td-main">
             <div class="td-tabs td-abas" role="tablist" aria-label="Partes do chamado">
-              <button type="button" class="td-aba ${abaInicial === 'detalhes' ? 'on' : ''}" data-aba="detalhes" role="tab"><i class="bi bi-file-earmark-text"></i> Detalhes${convNova ? '<span class="td-aba-ponto" title="Tem mensagem nova"></span>' : ''}</button>
+              <button type="button" class="td-aba ${abaInicial === 'detalhes' ? 'on' : ''}" data-aba="detalhes" role="tab"><i class="bi bi-file-earmark-text"></i> Detalhes</button>
+              <button type="button" class="td-aba ${abaInicial === 'conversa' ? 'on' : ''}" data-aba="conversa" role="tab"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b>${convNova ? '<span class="td-aba-sino" title="Tem mensagem nova"><i class="bi bi-bell-fill"></i></span>' : ''}</button>
               <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="Tudo o que mudou no chamado: situação, campos, técnico, itens, com quem fez"><i class="bi bi-clock-history"></i> Histórico <b>${alteracoes.length}</b>${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
             </div>
             <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
@@ -611,7 +630,7 @@ Views.ticketDetail = function ticketDetail(id) {
               </div>
           </div>
 
-            <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes" id="td-conversa">
+            <div class="card-body td-painel ${abaInicial === 'conversa' ? '' : 'd-none'}" data-painel="conversa" id="td-conversa">
               <div class="td-bloco">
               <div class="td-sec"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b>${convNova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</div>
               ${nAntigas ? `<button type="button" class="btn btn-link btn-sm p-0 mb-2 td-ver-antigas"><i class="bi bi-chevron-up"></i> Mostrar ${nAntigas} ${nAntigas === 1 ? 'mensagem anterior' : 'mensagens anteriores'}</button>` : ''}
@@ -649,6 +668,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
         <div class="col-lg-4">
           ${/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-success w-100 td-fechar-lado" data-clica="${/act-resolve/.test(principal) ? 'act-resolve' : 'act-encerrar-usuario'}">${principal.replace(/^<button[^>]*>/, '').replace(/<\/button>$/, '')}</button>` : ''}
+          ${tecCard}
           ${infoCard}
           ${slaCard}
           ${atividadeCard}
@@ -915,7 +935,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
       el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { onDone: () => afterReload() }));
 
-      el.querySelector('#act-note-focus')?.addEventListener('click', () => { el.querySelector('.td-aba[data-aba="detalhes"]')?.click(); el.querySelector('#msg-content').scrollIntoView({ block: 'center' }); el.querySelector('#msg-content').focus(); });
+      el.querySelector('#act-note-focus')?.addEventListener('click', () => { el.querySelector('.td-aba[data-aba="conversa"]')?.click(); el.querySelector('#msg-content').scrollIntoView({ block: 'center' }); el.querySelector('#msg-content').focus(); });
 
       // chamado perdido: escolher o local (e, se quiser, gravar o CNPJ nele para os próximos pedidos)
       const selPerdido = el.querySelector('#td-perdido-loc');
@@ -957,6 +977,7 @@ Views.ticketDetail = function ticketDetail(id) {
         el.querySelectorAll('.td-aba').forEach((x) => x.classList.toggle('on', x === b));
         el.querySelectorAll('.td-painel').forEach((p) => p.classList.toggle('d-none', p.dataset.painel !== aba));
         b.querySelector('.td-aba-ponto')?.remove();
+        b.querySelector('.td-aba-sino')?.remove();
         try { sessionStorage.setItem('td_aba', aba); } catch { /* ok */ }
       }));
       // Atividade recente > Ver tudo: abre a aba Histórico

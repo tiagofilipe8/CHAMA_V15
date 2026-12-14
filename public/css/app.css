@@ -6077,3 +6077,29 @@ span.pd-cot-abrir { display: block; }
 .tdc-abas { flex-direction: column; align-items: stretch; height: auto; align-self: center; }
 .tdc-aba { height: 34px; text-align: left; }
 @media (max-width: 575px) { .tdc-card { flex-basis: 92px; width: 92px; height: 88px; } }
+/* (14/12/2026) Informações do chamado em dois grupos: Atendimento (em cima) e Quem pediu e onde */
+.td-info-grupo { padding: 8px 16px 6px; font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
+  background: var(--surface-2, rgba(127,127,127,.06)); border-bottom: 1px solid var(--border); }
+.td-info-grupo:not(:first-of-type) { border-top: 1px solid var(--border); }
+.td-info-grupo i { margin-right: 4px; }
+/* (14/12/2026) Card do técnico no alto da coluna da direita */
+.td-tec { padding: 14px 16px; }
+.td-tec-corpo { display: flex; align-items: center; gap: 12px; }
+.td-tec-foto { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 1rem;
+  background: var(--primary-soft); color: var(--primary); border: 2px solid var(--primary); }
+.td-tec-tx { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.td-tec-rot { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.td-tec-nome { font-size: 1.02rem; color: var(--ink); overflow-wrap: anywhere; }
+.td-tec-tx > small:not(.td-tec-rot) { color: var(--muted); font-size: .8rem; }
+.td-tec-acoes { display: flex; gap: 8px; margin-top: 12px; }
+.td-tec-acoes .btn { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-top: 7px; padding-bottom: 7px; }
+/* sem técnico: o card fica âmbar, com a foto vazia tracejada */
+.td-tec.sem { border-color: #d99a2b; background: linear-gradient(0deg, rgba(217,154,43,.10), rgba(217,154,43,.10)), var(--card); }
+.td-tec.sem .td-tec-foto { background: transparent; color: #d99a2b; border: 2px dashed #d99a2b; font-size: 1.35rem; }
+.td-tec.sem .td-tec-nome { color: #b9770e; }
+[data-bs-theme="dark"] .td-tec.sem .td-tec-nome { color: #f0b45b; }
+/* (14/12/2026) aba Conversa: sininho de mensagem nova */
+.td-aba-sino { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; border-radius: 50%; background: #f59e0b; color: #fff; font-size: .68rem;
+  animation: td-sino 1.2s ease-in-out 3; }
+@keyframes td-sino { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-16deg); } 40% { transform: rotate(14deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .td-aba-sino { animation: none; } }
