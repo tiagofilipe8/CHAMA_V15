@@ -6057,3 +6057,14 @@ span.pd-cot-abrir { display: block; }
   :root .nt-simple .nt-cat-mais .nt-cat-ex { color: var(--muted); font-size: .74rem; opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .nt-simple .nt-cat-mais { transition: none; } }
+/* (14/12/2026) carrossel: as abas Abertos e Resolvidos · 7 dias, antes dos cartões */
+.tdc-abas { flex: none; display: flex; align-items: center; gap: 2px; padding: 2px; margin-right: 4px; height: 34px; align-self: flex-start;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); }
+.tdc-aba { border: 0; background: transparent; color: var(--muted); font-size: .75rem; font-weight: 600; padding: 0 9px; height: 100%;
+  border-radius: 7px; white-space: nowrap; }
+.tdc-aba b { font-size: .68rem; margin-left: 3px; color: inherit; opacity: .8; }
+.tdc-aba:hover { color: var(--ink); }
+.tdc-aba.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(19, 37, 58, .12); }
+.tdc-aba:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.tdc-vazio { align-self: center; font-size: .8rem; color: var(--muted); padding: 0 6px; }
+@media (max-width: 575px) { .tdc-aba { padding: 0 7px; } }

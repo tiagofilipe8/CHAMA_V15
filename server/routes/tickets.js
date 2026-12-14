@@ -383,6 +383,9 @@ router.get('/', async (req, res) => {
   if (status === 'open') frag(`t.status NOT IN (6,7)`, []);
   else if (status === 'closed') frag(`t.status IN (6,7)`, []);
   else if (status && /^\d+$/.test(status)) frag(`t.status = ?`, parseInt(status, 10));
+  // (14/12/2026) resolvidos nos últimos N dias (o carrossel do topo do chamado)
+  const diasResolvidos = parseInt(req.query.resolvidos_dias, 10);
+  if (diasResolvidos > 0 && diasResolvidos <= 90) frag(`t.status IN (5,6) AND COALESCE(t.resolved_at, t.closed_at) >= now() - make_interval(days => ?::int)`, diasResolvidos);
 
   if (priority && /^\d+$/.test(priority)) frag(`t.priority = ?`, parseInt(priority, 10));
   if (impact_id && /^\d+$/.test(impact_id)) frag(`t.impact_id = ?`, impact_id);

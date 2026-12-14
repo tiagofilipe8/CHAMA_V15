@@ -15,7 +15,11 @@ const fotosDoChamado = (t) => (t.attachments || []).filter(ehFotoDoChamado).map(
 //   para o usuário, os dele), com o atual em destaque, para ir de um chamado a outro sem voltar à lista. Cada cartão tem o
 //   número no ingresso vermelho; passando o mouse (ou com o foco do teclado), abre uma janelinha com mais detalhes.
 const TdCarrossel = (() => {
-  let cache = null; // a última lista carregada (aparece na hora ao trocar de chamado e se atualiza por trás)
+  // (14/12/2026) duas abas: os abertos (sem os resolvidos) e os resolvidos nos últimos 7 dias. As listas ficam guardadas:
+  //   aparecem na hora ao trocar de chamado e se atualizam por trás
+  const listas = { abertos: null, resolvidos: null };
+  let aba = 'abertos';
+  let cache = null; // a lista da aba escolhida
   const TOM = { 4: 'u-stop', 3: 'u-soon', 2: 'u-slow', 1: 'u-req' };
   const numDe = (x) => String(x.number || x.id).replace(/^#/, '');
   const card = (x, atual) => `<a class="tdc-card ${TOM[x.priority] || 'u-req'}${String(x.id) === String(atual) ? ' atual' : ''}" href="#/tickets/${x.id}" data-id="${x.id}"
@@ -23,9 +27,16 @@ const TdCarrossel = (() => {
       ${ingresso(numDe(x))}<span class="tdc-tit">${esc(x.title || '')}</span>
     </a>`;
   const lista = (atual) => {
-    if (!cache) return '<div class="tdc-carregando">Carregando chamados…</div>';
-    if (cache.length < 2) return '';
-    return `<button type="button" class="tdc-seta" data-dir="-1" aria-label="Chamados anteriores"><i class="bi bi-chevron-left"></i></button>
+    if (!listas.abertos && !listas.resolvidos) return '<div class="tdc-carregando">Carregando chamados…</div>';
+    const nA = (listas.abertos || []).length;
+    const nR = (listas.resolvidos || []).length;
+    if (!nA && !nR) return '';
+    cache = listas[aba] || [];
+    const abas = `<div class="tdc-abas" role="tablist" aria-label="Outros chamados">
+      <button type="button" class="tdc-aba${aba === 'abertos' ? ' on' : ''}" data-aba="abertos" role="tab" aria-selected="${aba === 'abertos'}">Abertos <b>${nA}</b></button>
+      <button type="button" class="tdc-aba${aba === 'resolvidos' ? ' on' : ''}" data-aba="resolvidos" role="tab" aria-selected="${aba === 'resolvidos'}">Resolvidos · 7 dias <b>${nR}</b></button></div>`;
+    if (!cache.length) return `${abas}<div class="tdc-vazio">${aba === 'abertos' ? 'Nenhum chamado aberto.' : 'Nenhum chamado resolvido nos últimos 7 dias.'}</div>`;
+    return `${abas}<button type="button" class="tdc-seta" data-dir="-1" aria-label="Chamados anteriores"><i class="bi bi-chevron-left"></i></button>
       <div class="tdc-trilho">${cache.map((x) => card(x, atual)).join('')}</div>
       <button type="button" class="tdc-seta" data-dir="1" aria-label="Próximos chamados"><i class="bi bi-chevron-right"></i></button>`;
   };
@@ -66,6 +77,11 @@ const TdCarrossel = (() => {
     esconder();
     box.innerHTML = lista(atual);
     box.classList.toggle('d-none', !box.innerHTML.trim());
+    box.querySelectorAll('.tdc-aba').forEach((b) => b.addEventListener('click', () => {
+      aba = b.dataset.aba;
+      try { sessionStorage.setItem('tdc_aba', aba); } catch { /* sem guardar */ }
+      pintar(box, atual, true);
+    }));
     const trilho = box.querySelector('.tdc-trilho');
     if (!trilho) return;
     box.querySelectorAll('.tdc-seta').forEach((b) => b.addEventListener('click', () => trilho.scrollBy({ left: Number(b.dataset.dir) * trilho.clientWidth * 0.8, behavior: 'smooth' })));
@@ -84,22 +100,33 @@ const TdCarrossel = (() => {
     html: (atual) => lista(atual),
     async ligar(box, t, user) {
       if (!box) return;
+      // começa na aba lembrada; o chamado aberto agora decide quando é aberto ou resolvido
+      try { aba = sessionStorage.getItem('tdc_aba') === 'resolvidos' ? 'resolvidos' : 'abertos'; } catch { /* padrão */ }
+      if ([5, 6].includes(Number(t.status))) aba = 'resolvidos';
+      else if ([1, 2, 3, 4].includes(Number(t.status))) aba = 'abertos';
       pintar(box, t.id, true);
-      const p = new URLSearchParams({ status: 'open', limit: '200' });
-      if (Roles.isClient(user)) p.set('requester', 'me');
+      const base = Roles.isClient(user) ? { requester: 'me' } : {};
+      const pa = new URLSearchParams({ ...base, status: 'open', limit: '200' });
+      const pr = new URLSearchParams({ ...base, resolvidos_dias: '7', limit: '200' });
+      const arr = (r) => (Array.isArray(r) ? r : ((r && (r.items || r.rows)) || []));
+      const enxuto = (x) => ({ id: x.id, number: x.number, title: x.title, priority: x.priority, status: x.status, location_name: x.location_name,
+        created_at: x.created_at, description: String(x.description || '').slice(0, 400), requester_name: x.requester_name, contato_nome: x.contato_nome,
+        assigned_name: x.assigned_name, impact_name: x.impact_name, display_category: x.display_category });
+      const sete = 7 * 864e5;
       try {
-        let rows = await API.get('/tickets?' + p.toString());
-        rows = Array.isArray(rows) ? rows : (rows.items || rows.rows || []);
-        // o chamado aberto agora entra mesmo se já estiver resolvido (fica no começo)
-        if (!rows.some((x) => String(x.id) === String(t.id))) rows = [t].concat(rows);
-        // mais urgente primeiro, depois o mais antigo (a mesma ideia do quadro)
-        rows.sort((a, b) => (b.priority || 0) - (a.priority || 0) || new Date(a.created_at) - new Date(b.created_at));
-        const antes = JSON.stringify(cache && cache.map((x) => [x.id, x.status, x.title, x.assigned_name]));
-        cache = rows.map((x) => ({ id: x.id, number: x.number, title: x.title, priority: x.priority, status: x.status, location_name: x.location_name,
-          created_at: x.created_at, description: String(x.description || '').slice(0, 400), requester_name: x.requester_name, contato_nome: x.contato_nome,
-          assigned_name: x.assigned_name, impact_name: x.impact_name, display_category: x.display_category }));
-        if (document.body.contains(box) && antes !== JSON.stringify(cache.map((x) => [x.id, x.status, x.title, x.assigned_name]))) pintar(box, t.id, true);
-      } catch { if (!cache) box.classList.add('d-none'); }
+        const [ra, rr] = await Promise.all([API.get('/tickets?' + pa.toString()), API.get('/tickets?' + pr.toString()).catch(() => [])]);
+        // abertos: sem os resolvidos; mais urgente primeiro, depois o mais antigo (a mesma ideia do quadro)
+        const abertos = arr(ra).filter((x) => [1, 2, 3, 4].includes(Number(x.status)))
+          .sort((a, b) => (b.priority || 0) - (a.priority || 0) || new Date(a.created_at) - new Date(b.created_at));
+        // resolvidos nos últimos 7 dias: o mais recente primeiro
+        const quando = (x) => new Date(x.resolved_at || x.closed_at || x.updated_at || 0).getTime();
+        const resolvidos = arr(rr).filter((x) => [5, 6].includes(Number(x.status)) && Date.now() - quando(x) <= sete).sort((a, b) => quando(b) - quando(a));
+        const assinatura = () => JSON.stringify(['abertos', 'resolvidos'].map((k) => (listas[k] || []).map((x) => [x.id, x.status, x.title, x.assigned_name])));
+        const antes = assinatura();
+        listas.abertos = abertos.map(enxuto);
+        listas.resolvidos = resolvidos.map(enxuto);
+        if (document.body.contains(box) && antes !== assinatura()) pintar(box, t.id, true);
+      } catch { if (!listas.abertos) box.classList.add('d-none'); }
     },
   };
 })();
@@ -167,9 +194,6 @@ Views.ticketDetail = function ticketDetail(id) {
     const extras = [];
     if (can.status && [1, 2, 3].includes(t.status)) {
       extras.push('<button type="button" class="dropdown-item" id="act-pause"><i class="bi bi-pause-circle text-warning"></i> Pausar</button>');
-    }
-    if (can.status) {
-      extras.push('<button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-status"><i class="bi bi-arrow-repeat"></i> Mudar a situação</button>');
     }
     if (can.cancel && !can.status && !isRequester && [1, 2, 3, 4].includes(t.status)) {
       extras.push('<button type="button" class="dropdown-item text-danger" id="act-cancel"><i class="bi bi-slash-circle"></i> Cancelar chamado</button>');
