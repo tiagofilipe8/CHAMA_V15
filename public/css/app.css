@@ -6192,3 +6192,17 @@ span.pd-cot-abrir { display: block; }
 .inv-sep-linha .form-control { width: 88px; }
 .inv-sep-de { font-size: .875rem; }
 .inv-sep-dica { font-size: .875rem; flex: 1 1 220px; }
+/* (15/12/2026) janela do item: "Como é contado" em duas opções lado a lado e o "Mais detalhes" (fechado nos contados por quantidade) */
+.seg.inv-controle { display: flex; width: 100%; }
+.seg.inv-controle button { flex: 1 1 0; padding: 8px 10px; font-size: .9rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.inv-mais { margin-bottom: 4px; }
+.inv-mais-bt { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; width: 100%; text-align: left; margin: 2px 0 10px; padding: 9px 12px;
+  border: 1px dashed var(--border); border-radius: 10px; background: transparent; color: var(--text); font-weight: 600; font-size: .9rem; }
+.inv-mais-bt:hover { border-style: solid; background: var(--bs-tertiary-bg); }
+.inv-mais-bt:focus-visible { outline: 3px solid var(--bs-primary); outline-offset: 2px; }
+.inv-mais-bt i { transition: transform .15s; }
+.inv-mais-bt[aria-expanded="true"] i { transform: rotate(90deg); }
+.inv-mais-sub { font-weight: 400; font-size: .8rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .inv-mais-bt i { transition: none; } }
+.inv-lote-info { font-size: .8rem; color: var(--muted); margin: 0 0 10px; }
+.inv-lote-info i { margin-right: 3px; }

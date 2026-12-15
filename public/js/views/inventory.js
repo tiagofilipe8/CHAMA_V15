@@ -37,19 +37,19 @@ async function openAssetModal(asset, cb, padrao = {}) {
         <div class="col-md-4 mb-2"><label class="form-label small">Categoria *</label><select class="form-select" id="a-type">${InvCat.opcoes(a?.type)}</select></div>
       </div>
       <!-- as duas etiquetas: qualquer uma acha o item (no SGO o gerente digita a que estiver no equipamento) -->
-      <div class="row">
+      <div class="row" id="a-etq-row">
         <div class="col-md-4 mb-2"><label class="form-label small" for="a-tag"><i class="bi bi-upc"></i> Etiqueta da ORCIM</label>
           <input class="form-control inv-upper inv-etq" id="a-tag" maxlength="60" autocomplete="off" value="${esc(up(a?.asset_tag).toUpperCase())}"></div>
         <div class="col-md-4 mb-2"><label class="form-label small" for="a-tag-emp"><i class="bi bi-tag-fill"></i> Etiqueta da <span id="a-tag-emp-nome">empresa</span></label>
           <input class="form-control inv-upper inv-etq" id="a-tag-emp" maxlength="60" autocomplete="off" value="${esc(up(a?.etiqueta_empresa).toUpperCase())}"></div>
         <div class="col-md-4 mb-2 inv-etq-dica"><small class="text-muted">Preencha as que estiverem coladas no equipamento. Sempre em maiúsculas; qualquer uma das duas acha o item.</small></div>
       </div>
-      <div class="row">
+      <div class="row" id="a-fab-row">
         <div class="col-md-4 mb-2"><label class="form-label small">Fabricante</label><input class="form-control inv-upper" id="a-man" value="${esc(up(a?.manufacturer).toUpperCase())}"></div>
         <div class="col-md-4 mb-2"><label class="form-label small">Modelo</label><input class="form-control inv-upper" id="a-model" value="${esc(up(a?.model).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Nº de série</label><input class="form-control inv-upper" id="a-serial" value="${esc(up(a?.serial_number).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" id="a-serial-col"><label class="form-label small">Nº de série</label><input class="form-control inv-upper" id="a-serial" value="${esc(up(a?.serial_number).toUpperCase())}"></div>
       </div>
-      <div class="row">
+      <div class="row" id="a-estado-row">
         <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="a-status">${Object.entries(INV_STATUS).map(([k,v])=>`<option value="${k}" ${(a?.status||padrao.status||'OPERATING')===k?'selected':''}>${v}</option>`).join('')}</select></div>
         <div class="col-md-4 mb-2"><label class="form-label small">Empresa *</label><select class="form-select" id="a-entity">${ents.filter(e=>e.active).map(e=>`<option value="${e.id}" ${String(a ? a.entity_id : padrao.entity_id)===String(e.id)?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
         <div class="col-md-5 mb-2"><div class="a-onde-cab"><label class="form-label small mb-0">Onde fica</label>
@@ -65,19 +65,20 @@ async function openAssetModal(asset, cb, padrao = {}) {
         <div class="inv-sep-linha"><input class="form-control" id="a-sep-n" type="number" min="1" max="${Number(a.quantity)}" step="1" value="${Number(a.quantity)}" inputmode="numeric">
           <span class="inv-sep-de">de ${Number(a.quantity)}</span><span class="inv-sep-dica" id="a-sep-dica" aria-live="polite"></span></div>
       </div>` : ''}
+      <!-- (15/12/2026) como é contado, a quantidade e o preço na mesma linha -->
       <div class="row">
-        <div class="col-md-8 mb-2"><label class="form-label small">Como é contado</label>
-          <select class="form-select" id="a-controle">
-            <option value="unidade" ${(a?.controle || 'unidade') === 'unidade' ? 'selected' : ''}>Por unidade — tem etiqueta (monitor, PC, impressora, nobreak)</option>
-            <option value="quantidade" ${a?.controle === 'quantidade' ? 'selected' : ''}>Por quantidade — sem etiqueta, contados juntos (mouse, teclado, cabo)</option>
-          </select></div>
-        <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? '' : 'd-none'}" id="a-qtd-box"><label class="form-label small">Quantidade</label>
-          <input class="form-control" id="a-qtd" type="number" min="0" step="1" value="${a?.quantity ?? 1}"></div>
+        <div class="col-md-5 mb-2"><span class="form-label small d-block" id="a-controle-tit">Como é contado</span>
+          <input type="hidden" id="a-controle" value="${a?.controle === 'quantidade' ? 'quantidade' : 'unidade'}">
+          <div class="seg inv-controle" role="group" aria-labelledby="a-controle-tit">
+            <button type="button" data-controle="unidade"><i class="bi bi-upc" aria-hidden="true"></i> Por unidade</button>
+            <button type="button" data-controle="quantidade"><i class="bi bi-stack" aria-hidden="true"></i> Por quantidade</button>
+          </div>
+          <div class="form-text mt-1" id="a-controle-dica"></div></div>
+        <div class="col-md-3 col-6 mb-2 ${a?.controle === 'quantidade' ? '' : 'd-none'}" id="a-qtd-box"><label class="form-label small" for="a-qtd">Quantidade</label>
+          <input class="form-control" id="a-qtd" type="number" min="0" step="1" inputmode="numeric" value="${a?.quantity ?? 1}"></div>
+        ${invVeSegredos() ? `<div class="col-md-4 col-6 mb-2"><label class="form-label small" for="a-price">Preço (R$) <span class="text-muted" id="a-price-un">${a?.controle === 'quantidade' ? 'por unidade' : ''}</span> <i class="bi bi-lock" title="Só gestores, técnicos e o admin mestre veem"></i></label>
+          <input class="form-control" id="a-price" type="number" min="0" step="0.01" value="${a?.price ?? ''}" placeholder="0,00"></div>` : ''}
       </div>
-      ${invVeSegredos() ? `<div class="row">
-        <div class="col-md-4 mb-2"><label class="form-label small">Preço (R$) <span class="text-muted" id="a-price-un">${a?.controle === 'quantidade' ? 'por unidade' : ''}</span> <i class="bi bi-lock" title="Só gestores, técnicos e o admin mestre veem"></i></label>
-          <input class="form-control" id="a-price" type="number" min="0" step="0.01" value="${a?.price ?? ''}" placeholder="0,00"></div>
-      </div>` : ''}
       <div class="inv-acesso ${INV_COM_ACESSO.includes(a?.type || 'COMPUTER') ? '' : 'd-none'}" id="a-acesso">
         <div class="inv-acesso-tit"><i class="bi bi-pc-display"></i> Acesso remoto (computador e notebook)</div>
         <div class="row">
@@ -94,17 +95,23 @@ async function openAssetModal(asset, cb, padrao = {}) {
         </div>
         <div class="form-text mt-0 mb-2"><i class="bi bi-shield-lock"></i> As senhas ficam criptografadas. Só gestores, técnicos e o admin mestre veem, e quem vê fica registrado no histórico.</div>` : ''}
       </div>
+      <div class="inv-mais" id="a-mais">
+        <button type="button" class="inv-mais-bt d-none" id="a-mais-bt" aria-expanded="false" aria-controls="a-mais-corpo"><i class="bi bi-chevron-right" aria-hidden="true"></i> Mais detalhes <span class="inv-mais-sub">opcional · fabricante, modelo, setor</span></button>
+        <div id="a-mais-corpo">
+          ${isEdit && (a.purchase_date || a.fornecedor || a.nota_fiscal) ? `<div class="inv-lote-info d-none" id="a-lote-info"><i class="bi bi-receipt" aria-hidden="true"></i> Última compra registrada: ${[a.purchase_date ? String(a.purchase_date).slice(0, 10).split('-').reverse().join('/') : '', a.fornecedor ? esc(a.fornecedor) : '', a.nota_fiscal ? `NF ${esc(a.nota_fiscal)}` : ''].filter(Boolean).join(' · ')}. A compra completa de cada lote fica no Pedido.</div>` : ''}
       <div class="row">
-        <div class="col-md-4 mb-2"><label class="form-label small">Setor</label><input class="form-control inv-upper" id="a-dept" value="${esc(up(a?.department).toUpperCase())}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Data de compra</label><input class="form-control" id="a-purchase" type="date" value="${a?.purchase_date ? a.purchase_date.slice(0,10):''}"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Garantia até</label><input class="form-control" id="a-warranty" type="date" value="${a?.warranty_expiration ? a.warranty_expiration.slice(0,10):''}"></div>
+        <div class="col-md-4 mb-2" id="a-dept-col"><label class="form-label small">Setor</label><input class="form-control inv-upper" id="a-dept" value="${esc(up(a?.department).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" data-lote><label class="form-label small">Data de compra</label><input class="form-control" id="a-purchase" type="date" value="${a?.purchase_date ? a.purchase_date.slice(0,10):''}"></div>
+        <div class="col-md-4 mb-2" data-lote><label class="form-label small">Garantia até</label><input class="form-control" id="a-warranty" type="date" value="${a?.warranty_expiration ? a.warranty_expiration.slice(0,10):''}"></div>
       </div>
       <div class="row">
-        <div class="col-md-8 mb-2"><label class="form-label small">Fornecedor</label><input class="form-control" id="a-fornecedor" maxlength="120" value="${esc(up(a?.fornecedor))}" placeholder="loja ou distribuidor"></div>
-        <div class="col-md-4 mb-2"><label class="form-label small">Nota fiscal</label><input class="form-control" id="a-nota" maxlength="60" value="${esc(up(a?.nota_fiscal))}" placeholder="número da NF"></div>
+        <div class="col-md-8 mb-2" data-lote><label class="form-label small">Fornecedor</label><input class="form-control" id="a-fornecedor" maxlength="120" value="${esc(up(a?.fornecedor))}" placeholder="loja ou distribuidor"></div>
+        <div class="col-md-4 mb-2" data-lote><label class="form-label small">Nota fiscal</label><input class="form-control" id="a-nota" maxlength="60" value="${esc(up(a?.nota_fiscal))}" placeholder="número da NF"></div>
       </div>
       <div class="row">
-        <div class="col-12 mb-2"><label class="form-label small">Descrição</label><input class="form-control inv-upper" id="a-desc" value="${esc(up(a?.description).toUpperCase())}"></div>
+        <div class="col-12 mb-2" data-lote="desc"><label class="form-label small">Descrição</label><input class="form-control inv-upper" id="a-desc" value="${esc(up(a?.description).toUpperCase())}"></div>
+      </div>
+        </div>
       </div>
       <div class="row">
         <div class="col-md-4 mb-2" data-tipos="COMPUTER,NOTEBOOK,SERVER,PRINTER,NETWORK_DEVICE,UPS,MOBILE_DEVICE"><label class="form-label small">IP</label><input class="form-control inv-upper" id="a-ip" value="${esc(up(a?.ip_address).toUpperCase())}"></div>
@@ -249,11 +256,40 @@ async function openAssetModal(asset, cb, padrao = {}) {
       const ctl = m.querySelector('#a-controle'); ctl.value = x.tipo === 'equipamento' ? 'unidade' : 'quantidade'; ctl.dispatchEvent(new Event('change'));
     });
   }
-  m.querySelector('#a-controle').addEventListener('change', (e) => {
-    const q = e.target.value === 'quantidade';
+  // (15/12/2026) contado por quantidade (mouse, teclado, cabo): cadastro enxuto. Sem etiquetas e nº de série (a não ser que já
+  // tenham valor); fabricante, modelo e setor ficam em "Mais detalhes", fechado (abre sozinho se algum já estiver preenchido).
+  // Nota fiscal, garantia, fornecedor, data de compra e descrição saem: a pilha junta lotes diferentes e a compra de cada lote
+  // fica no Pedido (só aparece a linha da última compra registrada). Por unidade: tudo à vista, como antes.
+  const ctlIn = m.querySelector('#a-controle');
+  const fabRow = m.querySelector('#a-fab-row'); const estadoRow = m.querySelector('#a-estado-row');
+  const maisBt = m.querySelector('#a-mais-bt'); const maisCorpo = m.querySelector('#a-mais-corpo');
+  const temValor = (box) => [...box.querySelectorAll('input, textarea')].some((i) => (i.type === 'radio' || i.type === 'checkbox' ? i.checked : String(i.value || '').trim()));
+  let maisAberto = null;
+  const pintarModo = () => {
+    const q = ctlIn.value === 'quantidade';
+    m.querySelectorAll('[data-controle]').forEach((b) => { const on = b.dataset.controle === ctlIn.value; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    m.querySelector('#a-controle-dica').textContent = q ? 'Sem etiqueta, contados juntos (mouse, teclado, cabo).' : 'Um cadastro por equipamento, com etiqueta (monitor, PC, impressora, nobreak).';
     m.querySelector('#a-qtd-box').classList.toggle('d-none', !q);
     const pu = m.querySelector('#a-price-un'); if (pu) pu.textContent = q ? 'por unidade' : '';
-  });
+    m.querySelector('#a-etq-row').classList.toggle('d-none', q && !temValor(m.querySelector('#a-etq-row')));
+    m.querySelector('#a-serial-col').classList.toggle('d-none', q && !m.querySelector('#a-serial').value.trim());
+    if (q && fabRow.parentElement !== maisCorpo) maisCorpo.prepend(fabRow);
+    if (!q && fabRow.parentElement === maisCorpo) estadoRow.before(fabRow);
+    m.querySelectorAll('[data-lote]').forEach((c) => c.classList.toggle('d-none', q && (c.dataset.lote !== 'desc' || !temValor(c))));
+    const lote = m.querySelector('#a-lote-info'); if (lote) { lote.classList.toggle('d-none', !q); if (maisCorpo.lastElementChild !== lote) maisCorpo.append(lote); }
+    if (q && maisAberto === null) maisAberto = temValor(fabRow) || temValor(m.querySelector('#a-dept-col'));
+    const aberto = !q || !!maisAberto;
+    maisBt.classList.toggle('d-none', !q);
+    maisBt.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    maisCorpo.classList.toggle('d-none', !aberto);
+  };
+  m.querySelectorAll('[data-controle]').forEach((b) => b.addEventListener('click', () => {
+    if (ctlIn.value === b.dataset.controle) return;
+    ctlIn.value = b.dataset.controle; ctlIn.dispatchEvent(new Event('change'));
+  }));
+  maisBt.addEventListener('click', () => { maisAberto = maisBt.getAttribute('aria-expanded') !== 'true'; pintarModo(); });
+  ctlIn.addEventListener('change', pintarModo);
+  pintarModo();
   // (15/12/2026) pilha (contado por quantidade): mudar o estado ou o lugar pode ser de só algumas unidades
   const pilha = isEdit && a.controle === 'quantidade';
   const NP = pilha ? Number(a.quantity) || 0 : 0;
