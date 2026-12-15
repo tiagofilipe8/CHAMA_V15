@@ -1002,18 +1002,29 @@ Views.ticketDetail = function ticketDetail(id) {
       const sendBtn = el.querySelector('#btn-send-msg');
       const content = el.querySelector('#msg-content');
       const citacoes = Mencoes.ligar(content, t.id);
+      // (15/12/2026) enquanto envia, o botão e o Ctrl+Enter ficam travados: clicar de novo (o servidor demorou) não manda
+      //   a mesma mensagem duas vezes. O servidor também ignora a mesma mensagem repetida em seguida.
+      let enviando = false;
       const sendMsg = async () => {
+        if (enviando) return;
         const text = citacoes.preparar(content.value.trim());
         if (!text) return;
         const internal = el.querySelector('#msg-internal')?.checked;
         const kind = internal ? 'internal' : isManager ? 'note' : 'comment';
+        enviando = true;
+        const rotulo = sendBtn.innerHTML;
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Enviando…';
         try {
           await API.post(`/tickets/${t.id}/messages`, { content: text, kind });
           content.value = '';
           citacoes.limpar();
           toast(kind === 'internal' ? 'Nota interna registrada.' : isManager ? 'Instrução registrada e notificada.' : 'Mensagem enviada.', 'success');
           afterReload();
-        } catch (e) { showError(e); }
+        } catch (e) { showError(e); } finally {
+          enviando = false;
+          if (document.body.contains(sendBtn)) { sendBtn.disabled = false; sendBtn.innerHTML = rotulo; }
+        }
       };
       sendBtn.addEventListener('click', sendMsg);
       content.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendMsg(); });

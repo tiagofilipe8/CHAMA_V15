@@ -2735,10 +2735,20 @@ async function enviarMensagem(req, res) {
     kind = 'note';
   }
 
-  const { rows } = await query(
-    `INSERT INTO ticket_messages (ticket_id, user_id, kind, content)
-     VALUES ($1, $2, $3, $4) RETURNING *`, [req.params.id, user.id, kind, content]);
-  const message = { ...rows[0], user: { id: user.id, name: user.name, role: user.role } };
+  // (15/12/2026) clique repetido ou o navegador reenviando depois de uma travada: a mesma mensagem da mesma pessoa no
+  //   mesmo chamado em até 15 segundos não é gravada de novo (volta a que já foi gravada, sem avisar ninguém de novo).
+  //   A trava (advisory lock) por pessoa e chamado faz dois envios ao mesmo tempo esperarem um pelo outro.
+  const { linha, repetida } = await withTransaction(async (q) => {
+    await q('SELECT pg_advisory_xact_lock(hashtext($1))', [`msg:${ticket.id}:${user.id}`]);
+    const igual = (await q(`SELECT * FROM ticket_messages WHERE ticket_id = $1 AND user_id = $2 AND kind = $3 AND content = $4
+        AND created_at > now() - interval '15 seconds' ORDER BY id DESC LIMIT 1`, [ticket.id, user.id, kind, content])).rows[0];
+    if (igual) return { linha: igual, repetida: true };
+    const nova = (await q(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, $3, $4) RETURNING *`,
+      [ticket.id, user.id, kind, content])).rows[0];
+    return { linha: nova, repetida: false };
+  });
+  const message = { ...linha, user: { id: user.id, name: user.name, role: user.role } };
+  if (repetida) return res.status(200).json({ ...message, repetida: true });
 
   // Notifica envolvidos + atualiza painel em tempo real
   const updated = await loadTicket(req.params.id);
