@@ -133,8 +133,7 @@ const PedidoUI = (() => {
       </div>` : '';
     const catsLinha = InvCat.doGrupo(m.tipo || 'periferico');
     const campos = bloqueado ? '' : `<div class="pd-campos">
-        ${vePreco && !cot.length ? `<label class="pd-campo" title="Preço de cada unidade"><span>R$/un</span><input type="number" min="0" step="0.01" class="form-control form-control-sm pd-preco" value="${m.price ?? ''}" placeholder="0,00">
-          ${total !== null ? `<small class="pd-total">= ${invMoeda(total)}</small>` : ''}</label>` : ''}
+        <!-- (15/12/2026) o preço vem só das cotações (a marcada, ou a do Comprar esta): sem o R$/un aqui em cima -->
         <label class="pd-campo" title="Entrega prevista no local (quem pediu vê em Meus pedidos)"><span><i class="bi bi-calendar-event"></i> Previsão de chegada</span><input type="date" class="form-control form-control-sm pd-prev" value="${prev}"></label>
         <button type="button" class="btn btn-sm btn-link pd-editar-ok"><i class="bi bi-check2"></i> Pronto</button>
         ${blocoCot}
