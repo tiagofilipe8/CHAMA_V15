@@ -2120,7 +2120,16 @@ async function atualizarItemPedido(req, res, forcar = {}) {
       if (link && !/^https?:\/\//i.test(link)) link = `https://${link}`;
       if (!loja && preco === null && !link && !String((c && c.modelo) || '').trim()) continue; // linha vazia
       const modelo = String((c && c.modelo) || '').trim().replace(/\s+/g, ' ').slice(0, 120); // (14/12/2026) o modelo cotado
-      lista.push({ loja, modelo, preco, link: link || null, escolhida: !!(c && c.escolhida) });
+      // (15/12/2026) mais de uma unidade com preços diferentes: um preço para cada (o preço da cotação vira a média)
+      let precosUn = null; let precoFinal = preco;
+      if (Array.isArray(c && c.precos_un) && c.precos_un.length) {
+        if (c.precos_un.length > 999) return res.status(422).json({ error: 'Unidades demais na cotação.' });
+        precosUn = c.precos_un.map((v) => (v === null || v === undefined || v === '' ? NaN : Number(String(v).replace(',', '.'))));
+        if (precosUn.some((v) => !Number.isFinite(v) || v < 0 || v >= 1e10)) return res.status(422).json({ error: 'Preencha o preço de cada unidade da cotação.' });
+        precosUn = precosUn.map((v) => Math.round(v * 100) / 100);
+        precoFinal = Math.round((precosUn.reduce((a, v) => a + v, 0) / precosUn.length) * 100) / 100;
+      }
+      lista.push({ loja, modelo, preco: precoFinal, ...(precosUn ? { precos_un: precosUn } : {}), link: link || null, escolhida: !!(c && c.escolhida) });
     }
     let marcada = false;
     lista.forEach((c) => { if (c.escolhida) { if (marcada) c.escolhida = false; marcada = true; } });

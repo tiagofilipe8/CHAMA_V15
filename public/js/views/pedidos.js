@@ -76,6 +76,21 @@ const PedidoUI = (() => {
   };
   // categoria da linha no inventário (a do pedido ou a padrão do tipo do material)
   const catDaLinha = (m) => (m.asset_type && INV_TYPES[m.asset_type] ? m.asset_type : InvCat.padraoDoTipo(m.tipo || 'periferico'));
+  // (15/12/2026) cotação de mais de uma unidade: "Mesmo preço para todos" (padrão) ou um preço por unidade, num acordeão
+  const cotUnsHtml = (qtd, c = {}) => {
+    const n = Math.max(1, Math.min(Number(qtd) || 1, 200));
+    if (n < 2) return '';
+    const varios = Array.isArray(c.precos_un) && c.precos_un.length;
+    return `<label class="pd-cot-mesmo"><input type="checkbox" class="form-check-input pd-cot-mesmo-ck" ${varios ? '' : 'checked'}> Mesmo preço para todos (${n} un)</label>
+      <details class="pd-cot-uns" ${varios ? 'open' : 'hidden'}><summary>Preço de cada unidade (${n})</summary>
+        <div class="pd-cot-uns-lista">${Array.from({ length: n }, (_, i) => `<label><span>Unidade ${i + 1}</span><input type="number" min="0" step="0.01" class="form-control form-control-sm pd-cot-un" value="${varios ? (c.precos_un[i] ?? '') : (c.preco ?? '')}" placeholder="R$"></label>`).join('')}</div>
+        <small class="pd-cot-uns-total"></small></details>`;
+  };
+  const somaUns = (vals) => vals.reduce((a, v) => a + v, 0);
+  const frasePrecos = (c, qtd) => (Array.isArray(c.precos_un) && c.precos_un.length
+    ? `${c.precos_un.map((v) => invMoeda(Number(v))).join(' + ')} = <b>${invMoeda(somaUns(c.precos_un.map(Number)))}</b> (${c.precos_un.length} unidades com preços diferentes)`
+    : `<b>${invMoeda(Number(c.preco))}</b> cada${Number(qtd) > 1 ? ` · total <b>${invMoeda(Number(c.preco) * Number(qtd))}</b>` : ''}`);
+
   // linha de um item (Pedidos e chamado). locais = postos da empresa do chamado
   function linhaItem(t, m, { podeMudar, vePreco, locais, compacto = false }) {
     const st = m.status || 'solicitado';
@@ -125,6 +140,7 @@ const PedidoUI = (() => {
         ${st === 'solicitado' ? '<button type="button" class="btn btn-sm btn-outline-success pd-cot-comprar" title="Escolher este orçamento e marcar o item como comprado"><i class="bi bi-cart-check"></i> Comprar esta</button>' : '<span></span>'}
         <button type="button" class="btn btn-sm btn-link text-danger pd-cot-del" title="Tirar esta cotação" aria-label="Tirar esta cotação"><i class="bi bi-x-lg"></i></button>
         <small class="pd-cot-msg"></small>
+        ${cotUnsHtml(m.quantity, c)}
       </div>`;
     const blocoCot = vePreco ? `<div class="pd-cot" data-cot>
         <div class="pd-cot-tit"><i class="bi bi-cash-coin"></i> Cotações <small>loja, modelo e preço de cada unidade · cole o link e o preço vem sozinho (quando a loja deixa) · "Comprar esta" marca o item como comprado</small></div>
@@ -220,7 +236,7 @@ const PedidoUI = (() => {
             <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>cote, escolha o orçamento e marque como comprado</small></span></div>
             ${vePreco && cotJan.length ? `<div class="pd-jan-cots">${cotJan.map((c, i) => `<div class="pd-jan-cot ${c.escolhida ? 'on' : ''}">
                 <span class="pd-jan-cot-tx"><b>${esc(c.loja || 'Sem loja')}</b>${c.modelo ? `<small>${esc(c.modelo)}</small>` : ''}</span>
-                <span class="pd-jan-cot-preco">${c.preco != null ? invMoeda(c.preco) : '<span class="text-muted">sem preço</span>'}</span>
+                <span class="pd-jan-cot-preco">${c.preco != null ? (Array.isArray(c.precos_un) && c.precos_un.length ? `${invMoeda(somaUns(c.precos_un.map(Number)))}<small class="d-block text-muted fw-normal">${c.precos_un.length} preços</small>` : invMoeda(c.preco)) : '<span class="text-muted">sem preço</span>'}</span>
                 ${c.preco != null ? `<button type="button" class="btn btn-sm btn-outline-success" data-acao="comprar-cot" data-i="${i}"><i class="bi bi-cart-check"></i> Comprar esta</button>` : '<span></span>'}
               </div>`).join('')}</div>` : vePreco ? '<div class="pd-opc-nao">Nenhuma cotação ainda.</div>' : ''}
             ${vePreco ? `<button type="button" class="btn btn-sm btn-primary" data-acao="cotar"><i class="bi bi-cash-coin"></i> ${cotJan.length ? 'Ver e editar as cotações' : 'Fazer as cotações'}</button>` : ''}
@@ -273,7 +289,7 @@ const PedidoUI = (() => {
         enviar(b, async () => {
           const c = cotJan[Number(b.dataset.i)];
           if (!await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
-            body: `${esc(c.modelo || m.name)}${c.loja ? ` na <b>${esc(c.loja)}</b>` : ''} por <b>${invMoeda(Number(c.preco))}</b> cada.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário.` })) { b.disabled = false; return; }
+            body: `${esc(c.modelo || m.name)}${c.loja ? ` na <b>${esc(c.loja)}</b>` : ''}: ${frasePrecos(c, m.quantity)}.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário.` })) { b.disabled = false; return; }
           await API.request('PATCH', url, { cotacoes: cotJan.map((x, i) => ({ ...x, escolhida: i === Number(b.dataset.i) })) });
           await API.post(`${url}/status`, { status: 'comprado', price: c.preco, fornecedor: c.loja || null });
           feito('Comprado: a caminho da ORCIM (já está no inventário).');
@@ -338,6 +354,8 @@ const PedidoUI = (() => {
     const ids = (m.asset_ids || []).filter(Boolean);
     const itens = (await Promise.all(ids.map((id) => API.get(`/inventory/assets/${id}`).catch(() => null)))).filter(Boolean);
     const unidades = itens.filter((a) => a.controle !== 'quantidade');
+    // (15/12/2026) a cotação comprada com um preço por unidade: cada unidade já vem com o preço dela
+    const cotEscUn = ((m.cotacoes || []).find((c) => c.escolhida) || {}).precos_un || null;
     const porQtd = itens.filter((a) => a.controle === 'quantidade');
     const grupo = grupoDe(m);
     const nomeTipo = { etq: 'Equipamento', sem: 'Periférico', cons: 'Consumível' }[grupo] || 'Item';
@@ -353,7 +371,7 @@ const PedidoUI = (() => {
           <label class="col-md-4"><span>Fabricante</span><input class="form-control form-control-sm inv-upper" data-f="manufacturer" maxlength="120" value="${esc(a.manufacturer || '')}"></label>
           <label class="col-md-4"><span>Modelo</span><input class="form-control form-control-sm inv-upper" data-f="model" maxlength="120" value="${esc(a.model || '')}"></label>
           <label class="col-md-4"><span>Garantia até</span><input type="date" class="form-control form-control-sm" data-f="warranty_expiration" value="${a.warranty_expiration ? String(a.warranty_expiration).slice(0, 10) : ''}"></label>
-          ${vePreco && unidades.length > 1 ? `<label class="col-md-4"><span>Preço desta unidade</span><input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco-un value="${a.preco_proprio && a.price != null ? a.price : ''}" placeholder="igual ao da compra"></label>` : ''}
+          ${vePreco && unidades.length > 1 ? `<label class="col-md-4"><span>Preço desta unidade</span><input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco-un value="${a.preco_proprio && a.price != null ? a.price : (cotEscUn && cotEscUn[i] != null ? cotEscUn[i] : '')}" placeholder="igual ao da compra"></label>` : ''}
         </div></fieldset>`;
     const md = document.createElement('div');
     md.className = 'modal fade pd-receber';
@@ -469,6 +487,8 @@ const PedidoUI = (() => {
           loja: it.querySelector('.pd-cot-loja').value.trim(),
           modelo: it.querySelector('.pd-cot-modelo').value.trim(),
           preco: it.querySelector('.pd-cot-preco').value === '' ? null : it.querySelector('.pd-cot-preco').value,
+          ...(it.querySelector('.pd-cot-mesmo-ck') && !it.querySelector('.pd-cot-mesmo-ck').checked
+            ? { precos_un: [...it.querySelectorAll('.pd-cot-un')].map((x) => (x.value === '' ? null : x.value)) } : {}),
           link: it.querySelector('.pd-cot-link').value.trim(),
           escolhida: it.querySelector('.pd-cot-esc').checked,
         }));
@@ -484,6 +504,26 @@ const PedidoUI = (() => {
         };
         const ligarCot = (it) => {
           it.querySelectorAll('.pd-cot-loja, .pd-cot-modelo, .pd-cot-preco').forEach((inp) => inp.addEventListener('change', () => salvarCot(false)));
+          // (15/12/2026) um preço por unidade: desmarcar abre o acordeão (com o preço de agora em cada); o preço da cotação vira a média
+          const ck = it.querySelector('.pd-cot-mesmo-ck');
+          if (ck) {
+            const uns = it.querySelector('.pd-cot-uns'); const precoIn = it.querySelector('.pd-cot-preco');
+            const pintarUns = () => {
+              const vals = [...it.querySelectorAll('.pd-cot-un')].map((x) => (x.value === '' ? null : Number(x.value)));
+              const ok2 = vals.every((v) => v !== null);
+              it.querySelector('.pd-cot-uns-total').textContent = ok2 ? `Total ${invMoeda(somaUns(vals))} · média ${invMoeda(somaUns(vals) / vals.length)} por unidade` : 'Preencha o preço de cada unidade.';
+              if (ok2) precoIn.value = (somaUns(vals) / vals.length).toFixed(2);
+            };
+            const aplicar = () => {
+              const varios = !ck.checked;
+              uns.hidden = !varios; if (varios) uns.open = true;
+              precoIn.readOnly = varios; precoIn.title = varios ? 'Média das unidades (mude o preço de cada uma no acordeão)' : '';
+              if (varios) { it.querySelectorAll('.pd-cot-un').forEach((x) => { if (x.value === '') x.value = precoIn.value; }); pintarUns(); }
+            };
+            aplicar();
+            ck.addEventListener('change', () => { aplicar(); salvarCot(false); });
+            it.querySelectorAll('.pd-cot-un').forEach((x) => { x.addEventListener('input', pintarUns); x.addEventListener('change', () => salvarCot(false)); });
+          }
           // (14/12/2026) colou o link: a Central lê a página e preenche o que estiver vazio (preço, modelo, loja)
           const link = it.querySelector('.pd-cot-link'); const msg = it.querySelector('.pd-cot-msg');
           let lido = '';
@@ -508,8 +548,11 @@ const PedidoUI = (() => {
             const loja = it.querySelector('.pd-cot-loja').value.trim(); const modelo = it.querySelector('.pd-cot-modelo').value.trim();
             const preco = it.querySelector('.pd-cot-preco').value;
             if (preco === '') { showError(new Error('Informe o preço desta cotação antes de comprar.')); return; }
+            const cotAgora = lerCot()[[...cotBox.querySelectorAll('.pd-cot-it')].indexOf(it)] || { preco };
+            if (cotAgora.precos_un && cotAgora.precos_un.some((v) => v === null)) { showError(new Error('Preencha o preço de cada unidade antes de comprar.')); return; }
+            const qtdItem = (linhas.get(String(row.dataset.mat)) || { m: {} }).m.quantity || 1;
             const ok = await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
-              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''} por <b>${invMoeda(Number(preco))}</b> cada.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário.` });
+              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''}: ${frasePrecos({ ...cotAgora, preco: Number(preco) }, qtdItem)}.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário${cotAgora.precos_un ? '; no Recebido, cada unidade já vem com o preço dela' : ''}.` });
             if (!ok) return;
             b.disabled = true;
             cotBox.querySelectorAll('.pd-cot-esc').forEach((r) => { r.checked = false; });
@@ -544,6 +587,7 @@ const PedidoUI = (() => {
             ${row.querySelector('.pd-estoque') ? '<button type="button" class="btn btn-sm btn-outline-success pd-cot-comprar" title="Escolher este orçamento e marcar o item como comprado"><i class="bi bi-cart-check"></i> Comprar esta</button>' : '<span></span>'}
             <button type="button" class="btn btn-sm btn-link text-danger pd-cot-del" title="Tirar esta cotação" aria-label="Tirar esta cotação"><i class="bi bi-x-lg"></i></button>
             <small class="pd-cot-msg"></small>
+            ${cotUnsHtml((linhas.get(String(row.dataset.mat)) || { m: {} }).m.quantity, {})}
           </div>`);
           const it = lista.lastElementChild;
           ligarCot(it);

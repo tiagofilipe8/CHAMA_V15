@@ -6173,3 +6173,12 @@ span.pd-cot-abrir { display: block; }
 .td-avaliacoes small { display: block; }
 /* (15/12/2026) Score de urgência no menu: sem chamado de operação parada, o fogo fica apagado (cinza, sem brilho) */
 #side-nav .nav-item.nav-fogo-apagado > i.bi-fire { color: #8b9097 !important; opacity: .75; animation: none !important; filter: none !important; }
+/* (15/12/2026) cotação: Mesmo preço para todos ou um preço por unidade (acordeão) */
+.pd-cot-mesmo { grid-column: 2 / -1; display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); cursor: pointer; }
+.pd-cot-mesmo input { margin: 0; }
+.pd-cot-uns { grid-column: 2 / -1; border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; }
+.pd-cot-uns summary { font-size: .8rem; font-weight: 600; cursor: pointer; }
+.pd-cot-uns-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 10px; margin: 8px 0 4px; }
+.pd-cot-uns-lista label { display: flex; flex-direction: column; gap: 2px; font-size: .74rem; color: var(--muted); }
+.pd-cot-uns-total { font-size: .76rem; color: var(--muted); }
+.pd-cot-preco[readonly] { background: var(--surface-2, rgba(127,127,127,.08)); }
