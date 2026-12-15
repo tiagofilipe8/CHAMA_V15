@@ -144,6 +144,8 @@ const PedidoUI = (() => {
       </div>`;
     const blocoCot = vePreco ? `<div class="pd-cot" data-cot>
         <div class="pd-cot-tit"><i class="bi bi-cash-coin"></i> Cotações <small>loja, modelo e preço de cada unidade · cole o link: lê o preço e o nome da KaBuM! e da Amazon (o Mercado Livre não deixa; nas outras lojas, quando a página informa) · "Comprar esta" marca o item como comprado</small></div>
+        <!-- (15/12/2026) o título de cada coluna, uma vez só, em cima dos campos -->
+        <div class="pd-cot-cab" aria-hidden="true"><span></span><span>Loja</span><span>Modelo</span><span>Preço (un)</span><span>Link</span><span></span><span></span><span></span></div>
         <div class="pd-cot-lista">${cot.map(linhaCot).join('')}</div>
         <button type="button" class="btn btn-sm btn-outline-primary pd-cot-add" ${cot.length >= 8 ? 'disabled' : ''}><i class="bi bi-plus-lg"></i> Adicionar cotação</button>
       </div>` : '';

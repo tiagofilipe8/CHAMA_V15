@@ -6182,3 +6182,13 @@ span.pd-cot-abrir { display: block; }
 .pd-cot-uns-lista label { display: flex; flex-direction: column; gap: 2px; font-size: .74rem; color: var(--muted); }
 .pd-cot-uns-total { font-size: .76rem; color: var(--muted); }
 .pd-cot-preco[readonly] { background: var(--surface-2, rgba(127,127,127,.08)); }
+/* (15/12/2026) Cotações: o título de cada coluna (Loja ou fornecedor, Modelo, Preço por unidade, Link da loja), uma vez só,
+   em cima dos campos. A linha dos títulos e as cotações usam as mesmas colunas (larguras fixas nas que antes eram "auto"),
+   então ficam alinhadas. No celular os campos quebram em linhas e os títulos somem (ficam os textos dentro dos campos). */
+@media (min-width: 768px) { .pd-cot-cab, .pd-cot-it { grid-template-columns: 22px minmax(110px, 1fr) minmax(130px, 1.3fr) minmax(86px, .6fr) minmax(130px, 1.3fr) 32px 128px 32px; } }
+.pd-cot-cab { display: grid; gap: 6px; padding: 0 6px; border: 1.5px solid transparent; margin-bottom: 2px;
+  font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.pd-cot-cab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+.pd-cot-cab:has(+ .pd-cot-lista:empty) { display: none; }
+.pd-cot-it .pd-cot-comprar { justify-self: stretch; }
+@media (max-width: 767px) { .pd-cot-cab { display: none; } }
