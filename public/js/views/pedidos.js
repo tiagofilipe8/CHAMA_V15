@@ -91,6 +91,21 @@ const PedidoUI = (() => {
     ? `${c.precos_un.map((v) => invMoeda(Number(v))).join(' + ')} = <b>${invMoeda(somaUns(c.precos_un.map(Number)))}</b> (${c.precos_un.length} unidades com preços diferentes)`
     : `<b>${invMoeda(Number(c.preco))}</b> cada${Number(qtd) > 1 ? ` · total <b>${invMoeda(Number(c.preco) * Number(qtd))}</b>` : ''}`);
 
+  // (15/12/2026) voltar uma etapa: para onde vai e o que é desfeito (Entregue não volta)
+  const voltarPara = (m) => {
+    const st = m.status || 'solicitado';
+    const cotando = Array.isArray(m.cotacoes) && m.cotacoes.length;
+    if (m.origem_orcim) {
+      if (st === 'chegou') return { nome: 'Pedido', efeito: 'O item volta para o Estoque da ORCIM.' };
+      if (st === 'rota') return { nome: 'Separado na ORCIM', efeito: 'O item volta a ficar separado na ORCIM, esperando a rota.' };
+      return null;
+    }
+    if (st === 'comprado') return { nome: cotando ? 'Em cotação' : 'Pedido', efeito: 'As unidades que entraram no inventário como "a caminho da ORCIM" saem. As cotações continuam.' };
+    if (st === 'chegou') return { nome: 'Comprado', efeito: 'As unidades voltam a ficar "a caminho da ORCIM" (série, etiqueta e preço continuam).' };
+    if (st === 'rota') return { nome: 'Recebido na ORCIM', efeito: 'O item volta a ficar na ORCIM, esperando a rota.' };
+    return null;
+  };
+
   // linha de um item (Pedidos e chamado). locais = postos da empresa do chamado
   function linhaItem(t, m, { podeMudar, vePreco, locais, compacto = false }) {
     const st = m.status || 'solicitado';
@@ -182,7 +197,8 @@ const PedidoUI = (() => {
           return `<li class="${i < at || st === 'entregue' ? 'feito' : i === at ? 'agora' : ''}" title="${esc(nome)}${q ? ` · ${esc(fmt.dateTime(q))}` : ''}"><span class="pd-tempo-bola"></span><small>${esc(nome)}</small></li>`;
         }).join('')}</ol>`;
       })() : ''}
-      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button>${botao}</span>` : botao}
+      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button>${botao}</span>`
+    : voltarPara(m) ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-secondary pd-voltar" title="Voltar para ${esc(voltarPara(m).nome)}"><i class="bi bi-arrow-counterclockwise"></i> Voltar</button>${botao}</span>` : botao}
       ${campos}
     </div>`;
   }
@@ -616,6 +632,15 @@ const PedidoUI = (() => {
       const dados = linhas.get(String(row.dataset.mat));
       const abrir = () => { if (dados) atender(dados.t, dados.m, dados.op, depois); };
       row.querySelector('.pd-estoque')?.addEventListener('click', abrir);
+      row.querySelector('.pd-voltar')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
+        const vp = voltarPara(dd.m); if (!vp) return;
+        const ok = await confirmDialog({ title: 'Voltar uma etapa?', confirmText: `Voltar para ${vp.nome}`,
+          body: `Tem certeza que quer voltar <b>${esc(dd.m.name)}</b> de <b>${esc((PEDIDO_STATUS[dd.m.status] || [dd.m.status])[0])}</b> para <b>${esc(vp.nome)}</b>?<br>${esc(vp.efeito)}<br><small class="text-muted">Quem pediu é avisado e fica no Histórico do chamado.</small>` });
+        if (!ok) return;
+        b.disabled = true;
+        try { await API.post(`${url}/voltar`, {}); toast(`${dd.m.name}: voltou para ${vp.nome}.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+      });
       const botao = row.querySelector('.pd-prox');
       if (!botao || !dados) return;
       // (14/12/2026) clicar no nome do item não abre mais a janela: só os botões ao lado (Temos em estoque, Cotar, Recebido...)

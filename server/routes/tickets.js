@@ -2192,6 +2192,15 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     if (e.status) return res.status(e.status).json({ error: e.message });
     throw e;
   }
+  // (15/12/2026) voltou uma etapa: as datas das etapas desfeitas saem (a linha do tempo não mostra o que não vale mais)
+  //   e fica no Histórico do chamado, com quem fez
+  if (forcar.voltou && mudouSituacao) {
+    const ORDEM = ['solicitado', 'comprado', 'chegou', 'rota', 'entregue'];
+    const depois = ORDEM.slice(ORDEM.indexOf(novo.status) + 1);
+    await query('UPDATE ticket_materials SET etapas = etapas - $2::text[] WHERE id = $1', [atual.id, depois]);
+    await addHistory(ticket.id, user.id, 'material_volta', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[atual.status]}`,
+      `${SITUACAO_MATERIAL[novo.status]}${forcar.motivo ? ` (${forcar.motivo})` : ''}`);
+  }
   // compra: fornecedor e nota fiscal da linha (preenchidos ao receber na ORCIM)
   const txtCompra = (v) => String(v ?? '').trim().slice(0, 120) || null;
   if (b.fornecedor !== undefined) await query('UPDATE ticket_materials SET fornecedor = $2 WHERE id = $1', [atual.id, txtCompra(b.fornecedor)]);
@@ -2238,7 +2247,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     const texto = `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[novo.status]}${posto && novo.status !== 'cancelado' ? ` · vai para ${posto}${onde}` : ''}${prev}${forcar.nota ? ` · ${forcar.nota}` : ''}`;
     await query(`INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)`, [ticket.id, user.id, `Pedido de material — ${texto}`]);
     if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
-      await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: ${SITUACAO_MATERIAL[novo.status].toLowerCase()}`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
+      await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: ${forcar.voltou ? 'voltou para ' : ''}${SITUACAO_MATERIAL[novo.status].toLowerCase()}`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
     }
   }
   res.json({ ok: true, asset_ids: ids, asset_id: ids[0] || null });
@@ -2446,6 +2455,21 @@ router.delete('/:id/materials/:mid', async (req, res) => {
 });
 
 router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req, res));
+// (15/12/2026) Voltar uma etapa (não só avançar): Comprado -> Pedido (as unidades "a caminho" saem do inventário),
+//   Recebido na ORCIM -> Comprado (voltam a "a caminho"), A caminho do local -> Recebido/Separado. Saiu do Estoque da ORCIM:
+//   Separado -> Pedido (o item volta para o Estoque da ORCIM). Entregue não volta (o item já vive no inventário do local).
+//   Quem pediu recebe o aviso da etapa, como sempre; fica no Histórico com quem fez e o motivo (opcional).
+router.post('/:id/materials/:mid/voltar', async (req, res) => {
+  const { rows: [m] } = await query('SELECT status, origem_orcim, origem_local FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, req.params.id]);
+  if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
+  if (m.status === 'entregue') return res.status(422).json({ error: 'O item já foi entregue e está no inventário do local: não volta de etapa. Ajuste pelo Inventário (devolver, transferir ou dar baixa).' });
+  if (m.status === 'cancelado') return res.status(422).json({ error: 'O item foi cancelado.' });
+  const ANTERIOR = m.origem_orcim ? { chegou: 'solicitado', rota: 'chegou' } : { comprado: 'solicitado', chegou: 'comprado', rota: 'chegou' };
+  const anterior = ANTERIOR[m.status];
+  if (!anterior) return res.status(422).json({ error: 'O item já está na primeira etapa.' });
+  const motivo = String((req.body || {}).motivo || '').trim().replace(/\s+/g, ' ').slice(0, 300) || null;
+  return atualizarItemPedido(req, res, { status: anterior, voltou: true, motivo, nota: `voltou de "${SITUACAO_MATERIAL[m.status]}"${motivo ? `: ${motivo}` : ''}` });
+});
 // Só preço, posto, destino ou categoria do equipamento (sem mudar a situação)
 router.patch('/:id/materials/:mid', (req, res) => { const { status, ...resto } = req.body || {}; req.body = resto; return atualizarItemPedido(req, res); });
 // ---------------------------------------------------------------------
