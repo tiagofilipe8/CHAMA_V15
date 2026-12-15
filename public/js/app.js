@@ -61,7 +61,7 @@ function buildNav(u) {
   if (!listaJaEMinha) atendimento.push({ chamados: true, href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
   if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   if (can('dashboard.view')) atendimento.push({ href: '#/dashboard', icon: 'bi-speedometer2', label: 'Painel' });
-  if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-thermometer-half', label: 'Score de urgência' });
+  if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-fire', label: 'Score de urgência' });
   // Rotas: agenda (hoje e próximos dias), montar rota e a página de cada rota; o contador mostra as rotas de hoje
   if (can('dashboard.view')) atendimento.push({ rotas: true, href: '#/rotas', icon: 'bi-signpost-split', label: 'Rotas' });
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
@@ -282,9 +282,10 @@ function pintarAlertaUrgencia() {
   const a = document.querySelector('#side-nav a[href="#/urgencia"]');
   if (!a) return;
   a.classList.toggle('nav-em-chamas', alertaParada > 0);
-  // o fogo só aparece com chamado de operação parada em aberto; sem ele, o termômetro do score
+  // (15/12/2026) o ícone é sempre o fogo: aceso com chamado de operação parada em aberto; sem ele, o fogo apagado (cinza)
   const ic = a.querySelector('i.bi');
-  if (ic) { ic.classList.toggle('bi-fire', alertaParada > 0); ic.classList.toggle('bi-thermometer-half', !alertaParada); }
+  if (ic) { ic.classList.add('bi-fire'); ic.classList.remove('bi-thermometer-half'); }
+  a.classList.toggle('nav-fogo-apagado', !alertaParada);
   a.title = alertaParada ? `${alertaParada} chamado(s) de operação parada em aberto` : '';
 }
 // Rotas: quantas rotas de hoje ainda não foram concluídas ("2 hoje" ao lado do item do menu)

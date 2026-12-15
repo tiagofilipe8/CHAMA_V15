@@ -6171,3 +6171,5 @@ span.pd-cot-abrir { display: block; }
 .td-avaliacoes { margin: 0 0 4px; padding-left: 0; list-style: none; display: grid; gap: 6px; }
 .td-avaliacoes li { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
 .td-avaliacoes small { display: block; }
+/* (15/12/2026) Score de urgência no menu: sem chamado de operação parada, o fogo fica apagado (cinza, sem brilho) */
+#side-nav .nav-item.nav-fogo-apagado > i.bi-fire { color: #8b9097 !important; opacity: .75; animation: none !important; filter: none !important; }
