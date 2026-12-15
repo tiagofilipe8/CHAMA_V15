@@ -145,11 +145,12 @@ body {
   border-left: 1.5px solid rgba(168,186,206,.45); border-bottom: 1.5px solid rgba(168,186,206,.45); border-bottom-left-radius: 5px; }
 
 /* Meus chamados: logo abaixo do Abrir chamado, com sininho quando ha novidade */
-.nav-top { background: rgba(168,186,206,.12); border: 1px solid rgba(168,186,206,.16); color: #e6ecf2;
+/* (15/12/2026) Meus chamados e Meus pedidos em cinza neutro (sem o azul) */
+.nav-top { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.09); color: #e7e7e7;
   font-weight: 600; margin-bottom: 4px; padding: 5px 9px; }
-.nav-top > i { color: #b4c4d6; }
-.nav-item.nav-top:hover { background: rgba(168,186,206,.18); color: #fff; }
-.nav-item.nav-top.active { color: #fff; background: rgba(168,186,206,.22); border-color: rgba(168,186,206,.3); box-shadow: inset 3px 0 0 #a9bdd3; }
+.nav-top > i { color: #bdbdbd; }
+.nav-item.nav-top:hover { background: rgba(255,255,255,.1); color: #fff; }
+.nav-item.nav-top.active { color: #fff; background: rgba(255,255,255,.13); border-color: rgba(255,255,255,.18); box-shadow: inset 3px 0 0 #cfcfcf; }
 .nav-bell { margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
   background: #f59e0b; color: #1f2937; border-radius: 999px; padding: 1px 7px 1px 6px; font-size: .72rem; font-weight: 800; }
 .nav-bell i { font-size: .72rem; width: auto; color: #1f2937; animation: sino 1.6s ease-in-out 2; }
@@ -755,19 +756,19 @@ body.in-preview .sidebar { box-shadow: inset -4px 0 0 #6b3fa0; }
    Cadastros (violeta), Sistema (cinza) */
 .nav-group { display: flex; align-items: center; gap: 7px; }
 .nav-group::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.nav-group.g-atend  { color: #6aa5ff; } /* (14/12/2026) azul vivo: antes um cinza-azulado apagado */
+.nav-group.g-atend  { color: #ff8f6b; } /* (15/12/2026) coral (antes azul vivo) */
 .nav-group.g-equip  { color: #f0b45b; }
 .nav-group.g-locais { color: #3fd1ae; }
 .nav-group.g-cad    { color: #a98bf0; }
 .nav-group.g-sis    { color: #94a3b8; }
-.nav-item.g-atend i  { color: #84b5ff; }
-.nav-item.g-solto i  { color: #84b5ff; }
+.nav-item.g-atend i  { color: #ffa587; }
+.nav-item.g-solto i  { color: #ffa587; }
 .nav-item.g-equip i  { color: #f3c06f; }
 .nav-item.g-locais i { color: #4fd8b6; }
 .nav-item.g-cad i    { color: #b39cf3; }
 .nav-item.g-sis i    { color: #a7b3c4; }
 .nav-item.g-atend.active,
-.nav-item.g-solto.active  { background: rgba(59,130,246,.24); box-shadow: inset 3px 0 0 #6aa5ff; }
+.nav-item.g-solto.active  { background: rgba(255,143,107,.2); box-shadow: inset 3px 0 0 #ff8f6b; }
 .nav-item.g-equip.active  { background: rgba(217,119,6,.22);  box-shadow: inset 3px 0 0 #f0b45b; }
 .nav-item.g-locais.active { background: rgba(14,124,102,.26); box-shadow: inset 3px 0 0 #3fd1ae; }
 .nav-item.g-cad.active    { background: rgba(124,58,237,.24); box-shadow: inset 3px 0 0 #a98bf0; }
