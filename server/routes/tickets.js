@@ -2311,10 +2311,30 @@ function lerProduto(html, host) {
   for (const b of blocos) { try { visita(JSON.parse(b.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '').trim())); } catch { /* bloco inválido */ } }
   // 2) etiquetas de preço da página
   preco = preco || numPreco(meta('product:price:amount')) || numPreco(meta('og:price:amount')) || numPreco(meta('price')) || numPreco(meta('twitter:data1'));
+  // (15/12/2026) as lojas que não usam dados de produto: Amazon (o preço a pagar e o título do produto) e Mercado Livre
+  //   (o valor em "andes-money-amount", quando a página vem)
+  if (/amazon\./i.test(host)) {
+    // o preço a pagar (o valor grande da página); senão, o primeiro "R$ 0,00" escondido para leitor de tela
+    const bloco = (html.match(/data-a-size="xl"[\s\S]{0,300}?class="a-offscreen">\s*(R\$\s?[\d.]+,\d{2})\s*</) || html.match(/(?:aok|a)-offscreen">\s*(R\$\s?[\d.]+,\d{2})\s*</) || [])[1];
+    preco = preco || numPreco(bloco);
+    const tit = (html.match(/id="productTitle"[^>]*>([^<]+)</) || [])[1];
+    if (tit) nome = nome || desHtml(tit);
+  }
+  if (/mercadoli[vb]re\./i.test(host) && !preco) {
+    const fr = (html.match(/andes-money-amount__fraction[^>]*>([\d.]+)</) || [])[1];
+    const ct = (html.match(/andes-money-amount__cents[^>]*>(\d{2})</) || [])[1];
+    if (fr) preco = numPreco(`${fr},${ct || '00'}`);
+  }
   nome = nome || meta('og:title') || desHtml((html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1]) || null;
-  const loja = meta('og:site_name') || host.replace(/^www\./, '').split('.')[0].replace(/^./, (c) => c.toUpperCase());
+  // o nome sem o pedaço da loja no fim (" | KaBuM!", " : Amazon.com.br", " - Mercado Livre")
+  if (nome) nome = nome.replace(/\s*[|:\-–]\s*(KaBuM!?|Amazon\.com\.br|Amazon|Mercado Livre|MercadoLivre)\s*$/i, '').trim();
+  const loja = LOJA_NOME(host) || meta('og:site_name') || host.replace(/^www\./, '').split('.')[0].replace(/^./, (c) => c.toUpperCase());
   return { preco, modelo: nome ? nome.slice(0, 120) : null, marca, loja: loja ? loja.slice(0, 80) : null };
 }
+const LOJA_NOME = (host) => (/kabum\./i.test(host) ? 'KaBuM!' : /amazon\./i.test(host) ? 'Amazon' : /mercadoli[vb]re\./i.test(host) ? 'Mercado Livre' : null);
+// a loja respondeu com a página de verificação de robô (não tentamos passar por ela: a pessoa digita o preço)
+const paginaDeBloqueio = (status, html) => [202, 403, 429, 503].includes(status)
+  || /suspicious-traffic|validateCaptcha|captcha|robot check|Digite os caracteres|account-verification/i.test(String(html).slice(0, 200000));
 const leiturasLink = new Map(); // user -> [horários] (no máximo 20 por minuto)
 router.post('/cotacao/ler-link', async (req, res) => {
   if (!has(req.user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
@@ -2331,12 +2351,13 @@ router.post('/cotacao/ler-link', async (req, res) => {
       const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(8000),
         credentials: 'omit', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'pt-BR,pt;q=0.9' } });
       if ([301, 302, 303, 307, 308].includes(r.status) && r.headers.get('location')) { atual = new URL(r.headers.get('location'), url).toString(); continue; }
-      if (!r.ok) return res.json({ ok: false, motivo: `A loja não deixou ler a página (${r.status}).` });
+      if (!r.ok || r.status === 202) return res.json({ ok: false, bloqueio: true, loja: LOJA_NOME(url.hostname), motivo: `${LOJA_NOME(url.hostname) || 'Essa loja'} não deixa ler o preço automaticamente.` });
       if (!/html/i.test(r.headers.get('content-type') || '')) return res.json({ ok: false, motivo: 'O link não é uma página de produto.' });
       if (Number(r.headers.get('content-length') || 0) > 3e6) return res.json({ ok: false, motivo: 'A página é grande demais para ler.' });
       let html = ''; const dec = new TextDecoder();
       for await (const pedaco of r.body) { html += dec.decode(pedaco, { stream: true }); if (html.length > 3e6) break; }
       const p = lerProduto(html, url.hostname);
+      if (!p.preco && paginaDeBloqueio(r.status, html)) return res.json({ ok: false, bloqueio: true, loja: LOJA_NOME(url.hostname), motivo: `${LOJA_NOME(url.hostname) || 'Essa loja'} não deixa ler o preço automaticamente.` });
       return res.json({ ok: !!p.preco, ...p, motivo: p.preco ? null : 'A página não informa o preço de um jeito que dê para ler.' });
     }
     return res.json({ ok: false, motivo: 'Redirecionamentos demais.' });

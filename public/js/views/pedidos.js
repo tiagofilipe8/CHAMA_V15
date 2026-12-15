@@ -143,7 +143,7 @@ const PedidoUI = (() => {
         ${cotUnsHtml(m.quantity, c)}
       </div>`;
     const blocoCot = vePreco ? `<div class="pd-cot" data-cot>
-        <div class="pd-cot-tit"><i class="bi bi-cash-coin"></i> Cotações <small>loja, modelo e preço de cada unidade · cole o link e o preço vem sozinho (quando a loja deixa) · "Comprar esta" marca o item como comprado</small></div>
+        <div class="pd-cot-tit"><i class="bi bi-cash-coin"></i> Cotações <small>loja, modelo e preço de cada unidade · cole o link: lê o preço e o nome da KaBuM! e da Amazon (o Mercado Livre não deixa; nas outras lojas, quando a página informa) · "Comprar esta" marca o item como comprado</small></div>
         <div class="pd-cot-lista">${cot.map(linhaCot).join('')}</div>
         <button type="button" class="btn btn-sm btn-outline-primary pd-cot-add" ${cot.length >= 8 ? 'disabled' : ''}><i class="bi bi-plus-lg"></i> Adicionar cotação</button>
       </div>` : '';
@@ -537,7 +537,7 @@ const PedidoUI = (() => {
             if (r && r.modelo && vazio('.pd-cot-modelo')) it.querySelector('.pd-cot-modelo').value = r.modelo;
             if (r && r.loja && vazio('.pd-cot-loja')) it.querySelector('.pd-cot-loja').value = r.loja;
             msg.className = `pd-cot-msg ${r && r.ok ? 'ok' : 'falha'}`;
-            msg.textContent = r && r.ok ? `Preço lido da página: ${invMoeda(r.preco)}. Confira antes de comprar.` : `${(r && r.motivo) || 'Não consegui ler o preço.'} Digite o preço.`;
+            msg.textContent = r && r.ok ? `${r.loja ? `${r.loja}: ` : ''}preço lido da página, ${invMoeda(r.preco)}${r.modelo ? ` · "${r.modelo}"` : ''}. Confira antes de comprar.` : `${(r && r.motivo) || 'Não consegui ler o preço.'} Digite o preço.`;
             salvarCot(false);
           };
           link.addEventListener('change', lerLink);
