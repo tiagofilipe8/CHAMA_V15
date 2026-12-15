@@ -594,14 +594,12 @@ Views.ticketDetail = function ticketDetail(id) {
               <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="Tudo o que mudou no chamado: situação, campos, técnico, itens, com quem fez"><i class="bi bi-clock-history"></i> Histórico <b>${alteracoes.length}</b>${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
             </div>
             <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
-              <div class="td-desc-linha">
-                <div class="td-bloco td-desc-bloco">
-                  <div class="td-sec"><i class="bi bi-file-earmark-text"></i> Descrição</div>
-                  <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
-                  ${antesCard || contatoApi ? `<div class="mt-3">${antesCard}${contatoApi}</div>` : ''}
-                </div>
-                ${(can.add_items || soProprio) && !t.exemplo ? `<button type="button" class="td-add-req td-add-item" title="Pedir uma peça, material ou equipamento neste chamado: entra no pedido e ${isRequester ? 'você acompanha' : 'quem abriu acompanha'} em Meus pedidos">
-                  <span class="td-add-mais" aria-hidden="true"><i class="bi bi-cart-plus"></i></span><span>Adicionar requisição de item</span></button>` : ''}
+              <div class="td-bloco td-desc-bloco">
+                <div class="td-sec"><i class="bi bi-file-earmark-text"></i> Descrição</div>
+                <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
+                ${antesCard || contatoApi ? `<div class="mt-3">${antesCard}${contatoApi}</div>` : ''}
+                ${(can.add_items || soProprio) && !t.exemplo ? `<div class="td-add-rodape"><button type="button" class="td-add-req td-add-item" title="Pedir uma peça, material ou equipamento neste chamado: entra no pedido e ${isRequester ? 'você acompanha' : 'quem abriu acompanha'} em Meus pedidos">
+                  <i class="bi bi-cart-plus" aria-hidden="true"></i> Adicionar requisição de item</button></div>` : ''}
               </div>
             </div>
             <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
