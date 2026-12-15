@@ -6183,3 +6183,12 @@ span.pd-cot-abrir { display: block; }
 .pd-cot-cab:has(+ .pd-cot-lista:empty) { display: none; }
 .pd-cot-it .pd-cot-comprar { justify-self: stretch; }
 @media (max-width: 767px) { .pd-cot-cab { display: none; } }
+/* (15/12/2026) janela do item: "Esta pilha tem N unidades. Quantas mudam?" aparece quando o estado ou o lugar de uma pilha muda */
+.inv-sep { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--bs-warning-border-subtle); border-left: 4px solid var(--bs-warning); border-radius: 10px;
+  background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.inv-sep-tit { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+.inv-sep-tit i { margin-right: 4px; }
+.inv-sep-linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inv-sep-linha .form-control { width: 88px; }
+.inv-sep-de { font-size: .875rem; }
+.inv-sep-dica { font-size: .875rem; flex: 1 1 220px; }

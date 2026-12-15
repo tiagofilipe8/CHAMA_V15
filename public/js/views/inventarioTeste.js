@@ -985,6 +985,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   }
   const nomeLoc = (id) => (locPorId.get(String(id)) || {}).name || 'local';
   const cabItem = (a) => `<div class="ig-modal-it">${Item.titulo(a, { link: false })}</div>`;
+  // (15/12/2026) pilha com mais de uma unidade: a janela pergunta quantas vão
+  const pilhaMax = (a) => (a.controle === 'quantidade' && Number(a.quantity) > 1 ? Number(a.quantity) : 0);
 
   async function soltar(a, origem, alvo) {
     const fim = (t) => depois(t);
@@ -1018,8 +1020,15 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (alvo.classList.contains('ig-loc')) {
       const L = locPorId.get(String(alvo.dataset.loc));
       if (!L) return;
-      const r = await confirmar('Transferir', `${cabItem(a)}<div class="small mt-2">De <b>${esc(a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local'))}</b> para <b>${esc(L.name)}</b>${String(L.entity_id) !== String(a.entity_id) ? ` <span class="text-warning-emphasis">(outra empresa: ${esc(entNome(L.entity_id))})</span>` : ''}. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Transferir');
+      const r = await confirmar('Transferir', `${cabItem(a)}<div class="small mt-2">De <b>${esc(a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local'))}</b> para <b>${esc(L.name)}</b>${String(L.entity_id) !== String(a.entity_id) ? ` <span class="text-warning-emphasis">(outra empresa: ${esc(entNome(L.entity_id))})</span>` : ''}. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Transferir', pilhaMax(a));
       if (!r) return;
+      // (15/12/2026) pilha: só algumas unidades vão (separa, ou soma na pilha igual de lá)
+      if (pilhaMax(a) && r.qtd < pilhaMax(a)) {
+        const x = await API.post(`/inventory/assets/${a.id}/separar`, { unidades: r.qtd, location_id: L.id, note: r.nota || undefined });
+        toast(`${r.qtd} un foram para ${L.name}; ficaram ${x.origem.quantity}.`, 'success');
+        fim(`${a.name}: ${r.qtd} un · ${a.location_name || 'sem local'} → ${L.name}`);
+        return;
+      }
       if (!a.location_id && String(L.entity_id) === String(a.entity_id)) {
         await API.patch(`/inventory/assets/${a.id}`, { location_id: L.id, responsible_user_id: null, dono_nome: null });
       } else {
@@ -1041,8 +1050,16 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         if (!r2) return;
         telefone = r2.telefone || null; if (nomeLivre) nomeLivre = r2.nome;
       } else {
-        const r = await confirmar('Deixar com uma pessoa', `${cabItem(a)}<div class="small mt-2">O item fica com <b>${esc(nome)}</b> e sai de <b>${esc(a.location_name || 'onde está')}</b>. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Confirmar');
+        const r = await confirmar('Deixar com uma pessoa', `${cabItem(a)}<div class="small mt-2">O item fica com <b>${esc(nome)}</b> e sai de <b>${esc(a.location_name || 'onde está')}</b>. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Confirmar', pilhaMax(a));
         if (!r) return;
+        if (pilhaMax(a) && r.qtd < pilhaMax(a)) {
+          const x = await API.post(`/inventory/assets/${a.id}/separar`, alvo.dataset.uid
+            ? { unidades: r.qtd, responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: null, dono_telefone: telefone, note: r.nota || undefined }
+            : { unidades: r.qtd, dono_nome: nomeLivre, responsible_user_id: null, location_id: null, dono_telefone: telefone, note: r.nota || undefined });
+          toast(`${r.qtd} un ficaram com ${nome}; ficaram ${x.origem.quantity} onde estava.`, 'success');
+          fim(`${a.name}: ${r.qtd} un · ${a.location_name || 'sem local'} → com ${nome}`);
+          return;
+        }
       }
       await API.patch(`/inventory/assets/${a.id}`, alvo.dataset.uid
         ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: null, dono_telefone: telefone }

@@ -5,7 +5,7 @@ const fs = require('fs');
 const multer = require('multer');
 const regrasArquivo = require('../uploadRules');
 const config = require('../config');
-const { query } = require('../db');
+const { query, withTransaction } = require('../db');
 const {
   requireAuth, scopeConditions, canAccessEntity, isStaff, isMaster, entityIdsOf, has, localFixo, locaisPermitidos,
 } = require('../middleware/auth');
@@ -522,6 +522,122 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
   }
   const { rows: updated } = await query(`UPDATE assets SET ${sets.join(', ')} WHERE id=$1 RETURNING *`, params);
   res.json(limpar(updated[0], req.user));
+});
+
+// (15/12/2026) Pilha (item contado por quantidade): muda o estado ou o lugar de SÓ ALGUMAS unidades.
+//   { unidades, status?, location_id?, entity_id?, responsible_user_id?, dono_nome?, pessoa_setor?, dono_telefone? }
+//   As unidades saem da pilha e somam numa pilha igual que já esteja nesse estado e lugar; se não houver, viram um registro novo
+//   com o mesmo cadastro. Todas as unidades: a pilha muda inteira (ou soma toda na igual e a de origem fica zerada).
+const COPIA_PILHA = ['name', 'type', 'manufacturer', 'model', 'description', 'location', 'department', 'purchase_date', 'warranty_expiration',
+  'notes', 'price', 'controle', 'fornecedor', 'nota_fiscal', 'preco_proprio'];
+router.post('/assets/:id/separar', requireInv, async (req, res) => {
+  const b = req.body || {};
+  const asset = (await query(`SELECT a.*, l.name AS location_name, u.name AS responsible_name FROM assets a
+    LEFT JOIN locations l ON l.id = a.location_id LEFT JOIN users u ON u.id = a.responsible_user_id WHERE a.id = $1`, [req.params.id])).rows[0];
+  if (!asset) return res.status(404).json({ error: 'Ativo não encontrado' });
+  if (!canAccessEntity(req.user, asset.entity_id)) return res.status(403).json({ error: 'Acesso negado' });
+  if (asset.controle !== 'quantidade') return res.status(422).json({ error: 'Só itens contados por quantidade se separam.' });
+  if (asset.entity_id === null) return res.status(422).json({ error: 'Itens do Estoque da ORCIM mudam pela tela da ORCIM.' });
+  const total = Number(asset.quantity) || 0;
+  const n = parseInt(b.unidades, 10);
+  if (!Number.isInteger(n) || n < 1 || n > total) return res.status(422).json({ error: total ? `Escolha de 1 a ${total} unidades.` : 'Essa pilha está zerada.' });
+  const status = b.status !== undefined ? String(b.status) : asset.status;
+  if (!ESTADOS.includes(status)) return res.status(422).json({ error: 'Estado inválido' });
+  // onde ficam: num local (a empresa vem do local) ou com uma pessoa
+  let loc = b.location_id !== undefined ? (b.location_id || null) : asset.location_id;
+  let ent = asset.entity_id;
+  if (b.location_id !== undefined && loc) {
+    const l = (await query('SELECT id, entity_id FROM locations WHERE id = $1', [loc])).rows[0];
+    if (!l) return res.status(422).json({ error: 'Local não encontrado.' });
+    ent = l.entity_id;
+  } else if (b.entity_id !== undefined && b.entity_id) ent = b.entity_id;
+  if (String(ent) !== String(asset.entity_id) && !canAccessEntity(req.user, ent)) return res.status(403).json({ error: 'Você não pode mandar itens para essa empresa.' });
+  if (loc && !(await localDaEmpresa(loc, ent))) return res.status(422).json({ error: 'Esse local não é da empresa do equipamento.' });
+  const mexeDono = b.responsible_user_id !== undefined || b.dono_nome !== undefined;
+  let dono = { uid: asset.responsible_user_id, nome: asset.dono_nome };
+  if (mexeDono) { dono = await lerDono(b, asset); if (dono.erro) return res.status(422).json({ error: dono.erro }); }
+  else if (b.location_id !== undefined && loc) dono = { uid: null, nome: null }; // foi para um local: deixa de ter dono
+  if (dono.uid || dono.nome) { if (b.location_id === undefined || !loc) loc = null; } // com uma pessoa: sai do local
+  if (!loc && !dono.uid && !dono.nome) return res.status(422).json({ error: 'Diga onde as unidades ficam: num local ou com uma pessoa.' });
+  const tel = b.dono_telefone !== undefined ? (String(b.dono_telefone || '').trim().slice(0, 40) || null) : (dono.uid || dono.nome ? asset.dono_telefone : null);
+  const nota = String(b.note || '').trim().slice(0, 300);
+  const onde = (l, u, nm) => (l ? `l${l}` : u ? `u${u}` : nm ? `n${String(nm).toLowerCase()}` : '');
+  const mudaLugar = onde(loc, dono.uid, dono.nome) !== onde(asset.location_id, asset.responsible_user_id, asset.dono_nome) || String(ent) !== String(asset.entity_id);
+  if (mudaLugar && !has(req.user, 'stock.transfer')) return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais ou entre pessoas.' });
+  if (status === asset.status && !mudaLugar) return res.status(422).json({ error: 'Diga o que muda nessas unidades: o estado ou onde ficam.' });
+  // textos do histórico
+  const nomesLoc = (await query('SELECT id, name FROM locations WHERE id = ANY($1::bigint[])', [[asset.location_id, loc].filter(Boolean)])).rows;
+  const nomeLoc = (id) => (nomesLoc.find((r) => String(r.id) === String(id)) || {}).name || '';
+  const nomeDono = dono.uid ? ((await query('SELECT name FROM users WHERE id = $1', [dono.uid])).rows[0] || {}).name : null;
+  const EST = { OPERATING: 'Operando', REPAIR: 'Em conserto', BROKEN: 'Estragado', ORDERED: 'A caminho', READY: 'Pronto para entrega', STOCK: 'No estoque', DISPOSED: 'Descartado', LOST: 'Extraviado' };
+  const lugarAntes = asset.location_id ? nomeLoc(asset.location_id) : `com ${asset.responsible_name || asset.dono_nome || '—'}`;
+  const lugarDepois = loc ? nomeLoc(loc) : `com ${dono.nome && nomeDono ? `${dono.nome} · ${nomeDono}` : nomeDono || dono.nome}`;
+  const de = `${EST[asset.status] || asset.status} · ${lugarAntes}`;
+  const para = `${EST[status] || status} · ${lugarDepois}`;
+  try {
+    const out = await withTransaction(async (q) => {
+      const cur = (await q('SELECT * FROM assets WHERE id = $1 FOR UPDATE', [asset.id])).rows[0];
+      if (!cur || Number(cur.quantity) < n) throw Object.assign(new Error(`A pilha tem ${cur ? cur.quantity : 0} agora. Escolha menos unidades.`), { status: 409 });
+      const todas = Number(cur.quantity) === n;
+      // pilha igual nesse estado e lugar: as unidades somam nela
+      const igual = (await q(`SELECT * FROM assets WHERE id <> $1 AND controle = 'quantidade' AND COALESCE(asset_tag, '') = '' AND COALESCE(etiqueta_empresa, '') = ''
+          AND entity_id IS NOT DISTINCT FROM $2 AND location_id IS NOT DISTINCT FROM $3 AND responsible_user_id IS NOT DISTINCT FROM $4
+          AND lower(COALESCE(dono_nome, '')) = lower(COALESCE($5::text, '')) AND upper(name) = upper($6) AND type = $7 AND status = $8
+        ORDER BY id LIMIT 1 FOR UPDATE`, [cur.id, ent, loc, dono.uid, dono.nome, cur.name, cur.type, status])).rows[0];
+      let destino; let novo = false;
+      const hist = (id, field, velho, novoTxt, acao = 'AssetSplit') => q(
+        `INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,$3,$4,$5,$6)`, [id, req.user.id, acao, field, velho, novoTxt]);
+      if (igual) {
+        await q(`UPDATE assets SET price = CASE WHEN $3::numeric IS NULL THEN price WHEN price IS NULL OR quantity = 0 THEN $3::numeric
+                   ELSE round((price * quantity + $3::numeric * $2) / (quantity + $2), 2) END, quantity = quantity + $2, updated_at = now() WHERE id = $1`, [igual.id, n, cur.price]);
+        await hist(igual.id, 'quantity', String(igual.quantity), `${Number(igual.quantity) + n}: chegaram ${n} un (${de})`);
+        if (todas) {
+          // a pilha toda somou na igual: a de origem fica zerada (fora do inventário), com a anotação
+          await q(`UPDATE assets SET quantity = 0, status = 'DISPOSED', updated_at = now(), notes = concat_ws(' · ', notes, $2::text) WHERE id = $1`, [cur.id, `Somado à pilha igual (${para})`]);
+          await hist(cur.id, 'quantity', String(cur.quantity), `0: as ${n} un foram somadas à pilha igual (${para})`);
+        } else {
+          await q('UPDATE assets SET quantity = quantity - $2, updated_at = now() WHERE id = $1', [cur.id, n]);
+          await hist(cur.id, 'quantity', String(cur.quantity), `${Number(cur.quantity) - n}: ${n} un foram para ${para}`);
+        }
+        destino = igual.id;
+      } else if (todas) {
+        // não há pilha igual: a pilha muda inteira
+        await q(`UPDATE assets SET status = $2, entity_id = $3, location_id = $4, responsible_user_id = $5, dono_nome = $6, dono_telefone = $7, updated_at = now() WHERE id = $1`,
+          [cur.id, status, ent, loc, dono.uid, dono.nome, tel]);
+        if (status !== cur.status) await hist(cur.id, 'status', cur.status, status, 'AssetUpdated');
+        if (mudaLugar) await hist(cur.id, 'location_id', lugarAntes, lugarDepois, 'AssetUpdated');
+        destino = cur.id;
+      } else {
+        // registro novo com o mesmo cadastro; muda só o estado e o lugar
+        const cols = COPIA_PILHA.join(', ');
+        destino = (await q(`INSERT INTO assets (${cols}, quantity, status, entity_id, location_id, responsible_user_id, dono_nome, dono_telefone, created_by)
+          SELECT ${cols}, $2, $3, $4, $5, $6, $7, $8, $9 FROM assets WHERE id = $1 RETURNING id`, [cur.id, n, status, ent, loc, dono.uid, dono.nome, tel, req.user.id])).rows[0].id;
+        novo = true;
+        await q('UPDATE assets SET quantity = quantity - $2, updated_at = now() WHERE id = $1', [cur.id, n]);
+        await hist(cur.id, 'quantity', String(cur.quantity), `${Number(cur.quantity) - n}: ${n} un foram para ${para}`);
+        await hist(destino, 'quantity', '', `${n} un separadas da pilha de ${cur.quantity} (${de})`);
+      }
+      // mudou de empresa ou de lugar: fica nas movimentações; entrou no estoque: registra a entrada
+      if (String(ent) !== String(cur.entity_id)) {
+        await q('INSERT INTO asset_customer_history (asset_id, old_entity_id, new_entity_id, user_id, reason) VALUES ($1,$2,$3,$4,$5)', [destino, cur.entity_id, ent, req.user.id, `${n} un`]);
+      }
+      const valor = cur.price === null || cur.price === undefined ? null : Number(cur.price) * n;
+      if (mudaLugar) {
+        await q(`INSERT INTO stock_movements (asset_id, kind, user_id, from_entity_id, to_entity_id, from_location_id, to_location_id, price, note, quantity)
+                 VALUES ($1,'transfer',$2,$3,$4,$5,$6,$7,$8,$9)`, [destino, req.user.id, cur.entity_id, ent, cur.location_id, loc, valor, `${lugarAntes} → ${lugarDepois}${nota ? ` — ${nota}` : ''}`, n]);
+      }
+      if (status === 'STOCK' && cur.status !== 'STOCK') {
+        await q(`INSERT INTO stock_movements (asset_id, kind, user_id, from_entity_id, to_entity_id, from_location_id, to_location_id, price, note, quantity)
+                 VALUES ($1,'entry',$2,$3,$4,$5,$6,$7,'Colocado no estoque',$8)`, [destino, req.user.id, cur.entity_id, ent, cur.location_id, loc, valor, n]);
+      }
+      const resto = (await q('SELECT quantity FROM assets WHERE id = $1', [cur.id])).rows[0];
+      return { ok: true, unidades: n, origem: { id: String(cur.id), quantity: Number(resto.quantity) }, destino: { id: String(destino), novo, somou: !!igual } };
+    });
+    res.json(out);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
 });
 
 // Excluir ativo

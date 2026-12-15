@@ -60,6 +60,11 @@ async function openAssetModal(asset, cb, padrao = {}) {
             <input class="form-control mt-1" id="a-dono-tel" maxlength="40" placeholder="Telefone de contato (opcional)" value="${esc(a?.dono_telefone || '')}"></div>
           <div class="form-text text-warning-emphasis d-none" id="a-onde-trava"><i class="bi bi-lock"></i> Só a equipe da ORCIM transfere este item para outro local ou pessoa.</div></div>
       </div>
+      ${isEdit && a.controle === 'quantidade' && Number(a.quantity) > 1 ? `<div class="inv-sep d-none" id="a-sep">
+        <label class="inv-sep-tit" for="a-sep-n"><i class="bi bi-layers-half" aria-hidden="true"></i> Esta pilha tem ${Number(a.quantity)} unidades. Quantas mudam?</label>
+        <div class="inv-sep-linha"><input class="form-control" id="a-sep-n" type="number" min="1" max="${Number(a.quantity)}" step="1" value="${Number(a.quantity)}" inputmode="numeric">
+          <span class="inv-sep-de">de ${Number(a.quantity)}</span><span class="inv-sep-dica" id="a-sep-dica" aria-live="polite"></span></div>
+      </div>` : ''}
       <div class="row">
         <div class="col-md-8 mb-2"><label class="form-label small">Como é contado</label>
           <select class="form-select" id="a-controle">
@@ -249,6 +254,42 @@ async function openAssetModal(asset, cb, padrao = {}) {
     m.querySelector('#a-qtd-box').classList.toggle('d-none', !q);
     const pu = m.querySelector('#a-price-un'); if (pu) pu.textContent = q ? 'por unidade' : '';
   });
+  // (15/12/2026) pilha (contado por quantidade): mudar o estado ou o lugar pode ser de só algumas unidades
+  const pilha = isEdit && a.controle === 'quantidade';
+  const NP = pilha ? Number(a.quantity) || 0 : 0;
+  const sepBox = m.querySelector('#a-sep');
+  const sepN = m.querySelector('#a-sep-n');
+  let sepMexeu = false;
+  const mudouEstadoOuLugar = () => {
+    if (!pilha) return false;
+    if (m.querySelector('#a-status').value !== a.status) return true;
+    if (travado) return false;
+    if (m.querySelector('#a-entity').value !== String(a.entity_id)) return true;
+    if (onde === 'local') return !!selLoc.value && selLoc.value !== String(a.location_id || '');
+    if (selDono.value === OUTRA) return !!inDonoNome.value.trim() && (!!a.responsible_user_id || inDonoNome.value.trim().toLowerCase() !== String(a.dono_nome || '').toLowerCase());
+    return !!selDono.value && selDono.value !== String(a.responsible_user_id || '');
+  };
+  const pintarSep = () => {
+    if (!sepBox) return;
+    const mudou = mudouEstadoOuLugar();
+    sepBox.classList.toggle('d-none', !mudou);
+    if (!mudou) { sepMexeu = false; return; }
+    // estragou, foi para o conserto ou sumiu: costuma ser uma unidade só; mudar de lugar costuma ser a pilha toda
+    const st = m.querySelector('#a-status').value;
+    if (!sepMexeu) sepN.value = st !== a.status && ['BROKEN', 'REPAIR', 'LOST', 'DISPOSED'].includes(st) ? 1 : NP;
+    const n = parseInt(sepN.value, 10);
+    const antes = a.location_id ? (a.location_name || 'no local') : `com ${a.responsible_name || a.dono_nome || 'a pessoa'}`;
+    m.querySelector('#a-sep-dica').textContent = !(n >= 1 && n <= NP) ? `Escolha de 1 a ${NP}.`
+      : n === NP ? `Todas as ${NP} mudam juntas.`
+      : `Mud${n === 1 ? 'a 1' : `am ${n}`}; as outras ${NP - n} continuam ${(INV_STATUS[a.status] || a.status).toLowerCase()} · ${antes}.`;
+  };
+  if (pilha) {
+    sepN?.addEventListener('input', () => { sepMexeu = true; pintarSep(); });
+    m.querySelector('#a-status').addEventListener('change', () => { sepMexeu = false; pintarSep(); });
+    ['#a-entity', '#a-loc', '#a-dono'].forEach((s) => m.querySelector(s).addEventListener('change', pintarSep));
+    inDonoNome.addEventListener('input', pintarSep);
+    m.querySelectorAll('[data-onde]').forEach((b) => b.addEventListener('click', pintarSep));
+  }
   m.querySelector('#a-save').onclick = async ()=>{
     const val = (sel) => m.querySelector(sel).value.trim().toUpperCase() || null;
     const body = {
@@ -336,7 +377,25 @@ async function openAssetModal(asset, cb, padrao = {}) {
       if (pw('#a-master-pw') !== undefined) body.master_password = pw('#a-master-pw');
     }
     if (body.anydesk_id === undefined) delete body.anydesk_id;
+    // (15/12/2026) pilha que muda de estado ou de lugar: as unidades mudam pela rota da pilha (separa, ou soma numa pilha igual)
+    const pelaPilha = pilha && body.controle === 'quantidade' && mudouEstadoOuLugar();
+    let unidades = NP;
+    if (pelaPilha) {
+      if (sepN) unidades = parseInt(sepN.value, 10);
+      if (!(unidades >= 1 && unidades <= NP)) { toast(`Diga quantas unidades mudam (de 1 a ${NP}).`, 'warning'); sepN?.focus(); return; }
+      if (body.quantity !== NP) { toast('Mude a quantidade ou o estado/lugar, um de cada vez: salve um e depois o outro.', 'warning'); return; }
+    }
     try {
+      if (pelaPilha) {
+        const MOVE = ['status', 'entity_id', 'location_id', 'responsible_user_id', 'dono_nome', 'dono_telefone', 'pessoa_setor'];
+        const mov = { unidades }; MOVE.forEach((k) => { if (body[k] !== undefined) mov[k] = body[k]; });
+        const resto = { ...body }; MOVE.forEach((k) => delete resto[k]); delete resto.quantity;
+        await API.patch('/inventory/assets/' + a.id, resto);
+        const r = await API.post(`/inventory/assets/${a.id}/separar`, mov);
+        toast(unidades < NP ? `${unidades} un mudaram; ficaram ${r.origem.quantity} na pilha.` : r.destino.somou ? `As ${unidades} un somaram na pilha igual.` : 'Ativo salvo', 'success');
+        modal.hide(); m.addEventListener('hidden.bs.modal', () => m.remove()); if (cb) cb();
+        return;
+      }
       if (isEdit) await API.patch('/inventory/assets/' + a.id, body);
       else await API.post('/inventory/assets', body);
       modal.hide(); m.addEventListener('hidden.bs.modal', ()=>m.remove());
@@ -535,6 +594,7 @@ function invLogHtml(a) {
     else if (h.action === 'SecretChanged') titulo = `${INV_CAMPOS[h.field] || h.field} ${h.new_value || 'alterada'}`;
     else if (h.action === 'AssetTransferred') titulo = 'Mudou de empresa';
     else if (h.action === 'StockReplaced') { titulo = 'Foi substituído por outro item'; detalhe = esc(h.new_value || ''); }
+    else if (h.action === 'AssetSplit') { titulo = h.field === 'location_id' ? 'Mudou de lugar' : 'Pilha: unidades mudaram'; detalhe = h.old_value ? `${esc(h.old_value)} → ${esc(h.new_value)}` : esc(h.new_value || ''); }
     else if (h.field === 'quantity') { titulo = 'Quantidade'; detalhe = h.old_value ? `${esc(h.old_value)} → ${esc(h.new_value)}` : esc(h.new_value || ''); }
     else { titulo = `Alterou ${INV_CAMPOS[h.field] || h.field || 'dados'}`; detalhe = `${esc(invValor(h.field, h.old_value))} → ${esc(invValor(h.field, h.new_value))}`; }
     eventos.push({ quando: h.created_at, icone: h.action.startsWith('Secret') ? 'bi-key' : h.action === 'StockReplaced' ? 'bi-arrow-repeat' : 'bi-pencil', titulo, detalhe, quem: h.user_name || 'Agente' });
