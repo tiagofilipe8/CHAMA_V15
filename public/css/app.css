@@ -6363,3 +6363,6 @@ button.jg-stat:hover { filter: brightness(1.06); }
 .pd-tempo li.pd-carro { top: -45px; }
 .mp-tempo li.pd-carro { top: -46px; }
 .pd-carro img { display: block; width: 76px; height: 44px; }
+/* (16/12/2026) Meus pedidos > Entrega no menu: a van de entrega da ORCIM no lugar do ícone */
+.nav-item .nav-img { flex: none; display: inline-flex; width: 28px; justify-content: center; margin: 0 -5px 0 -5px; }
+.nav-item .nav-img img { display: block; width: 28px; height: 16px; }

@@ -46,7 +46,7 @@ function buildNav(u) {
   if (can('ticket.create')) {
     items.push({ pedidos: true, href: '#/meus-pedidos', icon: 'bi-bag-check', label: 'Meus pedidos' });
     // (09/12/2026) logo abaixo, ligados por um "L": as duas abas da tela (entregas de material e manutenções)
-    items.push({ href: '#/meus-pedidos?aba=entrega', icon: 'bi-box-seam', label: 'Entrega', sub: true, g: 'g-solto' });
+    items.push({ href: '#/meus-pedidos?aba=entrega', icon: 'bi-box-seam', img: 'van-entrega', label: 'Entrega', sub: true, g: 'g-solto' });
     items.push({ href: '#/meus-pedidos?aba=manutencoes', icon: 'bi-tools', label: 'Manutenção', sub: true, g: 'g-solto' });
   }
   // Em atendimento (quem atende chamados): o chamado que a pessoa está atendendo agora
@@ -396,7 +396,7 @@ function renderNav() {
         ? `<a class="nav-item nav-atend" id="nav-atend" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-atend-num"></span></a>`
         : it.chamados
           ? `<a class="nav-item" id="nav-chamados" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-novos d-none" title="Chamados novos esperando técnico"><b></b><span></span></span></a>`
-          : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}${it.cor ? ` ${it.cor}` : ''}" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
+          : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}${it.cor ? ` ${it.cor}` : ''}" href="${it.href}">${it.img ? `<picture class="nav-img" aria-hidden="true"><source srcset="/img/${it.img}-parado.png" media="(prefers-reduced-motion: reduce)"><img src="/img/${it.img}.gif" alt="" width="28" height="16" decoding="async"></picture>` : `<i class="bi ${it.icon}"></i>`}<span>${it.label}</span></a>`;
     }
   });
   fecha();
