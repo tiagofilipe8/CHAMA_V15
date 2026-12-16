@@ -827,10 +827,19 @@ function connectSocket() {
     sincronizarChamados();
     atualizarTela(null);
   });
+  // (16/12/2026) chamado novo: bip curto pela urgência em qualquer tela (respeita o botão de som); no Painel, também a voz.
+  //   Quem abriu o chamado não ouve nem recebe o aviso do próprio chamado.
+  const URG = { 1: 'Requisição', 2: 'Operação prejudicada', 3: 'Parada iminente', 4: 'Operação parada' };
   socket.on('ticket:new', (tk) => {
     sincronizarChamados();
-    if (location.hash === '#/dashboard') Voice.announceNewTicket(tk);
-    else toast(`Novo chamado ${tk.number} — ${tk.title}`, 'success');
+    const meu = String(tk.requester_id || '') === String(currentUser().id || '');
+    if (!meu) {
+      if (location.hash === '#/dashboard') Voice.announceNewTicket(tk);
+      else {
+        Voice.bipUrgencia(tk.priority);
+        toast(`Novo chamado ${tk.number}${URG[tk.priority] ? ` · ${URG[tk.priority]}` : ''} — ${tk.title}`, 'success');
+      }
+    }
     atualizarTela(tk);
   });
   socket.on('ticket:update', (tk) => {
@@ -1050,21 +1059,52 @@ async function loadBell() {
     const listEl = document.getElementById('notif-list');
     countEl.classList.toggle('d-none', data.unread === 0);
     countEl.textContent = data.unread > 99 ? '99+' : data.unread;
-    listEl.innerHTML = data.list.length
-      ? data.list.map((n) => `
-        <a class="dropdown-item notif-item ${n.is_read ? '' : 'unread'}" data-id="${n.id}" data-ticket="${n.ticket_id || ''}" href="${n.link && /^#\/[\w/?=&-]*$/.test(n.link) ? n.link : n.ticket_id ? `#/tickets/${n.ticket_id}` : (String(n.title).includes('Manutenção') ? '#/dashboard' : '#/inventory')}">
-          <div class="notif-title">${esc(n.title)}</div>
-          <div class="notif-msg">${esc(n.message)}</div>
-          <small class="text-muted">${fmt.timeAgo(n.created_at)}</small>
-        </a>`).join('')
-      : '<div class="px-3 py-3 text-muted small">Nenhuma notificação.</div>';
-    // clicar numa notificacao marca como lida so as daquele chamado
-    listEl.querySelectorAll('.notif-item').forEach((el) => {
-      el.addEventListener('click', () => {
+    // (16/12/2026) o sininho mostra só as notificações novas; clicar numa (ou no ×) tira ela da lista na hora.
+    //   As já lidas ficam em "Ver as lidas", embaixo.
+    const hrefDe = (n) => (n.link && /^#\/[\w/?=&-]*$/.test(n.link) ? n.link : n.ticket_id ? `#/tickets/${n.ticket_id}` : (String(n.title).includes('Manutenção') ? '#/dashboard' : '#/inventory'));
+    const item = (n, nova) => `<div class="notif-item ${nova ? 'unread' : 'lida'}" data-id="${n.id}" data-ticket="${n.ticket_id || ''}">
+        <a class="notif-link" href="${hrefDe(n)}"><div class="notif-title">${esc(n.title)}</div><div class="notif-msg">${esc(n.message)}</div><small class="text-muted">${fmt.timeAgo(n.created_at)}</small></a>
+        ${nova ? '<button type="button" class="notif-x" title="Dispensar" aria-label="Dispensar esta notificação"><i class="bi bi-x-lg" aria-hidden="true"></i></button>' : ''}</div>`;
+    const novas = data.list.filter((n) => !n.is_read);
+    const lidas = data.list.filter((n) => n.is_read).slice(0, 20);
+    const vazio = '<div class="notif-vazio"><i class="bi bi-check2-circle" aria-hidden="true"></i> Tudo em dia: nenhuma notificação nova.</div>';
+    const verLidas = listEl.querySelector('.notif-lidas:not(.d-none)') !== null;
+    listEl.innerHTML = `<div class="notif-novas">${novas.length ? novas.map((n) => item(n, true)).join('') : vazio}</div>`
+      + (lidas.length ? `<button type="button" class="notif-ver-lidas" aria-expanded="${verLidas}">${verLidas ? 'Esconder as lidas' : `Ver as lidas (${lidas.length})`}</button>
+        <div class="notif-lidas ${verLidas ? '' : 'd-none'}">${lidas.map((n) => item(n, false)).join('')}</div>` : '');
+    document.getElementById('btn-notif-read').classList.toggle('d-none', !novas.length);
+    let naoLidas = data.unread;
+    const tirar = (els) => {
+      els.forEach((x) => x.classList.add('saindo'));
+      naoLidas = Math.max(0, naoLidas - els.length);
+      countEl.classList.toggle('d-none', naoLidas === 0);
+      countEl.textContent = naoLidas > 99 ? '99+' : naoLidas;
+      setTimeout(() => {
+        els.forEach((x) => x.remove());
+        const box = listEl.querySelector('.notif-novas');
+        if (box && !box.querySelector('.notif-item')) { box.innerHTML = vazio; document.getElementById('btn-notif-read').classList.add('d-none'); }
+      }, 180);
+    };
+    // clicar na notificação: marca como lidas as daquele chamado, tira da lista e abre
+    listEl.querySelectorAll('.notif-item.unread').forEach((el) => {
+      el.querySelector('.notif-link').addEventListener('click', () => {
         const tid = el.dataset.ticket ? Number(el.dataset.ticket) : null;
-        API.post('/notifications/read', tid ? { ticket_id: tid } : { id: Number(el.dataset.id) })
-          .then(loadBell).catch(() => {});
+        tirar(tid ? [...listEl.querySelectorAll(`.notif-item.unread[data-ticket="${tid}"]`)] : [el]);
+        API.post('/notifications/read', tid ? { ticket_id: tid } : { id: Number(el.dataset.id) }).then(() => loadBell()).catch(() => {});
       });
+      // o ×: dispensa só esta, sem abrir e sem fechar o sininho
+      el.querySelector('.notif-x').addEventListener('click', (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        tirar([el]);
+        API.post('/notifications/read', { id: Number(el.dataset.id) }).catch(() => {});
+      });
+    });
+    const bt = listEl.querySelector('.notif-ver-lidas');
+    if (bt) bt.addEventListener('click', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const box = listEl.querySelector('.notif-lidas'); const abrir = box.classList.contains('d-none');
+      box.classList.toggle('d-none', !abrir); bt.setAttribute('aria-expanded', String(abrir));
+      bt.textContent = abrir ? 'Esconder as lidas' : `Ver as lidas (${lidas.length})`;
     });
   } catch {}
 }
@@ -1158,6 +1198,9 @@ async function boot() {
     el.classList.toggle('off', !Voice.enabled);
     ic.className = Voice.enabled ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute-fill';
     localStorage.setItem('os_voice', Voice.enabled ? '1' : '0');
+    // (16/12/2026) ligou o som: toca o bip de um chamado novo, para conferir o volume
+    if (Voice.enabled) Voice.bipUrgencia(2);
+    el.title = Voice.enabled ? 'Som ligado: bip a cada chamado novo, pela urgência. Clique para desligar.' : 'Som desligado. Clique para ligar.';
   };
   document.getElementById('btn-notif-read').onclick = async () => {
     await API.post('/notifications/read').catch(() => {});

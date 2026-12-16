@@ -6268,3 +6268,18 @@ button.nav-group:focus-visible { outline: 2px solid currentColor; outline-offset
   .ux-coleta { margin-left: 0; align-items: flex-start; }
   .ux-barra { grid-template-columns: 80px 1fr 70px; }
 }
+/* (16/12/2026) sininho: só as novas; o × dispensa uma; clicar tira da lista; as lidas ficam em "Ver as lidas" */
+.notif-item { display: flex; align-items: flex-start; gap: 4px; padding: 0; transition: opacity .18s, transform .18s; }
+.notif-item .notif-link { flex: 1 1 auto; min-width: 0; display: block; padding: 10px 6px 10px 14px; color: inherit; text-decoration: none; }
+.notif-item .notif-link:hover, .notif-item .notif-link:focus-visible { background: var(--bs-tertiary-bg); }
+.notif-item.lida { opacity: .72; }
+.notif-item.lida .notif-link { padding-right: 14px; }
+.notif-x { flex: none; align-self: center; width: 36px; height: 36px; margin-right: 6px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.notif-x:hover { background: var(--bs-tertiary-bg); color: var(--text); }
+.notif-x:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
+.notif-item.saindo { opacity: 0; transform: translateX(16px); }
+.notif-vazio { padding: 18px 14px; color: var(--muted); font-size: .875rem; text-align: center; }
+.notif-vazio i { color: var(--bs-success); margin-right: 4px; }
+.notif-ver-lidas { display: block; width: 100%; padding: 8px 14px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--bs-primary); font-size: .8rem; text-align: left; }
+.notif-ver-lidas:hover { background: var(--bs-tertiary-bg); }
+@media (prefers-reduced-motion: reduce) { .notif-item { transition: none; } }
