@@ -1950,3 +1950,31 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('ticket_avaliacoes_inicial');
   END IF;
 END $avaliacoes$;
+-- =====================================================================
+-- Painel de UX (16/12/2026): cliques, visitas (tempo em cada tela) e erros que aparecem para as pessoas.
+--   Anônimo: só o tipo de perfil e se é celular ou computador; nada do que se digita. Fica 90 dias (routes/ux.js apaga).
+--   camada: 'tela' (ponto na página), 'fixo' (menu e barras que não rolam: ponto na janela) ou 'janela' (pop-up: fora do mapa)
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS ux_eventos (
+    id          BIGSERIAL PRIMARY KEY,
+    criado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    tipo        TEXT NOT NULL CHECK (tipo IN ('clique','visita','erro')),
+    rota        TEXT NOT NULL,
+    caminho     TEXT,
+    perfil      TEXT,
+    dispositivo TEXT,
+    vw          INTEGER,
+    vh          INTEGER,
+    dh          INTEGER,
+    x           INTEGER,
+    y           INTEGER,
+    camada      TEXT NOT NULL DEFAULT 'tela' CHECK (camada IN ('tela','fixo','janela')),
+    alvo        TEXT,
+    rotulo      TEXT,
+    morto       BOOLEAN NOT NULL DEFAULT false,
+    raiva       BOOLEAN NOT NULL DEFAULT false,
+    ms          INTEGER,
+    detalhe     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ux_eventos_rota ON ux_eventos (rota, criado_em);
+CREATE INDEX IF NOT EXISTS idx_ux_eventos_criado ON ux_eventos (criado_em);

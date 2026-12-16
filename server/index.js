@@ -109,6 +109,7 @@ app.use('/api/manutencoes', manutencaoRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/avisos', avisoRoutes);
 app.use('/api/consulta', consultaRoutes);
+app.use('/api/ux', require('./routes/ux'));
 
 // Garante que handlers assincronos lancados virem resposta 500 (nao crash)
 const wrapAsync = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);

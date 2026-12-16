@@ -128,7 +128,9 @@ function buildNav(u) {
     { href: '#/avisos', icon: 'bi-window-stack', label: 'Configurar pop-up de avisos' },
     { href: '#/avisos/relatorio', icon: 'bi-hand-thumbs-up', label: 'Relatório de votos', sub: true },
   ] : [];
-  grupo('Sistema', 'g-sis', [...(master ? [
+  // (16/12/2026) Painel de UX: cliques, mapas de calor e erros de cada tela (equipe da ORCIM)
+  const painelUx = ['admin', 'moderator', 'technician'].includes(u.role) ? [{ href: '#/sistema/ux', icon: 'bi-cursor', label: 'Painel de UX' }] : [];
+  grupo('Sistema', 'g-sis', [...painelUx, ...(master ? [
     { href: '#/admin/roles', icon: 'bi-shield-check', label: 'Perfis e permissões' },
     { href: '#/admin/settings', icon: 'bi-gear', label: 'Configurações' },
     { href: '#/admin/integracao', icon: 'bi-plug', label: 'Integração SGO' },
@@ -142,8 +144,8 @@ function currentUser() {
   return API.user || {};
 }
 
-function pageTitleFromPath() {
-  const path = (location.hash.replace(/^#/, '') || '/dashboard').split('?')[0];
+function pageTitleFromPath(h) {
+  const path = ((h || location.hash).replace(/^#/, '') || '/dashboard').split('?')[0];
   const map = {
     '/dashboard': 'Painel de Chamados',
     '/tickets': 'Chamados',
@@ -167,6 +169,7 @@ function pageTitleFromPath() {
     '/consulta/internet': 'Teste de internet',
     '/consulta/sefaz': 'SEFAZ MG (nota fiscal)',
     '/consulta/online': 'Quem está online',
+    '/sistema/ux': 'Painel de UX',
     '/chat': 'Chat',
     '/estoque': 'Estoque de T.I.',
     '/pedidos': 'Pedidos',
@@ -223,6 +226,7 @@ function pageDescFromPath() {
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/consulta/internet': 'Mede a internet deste aparelho agora. Cada teste fica gravado com a data e o local.',
     '/consulta/online': 'Quem está com o sistema aberto agora. Dá para testar a internet do navegador da pessoa daqui.',
+    '/sistema/ux': 'Onde as pessoas clicam em cada tela, quanto tempo ficam, onde travam e os erros que veem. Anônimo: não diz quem.',
     '/consulta/sefaz': 'A SEFAZ MG está no ar? A nota do caixa (NFC-e) e a nota fiscal eletrônica (NF-e), conferidas a cada 5 minutos.',
     '/tickets': listaTickets,
     '/mine': 'Os chamados que você abriu, os que estão com você e os que você acompanha (observador). O sininho marca os que tiveram novidade.',
@@ -331,6 +335,7 @@ function sincronizarAvisos(espera = 600) {
     if (window.CHAT_LIGADO) Chat.carregarBolinha();
     if (window.FeedbackNav) FeedbackNav.contar();
     // pop-ups: os avisos que chegaram e o teste do dia (vira o dia com o sistema aberto)
+    if (window.UX_PREVIEW) return;
     if (window.Avisos) Avisos.verificar();
     if (window.TesteDoDia) TesteDoDia.talvez();
   }, espera);
@@ -370,9 +375,10 @@ function renderNav() {
         + '<span class="nav-bell d-none" title="Seus chamados tiveram novidade"><i class="bi bi-bell-fill"></i><b></b></span></a>';
     } else if (it.group) {
       fecha();
+      // (16/12/2026) o título da categoria abre e fecha a categoria (acordeão)
       html += `<div class="nav-sec" data-sec="${it.g || ''}">`
-        + `<div class="nav-group ${it.g || ''}"><span>${esc(it.group)}</span></div>`
-        + '<div class="nav-sec-body">';
+        + `<button type="button" class="nav-group ${it.g || ''}" aria-expanded="true" aria-controls="nav-sec-${it.g || ''}"><span>${esc(it.group)}</span><i class="bi bi-chevron-down nav-group-seta" aria-hidden="true"></i></button>`
+        + `<div class="nav-sec-body" id="nav-sec-${it.g || ''}">`;
       aberto = true;
     } else if (it.sep) {
       html += '<hr class="nav-sep">';
@@ -395,6 +401,7 @@ function renderNav() {
   });
   fecha();
   nav.innerHTML = html;
+  MenuAcordeao.ligar(nav);
   if (window.FeedbackNav) FeedbackNav.contar();
   // o "?" ao lado de cada item: abre a ajuda com os processos daquele menu (public/js/ajuda.js)
   if (window.Ajuda) Ajuda.marcar(nav);
@@ -445,7 +452,7 @@ function moduloAtual() {
   if (p.startsWith('/chat')) return ['Chat', 'tg-teal', 'bi-chat-dots'];
   if (p.startsWith('/consulta')) return ['Consulta Operacional', 'tg-cyan', 'bi-search'];
   if (p.startsWith('/admin/locations')) return ['Locais', 'tg-teal', 'bi-geo-alt'];
-  if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao') || p.startsWith('/avisos')) return ['Sistema', 'tg-gray', 'bi-gear'];
+  if (p.startsWith('/admin/roles') || p.startsWith('/admin/settings') || p.startsWith('/admin/integracao') || p.startsWith('/avisos') || p.startsWith('/sistema')) return ['Sistema', 'tg-gray', 'bi-gear'];
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
   if (p.startsWith('/feedback')) return ['Feedback', 'tg-amber', 'bi-megaphone'];
@@ -621,7 +628,44 @@ function activeNav() {
   });
   const cta = document.querySelector('#side-nav .nav-cta');
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
+  MenuAcordeao.abrirDaAtiva();
 }
+
+// (16/12/2026) Categorias do menu em acordeão: clicar no título abre ou fecha a categoria. O navegador lembra as fechadas;
+//   a categoria da tela aberta fica sempre aberta. Fechada, o título ganha uma bolinha se algo lá dentro tem aviso (novos, rotas...).
+const MenuAcordeao = {
+  CHAVE: 'menu_fechados',
+  lidas() { try { const l = JSON.parse(localStorage.getItem(this.CHAVE) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } },
+  gravar(l) { try { localStorage.setItem(this.CHAVE, JSON.stringify([...new Set(l)])); } catch { /* sem localStorage: só nesta tela */ } },
+  pintar(sec, aberto) {
+    sec.classList.toggle('fechado', !aberto);
+    const b = sec.querySelector(':scope > .nav-group');
+    if (b) b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+  },
+  ligar(nav) {
+    const fechados = this.lidas();
+    nav.querySelectorAll('.nav-sec').forEach((sec) => {
+      this.pintar(sec, !fechados.includes(sec.dataset.sec));
+      const b = sec.querySelector(':scope > .nav-group');
+      if (b) b.addEventListener('click', () => {
+        const abrir = sec.classList.contains('fechado');
+        this.pintar(sec, abrir);
+        const l = this.lidas().filter((k) => k !== sec.dataset.sec);
+        if (!abrir) l.push(sec.dataset.sec);
+        this.gravar(l);
+      });
+    });
+    this.abrirDaAtiva();
+  },
+  abrirDaAtiva() {
+    const ativo = document.querySelector('#side-nav .nav-sec.fechado .nav-item.active');
+    if (!ativo) return;
+    const sec = ativo.closest('.nav-sec');
+    this.pintar(sec, true);
+    this.gravar(this.lidas().filter((k) => k !== sec.dataset.sec));
+  },
+};
+window.MenuAcordeao = MenuAcordeao;
 
 // ---------------- Roteador ----------------
 const routes = [
@@ -642,6 +686,7 @@ const routes = [
   { re: /^#\/consulta\/internet$/, view: () => Views.consultaInternet },
   { re: /^#\/consulta\/sefaz$/, view: () => Views.consultaSefaz },
   { re: /^#\/consulta\/online$/, view: () => Views.consultaOnline },
+  { re: /^#\/sistema\/ux$/, view: () => Views.uxPainel },
   { re: /^#\/chat$/, view: () => Views.chat },
   { re: /^#\/chat\/(\d+)$/, view: (m) => Views.chatConversa(m[1]) },
   { re: /^#\/estoque(\?.*)?$/, view: () => () => { const loc = new URLSearchParams(location.hash.split('?')[1] || '').get('local'); location.replace(loc ? `#/inventario-teste/inventario?local=${loc}` : '#/inventario-teste/inventario'); } }, // a página saiu: o estoque do local fica no Inventário
@@ -731,6 +776,7 @@ async function guardRole(...roles) {
 
 // ---------------- Socket em tempo real ----------------
 function connectSocket() {
+  if (window.UX_PREVIEW) return;
   if (!API.token) return;
   socket = io({ auth: { token: API.token } });
   // a conexão voltou (servidor reiniciado, rede caiu): o que mudou nesse meio tempo não chegou como aviso
@@ -1091,7 +1137,7 @@ async function boot() {
   aplicarTema(temaAtual());
   document.getElementById('btn-tema').onclick = alternarTema;
   // o "?" discreto ao lado da lua: o tutorial inicial (os menus do perfil), quando a pessoa quiser
-  if (window.TutorialInicial) TutorialInicial.ligar();
+  if (window.TutorialInicial && !window.UX_PREVIEW) TutorialInicial.ligar();
   document.getElementById('btn-side-toggle').onclick = (ev) => {
     ev.stopPropagation();
     document.body.classList.toggle('sidebar-open');
@@ -1133,6 +1179,8 @@ async function boot() {
   // os pop-ups, um de cada vez: a pergunta do tutorial inicial (primeira vez neste computador), o teste do dia
   //   (uma vez por dia em cada aparelho) e os avisos da equipe da ORCIM (popups.js)
   // (14/12/2026) primeiro acesso de quem tem conta própria: confere o e-mail e o WhatsApp (antes dos outros pop-ups)
+  if (window.UxColeta) UxColeta.iniciar();
+  if (window.UX_PREVIEW) return;
   if (window.ConferirDados) ConferirDados.talvez();
   if (window.TutorialInicial) TutorialInicial.talvezPerguntar();
   if (window.TesteDoDia) TesteDoDia.talvez();

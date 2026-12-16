@@ -6206,3 +6206,65 @@ span.pd-cot-abrir { display: block; }
 @media (prefers-reduced-motion: reduce) { .inv-mais-bt i { transition: none; } }
 .inv-lote-info { font-size: .8rem; color: var(--muted); margin: 0 0 10px; }
 .inv-lote-info i { margin-right: 3px; }
+/* (16/12/2026) categorias do menu em acordeão: o título é um botão com a seta; fechada, os itens somem */
+button.nav-group { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; font-family: inherit; }
+button.nav-group:hover { background: rgba(255, 255, 255, .06); }
+button.nav-group:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.nav-group-seta { font-size: .7rem; opacity: .75; transition: transform .15s; }
+.nav-sec.fechado .nav-group-seta { transform: rotate(-90deg); }
+.nav-sec.fechado > .nav-sec-body { display: none; }
+/* fechada com aviso lá dentro (chamados novos, rotas de hoje, operação parada): bolinha no título */
+.nav-sec.fechado:has(.nav-novos:not(.d-none), .nav-rotas-n:not(.d-none), .nav-em-chamas, .nav-bell:not(.d-none)) > .nav-group > span::after {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; margin-left: 7px; vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) { .nav-group-seta { transition: none; } }
+/* (16/12/2026) Painel de UX (Sistema): filtros, números, telas, mapa de calor, erros e mais clicados */
+.ux-painel { display: flex; flex-direction: column; gap: 14px; }
+.ux-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.ux-filtros .seg button { padding: 6px 12px; }
+.ux-perfil { width: auto; min-width: 150px; }
+.ux-coleta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ux-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.ux-kpi { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.ux-kpi i { color: var(--muted); font-size: 1.05rem; }
+.ux-kpi b { font-size: 1.6rem; line-height: 1.15; color: var(--text); }
+.ux-kpi span { font-size: .85rem; color: var(--text); }
+.ux-kpi small { font-size: .75rem; color: var(--muted); }
+.ux-kpi.alerta { border-color: var(--bs-warning-border-subtle); box-shadow: inset 3px 0 0 var(--bs-warning); }
+.ux-kpi.alerta i { color: var(--bs-warning-text-emphasis); }
+.ux-card { padding: 12px 14px; border-radius: 12px; }
+.ux-card-tit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 700; margin-bottom: 8px; }
+.ux-card-tit .form-select { width: auto; max-width: 280px; font-weight: 400; }
+.ux-sub { font-weight: 400; font-size: .8rem; color: var(--muted); }
+.ux-travam { margin: 0 0 6px; padding-left: 18px; }
+.ux-travam li { margin-bottom: 4px; }
+.ux-travam li span { color: var(--muted); font-size: .875rem; }
+.ux-tabela th { font-size: .75rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.ux-tabela td { font-size: .875rem; }
+.ux-linha { cursor: pointer; }
+.ux-linha:hover td, .ux-linha:focus-visible td { background: var(--bs-tertiary-bg); }
+.ux-linha:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: -2px; }
+.ux-alerta { color: var(--bs-warning-text-emphasis); font-weight: 600; white-space: nowrap; }
+.ux-duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.ux-barra { display: grid; grid-template-columns: 110px 1fr 90px; align-items: center; gap: 10px; padding: 4px 0; font-size: .875rem; }
+.ux-barra-trilho { height: 10px; border-radius: 5px; background: var(--bs-tertiary-bg); overflow: hidden; }
+.ux-barra-trilho i { display: block; height: 100%; border-radius: 5px; background: var(--bs-primary); }
+.ux-barra-n { text-align: right; }
+.ux-barra-n small { color: var(--muted); }
+.ux-vazio { padding: 28px; text-align: center; border-radius: 12px; }
+.ux-vazio i { font-size: 2rem; color: var(--muted); }
+.ux-mapa-info { margin-bottom: 6px; }
+.ux-legenda { display: flex; align-items: center; gap: 8px; font-size: .75rem; color: var(--muted); margin-bottom: 8px; }
+.ux-legenda i { width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(253, 208, 162, .5), #f16913, #a63603); }
+.ux-mapa-caixa { position: relative; width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; background: var(--bs-tertiary-bg); }
+.ux-mapa-palco { position: absolute; top: 0; left: 0; transform-origin: top left; }
+.ux-mapa-quadro { position: absolute; inset: 0; border: 0; pointer-events: none; background: #fff; }
+.ux-mapa-calor { position: absolute; inset: 0; }
+.ux-mapa-dica { position: absolute; z-index: 2; padding: 5px 8px; border-radius: 6px; background: rgba(15, 23, 42, .92); color: #fff; font-size: .8rem; line-height: 1.3; pointer-events: none; transform-origin: top left; white-space: nowrap; }
+.ux-mapa-alvos { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ux-mapa-alvos > div { width: 100%; }
+.ux-chip { display: inline-flex; gap: 5px; align-items: baseline; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; font-size: .8rem; }
+.ux-chip small { color: var(--bs-warning-text-emphasis); }
+@media (max-width: 575.98px) {
+  .ux-coleta { margin-left: 0; align-items: flex-start; }
+  .ux-barra { grid-template-columns: 80px 1fr 70px; }
+}

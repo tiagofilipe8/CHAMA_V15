@@ -46,6 +46,9 @@ const Privacidade = (() => {
           <li><b>Contato do chamado (opcional):</b> o nome e o WhatsApp com DDD que você informa ao abrir um chamado.</li>
           <li><b>Do uso do sistema:</b> data e hora das ações importantes, como mudar a situação de um chamado, retirar itens do estoque,
             ver senhas de equipamentos, responder ou votar nos avisos e mandar feedback.</li>
+          <li><b>Uso das telas, sem identificar você:</b> onde se clica em cada tela, quanto tempo fica nela e os avisos de erro que aparecem.
+            Não guardamos quem clicou nem o que você digita; só o tipo de perfil (por exemplo, Gestor) e se é celular ou computador.
+            Fica guardado por 90 dias e só a equipe da ORCIM vê (Painel de UX).</li>
           <li><b>No seu aparelho (navegador):</b> a sessão de acesso, preferências (modo escuro, som), o último local escolhido, o nome e o
             WhatsApp do último chamado (para já vir preenchido) e se você já viu o tutorial e os avisos. Isso fica só no aparelho;
             não usamos cookies de propaganda nem de rastreamento.</li>
@@ -58,7 +61,7 @@ const Privacidade = (() => {
           <li><b>Falar com você sobre o chamado</b>, inclusive pelo WhatsApp que você informou: com o seu consentimento, dado ao preencher o
             WhatsApp e enviar o chamado.</li>
           <li><b>Segurança e registro de quem fez o quê</b>, para evitar e apurar erros e abusos: legítimo interesse e cumprimento de obrigações legais.</li>
-          <li><b>Melhorar o sistema</b> com os feedbacks, as notas e os votos nos avisos: legítimo interesse.</li>
+          <li><b>Melhorar o sistema</b> com os feedbacks, as notas, os votos nos avisos e o uso anônimo das telas: legítimo interesse.</li>
         </ul>
 
         <h2>4. Contato pelo chamado</h2>
