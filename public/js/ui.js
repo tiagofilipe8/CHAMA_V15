@@ -357,7 +357,8 @@ function seloSgo(t) {
 function ingresso(n, extra = '') {
   let s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
   if (s === '900000001') s = 'EXEMPLO'; // o chamado de mentira do tutorial (exemplo.js)
-  return s ? `<span class="ingresso ${extra}" title="Chamado #${esc(s)}">#${esc(s)}</span>` : '';
+  // (16/12/2026) sem title: passar o mouse mostra a janelinha com o título e a descrição (IngressoDica, abaixo)
+  return s ? `<span class="ingresso ${extra}">#${esc(s)}</span>` : '';
 }
 
 // Número da rota: o número dela no sistema (Rota 24). Não muda nunca, nem se a rota for reagendada ou outra for excluída.
@@ -527,3 +528,51 @@ function erroCampo(campo, msg) {
   campo.addEventListener('input', sair, { once: true }); campo.addEventListener('change', sair, { once: true });
   if (window.UxColeta) UxColeta.erro(msg);
 }
+
+// (16/12/2026) passar o mouse no ingresso vermelho (#12) de qualquer tela: uma janelinha discreta ao lado, com o título
+//   e o começo da descrição do chamado. Só com mouse (no celular não há "passar o mouse"); não aparece na tela do
+//   próprio chamado nem no carrossel (que já tem a janelinha dele). Guarda o que buscou por 2 minutos.
+const IngressoDica = (() => {
+  const cache = new Map(); let timer = null; let atual = null; let caixa = null;
+  const comMouse = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const idDe = (el) => { const m = (el.textContent || '').match(/(\d{1,7})/); return m ? m[1] : null; };
+  const esconder = () => { clearTimeout(timer); atual = null; if (caixa) caixa.classList.remove('on'); };
+  const posicionar = (el) => {
+    const r = el.getBoundingClientRect(); const w = caixa.offsetWidth; const h = caixa.offsetHeight;
+    let x = r.right + 8; if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 8);
+    const y = Math.min(Math.max(8, r.top + r.height / 2 - 16), innerHeight - h - 8);
+    caixa.style.left = `${Math.round(x)}px`; caixa.style.top = `${Math.round(y)}px`;
+  };
+  const buscar = async (id) => {
+    const c = cache.get(id);
+    if (c && Date.now() - c.em < 120000) return c.t;
+    let t; try { t = await API.get(`/tickets/${id}`); } catch { t = null; }
+    cache.set(id, { t, em: Date.now() });
+    return t;
+  };
+  const mostrar = async (el) => {
+    const id = idDe(el);
+    if (!id || location.hash.split('?')[0] === `#/tickets/${id}` || el.closest('.tdc-card, #tdc-pop')) return;
+    const t = await buscar(id);
+    if (atual !== el || !t || !t.title) return;
+    if (!caixa) { caixa = document.createElement('div'); caixa.id = 'ingresso-dica'; caixa.setAttribute('role', 'tooltip'); document.body.appendChild(caixa); }
+    const desc = String(t.description || '').replace(/\s+/g, ' ').trim();
+    caixa.innerHTML = `<div class="igd-tit">${esc(t.title)}</div>${desc ? `<div class="igd-desc">${esc(desc.length > 220 ? `${desc.slice(0, 220)}…` : desc)}</div>` : ''}`;
+    caixa.classList.add('on');
+    posicionar(el);
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (!comMouse() || !e.target.closest) return;
+    const el = e.target.closest('.ingresso');
+    if (!el || el === atual) return;
+    esconder(); atual = el; timer = setTimeout(() => mostrar(el), 350);
+  });
+  document.addEventListener('mouseout', (e) => {
+    const el = e.target.closest && e.target.closest('.ingresso');
+    if (el && el === atual && !el.contains(e.relatedTarget)) esconder();
+  });
+  window.addEventListener('scroll', esconder, true);
+  window.addEventListener('hashchange', esconder);
+  return { esconder, esquecer: (id) => cache.delete(String(id)) };
+})();
+window.IngressoDica = IngressoDica;
