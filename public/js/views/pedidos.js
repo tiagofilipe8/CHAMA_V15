@@ -13,6 +13,8 @@ const icoItem = (cls, icone, nome, tom = '') => `<button type="button" class="pd
 // (16/12/2026) editar quantidade: o lápis com os numerozinhos, colado na quantidade
 const ICO_QTD = '<i class="bi bi-pencil" aria-hidden="true"></i><i class="bi bi-123 pd-ico-num" aria-hidden="true"></i>';
 
+// (16/12/2026) Separar unidades: a dica "Fica: X + Y" acompanha o número digitado
+document.addEventListener('input', (ev) => { if (ev.target.id !== 'pd-sep-n') return; const t = document.getElementById('pd-sep-dica'); const max = Number(ev.target.max) + 1; const n = parseInt(ev.target.value, 10); if (t && n >= 1 && n < max) t.textContent = `Fica: ${max - n} + ${n}`; });
 // (16/12/2026) Já entregue: o texto do nome acompanha o "Onde fica" escolhido na janela
 document.addEventListener('change', (ev) => { if (ev.target.id !== 'pd-rap-destino') return; const t = document.getElementById('pd-rap-nome'); if (!t) return; if (ev.target.value === 'nenhum') { t.dataset.nome = t.dataset.nome || t.innerHTML; t.textContent = 'Não entra no inventário.'; } else if (t.dataset.nome) t.innerHTML = t.dataset.nome; });
 // (14/12/2026) As etapas de cada item, iguais para a ORCIM (Pedidos) e para quem pediu (Meus pedidos):
@@ -202,7 +204,7 @@ const PedidoUI = (() => {
       : `<button type="button" class="btn btn-sm ${pxv.cls} pd-prox" data-prox="${pxv.acao}" title="${esc(pxv.dica)}">
         <i class="bi ${pxv.ic || 'bi-arrow-right'}"></i> ${esc(pxv.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
-      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}</span>
+      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}${st === 'solicitado' && !bloqueado && Number(m.quantity) >= 2 && !m.origem_orcim && !m.origem_local ? icoItem('pd-separar', 'bi-diagram-2', 'Separar unidades (cotar e comprar à parte)') : ''}</span>
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
       <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil-square', 'Editar preço, tipo e previsão')}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
@@ -681,6 +683,21 @@ const PedidoUI = (() => {
         if (!r || r.n === Number(dd.m.quantity)) return;
         b.disabled = true;
         try { await API.request('PATCH', `${url}/quantidade`, { quantity: r.n }); toast(`${dd.m.name}: ${r.n} un.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+      });
+      // (16/12/2026) Separar unidades: 2 monitores viram 1 + 1, cada linha com a sua cotação, o seu "Comprar esta" e as suas etapas
+      row.querySelector('.pd-separar')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
+        const total = Number(dd.m.quantity) || 1; const un = esc(dd.m.unit || 'un');
+        const r = await confirmDialog({ title: `Separar unidades de ${dd.m.name}`, confirmText: 'Separar',
+          body: `Hoje são <b>${total} ${un}</b> numa linha só. Separando, vira uma linha nova com parte das unidades: cada linha tem a sua cotação,
+            o seu "Comprar esta" e as suas etapas (iguais ou diferentes, de lojas diferentes).
+            <label class="form-label small mt-3 mb-1" for="pd-sep-n">Quantas unidades vão para a linha nova</label>
+            <input class="form-control" id="pd-sep-n" type="number" min="1" max="${total - 1}" step="1" inputmode="numeric" value="${Math.floor(total / 2)}">
+            <div class="form-text" id="pd-sep-dica">Fica: ${total - Math.floor(total / 2)} ${un} + ${Math.floor(total / 2)} ${un}</div>`,
+          ler: (m) => { const c = m.querySelector('#pd-sep-n'); const n = parseInt(c.value, 10); if (!(n >= 1 && n < total)) { erroCampo(c, `De 1 a ${total - 1}.`); return null; } return { n }; } });
+        if (!r) return;
+        b.disabled = true;
+        try { const x = await API.post(`${url}/separar-unidades`, { quantidade: r.n }); toast(`${dd.m.name}: ${x.fica} + ${r.n} ${dd.m.unit || 'un'}.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
       });
       // Cancelar item: sai do pedido (fica marcado como Cancelado); quem pediu recebe o aviso
       row.querySelector('.pd-cancelar')?.addEventListener('click', async (ev) => {

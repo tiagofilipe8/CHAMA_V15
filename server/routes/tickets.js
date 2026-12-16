@@ -2484,6 +2484,48 @@ router.delete('/:id/materials/:mid', async (req, res) => {
   res.json({ ok: true });
 });
 
+// (16/12/2026) Separar unidades: um item com várias unidades vira duas linhas (ex.: 2 monitores -> 1 + 1), cada uma com as suas
+//   cotações, o seu "Comprar esta", as suas etapas e o seu carrinho. Só enquanto o item está em Pedido (ou em cotação).
+//   As cotações vão para as duas linhas; quem tinha um preço por unidade fica com os preços das suas unidades.
+router.post('/:id/materials/:mid/separar-unidades', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeMexerPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não pode mudar os pedidos de material.' });
+  const n = parseInt(req.body && req.body.quantidade, 10);
+  try {
+    const out = await withTransaction(async (q) => {
+      const m = (await q('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2 FOR UPDATE', [req.params.mid, ticket.id])).rows[0];
+      if (!m) throw Object.assign(new Error('Item não encontrado.'), { status: 404 });
+      if (m.status !== 'solicitado' || m.origem_orcim || m.origem_local) throw Object.assign(new Error('Só dá para separar as unidades enquanto o item está em Pedido.'), { status: 422 });
+      const total = Number(m.quantity) || 1;
+      if (total < 2) throw Object.assign(new Error('O item tem uma unidade só.'), { status: 422 });
+      if (!Number.isInteger(n) || n < 1 || n >= total) throw Object.assign(new Error(`Escolha de 1 a ${total - 1} unidades para a linha nova.`), { status: 422 });
+      const fica = total - n;
+      // as cotações: cada linha com os preços das suas unidades (a média vira o preço da cotação)
+      const partir = (lista, de, ate) => (Array.isArray(lista) ? lista : []).map((c) => {
+        if (!Array.isArray(c.precos_un) || !c.precos_un.length) return { ...c };
+        const p = c.precos_un.slice(de, ate);
+        return { ...c, precos_un: p, preco: p.length ? Math.round((p.reduce((a, v) => a + Number(v), 0) / p.length) * 100) / 100 : c.preco };
+      });
+      const cotFica = partir(m.cotacoes, 0, fica); const cotNova = partir(m.cotacoes, fica, total);
+      const precoDe = (cots) => { const e = cots.find((c) => c.escolhida && c.preco !== null && c.preco !== undefined); return e ? e.preco : m.price; };
+      await q('UPDATE ticket_materials SET quantity = $2, cotacoes = $3::jsonb, price = $4 WHERE id = $1', [m.id, fica, JSON.stringify(cotFica), precoDe(cotFica)]);
+      const nova = (await q(`INSERT INTO ticket_materials (ticket_id, material_id, name, unit, quantity, status, status_at, status_by, destino, price, location_id, asset_type,
+          etapas, previsao, origem_orcim, origem_local, tipo, sugestao, detalhe, metragem, para_asset_id, para_user_id, para_nome, cotacoes)
+        SELECT ticket_id, material_id, name, unit, $2, status, status_at, status_by, destino, $3, location_id, asset_type,
+          etapas, previsao, origem_orcim, origem_local, tipo, sugestao, detalhe, metragem, para_asset_id, para_user_id, para_nome, $4::jsonb
+        FROM ticket_materials WHERE id = $1 RETURNING id`, [m.id, n, precoDe(cotNova), JSON.stringify(cotNova)])).rows[0];
+      return { m, fica, nova: nova.id };
+    });
+    await addHistory(ticket.id, req.user.id, 'material_campos', linhaItem(out.m, Number(out.m.quantity)), `unidades separadas: ${out.fica} + ${n} ${out.m.unit || 'un'} (cada parte com a sua cotação e as suas etapas)`);
+    const updated = await loadTicket(ticket.id);
+    emitUpdate(updated, await notify.summary(updated));
+    res.json({ ok: true, fica: out.fica, nova: { id: String(out.nova), quantidade: n } });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+});
 router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req, res));
 // (15/12/2026) Voltar uma etapa (não só avançar): Comprado -> Pedido (as unidades "a caminho" saem do inventário),
 //   Recebido na ORCIM -> Comprado (voltam a "a caminho"), A caminho do local -> Recebido/Separado. Saiu do Estoque da ORCIM:
