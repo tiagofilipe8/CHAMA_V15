@@ -28,7 +28,7 @@ const UxCalor = (() => {
   }
 
   // ---- o mapa em cima da tela aberta ----
-  let aberto = false; let dias = 30; let soMortos = false; let ultimo = null; let espera = null;
+  let aberto = false; let dias = 30; let quem = ''; let soMortos = false; let ultimo = null; let espera = null;
   let cvTela = null; let cvFixo = null; let caixa = null;
   const equipe = () => ['admin', 'moderator', 'technician'].includes((typeof API !== 'undefined' && API && API.user && API.user.role) || '');
   const botao = () => document.getElementById('btn-calor');
@@ -41,7 +41,8 @@ const UxCalor = (() => {
     const disp = innerWidth < 768 ? 'celular' : 'computador';
     const vw = innerWidth;
     let m;
-    try { m = await API.get(`/ux/mapa?rota=${encodeURIComponent(r.rota)}&dispositivo=${disp}&vw=${vw}&exato=1&dias=${dias}`); } catch (e) { showError(e); fechar(); return; }
+    try { m = await API.get(`/ux/mapa?rota=${encodeURIComponent(r.rota)}&dispositivo=${disp}&vw=${vw}&exato=1&dias=${dias}${quem ? `&perfil=${quem}` : ''}`); } catch (e) { showError(e); fechar(); return; }
+    if (m && !m.pontos) m.pontos = [];
     if (!aberto) return;
     ultimo = m; desenharTudo();
   }
@@ -62,15 +63,17 @@ const UxCalor = (() => {
     caixa.innerHTML = `<div class="ux-calor-tit"><i class="bi bi-fire" aria-hidden="true"></i> Mapa de calor<span>${esc(nome)}</span>
         <button type="button" class="ux-calor-x" aria-label="Fechar o mapa de calor" title="Fechar (Esc)"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
       <div class="ux-calor-info">${m.cliques ? `<b>${num(m.cliques)}</b> clique${m.cliques > 1 ? 's' : ''}${m.mortos ? ` · ${num(m.mortos)} sem efeito` : ''}` : 'Ainda não há cliques nesta tela com a largura da sua janela.'}
-        <small>janela de ${m.vw} px${zoomTxt} · ${m.dispositivo}${m.em_janelas ? ` · ${num(m.em_janelas)} em pop-ups (fora do mapa)` : ''}</small></div>
+        <small>janela de ${m.vw} px${zoomTxt} · ${m.dispositivo || (innerWidth < 768 ? 'celular' : 'computador')}${m.em_janelas ? ` · ${num(m.em_janelas)} em pop-ups (fora do mapa)` : ''}</small></div>
       <div class="ux-calor-ctl">
         <select class="form-select form-select-sm" aria-label="Período">${[[7, '7 dias'], [30, '30 dias'], [90, '90 dias'], ['tudo', 'Tudo']].map(([v, t]) => `<option value="${v}" ${String(v) === String(dias) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <select class="form-select form-select-sm ux-calor-quem" aria-label="De quem são os cliques">${[['', 'Todos'], ['ORCIM', 'Equipe ORCIM'], ['Empresa', 'Empresa']].map(([v, t]) => `<option value="${v}" ${v === quem ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" ${soMortos ? 'checked' : ''}> <span class="form-check-label">Só sem efeito</span></label>
         <a href="#/sistema/ux" class="ux-calor-painel">Painel de UX</a></div>
       <div class="ux-legenda" aria-hidden="true"><span>poucos</span><i></i><span>muitos</span></div>`;
     document.body.appendChild(caixa);
     caixa.querySelector('.ux-calor-x').addEventListener('click', fechar);
     caixa.querySelector('select').addEventListener('change', (e) => { dias = e.target.value; carregar(); });
+    caixa.querySelector('.ux-calor-quem').addEventListener('change', (e) => { quem = e.target.value; carregar(); });
     caixa.querySelector('input[type="checkbox"]').addEventListener('change', (e) => { soMortos = e.target.checked; desenharTudo(); });
   }
   function abrir() { aberto = true; pintarBotao(); carregar(); }

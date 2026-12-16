@@ -5,7 +5,8 @@
 //   celular x computador e perfis. Os dados são anônimos (uxColeta.js) e ficam sem prazo: exportar (CSV) e apagar (admin mestre).
 // ---------------------------------------------------------------
 Views.uxPainel = async function uxPainel(el) {
-  const st = { dias: 30, dispositivo: '', perfil: '', rota: null, mapaDisp: 'computador', vw: null, soMortos: false };
+  const st = { dias: 30, dispositivo: '', quem: '', tipo: '', rota: null, mapaDisp: 'computador', vw: null, soMortos: false };
+  const perfilPedido = () => (st.quem === 'Empresa' ? (st.tipo || 'Empresa') : st.quem);
   const num = (n) => Number(n || 0).toLocaleString('pt-BR');
   const pl = (n, um, varios) => (Number(n) === 1 ? um : varios);
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
@@ -39,7 +40,8 @@ Views.uxPainel = async function uxPainel(el) {
       <div class="ux-filtros-l">
         ${seg('dias', [[7, '7 dias'], [30, '30 dias'], [90, '90 dias'], ['tudo', 'Tudo']], st.dias)}
         ${seg('disp', [['', 'Todos'], ['computador', '<i class="bi bi-laptop"></i> Computador'], ['celular', '<i class="bi bi-phone"></i> Celular']], st.dispositivo)}
-        <select class="form-select form-select-sm ux-perfil" aria-label="Perfil"><option value="">Todos os perfis</option>${['ORCIM', 'Gestor', 'Pessoa', 'Local', 'Setor'].map((p) => `<option>${p}</option>`).join('')}</select>
+        ${seg('quem', [['', 'Todas as contas'], ['ORCIM', '<i class="bi bi-headset"></i> Equipe ORCIM'], ['Empresa', '<i class="bi bi-building"></i> Empresa']], st.quem)}
+        <select class="form-select form-select-sm ux-tipo d-none" aria-label="Tipo de conta da empresa"><option value="">Toda a empresa</option>${[['Gestor', 'Gestores'], ['Pessoa', 'Pessoas'], ['Local', 'Contas de local'], ['Setor', 'Contas de setor']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
       </div>
       <div class="ux-filtros-r">
         <span class="ux-coleta" id="ux-coleta"></span>
@@ -50,7 +52,7 @@ Views.uxPainel = async function uxPainel(el) {
     <div id="ux-corpo">${esqueleto('tela')}</div>
   </div>`;
   const corpo = el.querySelector('#ux-corpo');
-  const qs = (extra = {}) => new URLSearchParams({ dias: st.dias, ...(st.dispositivo ? { dispositivo: st.dispositivo } : {}), ...(st.perfil ? { perfil: st.perfil } : {}), ...extra }).toString();
+  const qs = (extra = {}) => new URLSearchParams({ dias: st.dias, ...(st.dispositivo ? { dispositivo: st.dispositivo } : {}), ...(perfilPedido() ? { perfil: perfilPedido() } : {}), ...extra }).toString();
 
   async function carregar() {
     let r;
@@ -134,7 +136,10 @@ Views.uxPainel = async function uxPainel(el) {
     if (!card || !st.rota) return;
     card.innerHTML = `<h2 class="ux-card-tit"><i class="bi bi-fire" aria-hidden="true"></i> Mapa de calor</h2>${esqueleto('tela')}`;
     let m;
-    try { m = await API.get(`/ux/mapa?${qs({ rota: st.rota, dispositivo: st.mapaDisp, ...(st.vw ? { vw: st.vw } : {}) })}`); } catch (e) { card.innerHTML = `<div class="alert alert-danger mb-0">${esc(e.message)}</div>`; return; }
+    const titMapa = '<h2 class="ux-card-tit"><i class="bi bi-fire" aria-hidden="true"></i> Mapa de calor</h2>';
+    try { m = await API.get(`/ux/mapa?${qs({ rota: st.rota, dispositivo: st.mapaDisp, ...(st.vw ? { vw: st.vw } : {}) })}`); } catch (e) { card.innerHTML = `${titMapa}<div class="alert alert-danger mb-0">${esc(e.message)}</div>`; return; }
+    if (!Array.isArray(m.larguras)) { card.innerHTML = `${titMapa}<div class="alert alert-warning mb-0"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> O servidor desta Central ainda está na versão anterior. O mapa aparece depois que a Central for atualizada e reiniciada.</div>`; return; }
+    m.visitas = m.visitas || {}; m.alvos = m.alvos || []; m.pontos = m.pontos || [];
     const cel = st.mapaDisp === 'celular';
     const W = m.vw; const VH = Number(m.vh) || (cel ? 844 : 768); const H = Math.min(Math.max(Number(m.dh) || VH, VH), 6000);
     const caminho = m.caminho ? `${m.caminho}${st.rota.includes('?') ? `?${st.rota.split('?')[1]}` : ''}` : st.rota.replace(/:id/g, '1');
@@ -231,6 +236,10 @@ Views.uxPainel = async function uxPainel(el) {
 
   el.querySelectorAll('[data-dias]').forEach((b) => b.addEventListener('click', () => { st.dias = b.dataset.dias === 'tudo' ? 'tudo' : Number(b.dataset.dias); el.querySelectorAll('[data-dias]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar(); }));
   el.querySelectorAll('[data-disp]').forEach((b) => b.addEventListener('click', () => { st.dispositivo = b.dataset.disp; if (b.dataset.disp) st.mapaDisp = b.dataset.disp; el.querySelectorAll('[data-disp]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar(); }));
-  el.querySelector('.ux-perfil').addEventListener('change', (ev) => { st.perfil = ev.target.value; carregar(); });
+  el.querySelectorAll('[data-quem]').forEach((b) => b.addEventListener('click', () => {
+    st.quem = b.dataset.quem; st.tipo = ''; const sel = el.querySelector('.ux-tipo'); sel.value = ''; sel.classList.toggle('d-none', st.quem !== 'Empresa');
+    el.querySelectorAll('[data-quem]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar();
+  }));
+  el.querySelector('.ux-tipo').addEventListener('change', (ev) => { st.tipo = ev.target.value; carregar(); });
   await carregar();
 };

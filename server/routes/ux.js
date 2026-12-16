@@ -68,6 +68,7 @@ function filtro(req) {
   let w = 'criado_em >= now() - make_interval(days => $1::int)';
   if (['celular', 'computador'].includes(req.query.dispositivo)) { p.push(req.query.dispositivo); w += ` AND dispositivo = $${p.length}`; }
   if (['ORCIM', 'Gestor', 'Pessoa', 'Local', 'Setor'].includes(req.query.perfil)) { p.push(req.query.perfil); w += ` AND perfil = $${p.length}`; }
+  else if (req.query.perfil === 'Empresa') w += " AND perfil IN ('Gestor', 'Pessoa', 'Local', 'Setor')";
   return { p, w };
 }
 

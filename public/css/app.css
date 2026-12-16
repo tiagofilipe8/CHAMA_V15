@@ -6436,3 +6436,5 @@ h2.ux-card-tit { font-size: var(--fs-16); margin: 0 0 12px; }
 .ux-calor-ctl .form-select { width: auto; }
 .ux-calor-caixa .ux-legenda { margin: 0; }
 @media (max-width: 575.98px) { .ux-calor-caixa { top: auto; bottom: 84px; left: 8px; right: 8px; width: auto; } }
+/* (16/12/2026) Painel de UX: o tipo de conta da empresa ao lado do filtro Equipe ORCIM / Empresa */
+.ux-filtros .ux-tipo { width: auto; min-width: 170px; }
