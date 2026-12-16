@@ -1952,7 +1952,7 @@ BEGIN
 END $avaliacoes$;
 -- =====================================================================
 -- Painel de UX (16/12/2026): cliques, visitas (tempo em cada tela) e erros que aparecem para as pessoas.
---   Anônimo: só o tipo de perfil e se é celular ou computador; nada do que se digita. Fica 90 dias (routes/ux.js apaga).
+--   Anônimo: só o tipo de perfil e se é celular ou computador; nada do que se digita. Fica sem prazo (o admin mestre apaga no painel).
 --   camada: 'tela' (ponto na página), 'fixo' (menu e barras que não rolam: ponto na janela) ou 'janela' (pop-up: fora do mapa)
 -- =====================================================================
 CREATE TABLE IF NOT EXISTS ux_eventos (
@@ -1978,3 +1978,5 @@ CREATE TABLE IF NOT EXISTS ux_eventos (
 );
 CREATE INDEX IF NOT EXISTS idx_ux_eventos_rota ON ux_eventos (rota, criado_em);
 CREATE INDEX IF NOT EXISTS idx_ux_eventos_criado ON ux_eventos (criado_em);
+-- (16/12/2026) o zoom do navegador (0,8 = 80%) e a guarda sem prazo (a equipe exporta e o admin mestre apaga no painel)
+ALTER TABLE ux_eventos ADD COLUMN IF NOT EXISTS zoom REAL;

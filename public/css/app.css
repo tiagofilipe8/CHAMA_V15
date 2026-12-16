@@ -6374,3 +6374,65 @@ button.jg-stat:hover { filter: brightness(1.06); }
 .pd-compra-op input { margin-top: 3px; }
 .pd-compra-op span { display: flex; flex-direction: column; gap: 2px; }
 .pd-compra-op small { color: var(--muted); font-size: var(--fs-12); }
+/* (16/12/2026) Painel de UX: mais espaço, molduras de notebook e de celular, telas na ordem do menu */
+.ux-painel { gap: 20px; }
+.ux-filtros { justify-content: space-between; gap: 12px 16px; padding: 12px 16px; }
+.ux-filtros-l, .ux-filtros-r { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ux-filtros .ux-coleta { margin-left: 0; align-items: flex-end; }
+.ux-kpis { gap: 14px; }
+.ux-kpi { padding: 14px 16px; gap: 4px; }
+.ux-card { padding: 16px 18px; }
+h2.ux-card-tit { font-size: var(--fs-16); margin: 0 0 12px; }
+.ux-duas { gap: 20px; }
+.ux-tabela td, .ux-tabela th { padding-top: 7px; padding-bottom: 7px; }
+.ux-grupo th { background: var(--bs-tertiary-bg); font-size: var(--fs-12); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 10px; }
+.ux-linha.sub .ux-tela-nome { padding-left: 14px; }
+.ux-linha.sub .ux-tela-nome i { color: var(--muted); }
+.ux-linha.vazia td { color: var(--muted); }
+.ux-mapa-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 16px; }
+.ux-mapa-cab .form-select { width: auto; max-width: 320px; }
+.ux-mapa-grade { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+@media (max-width: 1100px) { .ux-mapa-grade { grid-template-columns: 1fr; } }
+.ux-mapa-onde { display: flex; justify-content: center; padding: 4px 0 18px; }
+.ux-note-tela .ux-mapa-caixa, .ux-cel-tela .ux-mapa-caixa { border: 0; border-radius: 0; background: #fff; overflow: hidden; }
+/* notebook: a tela com a moldura escura e a base */
+.ux-note { position: relative; width: 100%; max-width: 920px; padding: 16px 16px 14px; background: #1d2127; border-radius: 16px 16px 6px 6px; box-shadow: inset 0 0 0 2px #2c323a; }
+.ux-note::before { content: ''; position: absolute; top: 6px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #3a414b; }
+.ux-note-tela { position: relative; overflow: auto; border-radius: 4px; background: #fff; }
+.ux-note-base { position: relative; height: 14px; margin: 12px -8% -32px; background: linear-gradient(180deg, #d9dde3, #a8afb9); border-radius: 2px 2px 16px 16px; }
+.ux-note-base::after { content: ''; position: absolute; top: 0; left: 50%; width: 96px; height: 5px; margin-left: -48px; background: #8e96a1; border-radius: 0 0 6px 6px; }
+/* celular: a moldura arredondada com o alto-falante */
+.ux-cel { position: relative; width: 300px; padding: 18px 10px 16px; background: #15181c; border-radius: 40px; box-shadow: inset 0 0 0 2px #2c323a, 0 10px 30px rgba(0, 0, 0, .25); }
+.ux-cel::before { content: ''; position: absolute; top: 8px; left: 50%; width: 70px; height: 5px; margin-left: -35px; border-radius: 4px; background: #2c323a; }
+.ux-cel-tela { position: relative; overflow: auto; border-radius: 26px; background: #fff; }
+.ux-note-tela, .ux-cel-tela { scrollbar-width: thin; }
+.ux-note-tela:focus-visible, .ux-cel-tela:focus-visible { outline: 3px solid var(--bs-primary); outline-offset: 2px; }
+/* o lado do mapa: os números da tela, a legenda e os mais clicados */
+.ux-mapa-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.ux-mapa-nums div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ux-mapa-nums b { font-size: var(--fs-20); line-height: 1.2; }
+.ux-mapa-nums span { font-size: var(--fs-12); color: var(--muted); }
+.ux-mapa-nums div.alerta { border-color: var(--bs-warning-border-subtle); box-shadow: inset 3px 0 0 var(--bs-warning); }
+.ux-mapa-lado .ux-mapa-info { font-size: var(--fs-12); color: var(--muted); margin: 10px 0 14px; }
+.ux-mapa-sub { font-size: var(--fs-14); font-weight: 600; margin: 0 0 6px; }
+.ux-mapa-lado .ux-mapa-alvos { display: block; margin: 0; padding-left: 20px; }
+.ux-mapa-lado .ux-mapa-alvos li { font-size: var(--fs-14); padding: 3px 0; }
+.ux-mapa-lado .ux-mapa-alvos li b { margin-left: 6px; }
+.ux-mapa-lado .ux-mapa-alvos li small { display: block; color: var(--bs-warning-text-emphasis); font-size: var(--fs-12); }
+/* o mapa em cima da própria tela (botão do fogo, no alto) */
+#btn-calor.on { color: #f16913; }
+.ux-calor-pagina { position: absolute; top: 0; left: 0; z-index: 1045; pointer-events: none; }
+.ux-calor-fixo { position: fixed; inset: 0; z-index: 1046; pointer-events: none; }
+.ux-calor-caixa { position: fixed; top: 76px; right: 16px; z-index: 1047; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 10px 28px rgba(19, 37, 58, .2); }
+.ux-calor-tit { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.ux-calor-tit > i { color: #f16913; }
+.ux-calor-tit span { flex: 1; min-width: 0; font-weight: 400; font-size: var(--fs-12); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux-calor-x { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.ux-calor-x:hover, .ux-calor-x:focus-visible { background: var(--bs-tertiary-bg); color: var(--text); }
+.ux-calor-info { font-size: var(--fs-14); }
+.ux-calor-info small { display: block; color: var(--muted); font-size: var(--fs-12); }
+.ux-calor-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--fs-14); }
+.ux-calor-ctl .form-select { width: auto; }
+.ux-calor-caixa .ux-legenda { margin: 0; }
+@media (max-width: 575.98px) { .ux-calor-caixa { top: auto; bottom: 84px; left: 8px; right: 8px; width: auto; } }

@@ -1,50 +1,79 @@
 // ---------------------------------------------------------------
 // Views.uxPainel — Painel de UX (16/12/2026), em Sistema. Só a equipe da ORCIM.
-//   Números do período, as telas (visitas, tempo, cliques sem efeito, irritação, erros), onde as pessoas travam,
-//   o mapa de calor de cada tela (os cliques em cima da própria tela), os erros que aparecem e os mais clicados.
-//   Os dados vêm de uxColeta.js (anônimos: só o tipo de perfil e celular/computador).
+//   Números do período, onde as pessoas travam, o mapa de calor (Computador ou Celular, numa moldura de notebook ou de
+//   celular, por largura da janela e zoom), as telas na ordem do menu (com as subcategorias), erros, mais clicados,
+//   celular x computador e perfis. Os dados são anônimos (uxColeta.js) e ficam sem prazo: exportar (CSV) e apagar (admin mestre).
 // ---------------------------------------------------------------
 Views.uxPainel = async function uxPainel(el) {
-  const st = { dias: 30, dispositivo: '', perfil: '', rota: null, soMortos: false };
-  const nomeTela = (rota) => { const t = window.pageTitleFromPath ? pageTitleFromPath(String(rota).replace(/:id/g, '1')) : rota; return t === 'Sistema' ? rota.replace(/^#/, '') : t; };
+  const st = { dias: 30, dispositivo: '', perfil: '', rota: null, mapaDisp: 'computador', vw: null, soMortos: false };
   const num = (n) => Number(n || 0).toLocaleString('pt-BR');
   const pl = (n, um, varios) => (Number(n) === 1 ? um : varios);
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const tempo = (s) => { s = Number(s || 0); if (!s) return '—'; if (s < 60) return `${s} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min ${s % 60 ? `${s % 60} s` : ''}`.trim() : `${Math.floor(m / 60)} h ${m % 60} min`; };
+  const bytes = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
   const seg = (nome, opcoes, atual) => `<div class="seg" role="group" aria-label="${nome}">${opcoes.map(([v, t]) => `<button type="button" data-${nome}="${v}" class="${String(atual) === String(v) ? 'active' : ''}" aria-pressed="${String(atual) === String(v)}">${t}</button>`).join('')}</div>`;
+
+  // as telas na ordem do menu da esquerda (com as subcategorias) e as telas de detalhe dentro da categoria delas
+  const normaliza = (href) => { const [c, qs] = String(href || '').split('?'); const aba = new URLSearchParams(qs || '').get('aba'); return c.replace(/\/\d+(?=\/|$)/g, '/:id') + (aba ? `?aba=${aba}` : ''); };
+  function telasDoMenu() {
+    const itens = typeof buildNav === 'function' ? buildNav(API.user || {}) : [];
+    const grupos = [{ nome: 'Principal', itens: [] }]; let g = grupos[0];
+    for (const it of itens) {
+      if (it.group) { g = { nome: it.group, itens: [] }; grupos.push(g); continue; }
+      if (!it.href || it.sep) continue;
+      const rota = normaliza(it.href); if (grupos.some((x) => x.itens.some((y) => y.rota === rota))) continue;
+      g.itens.push({ rota, nome: it.label, sub: !!it.sub });
+    }
+    const add = (grupo, rota, nome, sub = true) => { const gg = grupos.find((x) => x.nome === grupo) || grupos[0]; if (!grupos.some((x) => x.itens.some((y) => y.rota === rota))) gg.itens.push({ rota, nome, sub }); };
+    add('Atendimento', '#/tickets/:id', 'Um chamado (aberto)'); add('Atendimento', '#/team-tickets', 'Chamados da equipe'); add('Atendimento', '#/visitas', 'Visitas da TI');
+    add('Atendimento', '#/rotas/nova', 'Montar rota'); add('Atendimento', '#/rotas/:id', 'Uma rota');
+    add('Equipamentos', '#/inventory/:id', 'Um equipamento');
+    add('Principal', '#/perfil', 'Minha conta', false); add('Principal', '#/privacidade', 'Política de privacidade', false);
+    return grupos.filter((x) => x.itens.length);
+  }
+  const GRUPOS = telasDoMenu();
+  const nomeTela = (rota) => { for (const x of GRUPOS) { const i = x.itens.find((y) => y.rota === rota); if (i) return i.nome; } const t = window.pageTitleFromPath ? pageTitleFromPath(String(rota).replace(/:id/g, '1')) : rota; return t === 'Sistema' ? rota.replace(/^#/, '') : t; };
 
   el.innerHTML = `<div class="ux-painel">
     <div class="ux-filtros">
-      ${seg('dias', [[7, '7 dias'], [30, '30 dias'], [90, '90 dias']], st.dias)}
-      ${seg('disp', [['', 'Todos'], ['computador', '<i class="bi bi-pc-display"></i> Computador'], ['celular', '<i class="bi bi-phone"></i> Celular']], st.dispositivo)}
-      <select class="form-select form-select-sm ux-perfil" aria-label="Perfil"><option value="">Todos os perfis</option>${['ORCIM', 'Gestor', 'Pessoa', 'Local', 'Setor'].map((p) => `<option>${p}</option>`).join('')}</select>
-      <span class="ux-coleta" id="ux-coleta"></span>
+      <div class="ux-filtros-l">
+        ${seg('dias', [[7, '7 dias'], [30, '30 dias'], [90, '90 dias'], ['tudo', 'Tudo']], st.dias)}
+        ${seg('disp', [['', 'Todos'], ['computador', '<i class="bi bi-laptop"></i> Computador'], ['celular', '<i class="bi bi-phone"></i> Celular']], st.dispositivo)}
+        <select class="form-select form-select-sm ux-perfil" aria-label="Perfil"><option value="">Todos os perfis</option>${['ORCIM', 'Gestor', 'Pessoa', 'Local', 'Setor'].map((p) => `<option>${p}</option>`).join('')}</select>
+      </div>
+      <div class="ux-filtros-r">
+        <span class="ux-coleta" id="ux-coleta"></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="ux-exportar"><i class="bi bi-download" aria-hidden="true"></i> Exportar CSV</button>
+        <button type="button" class="btn btn-sm btn-outline-danger d-none" id="ux-apagar"><i class="bi bi-trash3" aria-hidden="true"></i> Apagar dados…</button>
+      </div>
     </div>
     <div id="ux-corpo">${esqueleto('tela')}</div>
   </div>`;
   const corpo = el.querySelector('#ux-corpo');
-  const qs = () => new URLSearchParams({ dias: st.dias, ...(st.dispositivo ? { dispositivo: st.dispositivo } : {}), ...(st.perfil ? { perfil: st.perfil } : {}) }).toString();
+  const qs = (extra = {}) => new URLSearchParams({ dias: st.dias, ...(st.dispositivo ? { dispositivo: st.dispositivo } : {}), ...(st.perfil ? { perfil: st.perfil } : {}), ...extra }).toString();
 
   async function carregar() {
     let r;
-    try { r = await API.get(`/ux/resumo?${qs()}`); } catch (e) { corpo.innerHTML = `<div class="alert alert-danger">${esc(e.message || 'Não deu para carregar o painel.')}</div>`; return; }
+    try { r = await API.get(`/ux/resumo?${qs()}`); } catch (e) { corpo.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
     pintarColeta(r.coleta);
     const t = r.totais;
-    if (!t.visitas && !t.cliques && !t.erros) {
-      corpo.innerHTML = `<div class="ux-vazio card"><i class="bi bi-cursor"></i><h5>Ainda não há cliques neste período</h5>
-        <p class="text-muted mb-0">${r.coleta.ligada ? 'A coleta está ligada: conforme as pessoas usam o sistema, os números e os mapas aparecem aqui.' : 'A coleta está desligada. Ligue no alto para começar a juntar os cliques.'}</p></div>`;
-      return;
-    }
-    const telas = r.telas.map((x) => ({ ...x, mortosPct: pct(x.mortos, x.cliques), porVisita: x.visitas ? (x.cliques / x.visitas) : 0 }));
-    // onde as pessoas travam: muitos cliques sem efeito, cliques de irritação ou erros
-    const travam = telas.map((x) => ({ ...x, peso: (x.cliques >= 10 ? x.mortosPct : 0) + x.raiva * 8 + (x.visitas ? (x.erros / x.visitas) * 100 : x.erros * 10) }))
+    const porRota = new Map(r.telas.map((x) => [x.rota, { ...x, mortosPct: pct(x.mortos, x.cliques), porVisita: x.visitas ? x.cliques / x.visitas : 0 }]));
+    const conhecidas = new Set(GRUPOS.flatMap((x) => x.itens.map((y) => y.rota)));
+    const outras = r.telas.filter((x) => !conhecidas.has(x.rota)).map((x) => ({ rota: x.rota, nome: nomeTela(x.rota), sub: false }));
+    const grupos = outras.length ? [...GRUPOS, { nome: 'Outras telas', itens: outras }] : GRUPOS;
+    const travam = [...porRota.values()].map((x) => ({ ...x, peso: (x.cliques >= 10 ? x.mortosPct : 0) + x.raiva * 8 + (x.visitas ? (x.erros / x.visitas) * 100 : x.erros * 10) }))
       .filter((x) => x.peso >= 12).sort((a, b) => b.peso - a.peso).slice(0, 5);
-    const frase = (x) => [x.cliques >= 10 && x.mortosPct >= 12 ? `${x.mortosPct}% dos cliques não fazem nada` : '', x.raiva ? `${num(x.raiva)} clique${x.raiva > 1 ? 's' : ''} de irritação` : '', x.erros ? `${num(x.erros)} aviso${x.erros > 1 ? 's' : ''} de erro` : ''].filter(Boolean).join(' · ');
+    const frase = (x) => [x.cliques >= 10 && x.mortosPct >= 12 ? `${x.mortosPct}% dos cliques não fazem nada` : '', x.raiva ? `${num(x.raiva)} ${pl(x.raiva, 'clique de irritação', 'cliques de irritação')}` : '', x.erros ? `${num(x.erros)} ${pl(x.erros, 'aviso de erro', 'avisos de erro')}` : ''].filter(Boolean).join(' · ');
     const kpi = (icone, valor, rotulo, nota = '', alerta = false) => `<div class="ux-kpi${alerta ? ' alerta' : ''}"><i class="bi ${icone}" aria-hidden="true"></i><b>${valor}</b><span>${rotulo}</span>${nota ? `<small>${nota}</small>` : ''}</div>`;
     const barras = (lista, campo) => { const max = Math.max(...lista.map((x) => x[campo]), 1); const tot = lista.reduce((s, x) => s + x[campo], 0) || 1;
-      return lista.map((x) => `<div class="ux-barra" title="${esc(x.nome || '—')}: ${num(x[campo])} (${pct(x[campo], tot)}%)"><span class="ux-barra-nome">${esc(x.nome || '—')}</span>
-        <span class="ux-barra-trilho"><i style="width:${Math.max(2, (x[campo] / max) * 100)}%"></i></span><span class="ux-barra-n">${num(x[campo])} <small>${pct(x[campo], tot)}%</small></span></div>`).join(''); };
+      return lista.length ? lista.map((x) => `<div class="ux-barra" title="${esc(x.nome || '—')}: ${num(x[campo])} (${pct(x[campo], tot)}%)"><span class="ux-barra-nome">${esc(x.nome || '—')}</span>
+        <span class="ux-barra-trilho"><i style="width:${Math.max(2, (x[campo] / max) * 100)}%"></i></span><span class="ux-barra-n">${num(x[campo])} <small>${pct(x[campo], tot)}%</small></span></div>`).join('') : '<div class="text-muted small">Sem dados no período.</div>'; };
     const alertaCel = (cond, txt) => (cond ? `<span class="ux-alerta"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> ${txt}</span>` : txt);
+    const linhaTela = (it) => { const x = porRota.get(it.rota); const vazio = !x;
+      return `<tr class="ux-linha${vazio ? ' vazia' : ''}${it.sub ? ' sub' : ''}" data-rota="${esc(it.rota)}" tabindex="0"><td><span class="ux-tela-nome">${it.sub ? '<i class="bi bi-arrow-return-right" aria-hidden="true"></i> ' : ''}${esc(it.nome)}</span></td>
+        <td class="text-end">${vazio ? '—' : num(x.visitas)}</td><td class="text-end">${vazio ? '—' : tempo(x.tempo_medio_s)}</td><td class="text-end">${vazio || !x.visitas ? '—' : x.porVisita.toFixed(1).replace('.', ',')}</td>
+        <td class="text-end">${vazio || !x.cliques ? '—' : alertaCel(x.cliques >= 10 && x.mortosPct >= 12, `${x.mortosPct}%`)}</td>
+        <td class="text-end">${vazio ? '—' : alertaCel(x.raiva > 0, num(x.raiva))}</td><td class="text-end">${vazio ? '—' : alertaCel(x.erros > 0, num(x.erros))}</td></tr>`; };
     corpo.innerHTML = `
       <div class="ux-kpis">
         ${kpi('bi-window', num(t.visitas), pl(t.visitas, 'visita às telas', 'visitas às telas'))}
@@ -54,46 +83,44 @@ Views.uxPainel = async function uxPainel(el) {
         ${kpi('bi-emoji-angry', num(t.raiva), pl(t.raiva, 'clique de irritação', 'cliques de irritação'), '3 cliques seguidos no mesmo lugar', t.raiva > 0)}
         ${kpi('bi-exclamation-octagon', num(t.erros), pl(t.erros, 'aviso de erro visto', 'avisos de erro vistos'), 'mensagens de erro e de atenção', t.erros > 0)}
       </div>
-      ${travam.length ? `<div class="card ux-card"><div class="ux-card-tit"><i class="bi bi-sign-stop"></i> Onde as pessoas travam</div>
-        <ul class="ux-travam">${travam.map((x) => `<li><button type="button" class="btn btn-link p-0 ux-ver" data-rota="${esc(x.rota)}">${esc(nomeTela(x.rota))}</button> <span>${frase(x)}</span></li>`).join('')}</ul>
-        <div class="small text-muted">Abra o mapa da tela para ver onde estão esses cliques.</div></div>` : ''}
-      <div class="card ux-card" id="ux-mapa-card"></div>
-      <div class="card ux-card"><div class="ux-card-tit"><i class="bi bi-layout-text-window"></i> Telas <span class="ux-sub">clique numa linha para ver o mapa de calor</span></div>
+      ${travam.length ? `<section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-sign-stop" aria-hidden="true"></i> Onde as pessoas travam</h2>
+        <ul class="ux-travam">${travam.map((x) => `<li><button type="button" class="btn btn-link p-0 ux-ver" data-rota="${esc(x.rota)}">${esc(nomeTela(x.rota))}</button> <span>${frase(x)}</span></li>`).join('')}</ul></section>` : ''}
+      <section class="card ux-card" id="ux-mapa-card"></section>
+      <section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-layout-text-window" aria-hidden="true"></i> Telas <span class="ux-sub">na ordem do menu · clique numa linha para ver o mapa de calor</span></h2>
         <div class="table-responsive"><table class="table table-sm align-middle ux-tabela mb-0">
           <thead><tr><th>Tela</th><th class="text-end">Visitas</th><th class="text-end">Tempo médio</th><th class="text-end">Cliques por visita</th><th class="text-end">Sem efeito</th><th class="text-end">Irritação</th><th class="text-end">Erros</th></tr></thead>
-          <tbody>${telas.map((x) => `<tr class="ux-linha" data-rota="${esc(x.rota)}" tabindex="0"><td><b>${esc(nomeTela(x.rota))}</b> <small class="text-muted">${esc(x.rota.replace(/^#/, ''))}</small></td>
-            <td class="text-end">${num(x.visitas)}</td><td class="text-end">${tempo(x.tempo_medio_s)}</td><td class="text-end">${x.visitas ? x.porVisita.toFixed(1).replace('.', ',') : '—'}</td>
-            <td class="text-end">${x.cliques ? alertaCel(x.cliques >= 10 && x.mortosPct >= 12, `${x.mortosPct}%`) : '—'}</td>
-            <td class="text-end">${alertaCel(x.raiva > 0, num(x.raiva))}</td><td class="text-end">${alertaCel(x.erros > 0, num(x.erros))}</td></tr>`).join('')}</tbody>
-        </table></div></div>
+          <tbody>${grupos.map((gr) => `<tr class="ux-grupo"><th colspan="7" scope="colgroup">${esc(gr.nome)}</th></tr>${gr.itens.map(linhaTela).join('')}`).join('')}</tbody>
+        </table></div></section>
       <div class="ux-duas">
-        <div class="card ux-card"><div class="ux-card-tit"><i class="bi bi-exclamation-octagon"></i> Erros que aparecem para as pessoas</div>
+        <section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i> Erros que aparecem para as pessoas</h2>
           ${r.erros.length ? `<div class="table-responsive"><table class="table table-sm mb-0 ux-tabela"><thead><tr><th>Mensagem</th><th>Tela</th><th class="text-end">Vezes</th></tr></thead>
             <tbody>${r.erros.map((x) => `<tr><td>${esc(x.detalhe)}</td><td class="text-nowrap">${esc(nomeTela(x.rota))}</td><td class="text-end">${num(x.n)}</td></tr>`).join('')}</tbody></table></div>`
-            : '<div class="text-muted small">Nenhum aviso de erro no período.</div>'}</div>
-        <div class="card ux-card"><div class="ux-card-tit"><i class="bi bi-hand-index"></i> Mais clicados</div>
-          <div class="table-responsive"><table class="table table-sm mb-0 ux-tabela"><thead><tr><th>Botão ou lugar</th><th>Tela</th><th class="text-end">Cliques</th><th class="text-end">Sem efeito</th></tr></thead>
-            <tbody>${r.alvos.map((x) => `<tr><td>${esc(x.alvo)}</td><td class="text-nowrap">${esc(nomeTela(x.rota))}</td><td class="text-end">${num(x.n)}</td><td class="text-end">${x.mortos ? `${pct(x.mortos, x.n)}%` : '—'}</td></tr>`).join('')}</tbody></table></div></div>
+            : '<div class="text-muted small">Nenhum aviso de erro no período.</div>'}</section>
+        <section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-hand-index" aria-hidden="true"></i> Mais clicados</h2>
+          ${r.alvos.length ? `<div class="table-responsive"><table class="table table-sm mb-0 ux-tabela"><thead><tr><th>Botão ou lugar</th><th>Tela</th><th class="text-end">Cliques</th><th class="text-end">Sem efeito</th></tr></thead>
+            <tbody>${r.alvos.map((x) => `<tr><td>${esc(x.alvo)}</td><td class="text-nowrap">${esc(nomeTela(x.rota))}</td><td class="text-end">${num(x.n)}</td><td class="text-end">${x.mortos ? `${pct(x.mortos, x.n)}%` : '—'}</td></tr>`).join('')}</tbody></table></div>`
+            : '<div class="text-muted small">Sem cliques no período.</div>'}</section>
       </div>
       <div class="ux-duas">
-        <div class="card ux-card"><div class="ux-card-tit"><i class="bi bi-phone"></i> Celular ou computador <span class="ux-sub">visitas</span></div>${barras(r.dispositivos, 'visitas')}</div>
-        <div class="card ux-card"><div class="ux-card-tit"><i class="bi bi-person-badge"></i> Perfis <span class="ux-sub">visitas</span></div>${barras(r.perfis, 'visitas')}</div>
+        <section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-phone" aria-hidden="true"></i> Celular ou computador <span class="ux-sub">visitas</span></h2>${barras(r.dispositivos, 'visitas')}</section>
+        <section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-person-badge" aria-hidden="true"></i> Perfis <span class="ux-sub">visitas</span></h2>${barras(r.perfis, 'visitas')}</section>
       </div>`;
     corpo.querySelectorAll('.ux-linha, .ux-ver').forEach((b) => {
-      const abrir = () => { st.rota = b.dataset.rota; mapa(); document.getElementById('ux-mapa-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+      const abrir = () => { st.rota = b.dataset.rota; st.vw = null; mapa(); document.getElementById('ux-mapa-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       b.addEventListener('click', abrir);
       b.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') abrir(); });
     });
-    if (!st.rota || !telas.some((x) => x.rota === st.rota)) st.rota = (telas.find((x) => x.cliques) || telas[0] || {}).rota || null;
+    if (!st.rota) st.rota = ([...porRota.values()].sort((a, b) => b.cliques - a.cliques)[0] || {}).rota || GRUPOS[0].itens[0].rota;
     mapa();
   }
 
   function pintarColeta(c) {
     const box = el.querySelector('#ux-coleta');
     const desde = c.desde ? new Date(c.desde).toLocaleDateString('pt-BR') : null;
-    box.innerHTML = `${c.pode_mudar ? `<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ux-liga" ${c.ligada ? 'checked' : ''}>
-      <label class="form-check-label small" for="ux-liga">Coleta ${c.ligada ? 'ligada' : 'desligada'}</label></div>` : `<span class="small">Coleta ${c.ligada ? 'ligada' : 'desligada'}</span>`}
-      <small class="text-muted">${desde ? `desde ${desde} · ` : ''}anônima · guarda ${c.guarda_dias} dias</small>`;
+    box.innerHTML = `${c.pode_mudar ? `<span class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="ux-liga" ${c.ligada ? 'checked' : ''}>
+      <label class="form-check-label small" for="ux-liga">Coleta ${c.ligada ? 'ligada' : 'desligada'}</label></span>` : `<span class="small">Coleta ${c.ligada ? 'ligada' : 'desligada'}</span>`}
+      <small class="text-muted">${desde ? `desde ${desde} · ` : ''}${num(c.eventos)} eventos · ${bytes(c.bytes || 0)} · anônima · guardada sem prazo</small>`;
+    el.querySelector('#ux-apagar').classList.toggle('d-none', !c.pode_apagar);
     const sw = box.querySelector('#ux-liga');
     if (sw) sw.addEventListener('change', async () => {
       try { await API.patch('/ux/coleta', { ligada: sw.checked }); toast(sw.checked ? 'Coleta ligada.' : 'Coleta desligada: nada novo é anotado.', 'success'); carregar(); }
@@ -101,80 +128,109 @@ Views.uxPainel = async function uxPainel(el) {
     });
   }
 
-  // mapa de calor: a própria tela (num quadro que não deixa clicar) e, por cima, os cliques
+  // mapa de calor: a própria tela, numa moldura de notebook ou de celular, na largura (e no zoom) das pessoas que clicaram
   async function mapa() {
     const card = el.querySelector('#ux-mapa-card');
-    if (!card) return;
-    if (!st.rota) { card.innerHTML = ''; return; }
-    card.innerHTML = `<div class="ux-card-tit"><i class="bi bi-fire"></i> Mapa de calor <span class="ux-sub">${esc(nomeTela(st.rota))}</span></div><div class="text-muted small"><span class="spinner-border spinner-border-sm"></span> Montando o mapa…</div>`;
+    if (!card || !st.rota) return;
+    card.innerHTML = `<h2 class="ux-card-tit"><i class="bi bi-fire" aria-hidden="true"></i> Mapa de calor</h2>${esqueleto('tela')}`;
     let m;
-    try { m = await API.get(`/ux/mapa?${qs()}&rota=${encodeURIComponent(st.rota)}`); } catch (e) { card.innerHTML = `<div class="alert alert-danger mb-0">${esc(e.message)}</div>`; return; }
-    const cel = st.dispositivo === 'celular' || (!st.dispositivo && Number(m.vw) && Number(m.vw) < 768);
-    const W = cel ? 390 : Math.min(Math.max(Number(m.vw) || 1366, 1024), 1920);
-    const VH = Number(m.vh) || (cel ? 844 : 768);
-    const H = Math.min(Math.max(Number(m.dh) || VH, VH), 5000);
-    const caminho = m.caminho || st.rota.replace(/:id/g, '1');
+    try { m = await API.get(`/ux/mapa?${qs({ rota: st.rota, dispositivo: st.mapaDisp, ...(st.vw ? { vw: st.vw } : {}) })}`); } catch (e) { card.innerHTML = `<div class="alert alert-danger mb-0">${esc(e.message)}</div>`; return; }
+    const cel = st.mapaDisp === 'celular';
+    const W = m.vw; const VH = Number(m.vh) || (cel ? 844 : 768); const H = Math.min(Math.max(Number(m.dh) || VH, VH), 6000);
+    const caminho = m.caminho ? `${m.caminho}${st.rota.includes('?') ? `?${st.rota.split('?')[1]}` : ''}` : st.rota.replace(/:id/g, '1');
     const pontos = m.pontos.filter((p) => !st.soMortos || p.mortos);
-    card.innerHTML = `<div class="ux-card-tit"><i class="bi bi-fire"></i> Mapa de calor
-        <select class="form-select form-select-sm ux-mapa-tela" aria-label="Tela do mapa">${[...el.querySelectorAll('.ux-linha')].map((tr) => `<option value="${esc(tr.dataset.rota)}" ${tr.dataset.rota === st.rota ? 'selected' : ''}>${esc(tr.querySelector('b').textContent)}</option>`).join('')}</select>
-        <div class="form-check form-switch mb-0 ms-auto"><input class="form-check-input" type="checkbox" role="switch" id="ux-mortos" ${st.soMortos ? 'checked' : ''}><label class="form-check-label small" for="ux-mortos">Só os cliques sem efeito</label></div></div>
-      <div class="ux-mapa-info small text-muted">${num(m.cliques)} cliques · tela de ${cel ? 'celular' : 'computador'} com ${W}px de largura${m.em_janelas ? ` · ${num(m.em_janelas)} cliques em janelas (pop-ups) ficam fora do mapa` : ''}.
-        A tela ao fundo é como você a vê agora, com os dados de agora; os pontos são dos últimos ${st.dias} dias.</div>
-      <div class="ux-legenda" aria-hidden="true"><span>poucos cliques</span><i></i><span>muitos</span></div>
-      <div class="ux-mapa-caixa"><div class="ux-mapa-palco"><iframe class="ux-mapa-quadro" title="Tela ${esc(nomeTela(st.rota))}" tabindex="-1" loading="lazy"></iframe><canvas class="ux-mapa-calor"></canvas><div class="ux-mapa-dica d-none"></div></div></div>
-      ${m.alvos.length ? `<div class="ux-mapa-alvos"><div class="small fw-semibold mb-1">Nesta tela, os mais clicados</div>${m.alvos.map((a) => `<span class="ux-chip">${esc(a.alvo)} <b>${num(a.n)}</b>${a.mortos ? ` <small>${pct(a.mortos, a.n)}% sem efeito</small>` : ''}</span>`).join('')}</div>` : ''}`;
-    card.querySelector('.ux-mapa-tela').addEventListener('change', (ev) => { st.rota = ev.target.value; mapa(); });
+    const larg = (l) => `${l.vw} px${l.zoom && Math.abs(l.zoom - 1) > 0.04 ? ` · zoom ${Math.round(l.zoom * 100)}%` : l.zoom ? ' · 100%' : ''} · ${num(l.n)} ${pl(l.n, 'clique', 'cliques')}`;
+    const opcoes = grupoOpcoes();
+    card.innerHTML = `<div class="ux-mapa-cab">
+        <h2 class="ux-card-tit mb-0"><i class="bi bi-fire" aria-hidden="true"></i> Mapa de calor</h2>
+        ${seg('mdisp', [['computador', '<i class="bi bi-laptop"></i> Computador'], ['celular', '<i class="bi bi-phone"></i> Celular']], st.mapaDisp)}
+        <select class="form-select form-select-sm ux-mapa-tela" aria-label="Tela do mapa">${opcoes}</select>
+        <select class="form-select form-select-sm ux-mapa-larg" aria-label="Largura da janela e zoom">${m.larguras.length ? m.larguras.map((l) => `<option value="${l.vw}" ${l.vw === W ? 'selected' : ''}>${larg(l)}</option>`).join('') : `<option value="">${W} px · sem cliques ainda</option>`}</select>
+        <span class="form-check form-switch mb-0 ms-auto"><input class="form-check-input" type="checkbox" role="switch" id="ux-mortos" ${st.soMortos ? 'checked' : ''}><label class="form-check-label small" for="ux-mortos">Só os cliques sem efeito</label></span>
+      </div>
+      <div class="ux-mapa-grade">
+        <div class="ux-mapa-onde">
+          <div class="${cel ? 'ux-cel' : 'ux-note'}"><div class="${cel ? 'ux-cel-tela' : 'ux-note-tela'}" tabindex="0" aria-label="Tela ${esc(nomeTela(st.rota))} com o mapa de calor (role para ver a página toda)">
+            <div class="ux-mapa-caixa"><div class="ux-mapa-palco"><iframe class="ux-mapa-quadro" title="Tela ${esc(nomeTela(st.rota))}" tabindex="-1" loading="lazy"></iframe><canvas class="ux-mapa-calor"></canvas><div class="ux-mapa-dica d-none"></div></div></div>
+          </div>${cel ? '' : '<div class="ux-note-base" aria-hidden="true"></div>'}</div>
+        </div>
+        <aside class="ux-mapa-lado">
+          <div class="ux-mapa-nums">
+            <div><b>${num(m.visitas.n)}</b><span>${pl(m.visitas.n, 'visita', 'visitas')}</span></div>
+            <div><b>${tempo(m.visitas.tempo_medio_s)}</b><span>tempo médio</span></div>
+            <div><b>${num(m.cliques)}</b><span>${pl(m.cliques, 'clique', 'cliques')} nesta largura</span></div>
+            <div class="${m.mortos && pct(m.mortos, m.cliques) >= 12 ? 'alerta' : ''}"><b>${pct(m.mortos, m.cliques)}%</b><span>sem efeito</span></div>
+          </div>
+          <div class="ux-legenda" aria-hidden="true"><span>poucos cliques</span><i></i><span>muitos</span></div>
+          <p class="ux-mapa-info">A tela ao fundo é como você a vê agora, com os dados de agora, na largura ${W} px${m.zoom && Math.abs(m.zoom - 1) > 0.04 ? ` (quem estava com zoom de ${Math.round(m.zoom * 100)}%)` : ''}; os pontos são ${st.dias === 'tudo' ? 'de todo o período' : `dos últimos ${st.dias} dias`}.${m.em_janelas ? ` ${num(m.em_janelas)} cliques em janelas (pop-ups) ficam fora do mapa.` : ''}</p>
+          ${m.alvos.length ? `<h3 class="ux-mapa-sub">Nesta tela, os mais clicados</h3><ol class="ux-mapa-alvos">${m.alvos.map((a) => `<li><span>${esc(a.alvo)}</span><b>${num(a.n)}</b>${a.mortos ? `<small>${pct(a.mortos, a.n)}% sem efeito</small>` : ''}</li>`).join('')}</ol>` : '<p class="text-muted small mb-0">Ainda sem cliques nesta tela com essa largura.</p>'}
+        </aside>
+      </div>`;
+    card.querySelector('.ux-mapa-tela').value = st.rota;
+    card.querySelector('.ux-mapa-tela').addEventListener('change', (ev) => { st.rota = ev.target.value; st.vw = null; mapa(); });
+    card.querySelector('.ux-mapa-larg').addEventListener('change', (ev) => { st.vw = Number(ev.target.value) || null; mapa(); });
     card.querySelector('#ux-mortos').addEventListener('change', (ev) => { st.soMortos = ev.target.checked; mapa(); });
-    const caixa = card.querySelector('.ux-mapa-caixa'); const palco = card.querySelector('.ux-mapa-palco');
+    card.querySelectorAll('[data-mdisp]').forEach((b) => b.addEventListener('click', () => { st.mapaDisp = b.dataset.mdisp; st.vw = null; mapa(); }));
+    const telaEl = card.querySelector(cel ? '.ux-cel-tela' : '.ux-note-tela'); const caixa = card.querySelector('.ux-mapa-caixa'); const palco = card.querySelector('.ux-mapa-palco');
     const quadro = card.querySelector('iframe'); const tela = card.querySelector('canvas'); const dica = card.querySelector('.ux-mapa-dica');
-    const escala = Math.min(1, (caixa.clientWidth || 900) / W);
+    const escala = Math.min(1, (telaEl.clientWidth || (cel ? 280 : 760)) / W);
     Object.assign(palco.style, { width: `${W}px`, height: `${H}px`, transform: `scale(${escala})` });
-    caixa.style.height = `${Math.round(H * escala)}px`;
+    caixa.style.height = `${Math.round(H * escala)}px`; caixa.style.width = `${Math.round(W * escala)}px`;
+    telaEl.style.height = `${Math.round(VH * escala)}px`;
     quadro.style.width = `${W}px`; quadro.style.height = `${H}px`;
     quadro.src = `/app.html?uxprev=1${caminho}`;
     tela.width = W; tela.height = H;
     const pos = pontos.map((p) => ({ x: (p.x / 1000) * W, y: p.y, n: p.n, mortos: p.mortos }));
-    desenharCalor(tela, pos, cel ? 22 : 28);
-    // passar o mouse: quantos cliques naquele ponto
+    UxCalor.desenhar(tela, pos, cel ? 22 : 28);
     palco.addEventListener('mousemove', (ev) => {
       const r = palco.getBoundingClientRect(); const x = (ev.clientX - r.left) / escala; const y = (ev.clientY - r.top) / escala;
-      let melhor = null; let dist = 26 * 26;
-      pos.forEach((p) => { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < dist) { dist = d; melhor = p; } });
-      if (!melhor) { dica.classList.add('d-none'); return; }
-      const perto = pos.filter((p) => (p.x - melhor.x) ** 2 + (p.y - melhor.y) ** 2 < 30 * 30);
+      const perto = pos.filter((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 30 * 30);
+      if (!perto.length) { dica.classList.add('d-none'); return; }
       const n = perto.reduce((s, p) => s + p.n, 0); const mo = perto.reduce((s, p) => s + p.mortos, 0);
-      dica.innerHTML = `<b>${num(n)}</b> clique${n > 1 ? 's' : ''} aqui${mo ? `<br>${num(mo)} sem efeito` : ''}`;
-      dica.style.left = `${melhor.x + 14}px`; dica.style.top = `${melhor.y + 14}px`; dica.style.transform = `scale(${1 / escala})`; dica.classList.remove('d-none');
+      dica.innerHTML = `<b>${num(n)}</b> ${pl(n, 'clique', 'cliques')} aqui${mo ? `<br>${num(mo)} sem efeito` : ''}`;
+      dica.style.left = `${x + 14}px`; dica.style.top = `${y + 14}px`; dica.style.transform = `scale(${1 / escala})`; dica.classList.remove('d-none');
     });
     palco.addEventListener('mouseleave', () => dica.classList.add('d-none'));
   }
-
-  // uma cor só (laranja-avermelhado), do claro e transparente (poucos) ao escuro e forte (muitos)
-  function desenharCalor(canvas, pontos, raio) {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!pontos.length) return;
-    const max = Math.max(...pontos.map((p) => p.n));
-    pontos.forEach((p) => {
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, raio);
-      g.addColorStop(0, `rgba(0,0,0,${Math.min(1, 0.18 + 0.82 * (p.n / max))})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(p.x - raio, p.y - raio, raio * 2, raio * 2);
-    });
-    const img = ctx.getImageData(0, 0, canvas.width, canvas.height); const d = img.data;
-    // rampa: #fdd0a2 (claro) → #f16913 → #a63603 (escuro)
-    const de = [253, 208, 162]; const meio = [241, 105, 19]; const ate = [166, 54, 3];
-    for (let i = 0; i < d.length; i += 4) {
-      const a = d[i + 3]; if (!a) continue;
-      const t = a / 255; const [c1, c2, u] = t < 0.5 ? [de, meio, t * 2] : [meio, ate, (t - 0.5) * 2];
-      d[i] = c1[0] + (c2[0] - c1[0]) * u; d[i + 1] = c1[1] + (c2[1] - c1[1]) * u; d[i + 2] = c1[2] + (c2[2] - c1[2]) * u;
-      d[i + 3] = Math.min(235, 60 + a * 0.85);
-    }
-    ctx.putImageData(img, 0, 0);
+  // a lista de telas do mapa: as categorias do menu, com as subcategorias recuadas
+  function grupoOpcoes() {
+    const extra = st.rota && !GRUPOS.some((g) => g.itens.some((i) => i.rota === st.rota)) ? `<optgroup label="Outras telas"><option value="${esc(st.rota)}">${esc(nomeTela(st.rota))}</option></optgroup>` : '';
+    return GRUPOS.map((g) => `<optgroup label="${esc(g.nome)}">${g.itens.map((i) => `<option value="${esc(i.rota)}">${i.sub ? '   ↳ ' : ''}${esc(i.nome)}</option>`).join('')}</optgroup>`).join('') + extra;
   }
 
-  el.querySelectorAll('[data-dias]').forEach((b) => b.addEventListener('click', () => { st.dias = Number(b.dataset.dias); el.querySelectorAll('[data-dias]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar(); }));
-  el.querySelectorAll('[data-disp]').forEach((b) => b.addEventListener('click', () => { st.dispositivo = b.dataset.disp; el.querySelectorAll('[data-disp]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar(); }));
+  // exportar (CSV do período escolhido, ou tudo) e apagar (admin mestre: tudo ou o que é de antes de um dia)
+  el.querySelector('#ux-exportar').addEventListener('click', async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    try {
+      const de = st.dias === 'tudo' ? '' : new Date(Date.now() - Number(st.dias) * 86400000).toISOString().slice(0, 10);
+      const r = await fetch(`/api/ux/exportar${de ? `?de=${de}` : ''}`, { headers: { Authorization: `Bearer ${API.token}` } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Não deu para exportar.');
+      const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a');
+      a.href = url; a.download = `painel-ux-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast('Exportado: abre no Excel (separado por ponto e vírgula).', 'success');
+    } catch (e) { showError(e); } finally { b.disabled = false; }
+  });
+  el.querySelector('#ux-apagar').addEventListener('click', async () => {
+    const r = await confirmDialog({ title: 'Apagar dados do Painel de UX', confirmText: 'Apagar', danger: true,
+      body: `<fieldset class="pd-compra-onde"><legend class="form-label small mb-1">O que apagar</legend>
+        <label class="pd-compra-op"><input type="radio" name="ux-ap" value="antes" checked><span><b>O que é de antes de</b><input type="date" class="form-control form-control-sm mt-1" id="ux-ap-data" value="${new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)}"></span></label>
+        <label class="pd-compra-op"><input type="radio" name="ux-ap" value="tudo"><span><b>Tudo</b><small>todos os cliques, visitas e erros guardados</small></span></label></fieldset>
+        <p class="mt-3 mb-0 small"><b>Não dá para desfazer.</b> Se quiser guardar uma cópia, exporte o CSV antes.</p>`,
+      ler: (mm) => { const tudo = mm.querySelector('input[name="ux-ap"]:checked').value === 'tudo'; const d = mm.querySelector('#ux-ap-data').value;
+        if (!tudo && !d) { erroCampo(mm.querySelector('#ux-ap-data'), 'Escolha o dia.'); return null; } return tudo ? { tudo: '1' } : { antes_de: d }; } });
+    if (!r) return;
+    try {
+      const conta = await API.get(`/ux/apagar/conta?${new URLSearchParams(r)}`);
+      if (!conta.n) { toast('Não há eventos nesse período.', 'info'); return; }
+      const ok = await confirmDialog({ title: 'Confirmar', confirmText: `Apagar ${num(conta.n)} eventos`, danger: true, body: `Vão ser apagados <b>${num(conta.n)} eventos</b>${r.tudo ? ' (tudo)' : ` de antes de ${r.antes_de.split('-').reverse().join('/')}`}. Não dá para desfazer.` });
+      if (!ok) return;
+      const x = await API.request('DELETE', `/ux/eventos?${new URLSearchParams(r)}`);
+      toast(`${num(x.apagados)} eventos apagados.`, 'success'); carregar();
+    } catch (e) { showError(e); }
+  });
+
+  el.querySelectorAll('[data-dias]').forEach((b) => b.addEventListener('click', () => { st.dias = b.dataset.dias === 'tudo' ? 'tudo' : Number(b.dataset.dias); el.querySelectorAll('[data-dias]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar(); }));
+  el.querySelectorAll('[data-disp]').forEach((b) => b.addEventListener('click', () => { st.dispositivo = b.dataset.disp; if (b.dataset.disp) st.mapaDisp = b.dataset.disp; el.querySelectorAll('[data-disp]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregar(); }));
   el.querySelector('.ux-perfil').addEventListener('change', (ev) => { st.perfil = ev.target.value; carregar(); });
   await carregar();
 };

@@ -8,10 +8,14 @@ const UxColeta = (() => {
   let desligada = window.UX_PREVIEW || sessionStorage.getItem('ux_desligada') === '1';
   let fila = [];
   let tela = null; let desde = Date.now(); let pausada = false;
+  // a tela (números viram :id) e, quando tem, a aba aberta (Meus pedidos > Entrega e Manutenção, Abertos por mim...)
   const rotaDe = () => {
-    const caminho = (location.hash || '#/').split('?')[0].slice(0, 120);
-    return { caminho, rota: caminho.replace(/\/\d+(?=\/|$)/g, '/:id') };
+    const [cam, qs] = (location.hash || '#/').split('?'); const caminho = cam.slice(0, 120);
+    const aba = new URLSearchParams(qs || '').get('aba');
+    return { caminho, rota: caminho.replace(/\/\d+(?=\/|$)/g, '/:id') + (aba && /^[\w-]{1,30}$/.test(aba) ? `?aba=${aba}` : '') };
   };
+  // (16/12/2026) o zoom do navegador (0,8 = 80%): no computador, a janela de fora dividida pela de dentro; no celular, 1
+  const zoom = () => { if (innerWidth < 768 || !outerWidth) return 1; const z = outerWidth / innerWidth; return z > 0.3 && z < 4 ? Math.round(z * 20) / 20 : 1; };
   const INTERATIVO = 'a[href], button, input, select, textarea, label, summary, [role="button"], [role="tab"], [role="link"], [role="menuitem"],'
     + ' [role="checkbox"], [role="switch"], [data-bs-toggle], [onclick], .btn, .nav-item, [draggable="true"], [tabindex]:not([tabindex="-1"])';
   const ESTADO = /^(active|show|on|open|fechado|aberto|d-none|disabled|selected|hover|focus|collapsed|collapsing)$/;
@@ -50,7 +54,7 @@ const UxColeta = (() => {
       ultimos = ultimos.filter((u) => t - u.t < 700 && Math.abs(u.x - ev.clientX) < 30 && Math.abs(u.y - ev.clientY) < 30);
       ultimos.push({ t, x: ev.clientX, y: ev.clientY });
       const r = rotaDe();
-      empurrar({ tipo: 'clique', ...r, vw: innerWidth, vh: innerHeight, dh: document.documentElement.scrollHeight, x, y, camada,
+      empurrar({ tipo: 'clique', ...r, vw: innerWidth, vh: innerHeight, dh: document.documentElement.scrollHeight, zoom: zoom(), x, y, camada,
         alvo: alvoDe(alvo || ev.target), rotulo: alvo ? rotuloDe(alvo) : null, morto: !alvo, raiva: ultimos.length >= 3 });
     } catch { /* nunca atrapalha o clique */ }
   }, true);
@@ -59,7 +63,7 @@ const UxColeta = (() => {
   const fecharVisita = () => {
     if (!tela || pausada) return;
     const ms = Math.min(Date.now() - desde, 30 * 60 * 1000);
-    if (ms >= 500) empurrar({ tipo: 'visita', ...tela, vw: innerWidth, vh: innerHeight, ms });
+    if (ms >= 500) empurrar({ tipo: 'visita', ...tela, vw: innerWidth, vh: innerHeight, zoom: zoom(), ms });
   };
   const abrirVisita = () => { tela = rotaDe(); desde = Date.now(); pausada = false; };
   window.addEventListener('hashchange', () => { fecharVisita(); abrirVisita(); });
@@ -96,6 +100,7 @@ const UxColeta = (() => {
   setInterval(() => enviar(false), 15000);
 
   return {
+    rotaDe,
     iniciar() { embrulhar(); abrirVisita(); },
     erro,
     enviar,

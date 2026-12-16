@@ -48,7 +48,7 @@ const Privacidade = (() => {
             ver senhas de equipamentos, responder ou votar nos avisos e mandar feedback.</li>
           <li><b>Uso das telas, sem identificar você:</b> onde se clica em cada tela, quanto tempo fica nela e os avisos de erro que aparecem.
             Não guardamos quem clicou nem o que você digita; só o tipo de perfil (por exemplo, Gestor) e se é celular ou computador.
-            Fica guardado por 90 dias e só a equipe da ORCIM vê (Painel de UX).</li>
+            Fica guardado sem prazo, só a equipe da ORCIM vê (Painel de UX) e o administrador pode apagar a qualquer momento.</li>
           <li><b>No seu aparelho (navegador):</b> a sessão de acesso, preferências (modo escuro, som), o último local escolhido, o nome e o
             WhatsApp do último chamado (para já vir preenchido) e se você já viu o tutorial e os avisos. Isso fica só no aparelho;
             não usamos cookies de propaganda nem de rastreamento.</li>

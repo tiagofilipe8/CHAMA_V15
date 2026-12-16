@@ -1228,6 +1228,7 @@ async function boot() {
   //   (uma vez por dia em cada aparelho) e os avisos da equipe da ORCIM (popups.js)
   // (14/12/2026) primeiro acesso de quem tem conta própria: confere o e-mail e o WhatsApp (antes dos outros pop-ups)
   if (window.UxColeta) UxColeta.iniciar();
+  if (window.UxCalor) UxCalor.ligarBotao();
   if (window.UX_PREVIEW) return;
   if (window.ConferirDados) ConferirDados.talvez();
   if (window.TutorialInicial) TutorialInicial.talvezPerguntar();
