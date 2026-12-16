@@ -6367,3 +6367,10 @@ button.jg-stat:hover { filter: brightness(1.06); }
 .pd-tempo li.pd-carro { top: -36px; }
 .mp-tempo li.pd-carro { top: -27px; }
 .pd-carro img { display: block; width: 76px; height: 44px; }
+/* (16/12/2026) comprado: a caminho da ORCIM ou direto para o local */
+.pd-compra-onde { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.pd-compra-op { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.pd-compra-op:has(input:checked) { border-color: var(--bs-primary); background: var(--primary-soft); }
+.pd-compra-op input { margin-top: 3px; }
+.pd-compra-op span { display: flex; flex-direction: column; gap: 2px; }
+.pd-compra-op small { color: var(--muted); font-size: var(--fs-12); }

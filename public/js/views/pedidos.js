@@ -15,6 +15,11 @@ const ICO_QTD = '<i class="bi bi-pencil" aria-hidden="true"></i><i class="bi bi-
 
 // (16/12/2026) Separar unidades: a dica "Fica: X + Y" acompanha o número digitado
 document.addEventListener('input', (ev) => { if (ev.target.id !== 'pd-sep-n') return; const t = document.getElementById('pd-sep-dica'); const max = Number(ev.target.max) + 1; const n = parseInt(ev.target.value, 10); if (t && n >= 1 && n < max) t.textContent = `Fica: ${max - n} + ${n}`; });
+// (16/12/2026) comprado: a caminho da ORCIM ou direto para o local (a loja entrega lá; quem pediu confirma quando chegar)
+const escolhaCompra = (onde) => `<fieldset class="pd-compra-onde mt-3"><legend class="form-label small mb-1">Para onde vai a compra</legend>
+  <label class="pd-compra-op"><input type="radio" name="pd-compra-onde" value="orcim" checked><span><b>A caminho da ORCIM</b><small>chega na ORCIM e a TI leva até o local</small></span></label>
+  <label class="pd-compra-op"><input type="radio" name="pd-compra-onde" value="local"><span><b>Direto para o local${onde ? ` (${esc(onde)})` : ''}</b><small>a loja entrega lá: fica "A caminho do local" e quem pediu confirma quando chegar (ou conta como entregue quando o chamado é fechado)</small></span></label></fieldset>`;
+const lerCompra = (m) => ((m.querySelector('input[name="pd-compra-onde"]:checked') || {}).value === 'local' ? { status: 'rota', direto: true } : { status: 'comprado' });
 // (16/12/2026) Já entregue: o texto do nome acompanha o "Onde fica" escolhido na janela
 document.addEventListener('change', (ev) => { if (ev.target.id !== 'pd-rap-destino') return; const t = document.getElementById('pd-rap-nome'); if (!t) return; if (ev.target.value === 'nenhum') { t.dataset.nome = t.dataset.nome || t.innerHTML; t.textContent = 'Não entra no inventário.'; } else if (t.dataset.nome) t.innerHTML = t.dataset.nome; });
 // (14/12/2026) As etapas de cada item, iguais para a ORCIM (Pedidos) e para quem pediu (Meus pedidos):
@@ -25,7 +30,9 @@ const EtapasPedido = {
   passos(m) {
     if (m.origem_local) return [['solicitado', 'Pedido', 'bi-hourglass-split'], ['entregue', 'Entregue', 'bi-check2-circle']];
     const meio = m.origem_orcim ? [['chegou', 'Separado na ORCIM', 'bi-bag-check']]
-      : [['cotacao', 'Em cotação', 'bi-cash-coin'], ['comprado', 'Comprado', 'bi-cart-check'], ['chegou', 'Recebido na ORCIM', 'bi-box-arrow-in-down']];
+      // (16/12/2026) comprado direto para o local: sem "Recebido na ORCIM"
+      : (m.etapas || {}).direto ? [['cotacao', 'Em cotação', 'bi-cash-coin'], ['comprado', 'Comprado (direto)', 'bi-cart-check']]
+        : [['cotacao', 'Em cotação', 'bi-cash-coin'], ['comprado', 'Comprado', 'bi-cart-check'], ['chegou', 'Recebido na ORCIM', 'bi-box-arrow-in-down']];
     return [['solicitado', 'Pedido', 'bi-hourglass-split'], ...meio, ['rota', 'A caminho do local', 'bi-truck'], ['entregue', 'Entregue', 'bi-check2-circle']];
   },
   atual(m, passos) {
@@ -589,8 +596,10 @@ const PedidoUI = (() => {
             const cotAgora = lerCot()[[...cotBox.querySelectorAll('.pd-cot-it')].indexOf(it)] || { preco };
             if (cotAgora.precos_un && cotAgora.precos_un.some((v) => v === null)) { showError(new Error('Preencha o preço de cada unidade antes de comprar.')); return; }
             const qtdItem = (linhas.get(String(row.dataset.mat)) || { m: {} }).m.quantity || 1;
+            const dd0 = linhas.get(String(row.dataset.mat)) || { m: {}, t: {} };
             const ok = await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
-              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''}: ${frasePrecos({ ...cotAgora, preco: Number(preco) }, qtdItem)}.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário${cotAgora.precos_un ? '; no Recebido, cada unidade já vem com o preço dela' : ''}.` });
+              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''}: ${frasePrecos({ ...cotAgora, preco: Number(preco) }, qtdItem)}.<br>O item entra no inventário${cotAgora.precos_un ? ' (cada unidade com o preço dela)' : ''}.${escolhaCompra(dd0.m.para_nome || dd0.m.location_name || dd0.t.location_name || '')}`,
+              ler: lerCompra });
             if (!ok) return;
             b.disabled = true;
             cotBox.querySelectorAll('.pd-cot-esc').forEach((r) => { r.checked = false; });
@@ -598,9 +607,9 @@ const PedidoUI = (() => {
             try {
               await API.request('PATCH', url, { cotacoes: lerCot() });
               const prevIn = row.querySelector('.pd-prev');
-              await API.post(`${url}/status`, { status: 'comprado', price: preco, fornecedor: loja || null, ...(prevIn && prevIn.value ? { previsao: prevIn.value } : {}) });
+              await API.post(`${url}/status`, { ...ok, price: preco, fornecedor: loja || null, ...(prevIn && prevIn.value ? { previsao: prevIn.value } : {}) });
               editando.delete(row.dataset.mat);
-              toast('Comprado: a caminho da ORCIM (já está no inventário).', 'success');
+              toast(ok.direto ? 'Comprado direto para o local: a caminho do local. Quem pediu confirma quando chegar.' : 'Comprado: a caminho da ORCIM (já está no inventário).', 'success');
               if (depois) depois();
             } catch (e) { b.disabled = false; showError(e); }
           });
@@ -714,10 +723,11 @@ const PedidoUI = (() => {
         const onde = dd.m.para_nome || dd.m.location_name || dd.t.location_name || '';
         const nome = `${String(dd.m.name || '').toUpperCase()}${onde ? ` (${String(onde).toUpperCase()})` : ''}`;
         const ok = await confirmDialog({ title: 'Marcar como comprado?', confirmText: 'Marcar como comprado',
-          body: `<b>${esc(dd.m.name)}</b> vai para <b>Comprado</b> agora, sem cotação e sem preço.<br>Entra no inventário${onde ? ` de <b>${esc(onde)}</b>` : ''}, a caminho, como <b>${esc(nome)}</b>.<br><small class="text-muted">O preço pode ser colocado depois, no Recebido. Quem pediu recebe o aviso.</small>` });
+          body: `<b>${esc(dd.m.name)}</b> vai para <b>Comprado</b> agora, sem cotação e sem preço.<br>Entra no inventário${onde ? ` de <b>${esc(onde)}</b>` : ''}, a caminho, como <b>${esc(nome)}</b>.${escolhaCompra(onde)}<small class="text-muted d-block mt-2">Quem pediu recebe o aviso.</small>`,
+          ler: lerCompra });
         if (!ok) return;
         b.disabled = true;
-        try { await API.post(`${url}/status`, { status: 'comprado', rapido: true }); toast(`${dd.m.name}: comprado.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+        try { await API.post(`${url}/status`, { ...ok, rapido: true }); toast(ok.direto ? `${dd.m.name}: comprado direto, a caminho do local.` : `${dd.m.name}: comprado.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
       });
       row.querySelector('.pd-voltar')?.addEventListener('click', async (ev) => {
         const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;

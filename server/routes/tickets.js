@@ -1592,6 +1592,8 @@ router.post('/:id/status', async (req, res) => {
   // chamado cancelado: os pedidos de material que não foram entregues são cancelados junto
   //   (o que já tinha sido comprado vai para o Estoque da ORCIM)
   if (toStatus === 7) await cancelarPedidosDoChamado(ticket, user);
+  // (16/12/2026) chamado resolvido ou fechado: o que foi comprado direto para o local e ainda está a caminho conta como entregue
+  if ([5, 6].includes(toStatus)) await entregarDiretosAoFechar(ticket, user);
   if (toStatus === 7 && String(comment || '').trim()) await query('UPDATE tickets SET cancelamento_motivo = $2 WHERE id = $1', [ticket.id, String(comment).trim().slice(0, 1000)]);
   if (pausa) {
     await query(
@@ -2159,9 +2161,15 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   // (16/12/2026) rápido: a ORCIM comprou (ou já entregou) e o sistema não foi atualizado. Vai direto de Pedido para Comprado
   //   ou para Entregue, sem cotação e sem preço, e o item entra no inventário com o nome do local ou do setor no fim:
   //   "ROTEADOR (POSTO PALHA SECA)"
+  // (16/12/2026) comprado direto para o local: a loja entrega lá, sem passar pela ORCIM. Vai de Pedido para "A caminho do local";
+  //   quem pediu confirma quando chegar ("Recebi") ou conta como entregue quando o chamado é fechado
+  const direto = !!b.direto;
+  if (direto && (b.status !== 'rota' || atual.status !== 'solicitado' || atual.origem_orcim || atual.origem_local)) {
+    return res.status(422).json({ error: 'Comprado direto para o local é só para itens que ainda estão em Pedido.' });
+  }
   let nomeRapido = null;
   if (b.rapido) {
-    if (!['comprado', 'entregue'].includes(b.status) || atual.status !== 'solicitado' || atual.origem_orcim) return res.status(422).json({ error: 'O rápido (já comprado ou já entregue) é só para itens que ainda estão em Pedido.' });
+    if (!['comprado', 'entregue', 'rota'].includes(b.status) || (b.status === 'rota' && !b.direto) || atual.status !== 'solicitado' || atual.origem_orcim) return res.status(422).json({ error: 'O rápido (já comprado ou já entregue) é só para itens que ainda estão em Pedido.' });
     let destino = null;
     if (novo.para_user_id) destino = ((await query('SELECT name FROM users WHERE id = $1', [novo.para_user_id])).rows[0] || {}).name || null;
     if (!destino && novo.para_nome) destino = novo.para_nome;
@@ -2223,10 +2231,14 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   //   e fica no Histórico do chamado, com quem fez
   if (forcar.voltou && mudouSituacao) {
     const ORDEM = ['solicitado', 'comprado', 'chegou', 'rota', 'entregue'];
-    const depois = ORDEM.slice(ORDEM.indexOf(novo.status) + 1);
+    const depois = [...ORDEM.slice(ORDEM.indexOf(novo.status) + 1), ...(novo.status === 'solicitado' ? ['direto'] : [])];
     await query('UPDATE ticket_materials SET etapas = etapas - $2::text[] WHERE id = $1', [atual.id, depois]);
     await addHistory(ticket.id, user.id, 'material_volta', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[atual.status]}`,
       `${SITUACAO_MATERIAL[novo.status]}${forcar.motivo ? ` (${forcar.motivo})` : ''}`);
+  }
+  if (direto && mudouSituacao) {
+    await query("UPDATE ticket_materials SET etapas = etapas || jsonb_build_object('comprado', now(), 'direto', now()) WHERE id = $1", [atual.id]);
+    await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`, 'comprado direto para o local (a loja entrega lá; quem pediu confirma quando chegar)');
   }
   if (nomeRapido && mudouSituacao) {
     await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`, `comprado sem cotação e sem preço · no inventário como ${nomeRapido}`);
@@ -2532,11 +2544,13 @@ router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req,
 //   Separado -> Pedido (o item volta para o Estoque da ORCIM). Entregue não volta (o item já vive no inventário do local).
 //   Quem pediu recebe o aviso da etapa, como sempre; fica no Histórico com quem fez e o motivo (opcional).
 router.post('/:id/materials/:mid/voltar', async (req, res) => {
-  const { rows: [m] } = await query('SELECT status, origem_orcim, origem_local FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, req.params.id]);
+  const { rows: [m] } = await query('SELECT status, origem_orcim, origem_local, etapas FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, req.params.id]);
   if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
   if (m.status === 'entregue') return res.status(422).json({ error: 'O item já foi entregue e está no inventário do local: não volta de etapa. Ajuste pelo Inventário (devolver, transferir ou dar baixa).' });
   if (m.status === 'cancelado') return res.status(422).json({ error: 'O item foi cancelado.' });
-  const ANTERIOR = m.origem_orcim ? { chegou: 'solicitado', rota: 'chegou' } : { comprado: 'solicitado', chegou: 'comprado', rota: 'chegou' };
+  const ANTERIOR = m.origem_orcim ? { chegou: 'solicitado', rota: 'chegou' }
+    : (m.etapas || {}).direto ? { rota: 'solicitado' } // comprado direto para o local: volta para Pedido (desfaz a compra)
+      : { comprado: 'solicitado', chegou: 'comprado', rota: 'chegou' };
   const anterior = ANTERIOR[m.status];
   if (!anterior) return res.status(422).json({ error: 'O item já está na primeira etapa.' });
   const motivo = String((req.body || {}).motivo || '').trim().replace(/\s+/g, ' ').slice(0, 300) || null;
@@ -2551,6 +2565,14 @@ router.patch('/:id/materials/:mid', (req, res) => { const { status, ...resto } =
 // ---------------------------------------------------------------------
 const hojeSP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 const dataBR = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+
+// (16/12/2026) chamado fechado: as compras diretas para o local que ainda estão "a caminho" ficam como entregues (no inventário do local)
+async function entregarDiretosAoFechar(ticket, user) {
+  const { rows } = await query("SELECT * FROM ticket_materials WHERE ticket_id = $1 AND status = 'rota' AND etapas ? 'direto'", [ticket.id]);
+  for (const m of rows) {
+    try { await concluirEntrega(ticket, m, { destino: m.destino || 'inventario', orcim: false }, user); } catch (e) { console.error('[pedido] entrega ao fechar o chamado:', e.message); }
+  }
+}
 
 // tira o item do Estoque da ORCIM (sem checar perfil: quem chama já checou)
 async function entregaDaOrcim(q, ticket, m, destino, user) {
