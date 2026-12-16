@@ -34,13 +34,13 @@ const EtapasPedido = {
     return Math.max(0, passos.findIndex(([k]) => k === chave));
   },
   quando(m, k, criado) { return k === 'solicitado' ? criado : (m.etapas || {})[k] || null; },
-  // (16/12/2026) o carrinho de entrega em cima da barra: na etapa atual; viajando (Comprado, a caminho da ORCIM, ou A caminho
-  //   do local), no meio do caminho até a próxima. Enfeite (o leitor de tela pula); quem prefere menos animação vê ele parado
+  // (16/12/2026) a van de entrega da ORCIM em cima da barra: na etapa atual; viajando (Comprado, a caminho da ORCIM, ou A caminho
+  //   do local), no meio do caminho até a próxima. Enfeite (o leitor de tela pula); quem prefere menos animação vê ela parada
   carro(passos, atual) {
     const k = passos[atual] && passos[atual][0];
     const viajando = (k === 'comprado' || k === 'rota') && atual < passos.length - 1;
     return `<li class="pd-carro${viajando ? ' viajando' : ''}" aria-hidden="true" style="--c:${atual + (viajando ? 0.5 : 0)}"><picture>
-      <source srcset="/img/carro-entrega-parado.png" media="(prefers-reduced-motion: reduce)"><img src="/img/carro-entrega.gif" alt="" width="64" height="22" decoding="async"></picture></li>`;
+      <source srcset="/img/van-entrega-parado.png" media="(prefers-reduced-motion: reduce)"><img src="/img/van-entrega.gif" alt="" width="76" height="44" decoding="async"></picture></li>`;
   },
 };
 window.EtapasPedido = EtapasPedido;
