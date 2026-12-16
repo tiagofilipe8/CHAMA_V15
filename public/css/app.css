@@ -6355,3 +6355,11 @@ button.jg-stat:hover { filter: brightness(1.06); }
 .pd-ico.pd-ico-qtd { width: auto; padding: 0 5px; gap: 1px; display: inline-flex; align-items: center; height: 28px; font-size: var(--fs-14); }
 .pd-ico-qtd .pd-ico-num { font-size: var(--fs-16); margin-left: -1px; }
 .pd-info .pd-ico.pd-editar { width: 28px; height: 28px; padding: 0; }
+/* (16/12/2026) o carrinho de entrega em cima da barra de etapas do item (Pedidos e Meus pedidos) */
+.pd-tempo.tem-carro { margin-top: 26px; }
+.mp-tempo.tem-carro { margin-top: 24px; }
+.pd-tempo li.pd-carro, .mp-tempo li.pd-carro { position: absolute; z-index: 2; display: block; gap: 0; pointer-events: none;
+  left: calc((var(--c) + .5) * 100% / var(--n, 6)); transform: translateX(-50%); }
+.pd-tempo li.pd-carro { top: -23px; }
+.mp-tempo li.pd-carro { top: -24px; }
+.pd-carro img { display: block; width: 64px; height: 22px; image-rendering: pixelated; }
