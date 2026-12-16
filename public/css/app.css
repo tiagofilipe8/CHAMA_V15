@@ -6346,3 +6346,12 @@ button.jg-stat:hover { filter: brightness(1.06); }
 [data-bs-theme="dark"] .pd-ico::after { background: #f0f2f5; color: #111; }
 @media (hover: none) { .pd-ico { width: 40px; height: 40px; } .pd-ico::after { display: none; } }
 @media (prefers-reduced-motion: reduce) { .pd-ico::after { transition: none; } }
+/* (16/12/2026) barra do item: o Cancelar sempre vermelho e separado; os caminhos rápidos e a próxima etapa à direita;
+   o lápis com numerozinhos colado na quantidade */
+.pd-ico.pd-ico-perigo { color: var(--bs-danger, #dc3545); }
+.pd-ico.pd-ico-perigo:hover, .pd-ico.pd-ico-perigo:focus-visible { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.pd-ico-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--border); }
+.pd-qtd { display: inline-flex; align-items: center; gap: 2px; }
+.pd-ico.pd-ico-qtd { width: auto; padding: 0 5px; gap: 1px; display: inline-flex; align-items: center; height: 28px; font-size: var(--fs-14); }
+.pd-ico-qtd .pd-ico-num { font-size: var(--fs-16); margin-left: -1px; }
+.pd-info .pd-ico.pd-editar { width: 28px; height: 28px; padding: 0; }

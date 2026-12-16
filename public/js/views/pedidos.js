@@ -9,7 +9,9 @@
 //   Quem abriu o chamado é avisado a cada mudança.
 // ---------------------------------------------------------------
 // (16/12/2026) botão pequeno só com o ícone; o nome aparece ao passar o mouse (data-dica) e é lido pelo leitor de tela
-const icoItem = (cls, icone, nome, tom = '') => `<button type="button" class="pd-ico ${cls}${tom ? ` pd-ico-${tom}` : ''}" data-dica="${esc(nome)}" aria-label="${esc(nome)}"><i class="bi ${icone}" aria-hidden="true"></i></button>`;
+const icoItem = (cls, icone, nome, tom = '') => `<button type="button" class="pd-ico ${cls}${tom ? ` pd-ico-${tom}` : ''}" data-dica="${esc(nome)}" aria-label="${esc(nome)}">${icone.startsWith('<') ? icone : `<i class="bi ${icone}" aria-hidden="true"></i>`}</button>`;
+// (16/12/2026) editar quantidade: o lápis com os numerozinhos, colado na quantidade
+const ICO_QTD = '<i class="bi bi-pencil" aria-hidden="true"></i><i class="bi bi-123 pd-ico-num" aria-hidden="true"></i>';
 
 // (16/12/2026) Já entregue: o texto do nome acompanha o "Onde fica" escolhido na janela
 document.addEventListener('change', (ev) => { if (ev.target.id !== 'pd-rap-destino') return; const t = document.getElementById('pd-rap-nome'); if (!t) return; if (ev.target.value === 'nenhum') { t.dataset.nome = t.dataset.nome || t.innerHTML; t.textContent = 'Não entra no inventário.'; } else if (t.dataset.nome) t.innerHTML = t.dataset.nome; });
@@ -192,9 +194,9 @@ const PedidoUI = (() => {
       : `<button type="button" class="btn btn-sm ${pxv.cls} pd-prox" data-prox="${pxv.acao}" title="${esc(pxv.dica)}">
         <i class="bi ${pxv.ic || 'bi-arrow-right'}"></i> ${esc(pxv.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
-      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span>
+      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}</span>
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
-      <span class="pd-info">${resumo}${bloqueado ? '' : '<button type="button" class="btn btn-sm btn-link pd-editar" title="Editar preço, tipo e previsão" aria-label="Editar preço, tipo e previsão"><i class="bi bi-pencil"></i></button>'}</span>
+      <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil-square', 'Editar preço, tipo e previsão')}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
       ${st !== 'cancelado' ? (() => {
         const ps = EtapasPedido.passos(m); const at = EtapasPedido.atual(m, ps);
@@ -204,8 +206,8 @@ const PedidoUI = (() => {
         }).join('')}</ol>`;
       })() : ''}
       ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">
-          ${icoItem('pd-estoque', 'bi-box-seam', 'Temos em estoque')}${icoItem('pd-comprado-rapido', 'bi-bag-check', 'Já comprado (sem cotação)')}${icoItem('pd-entregue-rapido', 'bi-house-check', 'Já entregue')}
-          ${icoItem('pd-qtd', 'bi-123', 'Editar quantidade')}${icoItem('pd-cancelar', 'bi-x-circle', 'Cancelar item', 'perigo')}</span>${botao}</span>`
+          ${icoItem('pd-cancelar', 'bi-x-circle', 'Cancelar item', 'perigo')}<span class="pd-ico-sep" aria-hidden="true"></span>
+          ${icoItem('pd-estoque', 'bi-box-seam', 'Temos em estoque')}${icoItem('pd-comprado-rapido', 'bi-bag-check', 'Já comprado (sem cotação)')}${icoItem('pd-entregue-rapido', 'bi-house-check', 'Já entregue')}</span>${botao}</span>`
     : voltarPara(m) ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">${icoItem('pd-voltar', 'bi-arrow-counterclockwise', `Voltar para ${voltarPara(m).nome}`)}</span>${botao}</span>` : botao}
       ${campos}
     </div>`;
@@ -663,7 +665,7 @@ const PedidoUI = (() => {
         try { await API.post(`${url}/status`, { status: 'entregue', rapido: true, destino: r.destino }); toast(`${dd.m.name}: entregue.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
       });
       // Editar quantidade (só enquanto o item está em Pedido)
-      row.querySelector('.pd-qtd')?.addEventListener('click', async (ev) => {
+      row.querySelector('.pd-editar-qtd')?.addEventListener('click', async (ev) => {
         const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
         const r = await confirmDialog({ title: `Quantidade de ${dd.m.name}`, confirmText: 'Salvar',
           body: `<label class="form-label small mb-1" for="pd-qtd-n">Quantas unidades</label><input class="form-control" id="pd-qtd-n" type="number" min="1" max="999" step="1" inputmode="numeric" value="${Number(dd.m.quantity) || 1}">`,
