@@ -149,12 +149,30 @@ function spinner() {
     <div class="text-muted mt-2">Carregando...</div></div>`;
 }
 
-function emptyState(title, subtitle, icon = 'bi-inbox') {
+// (16/12/2026) tela vazia sempre com a próxima ação: acao = { href, label, icon } (um link) ou nada.
+//   Erro de carregar ("Não foi possível...") ganha sozinho o "Tentar de novo".
+function emptyState(title, subtitle, icon = 'bi-inbox', acao = null) {
+  const a = acao || (/^Não foi possível/.test(title) ? { recarregar: true, label: 'Tentar de novo', icon: 'bi-arrow-clockwise' } : null);
+  const bt = !a ? '' : a.href
+    ? `<a class="btn btn-primary btn-sm" href="${esc(a.href)}">${a.icon ? `<i class="bi ${a.icon}" aria-hidden="true"></i> ` : ''}${esc(a.label)}</a>`
+    : `<button type="button" class="btn btn-outline-secondary btn-sm" data-vazio-acao="recarregar">${a.icon ? `<i class="bi ${a.icon}" aria-hidden="true"></i> ` : ''}${esc(a.label)}</button>`;
   return `<div class="empty-state">
     <i class="bi ${icon}"></i>
     <h5>${esc(title)}</h5>
     <p>${esc(subtitle || '')}</p>
+    ${bt ? `<div class="empty-state-acao">${bt}</div>` : ''}
   </div>`;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-vazio-acao="recarregar"]') && typeof router === 'function') router(); });
+
+// (16/12/2026) esqueleto da tela enquanto carrega (no lugar do "Carregando..."): 'lista' (linhas) ou 'tela' (cartões)
+function esqueleto(tipo = 'tela') {
+  const l = (w, h = 12) => `<span class="esq" style="width:${w};height:${h}px"></span>`;
+  const corpo = tipo === 'lista'
+    ? `<div class="esq-barra">${l('38%', 34)}</div>${[1, 2, 3, 4, 5, 6].map(() => `<div class="esq-linha">${l('34px', 34)}<div class="esq-col">${l('55%', 14)}${l('32%', 10)}</div>${l('70px', 22)}</div>`).join('')}`
+    : `<div class="esq-grade">${[1, 2, 3, 4].map(() => `<div class="esq-card">${l('45%', 10)}${l('65%', 26)}</div>`).join('')}</div>
+       <div class="esq-card esq-alto">${l('28%', 14)}${l('92%')}${l('84%')}${l('88%')}${l('60%')}</div>`;
+  return `<div class="esq-tela" aria-busy="true"><span class="visually-hidden">Carregando…</span>${corpo}</div>`;
 }
 
 // Modal de confirmacao generico
@@ -470,3 +488,42 @@ function ligarSiglas(aviso) {
 }
 
 document.addEventListener('DOMContentLoaded', () => ligarSiglas((msg) => toast(msg, 'info')));
+
+// (16/12/2026) acessibilidade: botão ou link só de ícone, sem nome, usa o title como nome para o leitor de tela
+function nomearIcones(raiz) {
+  (raiz || document).querySelectorAll('button:not([aria-label]):not([aria-labelledby]), a[href]:not([aria-label]):not([aria-labelledby]), [role="button"]:not([aria-label]):not([aria-labelledby])').forEach((b) => {
+    if ((b.textContent || '').trim()) return;
+    const t = b.getAttribute('title');
+    if (t) b.setAttribute('aria-label', t);
+  });
+}
+(() => {
+  let espera = null;
+  const rodar = () => { espera = null; nomearIcones(document); };
+  const obs = new MutationObserver(() => { if (!espera) espera = requestAnimationFrame(rodar); });
+  const ligar = () => { rodar(); obs.observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) ligar(); else document.addEventListener('DOMContentLoaded', ligar);
+})();
+
+// (16/12/2026) erro ao lado do campo, em vez do aviso que some: borda vermelha, a mensagem logo embaixo (lida pelo leitor
+//   de tela) e o foco no campo. Some quando a pessoa mexe no campo. Conta no Painel de UX como aviso de erro.
+function limparErroCampo(campo) {
+  if (!campo) return;
+  campo.classList.remove('is-invalid'); campo.removeAttribute('aria-invalid');
+  const id = campo.getAttribute('aria-describedby');
+  if (id && id.startsWith('erro-campo-')) { const d = document.getElementById(id); if (d) d.remove(); campo.removeAttribute('aria-describedby'); }
+}
+function erroCampo(campo, msg) {
+  if (!campo || !campo.isConnected) { toast(msg, 'warning'); return; }
+  limparErroCampo(campo);
+  const d = document.createElement('div');
+  d.className = 'campo-erro'; d.id = `erro-campo-${campo.id || Math.random().toString(36).slice(2)}`; d.setAttribute('role', 'alert');
+  d.innerHTML = `<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> ${esc(msg)}`;
+  (campo.closest('.input-group') || campo).insertAdjacentElement('afterend', d);
+  campo.classList.add('is-invalid'); campo.setAttribute('aria-invalid', 'true'); campo.setAttribute('aria-describedby', d.id);
+  try { campo.focus({ preventScroll: true }); } catch { /* sem foco */ }
+  d.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const sair = () => limparErroCampo(campo);
+  campo.addEventListener('input', sair, { once: true }); campo.addEventListener('change', sair, { once: true });
+  if (window.UxColeta) UxColeta.erro(msg);
+}

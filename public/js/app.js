@@ -147,9 +147,9 @@ function currentUser() {
 function pageTitleFromPath(h) {
   const path = ((h || location.hash).replace(/^#/, '') || '/dashboard').split('?')[0];
   const map = {
-    '/dashboard': 'Painel de Chamados',
+    '/dashboard': 'Painel de chamados',
     '/tickets': 'Chamados',
-    '/team-tickets': 'Chamados da Equipe',
+    '/team-tickets': 'Chamados da equipe',
     '/mine': 'Meus chamados',
     '/watching': 'Meus chamados',
     '/meus-pedidos': 'Meus pedidos',
@@ -184,17 +184,17 @@ function pageTitleFromPath(h) {
     '/admin/locations': 'Localizações',
     '/admin/materials': /ver=categorias/.test(location.hash) ? 'Categorias do inventário'
       : ({ consumivel: 'Consumíveis', equipamento: 'Equipamentos', periferico: 'Periféricos' })[(location.hash.match(/tipo=(\w+)/) || [])[1]] || 'Materiais',
-    '/inventory': Roles.presoAoLocal(currentUser()) ? 'Inventário do local' : 'Inventário da Empresa',
+    '/inventory': Roles.presoAoLocal(currentUser()) ? 'Inventário do local' : 'Inventário da empresa',
     '/orcim': 'Estoque da ORCIM',
     '/inventory/agents': 'Agentes',
-    '/new': 'Abrir Chamado',
+    '/new': 'Abrir chamado',
     '/admin/users': 'Usuários',
     '/admin/entities': window.EMPRESA_UNICA ? 'Dados da empresa' : 'Empresas',
     '/admin/categories': 'Categorias e opções',
     '/admin/settings': 'Configurações',
     '/admin/roles': 'Perfis e permissões',
     '/admin/integracao': 'Integração SGO',
-    '/perfil': 'Meu Perfil',
+    '/perfil': 'Minha conta',
   };
   if (path.startsWith('/tickets/')) return 'Chamado';
   if (path.startsWith('/chat/')) return 'Chat';
@@ -629,6 +629,8 @@ function activeNav() {
   const cta = document.querySelector('#side-nav .nav-cta');
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
   MenuAcordeao.abrirDaAtiva();
+  // (16/12/2026) na tela do chamado, o título e o subtítulo da página somem (o cabeçalho do chamado já faz esse papel)
+  document.body.classList.toggle('tela-chamado', /^\/tickets\/\d+/.test(path));
 }
 
 // (16/12/2026) Categorias do menu em acordeão: clicar no título abre ou fecha a categoria. O navegador lembra as fechadas;
@@ -753,7 +755,7 @@ async function router() {
     if (m) {
       const render = r.view(m);
       if (typeof render === 'function') {
-        viewEl.innerHTML = spinner();
+        viewEl.innerHTML = esqueleto(/^#\/(tickets|mine|watching|team-tickets|pedidos|meus-pedidos|manutencao|admin\/(users|locations|materials))(\?|$)/.test(hash) ? 'lista' : 'tela');
         try { await render(viewEl); } catch (e) { showError(e); }
       } else if (typeof render === 'string') {
         viewEl.innerHTML = render;
@@ -761,7 +763,7 @@ async function router() {
       return;
     }
   }
-  viewEl.innerHTML = emptyState('Página não encontrada', 'Verifique o endereço acessado.', 'bi-compass');
+  viewEl.innerHTML = emptyState('Página não encontrada', 'Esse endereço não existe (ou mudou).', 'bi-compass', { href: '#/', label: 'Ir para o início', icon: 'bi-house-door' });
 }
 
 async function guardRole(...roles) {
@@ -1142,6 +1144,7 @@ async function boot() {
     if (!s['app.voice_enabled']) {
       document.getElementById('btn-voice').classList.add('off');
       document.getElementById('voice-icon').className = 'bi bi-volume-mute-fill';
+      document.getElementById('btn-voice').setAttribute('aria-pressed', 'false');
     }
   } catch {}
 
@@ -1201,6 +1204,7 @@ async function boot() {
     // (16/12/2026) ligou o som: toca o bip de um chamado novo, para conferir o volume
     if (Voice.enabled) Voice.bipUrgencia(2);
     el.title = Voice.enabled ? 'Som ligado: bip a cada chamado novo, pela urgência. Clique para desligar.' : 'Som desligado. Clique para ligar.';
+    el.setAttribute('aria-pressed', Voice.enabled ? 'true' : 'false');
   };
   document.getElementById('btn-notif-read').onclick = async () => {
     await API.post('/notifications/read').catch(() => {});
@@ -1215,6 +1219,7 @@ async function boot() {
     el.classList.toggle('off', !Voice.enabled);
     document.getElementById('voice-icon').className =
       Voice.enabled ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute-fill';
+    el.setAttribute('aria-pressed', Voice.enabled ? 'true' : 'false');
   }
 
   window.addEventListener('hashchange', router);

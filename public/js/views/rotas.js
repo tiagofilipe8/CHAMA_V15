@@ -644,7 +644,7 @@ const Rotas = (() => {
       corpo.querySelector('.ro-dia-lista').innerHTML = `
         ${diaSel && pode && diaSel >= h ? `<div class="mb-2"><a class="btn btn-sm btn-outline-primary" href="#/rotas/nova?dia=${diaSel}"><i class="bi bi-plus-lg"></i> Montar outra rota para ${dataCurta(diaSel)}</a></div>` : ''}
         ${lista.length ? lista.map((r) => cartao(r, opt)).join('')
-    : emptyState(diaSel ? 'Nenhuma rota neste dia' : 'Nenhuma rota neste mês', modoPosto ? 'Quando a TI agendar uma visita ao seu local, ela aparece aqui.' : (pode ? 'Clique num dia para montar uma rota nele.' : 'Quando a ORCIM agendar uma rota, ela aparece aqui.'), 'bi-calendar3')}`;
+    : emptyState(diaSel ? 'Nenhuma rota neste dia' : 'Nenhuma rota neste mês', modoPosto ? 'Quando a TI agendar uma visita ao seu local, ela aparece aqui.' : (pode ? 'Clique num dia para montar uma rota nele.' : 'Quando a ORCIM agendar uma rota, ela aparece aqui.'), 'bi-calendar3', pode && !modoPosto ? { href: `#/rotas/nova${diaSel && diaSel >= h ? `?dia=${diaSel}` : ''}`, label: 'Montar rota', icon: 'bi-plus-lg' } : null)}`;
     }
     const render = () => (vista === 'mes' ? mesVista() : lista());
     render();

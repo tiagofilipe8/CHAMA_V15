@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------
 // Views.tickets — Chamados em Quadro (Kanban), Lista ou Calendário
-//   opts.team = true     → "Chamados da Equipe" (gestor: todos das suas empresas)
+//   opts.team = true     → "Chamados da equipe" (gestor: todos das suas empresas)
 //   opts.watching = true → "Chamados a observar"
 //   opts.mine = true     → "Meus chamados" da equipe da ORCIM (?aba=comigo | abertos)
 //   (padrao)             → equipe: todos; cliente: os proprios
@@ -47,7 +47,7 @@ Views.tickets = async function tickets(el, opts = {}) {
 
   if (opts.team && !isManager) {
     location.hash = '#/tickets';
-    toast('Apenas gestores acessam "Chamados da Equipe".', 'warning');
+    toast('Apenas gestores acessam "Chamados da equipe".', 'warning');
     return;
   }
 
@@ -84,6 +84,10 @@ Views.tickets = async function tickets(el, opts = {}) {
   if (buscaLink !== null) { prefs.q = buscaLink; prefs.qTag = ''; }
   // link que já abre numa vista (ex.: o atalho do calendário no Painel: #/tickets?vista=calendario)
   const vistaLink = { calendario: 'calendar', lista: 'list', quadro: 'board' }[paramsLink.get('vista')];
+  // (16/12/2026) no celular abre na Lista (o quadro com colunas que rolam para o lado é difícil no celular); no computador, no Quadro.
+  //   A escolha feita no celular fica guardada à parte (viewCel)
+  const noCelular = window.matchMedia('(max-width: 767.98px)').matches;
+  if (noCelular) prefs.view = prefs.viewCel || 'list';
   if (vistaLink) prefs.view = vistaLink;
   const save = () => saveBoardPrefs(prefKey, prefs);
 
@@ -168,7 +172,7 @@ Views.tickets = async function tickets(el, opts = {}) {
   };
   paintView();
   el.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
-    prefs.view = b.dataset.view; save(); paintView(); render();
+    prefs.view = b.dataset.view; if (noCelular) prefs.viewCel = b.dataset.view; save(); paintView(); render();
   }));
   $('#f-group').addEventListener('change', (e) => { prefs.group = e.target.value; save(); render(); });
   $('#f-sort').addEventListener('change', (e) => { prefs.sort = e.target.value; save(); render(); });
@@ -388,7 +392,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     if (prefs.view === 'calendar') return renderCalendar(list, body);
     const cols = columns(list);
     if (!all.length) {
-      body.innerHTML = emptyState('Nenhum chamado por aqui', VAZIO[aba] || 'Abra um chamado em "Abrir chamado".', 'bi-kanban');
+      body.innerHTML = emptyState('Nenhum chamado por aqui', VAZIO[aba] || 'Quando houver chamados, eles aparecem aqui.', 'bi-kanban', Roles.can(API.user || {}, 'ticket.create') ? { href: '#/new', label: 'Abrir chamado', icon: 'bi-plus-lg' } : null);
       return;
     }
     // guarda onde a pessoa estava no quadro (coluna e rolagem) para não voltar ao começo
@@ -404,7 +408,7 @@ Views.tickets = async function tickets(el, opts = {}) {
             <header class="kcol-head">
               <span class="kcol-title">${c.tone ? '<span class="dot"></span>' : ''}${esc(c.label)}</span>
               ${c.sub ? `<small>${esc(c.sub)}</small>` : ''}
-              <span class="kcount">${c.items.length}</span>
+              ${c.items.length ? `<span class="kcount">${c.items.length}</span>` : ''}
             </header>
             <div class="kcol-body">
               ${c.items.map(card).join('') || '<div class="kempty">Nenhum chamado</div>'}
@@ -425,7 +429,23 @@ Views.tickets = async function tickets(el, opts = {}) {
         if (e.target.closest('.kmove')) return;
         if (!Board.justDragged) location.hash = `#/tickets/${c.dataset.id}`;
       });
-      c.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.kmove')) location.hash = `#/tickets/${c.dataset.id}`; });
+      c.addEventListener('keydown', (e) => {
+        if (e.target !== c) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); location.hash = `#/tickets/${c.dataset.id}`; return; }
+        // (16/12/2026) teclado: ↑↓ andam na coluna, ←→ vão para a coluna ao lado (o cartão na mesma altura, ou o último)
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        const col = c.closest('.kcol'); const cartoes = [...col.querySelectorAll('.kcard')]; const i = cartoes.indexOf(c);
+        let alvo = null;
+        if (e.key === 'ArrowUp') alvo = cartoes[i - 1];
+        else if (e.key === 'ArrowDown') alvo = cartoes[i + 1];
+        else {
+          const cols = [...body.querySelectorAll('.kcol')]; let j = cols.indexOf(col);
+          do { j += e.key === 'ArrowLeft' ? -1 : 1; } while (cols[j] && !cols[j].querySelector('.kcard'));
+          const outros = cols[j] ? [...cols[j].querySelectorAll('.kcard')] : [];
+          alvo = outros[Math.min(i, outros.length - 1)];
+        }
+        if (alvo) { e.preventDefault(); alvo.focus(); alvo.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+      });
     });
     // "Mover para…": alternativa ao arrastar (mais fácil no celular e no teclado)
     body.querySelectorAll('.kmove').forEach((b) => b.addEventListener('click', (e) => {
@@ -601,9 +621,9 @@ Views.tickets = async function tickets(el, opts = {}) {
     const list = aba === 'resolvidos' ? resolvidos : abertos;
     const abas = `<div class="tk-abas" role="tablist" aria-label="Chamados em aberto ou resolvidos">
         <button type="button" role="tab" class="tk-aba ${aba === 'abertos' ? 'on' : ''}" data-aba="abertos" aria-selected="${aba === 'abertos'}">
-          <i class="bi bi-inbox"></i> Em aberto <span class="tk-aba-n">${abertos.length}</span></button>
+          <i class="bi bi-inbox"></i> Em aberto${abertos.length ? ` <span class="tk-aba-n">${abertos.length}</span>` : ''}</button>
         <button type="button" role="tab" class="tk-aba ${aba === 'resolvidos' ? 'on' : ''}" data-aba="resolvidos" aria-selected="${aba === 'resolvidos'}">
-          <i class="bi bi-check2-circle"></i> Resolvidos <span class="tk-aba-n">${resolvidos.length}</span></button>
+          <i class="bi bi-check2-circle"></i> Resolvidos${resolvidos.length ? ` <span class="tk-aba-n">${resolvidos.length}</span>` : ''}</button>
       </div>`;
     const ligarAbas = () => body.querySelectorAll('[data-aba]').forEach((b) => b.addEventListener('click', () => {
       prefs.listaAba = b.dataset.aba; save(); render();
@@ -611,7 +631,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     if (!list.length) {
       body.innerHTML = abas + (aba === 'resolvidos'
         ? emptyState('Nenhum chamado resolvido aqui', prefs.showClosed ? 'Mude os filtros para ver outros.' : 'Os fechados e cancelados aparecem com o filtro "Encerrados" ligado.', 'bi-check2-circle')
-        : emptyState('Nenhum chamado em aberto', listaToda.length ? 'Os resolvidos estão na aba ao lado.' : 'Mude os filtros ou abra um novo chamado.', 'bi-search'));
+        : emptyState('Nenhum chamado em aberto', listaToda.length ? 'Os resolvidos estão na aba ao lado.' : 'Mude os filtros ou abra um novo chamado.', 'bi-search', !listaToda.length && Roles.can(API.user || {}, 'ticket.create') ? { href: '#/new', label: 'Abrir chamado', icon: 'bi-plus-lg' } : null));
       ligarAbas();
       return;
     }

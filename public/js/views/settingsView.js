@@ -1600,11 +1600,11 @@ Views.adminLocations = async function adminLocations(el) {
               ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-red" title="Sem latitude/longitude"><i class="bi bi-map"></i>sem mapa</span>'}
               ${l.posto_username ? `<span class="tg tg-teal" title="Acesso do posto"><i class="bi bi-shop"></i>@${esc(l.posto_username)}</span>` : ''}
               ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : '<span class="tg tg-red" title="Sem CNPJ cadastrado"><i class="bi bi-patch-check"></i>sem CNPJ</span>'}
-              <span class="tg tg-gray" title="Usuários ligados"><i class="bi bi-people"></i>${l.users_count}</span>
-              <span class="tg ${l.open_tickets ? 'tg-amber' : 'tg-gray'}" title="Chamados abertos"><i class="bi bi-journal-text"></i>${l.open_tickets}</span>
+              ${Number(l.users_count) ? `<span class="tg tg-gray" title="Usuários ligados"><i class="bi bi-people"></i>${l.users_count}</span>` : ''}
+              ${Number(l.open_tickets) ? `<span class="tg tg-amber" title="Chamados abertos"><i class="bi bi-journal-text"></i>${l.open_tickets}</span>` : ''}
             </div>
             <div class="loc-acoes">
-              <button type="button" class="btn btn-sm btn-outline-secondary l-set ${locAbertos.has(String(l.id)) ? 'active' : ''}" data-id="${l.id}" aria-expanded="${locAbertos.has(String(l.id))}" title="Setores e pessoas deste local"><i class="bi bi-diagram-3"></i> ${(l.setores || []).length} <i class="bi bi-chevron-down l-set-seta"></i></button>
+              <button type="button" class="btn btn-sm btn-outline-secondary l-set ${locAbertos.has(String(l.id)) ? 'active' : ''}" data-id="${l.id}" aria-expanded="${locAbertos.has(String(l.id))}" title="Setores e pessoas deste local"><i class="bi bi-diagram-3"></i>${(l.setores || []).length ? ` ${(l.setores || []).length}` : ''} <i class="bi bi-chevron-down l-set-seta"></i></button>
               <button class="btn btn-sm btn-outline-primary l-edit" data-id="${l.id}" title="Editar"><i class="bi bi-pencil"></i></button>
               ${l.active ? `<button class="btn btn-sm btn-outline-danger l-off" data-id="${l.id}" title="Desativar"><i class="bi bi-slash-circle"></i></button>` : ''}
             </div>
@@ -1895,7 +1895,7 @@ Views.adminSettings = async function adminSettings(el) {
             <div id="wa-info" class="small text-muted"></div>
             <div class="d-flex gap-2 mt-2">
               <button class="btn btn-sm btn-outline-secondary" id="btn-wa-refresh"><i class="bi bi-arrow-clockwise"></i> Atualizar</button>
-              <button class="btn btn-sm btn-primary d-none" id="btn-wa-reconnect"><i class="bi bi-plug"></i> Conectar WhatsApp</button>
+              <button class="btn btn-sm btn-outline-secondary d-none" id="btn-wa-reconnect"><i class="bi bi-plug"></i> Conectar WhatsApp</button>
               <button class="btn btn-sm btn-outline-danger d-none" id="btn-wa-disconnect"><i class="bi bi-box-arrow-left"></i> Desconectar</button>
             </div>
           </div>
@@ -1907,7 +1907,7 @@ Views.adminSettings = async function adminSettings(el) {
             <p class="small text-muted">Personalize as mensagens enviadas por e-mail e WhatsApp. Use os placeholders: <code>{{number}}</code> <code>{{title}}</code> <code>{{status_label}}</code> <code>{{priority_label}}</code> <code>{{assigned_name}}</code> <code>{{requester_name}}</code> <code>{{entity_name}}</code> <code>{{body}}</code> <code>{{author_name}}</code> <code>{{responder_name}}</code></p>
             <div class="accordion" id="tpl-accordion"></div>
             <div class="d-flex gap-2 mt-3">
-              <button class="btn btn-primary btn-sm" id="btn-save-tpl"><i class="bi bi-check-lg"></i> Salvar modelos</button>
+              <button class="btn btn-outline-secondary btn-sm" id="btn-save-tpl"><i class="bi bi-check-lg"></i> Salvar modelos</button>
               <span class="small text-muted align-self-center" id="tpl-save-hint"></span>
             </div>
           </div>
@@ -1970,7 +1970,7 @@ Views.adminSettings = async function adminSettings(el) {
             <p class="small text-muted mb-2">Gera uma cópia completa da base em SQL (estrutura + dados) usando o
               <code>pg_dump</code>. Os arquivos ficam armazenados na pasta <code>backups/</code> do servidor.</p>
             <div class="d-flex gap-2 mb-3">
-              <button class="btn btn-primary btn-sm" id="btn-backup-now"><i class="bi bi-download"></i> Gerar backup agora</button>
+              <button class="btn btn-outline-secondary btn-sm" id="btn-backup-now"><i class="bi bi-download"></i> Gerar backup agora</button>
               <button class="btn btn-outline-danger btn-sm" id="btn-backup-import"><i class="bi bi-database-up"></i> Importar banco (.sql)</button>
               <input type="file" id="in-backup-import" accept=".sql" hidden>
             </div>
@@ -2134,8 +2134,8 @@ Views.adminSettings = async function adminSettings(el) {
             <td class="small">${esc(fmt.dateTime(b.created_at))}</td>
             <td class="small text-muted">${esc(fmt.bytes(b.size))}</td>
             <td class="text-end">
-              <button class="btn btn-sm btn-outline-primary bk-dl" data-name="${esc(b.name)}" title="Baixar"><i class="bi bi-box-arrow-down"></i></button>
-              <button class="btn btn-sm btn-outline-warning bk-restore" data-name="${esc(b.name)}" title="Voltar o banco para este backup"><i class="bi bi-arrow-counterclockwise"></i></button>
+              <button class="btn btn-sm btn-outline-secondary bk-dl" data-name="${esc(b.name)}" title="Baixar"><i class="bi bi-box-arrow-down"></i></button>
+              <button class="btn btn-sm btn-outline-danger bk-restore" data-name="${esc(b.name)}" title="Voltar o banco para este backup"><i class="bi bi-arrow-counterclockwise"></i></button>
               <button class="btn btn-sm btn-outline-danger bk-del" data-name="${esc(b.name)}" title="Excluir"><i class="bi bi-trash"></i></button>
             </td>
           </tr>`).join('')}
@@ -2165,7 +2165,7 @@ Views.adminSettings = async function adminSettings(el) {
           <input class="form-control" id="imp-conf" autocomplete="off">
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
           <button class="btn btn-danger btn-sm" id="imp-ok" disabled><i class="bi bi-database-up"></i> Trocar o banco</button>
         </div></div></div>`;
       document.body.appendChild(m);

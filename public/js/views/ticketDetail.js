@@ -33,8 +33,8 @@ const TdCarrossel = (() => {
     if (!nA && !nR) return '';
     cache = listas[aba] || [];
     const abas = `<div class="tdc-abas" role="tablist" aria-label="Outros chamados">
-      <button type="button" class="tdc-aba${aba === 'abertos' ? ' on' : ''}" data-aba="abertos" role="tab" aria-selected="${aba === 'abertos'}">Abertos <b>${nA}</b></button>
-      <button type="button" class="tdc-aba${aba === 'resolvidos' ? ' on' : ''}" data-aba="resolvidos" role="tab" aria-selected="${aba === 'resolvidos'}">Resolvidos · 7 dias <b>${nR}</b></button></div>`;
+      <button type="button" class="tdc-aba${aba === 'abertos' ? ' on' : ''}" data-aba="abertos" role="tab" aria-selected="${aba === 'abertos'}">Abertos${nA ? ` <b>${nA}</b>` : ''}</button>
+      <button type="button" class="tdc-aba${aba === 'resolvidos' ? ' on' : ''}" data-aba="resolvidos" role="tab" aria-selected="${aba === 'resolvidos'}">Resolvidos · 7 dias${nR ? ` <b>${nR}</b>` : ''}</button></div>`;
     if (!cache.length) return `${abas}<div class="tdc-vazio">${aba === 'abertos' ? 'Nenhum chamado aberto.' : 'Nenhum chamado resolvido nos últimos 7 dias.'}</div>`;
     return `${abas}<button type="button" class="tdc-seta" data-dir="-1" aria-label="Chamados anteriores"><i class="bi bi-chevron-left"></i></button>
       <div class="tdc-trilho">${cache.map((x) => card(x, atual)).join('')}</div>
@@ -143,7 +143,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <i class="bi bi-trash3"></i>
           <h5>O chamado #${esc(String(x.id))} foi excluído</h5>
           <p>Excluído em ${fmt.dateTime(x.em)}${x.por ? ` por ${esc(x.por)}` : ''}. Tudo dele saiu do sistema (conversa, alterações e anexos) e o número #${esc(String(x.id))} não volta a ser usado.</p>
-          <button type="button" class="btn btn-outline-primary btn-sm" id="td-excluido-voltar"><i class="bi bi-arrow-left"></i> Voltar</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="td-excluido-voltar"><i class="bi bi-arrow-left"></i> Voltar</button>
         </div>`;
         el.querySelector('#td-excluido-voltar').addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/tickets'; });
         return;
@@ -182,12 +182,12 @@ Views.ticketDetail = function ticketDetail(id) {
     let principal = '';
     if (can.resolve && !mostraEncerrarUsuario && (![5, 6, 7].includes(t.status) || (t.status === 5 && t.awaiting_evaluation))) {
       principal = t.awaiting_evaluation
-        ? '<button type="button" class="btn btn-success tdh-btn" id="act-resolve"><i class="bi bi-clipboard-check"></i> Avaliar e fechar</button>'
-        : `<button type="button" class="btn btn-success tdh-btn" id="act-resolve"><i class="bi bi-check2-circle"></i> ${fechaDireto ? 'Fechar chamado' : 'Resolver chamado'}</button>`;
+        ? '<button type="button" class="btn btn-primary tdh-btn" id="act-resolve"><i class="bi bi-clipboard-check"></i> Avaliar e fechar</button>'
+        : `<button type="button" class="btn btn-primary tdh-btn" id="act-resolve"><i class="bi bi-check2-circle"></i> ${fechaDireto ? 'Fechar chamado' : 'Resolver chamado'}</button>`;
     }
     // quem abriu: "Resolvi / não preciso mais" (com motivo)
     if (mostraEncerrarUsuario) {
-      principal = '<button type="button" class="btn btn-success tdh-btn" id="act-encerrar-usuario"><i class="bi bi-check2-square"></i> Resolvi / não preciso mais</button>';
+      principal = '<button type="button" class="btn btn-primary tdh-btn" id="act-encerrar-usuario"><i class="bi bi-check2-square"></i> Resolvi / não preciso mais</button>';
     }
     const extras = [];
     if (can.status && [1, 2, 3].includes(t.status)) {
@@ -202,7 +202,7 @@ Views.ticketDetail = function ticketDetail(id) {
     let reabrirBtn = ''; let reabrirRot = '';
     if (can.reopen && [5, 6].includes(t.status) && (can.reopen_equipe || !prazoReabrirAcabou)) {
       reabrirRot = can.reopen_equipe ? 'Reabrir chamado' : 'Não resolveu? Reabrir';
-      reabrirBtn = `<button type="button" class="btn btn-outline-primary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${reabrirRot}</button>`;
+      reabrirBtn = `<button type="button" class="btn btn-outline-secondary tdh-btn" id="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${reabrirRot}</button>`;
     }
     if (isManager) {
       extras.push('<button type="button" class="dropdown-item" id="act-note-focus"><i class="bi bi-chat-square-quote"></i> Instrução para a equipe</button>');
@@ -212,7 +212,7 @@ Views.ticketDetail = function ticketDetail(id) {
       : soProprio ? '<button type="button" class="btn btn-outline-secondary tdh-btn" data-bs-toggle="modal" data-bs-target="#modal-edit"><i class="bi bi-pencil-square"></i> Alterar chamado</button>' : '';
     const menuExtras = `<ul class="dropdown-menu dropdown-menu-end">${extras.map((x) => `<li>${x}</li>`).join('')}</ul>`;
     const actionBar = principal || editarBtn || reabrirBtn || extras.length ? `<div class="tdh-acoes">${editarBtn}${reabrirBtn}${
-      principal && extras.length ? `<div class="btn-group">${principal}<button type="button" class="btn ${/btn-success/.test(principal) ? 'btn-success' : 'btn-outline-primary'} dropdown-toggle dropdown-toggle-split tdh-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais ações"></button>${menuExtras}</div>`
+      principal && extras.length ? `<div class="btn-group">${principal}<button type="button" class="btn ${/btn-primary/.test(principal) ? 'btn-primary' : 'btn-outline-secondary'} dropdown-toggle dropdown-toggle-split tdh-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Mais ações"></button>${menuExtras}</div>`
         : principal || (extras.length ? `<div class="dropdown"><button type="button" class="btn btn-outline-secondary dropdown-toggle tdh-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-three-dots"></i> Ações</button>${menuExtras}</div>` : '')
     }</div>` : '';
 
@@ -222,9 +222,9 @@ Views.ticketDetail = function ticketDetail(id) {
     if (comigo && window.Atendimento && Atendimento.pode(user)) {
       tecAcoes.push(String(Atendimento.atualId || '') === String(t.id)
         ? `<button class="btn btn-sm btn-atendendo" id="act-parar" title="Você está atendendo este chamado. Clique para pausar."><i class="dp-pulso"></i> Atendendo · pausar</button>`
-        : `<button class="btn btn-sm btn-outline-success" id="act-atender" title="Marca este como o chamado que você está atendendo agora"><i class="bi bi-play-fill"></i> Atender agora</button>`);
+        : `<button class="btn btn-sm btn-outline-secondary" id="act-atender" title="Marca este como o chamado que você está atendendo agora"><i class="bi bi-play-fill"></i> Atender agora</button>`);
     }
-    if (can.take) tecAcoes.push(`<button class="btn btn-sm btn-success" id="act-take" title="Fica com você"><i class="bi bi-person-check"></i> Assumir</button>`);
+    if (can.take) tecAcoes.push(`<button class="btn btn-sm btn-outline-secondary" id="act-take" title="Fica com você"><i class="bi bi-person-check"></i> Assumir</button>`);
     if (can.assign) tecAcoes.push(`<button class="btn btn-sm btn-outline-secondary" id="act-assign"><i class="bi bi-person-gear"></i> ${t.assigned_user_id ? 'Trocar' : 'Escolher'}</button>`);
     // Novidade: o que mudou depois do aviso mais antigo não lido pisca de leve (3 vezes) e fica amarelinho
     //   (o aviso é criado logo depois da mudança: 1 minuto de folga)
@@ -279,7 +279,7 @@ Views.ticketDetail = function ticketDetail(id) {
     const quemPediu = t.origem ? (t.contato_nome || t.solicitante_nome || '')
       : t.requester_pessoal ? (t.requester_conta_nome || t.contato_nome || t.requester_name || '') : (t.contato_nome || '');
     const zapTexto = `Olá${quemPediu ? `, ${quemPediu.split(/\s+/)[0]}` : ''}! Aqui é ${user.name || 'a equipe'}, da TI, sobre o chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? ` (${t.location_name})` : ''}: ${t.title || ''}`;
-    const zapBtn = zapNum && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
+    const zapBtn = zapNum && equipeOrcim ? `<a class="btn btn-sm btn-outline-secondary btn-zap" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
         title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '';
     // o setor: a própria conta do setor, ou o setor em que a pessoa está cadastrada
     const setorNome = t.requester_conta_setor ? t.requester_conta_nome : (t.requester_setor_nome || '');
@@ -295,7 +295,7 @@ Views.ticketDetail = function ticketDetail(id) {
       <div class="card panel-card mb-3 td-obs">
         <div class="card-header d-flex align-items-center gap-2">
           <span class="flex-grow-1"><i class="bi bi-eye me-1"></i> Observadores <span class="badge text-bg-secondary">${obsLista.length}</span></span>
-          ${can.watchers ? '<button type="button" class="btn btn-sm btn-outline-primary py-0" id="td-obs-add"><i class="bi bi-plus-lg"></i> Marcar</button>' : ''}
+          ${can.watchers ? '<button type="button" class="btn btn-sm btn-outline-secondary py-0" id="td-obs-add"><i class="bi bi-plus-lg"></i> Marcar</button>' : ''}
         </div>
         ${obsLista.length ? `<ul class="list-group list-group-flush">${obsLista.map((w) => `
           <li class="list-group-item d-flex align-items-center gap-2 small td-obs-item">
@@ -368,14 +368,14 @@ Views.ticketDetail = function ticketDetail(id) {
           ${infoLinha('Solicitante', quemPediuHtml, { abaixo: zapBtn })}
           ${infoLinha('Empresa', empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold">Não atribuída</span>' : esc(t.entity_name || '—'), {
             icone: 'bi-building',
-            acoes: podeAtribuirEmpresa ? `<button class="btn btn-sm ${empresaWaPadrao ? 'btn-warning' : 'btn-outline-secondary'} td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-entity" title="${empresaWaPadrao ? 'Atribuir este chamado a uma empresa (obrigatório antes de resolver)' : 'Trocar a empresa do chamado'}" aria-label="Trocar a empresa"><i class="bi bi-arrow-left-right"></i></button>` : '',
+            acoes: podeAtribuirEmpresa ? `<button class="btn btn-sm btn-outline-secondary td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-entity" title="${empresaWaPadrao ? 'Atribuir este chamado a uma empresa (obrigatório antes de resolver)' : 'Trocar a empresa do chamado'}" aria-label="Trocar a empresa"><i class="bi bi-arrow-left-right"></i></button>` : '',
             extra: empresaWaPadrao ? 'td-info-alerta' : '' })}
           ${setorNome ? infoLinha('Setor', esc(setorNome), { icone: 'bi-diagram-3' }) : ''}
           ${infoLinha('Local', t.location_name ? `${esc(t.location_name)}${t.location_code ? ` <small>${esc(t.location_code)}</small>` : ''}` : '<span class="text-muted">—</span>', { icone: 'bi-geo-alt' })}
           ${infoLinha('Categoria', esc(t.display_category || '—'), { icone: 'bi-tag' })}
           ${t.novo_colab_nome ? infoLinha('Colaborador novo', `${esc(t.novo_colab_nome)}${t.novo_colab_whatsapp ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(t.novo_colab_whatsapp))}</small>` : ''}`, {
             icone: 'bi-person-plus',
-            abaixo: t.novo_colab_whatsapp && equipeOrcim ? `<a class="btn btn-sm btn-success" id="act-whatsapp-colab" href="${t.exemplo ? '#' : esc(linkWhatsapp(t.novo_colab_whatsapp, colabTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'} title="Falar com o colaborador novo no WhatsApp"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '' }) : ''}
+            abaixo: t.novo_colab_whatsapp && equipeOrcim ? `<a class="btn btn-sm btn-outline-secondary btn-zap" id="act-whatsapp-colab" href="${t.exemplo ? '#' : esc(linkWhatsapp(t.novo_colab_whatsapp, colabTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'} title="Falar com o colaborador novo no WhatsApp"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '' }) : ''}
         </div>
       </div>`;
     // (14/12/2026) SLA: o anel mostra quanto do prazo ainda resta, com o tempo que falta (ou o atraso). Fechado: se foi no prazo.
@@ -418,7 +418,7 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="small text-muted">${esc(t.approval_comment || '')}</div>
         <textarea class="form-control form-control-sm" id="approval-note" rows="2" placeholder="Complemento opcional (observação/instrução)..."></textarea>
         <div class="d-flex gap-2">
-          <button class="btn btn-success btn-sm" id="act-approve"><i class="bi bi-check-circle"></i> Aprovar e fechar</button>
+          <button class="btn btn-primary btn-sm" id="act-approve"><i class="bi bi-check-circle"></i> Aprovar e fechar</button>
           <button class="btn btn-outline-danger btn-sm" id="act-reject"><i class="bi bi-x-circle"></i> Reprovar</button>
         </div>
       </div>` : '';
@@ -454,7 +454,7 @@ Views.ticketDetail = function ticketDetail(id) {
         ? `<div class="alert alert-warning small d-flex flex-wrap gap-2 align-items-center" id="aviso-equip"><i class="bi bi-upc-scan"></i>
             <div class="flex-grow-1"><b>${esc(t.requester_name || 'O usuário')} ${t.manut_pendente ? 'pediu manutenção mas não sabe o número da etiqueta.' : 'não encontrou a etiqueta do equipamento.'}</b> ${t.manut_pendente ? 'Marque qual é o equipamento: a manutenção abre quando você marcar.' : 'Marque qual é:'}</div>
             <select class="form-select form-select-sm" id="eq-pend" style="max-width:320px"><option value="">Carregando...</option></select>
-            <button class="btn btn-sm btn-warning" id="eq-pend-ok">Marcar</button></div>`
+            <button class="btn btn-sm btn-outline-secondary" id="eq-pend-ok">Marcar</button></div>`
         : `<div class="small text-muted mb-3"><i class="bi bi-upc-scan me-1"></i>${t.manut_pendente ? 'Você não sabe o número da etiqueta: a TI vai identificar o equipamento e abrir a manutenção.' : 'Você não encontrou a etiqueta do equipamento: a TI vai identificar qual é.'}</div>`);
     }
     // chamado perdido: veio do SGO com um CNPJ (ou sem) que não bate com nenhum local: a TI escolhe o local aqui
@@ -465,7 +465,7 @@ Views.ticketDetail = function ticketDetail(id) {
         <i class="bi bi-geo-alt"></i><div class="flex-grow-1"><b>Chamado perdido:</b> o SGO mandou ${t.sgo_cnpj ? `o CNPJ ${esc(fmtCnpj(t.sgo_cnpj))}` : 'o pedido sem CNPJ'}${t.sgo_unidade ? ` (${esc(t.sgo_unidade)})` : ''}, que não está em nenhum local.${escolheLocal ? ' Escolha o local:' : ' A TI vai escolher o local.'}</div>
         ${escolheLocal ? `<select class="form-select form-select-sm" id="td-perdido-loc" style="max-width:240px"><option value="">— local —</option></select>
           ${t.sgo_cnpj && (Roles.isMaster(user) || Roles.can(user, 'locations.manage')) ? '<label class="small d-flex align-items-center gap-1 mb-0"><input type="checkbox" id="td-perdido-cnpj" checked> gravar o CNPJ nesse local</label>' : ''}
-          <button class="btn btn-sm btn-warning" id="td-perdido-ok">Marcar</button>` : ''}
+          <button class="btn btn-sm btn-outline-secondary" id="td-perdido-ok">Marcar</button>` : ''}
       </div>`);
     }
     const avisosHtml = avisos.join('');
@@ -590,8 +590,8 @@ Views.ticketDetail = function ticketDetail(id) {
           <div class="card panel-card mb-3 td-main">
             <div class="td-tabs td-abas" role="tablist" aria-label="Partes do chamado">
               <button type="button" class="td-aba ${abaInicial === 'detalhes' ? 'on' : ''}" data-aba="detalhes" role="tab"><i class="bi bi-file-earmark-text"></i> Detalhes</button>
-              <button type="button" class="td-aba ${abaInicial === 'conversa' ? 'on' : ''}" data-aba="conversa" role="tab"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b>${convNova ? '<span class="td-aba-sino" title="Tem mensagem nova"><i class="bi bi-bell-fill"></i></span>' : ''}</button>
-              <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="Tudo o que mudou no chamado: situação, campos, técnico, itens, com quem fez"><i class="bi bi-clock-history"></i> Histórico <b>${alteracoes.length}</b>${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
+              <button type="button" class="td-aba ${abaInicial === 'conversa' ? 'on' : ''}" data-aba="conversa" role="tab"><i class="bi bi-chat-dots"></i> Conversa${msgsConversa.length ? ` <b>${msgsConversa.length}</b>` : ''}${convNova ? '<span class="td-aba-sino" title="Tem mensagem nova"><i class="bi bi-bell-fill"></i></span>' : ''}</button>
+              <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="Tudo o que mudou no chamado: situação, campos, técnico, itens, com quem fez"><i class="bi bi-clock-history"></i> Histórico${alteracoes.length ? ` <b>${alteracoes.length}</b>` : ''}${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
             </div>
             <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
               <div class="td-bloco td-desc-bloco">
@@ -605,10 +605,10 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
               <div class="td-bloco">
               <div class="td-anexos-barra">
-                <div class="td-sec mb-0"><i class="bi bi-paperclip"></i> Anexos <b>${nAnexos}</b>${nAnexos ? '' : '<span class="td-sec-nota">nenhum ainda</span>'}</div>
+                <div class="td-sec mb-0"><i class="bi bi-paperclip"></i> Anexos${nAnexos ? ` <b>${nAnexos}</b>` : ''}${nAnexos ? '' : '<span class="td-sec-nota">nenhum ainda</span>'}</div>
                 <span class="d-flex gap-2">
-                  <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-att"><i class="bi bi-paperclip me-1"></i>Anexar arquivo</button>
-                  <button class="btn btn-sm btn-outline-primary btn-anexo" id="td-add-photo"><i class="bi bi-camera me-1"></i>Tirar foto</button>
+                  <button class="btn btn-sm btn-outline-secondary btn-anexo" id="td-add-att"><i class="bi bi-paperclip me-1"></i>Anexar arquivo</button>
+                  <button class="btn btn-sm btn-outline-secondary btn-anexo" id="td-add-photo"><i class="bi bi-camera me-1"></i>Tirar foto</button>
                 </span>
               </div>
             ${fotosDoChamado(t).length ? `<div class="td-galeria" id="td-galeria">${Galeria.miniaturas(fotosDoChamado(t), { rotulo: 'Fotos do chamado' })}</div>` : ''}
@@ -633,12 +633,12 @@ Views.ticketDetail = function ticketDetail(id) {
 
             <div class="card-body td-painel ${abaInicial === 'conversa' ? '' : 'd-none'}" data-painel="conversa" id="td-conversa">
               <div class="td-bloco">
-              <div class="td-sec"><i class="bi bi-chat-dots"></i> Conversa <b>${msgsConversa.length}</b>${convNova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</div>
+              <div class="td-sec"><i class="bi bi-chat-dots"></i> Conversa${msgsConversa.length ? ` <b>${msgsConversa.length}</b>` : ''}${convNova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</div>
               ${nAntigas ? `<button type="button" class="btn btn-link btn-sm p-0 mb-2 td-ver-antigas"><i class="bi bi-chevron-up"></i> Mostrar ${nAntigas} ${nAntigas === 1 ? 'mensagem anterior' : 'mensagens anteriores'}</button>` : ''}
               ${msgsConversa.length ? `<ul class="timeline mb-0">${timeline}</ul>` : '<div class="text-muted small">Nenhuma mensagem ainda.</div>'}
               <div class="d-flex gap-2 mt-3">
                 <input class="form-control" id="msg-content" placeholder="${isManager ? 'Escreva uma instrução para a equipe...' : 'Escreva uma mensagem... (@ cita uma pessoa, # cita um chamado)'}" maxlength="2000" autocomplete="off">
-                <button class="btn btn-primary ${isManager ? 'btn-warning text-dark' : ''}" id="btn-send-msg">
+                <button class="btn btn-primary" id="btn-send-msg">
                   <i class="bi bi-send"></i> ${isManager ? 'Instrução' : 'Enviar'}
                 </button>
               </div>
@@ -669,7 +669,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
         <div class="col-lg-4">
           ${reabrirBtn && !/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-primary w-100 td-fechar-lado" data-clica="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${reabrirRot}</button>` : ''}
-          ${/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-success w-100 td-fechar-lado" data-clica="${/act-resolve/.test(principal) ? 'act-resolve' : 'act-encerrar-usuario'}">${principal.replace(/^<button[^>]*>/, '').replace(/<\/button>$/, '')}</button>` : ''}
+          <!-- (16/12/2026) um "Fechar chamado" só: o do alto da tela (o daqui, igual, saiu) -->
           ${tecCard}
           ${infoCard}
           ${slaCard}
@@ -773,7 +773,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <div id="ai-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
           <div class="ai-lista mt-3" id="ai-lista" aria-live="polite"></div>
         </div>
-        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
           <button type="button" class="btn btn-primary" id="ai-ok" disabled><i class="bi bi-plus-lg me-1"></i> Adicionar ao chamado</button></div>
       </div></div>`;
       document.body.appendChild(m);
@@ -1049,7 +1049,7 @@ Views.ticketDetail = function ticketDetail(id) {
               só permanecem quando também pertencerem a ela.</div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
             <button class="btn btn-primary" id="btn-save-entity">Atribuir</button>
           </div>
         </div></div></div>`;
@@ -1069,7 +1069,7 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="form-text">Para <b>Fechar</b>, o sistema abre o formulário de encerramento (causa e checklist da nota). <b>Em pausa</b> pede o motivo e a data para voltar. <b>Cancelado</b> pede o motivo.</div>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
             <button class="btn btn-primary" id="btn-save-status">Salvar</button>
           </div>
         </div></div></div>`;
@@ -1149,12 +1149,12 @@ Views.ticketDetail = function ticketDetail(id) {
                 ${pode ? `<button type="button" class="btn btn-sm btn-outline-danger e-item-tirar" title="Tirar do pedido" aria-label="Tirar ${esc(m.name)} do pedido"><i class="bi bi-trash"></i></button>` : '<span class="e-item-tirar-vazio"></span>'}
               </div>`; }).join('')}
               ${(t.materials || []).length ? '' : '<div class="small text-muted mb-1">Nenhum item pedido neste chamado.</div>'}
-              ${(can.add_items || soProprio) && !t.exemplo ? '<button type="button" class="btn btn-sm btn-outline-primary mb-1 e-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>' : ''}
+              ${(can.add_items || soProprio) && !t.exemplo ? '<button type="button" class="btn btn-sm btn-outline-secondary mb-1 e-add-item"><i class="bi bi-plus-lg"></i> Adicionar item</button>' : ''}
               <div class="form-text">A quantidade muda e o item sai só enquanto está como <b>Pedido</b>${soProprio ? ' e se foi você que pediu' : ' (depois de comprado, mude pela situação do item)'}. Cada mudança fica no Histórico, com quem fez.</div>
             </div>` : ''}
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
             <button class="btn btn-primary" id="btn-save-edit">Salvar</button>
           </div>
         </div></div></div>`;

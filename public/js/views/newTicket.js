@@ -131,15 +131,16 @@ Views.newTicket = async function newTicket(el) {
         <div class="card panel-card nt-card">
           <div class="card-body">
             <form id="new-ticket-form" onsubmit="return false">
-              ${step(1, 'Onde é o chamado?', 'O local já vem com o seu. Se for em outro lugar, use <b>Alterar</b>.',
+              ${step(1, 'Onde é o chamado?', 'O local e o seu contato já vêm preenchidos. Para mudar, use <b>Alterar</b>.',
                 `<div class="nt-local">
                 <div class="d-flex align-items-center gap-2">
                   <i class="bi bi-geo-alt-fill text-primary"></i>
                   <div class="flex-grow-1 small">
                     <div class="text-muted">Local do chamado</div>
                     <b id="nt-where">Carregando...</b>
+                    <div class="nt-quem" id="nt-quem" aria-live="polite"></div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-primary" id="nt-where-edit"><i class="bi bi-pencil"></i> Alterar</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="nt-where-edit" aria-expanded="false" aria-controls="nt-contato"><i class="bi bi-pencil"></i> Alterar</button>
                 </div>
                 <div class="nt-local-nota d-none" id="nt-local-nota" role="note"><i class="bi bi-lock-fill"></i> Pedido de itens: a entrega é sempre no seu local.</div>
                 <div class="nt-local-nota d-none" id="nt-locais-nota" role="note"><i class="bi bi-geo-alt-fill"></i> Pedido de itens: a entrega é num dos locais que você atende.</div>
@@ -151,7 +152,7 @@ Views.newTicket = async function newTicket(el) {
                     <select class="form-select form-select-sm" id="nt-location"><option value="">Carregando...</option></select></div>
                 </div>
               </div>
-              <div class="row g-2 mt-2 nt-contato" id="nt-contato">
+              <div class="row g-2 mt-2 nt-contato d-none" id="nt-contato">
                 <div class="col-sm-7 col-lg-5">
                   <label class="form-label small mb-1" for="nt-contato-nome"><i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(opcional)</span></label>
                   <input class="form-control" id="nt-contato-nome" maxlength="120" autocomplete="name" placeholder="Quem está pedindo">
@@ -389,7 +390,7 @@ Views.newTicket = async function newTicket(el) {
     const travar = !!(on && fixo && sel && [...sel.options].some((o) => o.value === fixo));
     if (travar && sel.value !== fixo) { sel.value = fixo; sel.dispatchEvent(new Event('change')); }
     if (travar) document.getElementById('nt-where-box').style.display = 'none';
-    document.getElementById('nt-where-edit').classList.toggle('d-none', travar);
+    document.getElementById('nt-where-edit').dataset.localTravado = travar ? '1' : '';
     document.getElementById('nt-local-nota').classList.toggle('d-none', !travar);
     return travar;
   }
@@ -455,7 +456,7 @@ Views.newTicket = async function newTicket(el) {
     });
     boxM.querySelector('#nt-sug-add').addEventListener('click', () => {
       const nome = boxM.querySelector('#nt-sug-nome').value.trim();
-      if (!nome) { toast('Escreva o nome do item.', 'warning'); return; }
+      if (!nome) { erroCampo(boxM.querySelector('#nt-sug-nome'), 'Escreva o nome do item.'); return; }
       if (sugestoes.length >= 10) { toast('No máximo 10 sugestões por pedido.', 'warning'); return; }
       sugestoes.push({ name: nome, tipo: boxM.querySelector('#nt-sug-tipo').value || null,
         quantity: Math.min(999, Math.max(1, parseInt(boxM.querySelector('#nt-sug-qtd').value, 10) || 1)) });
@@ -630,7 +631,7 @@ Views.newTicket = async function newTicket(el) {
             <button type="button" class="btn btn-sm btn-outline-primary" id="nt-det-add"><i class="bi bi-plus-lg"></i> Pôr no pedido</button></div>`;
         corpo.querySelector('#nt-det-add').addEventListener('click', () => {
           const v = Math.round(Number(String(corpo.querySelector('#nt-det-m').value).replace(',', '.')) * 10) / 10;
-          if (!(v > 0 && v <= 300)) { toast('Escolha de 0,5 a 300 metros.', 'warning'); return; }
+          if (!(v > 0 && v <= 300)) { erroCampo(corpo.querySelector('#nt-det-m'), 'Escolha de 0,5 a 300 metros.'); return; }
           mudarLinha(m, { k: `m${v}`, metragem: v, rotulo: fmtM(v) }, 1); pintar(); pintarMateriais();
         });
       } else {
@@ -1218,6 +1219,7 @@ Views.newTicket = async function newTicket(el) {
     preencherSetor();
     document.getElementById('nt-contato-zap').value = '';
     document.getElementById('nt-contato-salvo').classList.add('d-none');
+    pintarQuem();
     document.getElementById('nt-contato-nome').focus();
   });
 
@@ -1231,9 +1233,28 @@ Views.newTicket = async function newTicket(el) {
   const currentEntity = () => (chooseEntity ? document.getElementById('nt-entity').value : String(user.entity_id || ''));
   const whereBox = document.getElementById('nt-where-box');
   const showWhere = () => { whereBox.style.display = ''; };
-  document.getElementById('nt-where-edit').onclick = () => {
-    whereBox.style.display = whereBox.style.display === 'none' ? '' : 'none';
+  // (16/12/2026) "Alterar" abre (e fecha) o local e o contato juntos
+  const contatoBox = document.getElementById('nt-contato');
+  const btAlterar = document.getElementById('nt-where-edit');
+  const abrirContato = (abrir) => { contatoBox.classList.toggle('d-none', !abrir); btAlterar.setAttribute('aria-expanded', String(abrir)); };
+  btAlterar.onclick = () => {
+    const abrir = contatoBox.classList.contains('d-none');
+    whereBox.style.display = abrir && !btAlterar.dataset.localTravado ? '' : 'none';
+    abrirContato(abrir);
   };
+  // a linha do contato: nome (ou setor) e WhatsApp do que está nos campos
+  const pintarQuem = () => {
+    const nome = document.getElementById('nt-contato-nome').value.trim();
+    const cargo = document.getElementById('nt-contato-cargo').value.trim();
+    const zap = document.getElementById('nt-contato-zap').value.trim();
+    const partes = [nome ? `<i class="bi bi-person" aria-hidden="true"></i> ${esc(nome)}${cargo ? ` <span class="text-muted">(${esc(cargo)})</span>` : ''}` : (cargo ? `<i class="bi bi-diagram-3" aria-hidden="true"></i> ${esc(cargo)}` : ''),
+      zap ? `<i class="bi bi-whatsapp" aria-hidden="true"></i> ${esc(zap)}` : ''].filter(Boolean);
+    document.getElementById('nt-quem').innerHTML = partes.length ? partes.join(' <span class="nt-quem-sep">·</span> ') : '<span class="text-muted">Sem nome e WhatsApp (opcionais)</span>';
+  };
+  ['nt-contato-nome', 'nt-contato-cargo', 'nt-contato-zap'].forEach((id) => document.getElementById(id).addEventListener('input', pintarQuem));
+  pintarQuem();
+  // conta do setor: o nome de quem do setor está pedindo importa, então o contato já vem aberto
+  if (contaDeSetor && !document.getElementById('nt-contato-nome').value.trim()) abrirContato(true);
   // resumo "Empresa · Posto" mostrado no topo
   const updateWhere = () => {
     const entSel = document.getElementById('nt-entity');
@@ -1284,6 +1305,8 @@ Views.newTicket = async function newTicket(el) {
       }
       atualizarEquip();
       if (pedeManutencao && catMode === 'simple') { const mc = catsData.find((c) => c.is_manutencao); if (mc) escolherCategoria(mc.id); }
+      // (16/12/2026) o "Pedir material" de Meus pedidos: já abre no pedido de material
+      if (hashParams.get('material') === '1' && catMode === 'simple') { const mt = catsData.find((c) => c.is_material); if (mt) escolherCategoria(mt.id); }
       // (09/12/2026) veio do teste de 15 minutos: a categoria de internet e o resumo do teste na descrição
       if (hashParams.get('internet') === '1') {
         let pronta = '';
@@ -1450,6 +1473,15 @@ Views.newTicket = async function newTicket(el) {
   document.getElementById('nt-photo').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
 
   // ---------- envio ----------
+  // (16/12/2026) celular: o "Enviar chamado" fica fixo no rodapé só depois que a descrição tem texto (ou há item escolhido);
+  //   antes disso ele fica no fim do formulário e não cobre os campos
+  const formNovo = document.getElementById('new-ticket-form');
+  const pintarEnviar = () => {
+    const temItem = Object.values(qtds).some((q) => q > 0) || sugestoes.length || Object.values(detalhes).some((l) => (l || []).some((x) => x.quantity > 0));
+    formNovo.classList.toggle('pode-enviar', !!(document.getElementById('nt-desc').value.trim() || temItem));
+  };
+  ['input', 'change', 'click'].forEach((ev) => formNovo.addEventListener(ev, () => requestAnimationFrame(pintarEnviar)));
+  pintarEnviar();
   document.getElementById('btn-submit').onclick = async () => {
     const entityId = currentEntity();
     const title = document.getElementById('nt-title').value.trim();
@@ -1462,6 +1494,7 @@ Views.newTicket = async function newTicket(el) {
       document.querySelectorAll('.nt-tem-erro').forEach((x) => x.classList.remove('nt-tem-erro'));
     };
     const erroNo = (box, msg) => {
+      if (window.UxColeta) UxColeta.erro(msg);
       limparErros();
       if (!box) { toast(msg, 'danger'); return; }
       box.classList.add('nt-tem-erro');
@@ -1490,7 +1523,7 @@ Views.newTicket = async function newTicket(el) {
     const contatoNome = document.getElementById('nt-contato-nome').value.trim();
     const contatoCargo = document.getElementById('nt-contato-cargo').value.trim();
     const contatoZap = zapDigitos(document.getElementById('nt-contato-zap').value);
-    if (contatoZap === false) { erroNo(document.getElementById('nt-contato'), 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.'); return; }
+    if (contatoZap === false) { abrirContato(true); erroNo(document.getElementById('nt-contato'), 'WhatsApp: o DDD e o número do celular, 11 números, como (31) 98765-4321. Ou deixe em branco.'); return; }
     if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-2'), 'Escolha o que você precisa.'); return; }
     const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([id, q]) => ({ material_id: Number(id), quantity: q }))
       .concat(Object.entries(detalhes).flatMap(([id, ls]) => ls.filter((l) => l.quantity > 0).map((l) => ({ material_id: Number(id), quantity: l.quantity,

@@ -955,7 +955,7 @@ Views.meusPedidos = async function meusPedidos(el) {
     const ver = manuts.filter((m) => filtro === 'todos' || !MANUT_FIM.includes(m.status) || novoManut(m));
     if (!ver.length) {
       corpo.innerHTML = emptyState(manuts.length ? 'Nenhuma manutenção em andamento' : 'Você ainda não pediu manutenção',
-        manuts.length ? 'Todas já terminaram. Veja em "Todos".' : 'No inventário, clique no item e em "Solicitar manutenção": a TI busca, conserta e devolve.', 'bi-tools');
+        manuts.length ? 'Todas já terminaram. Veja em "Todos".' : 'A TI busca o equipamento, conserta e devolve.', 'bi-tools', manuts.length ? null : { href: '#/new?manutencao=1', label: 'Pedir manutenção', icon: 'bi-tools' });
       return;
     }
     corpo.innerHTML = ver.map((m) => `<div class="card panel-card mp-card ${novoManut(m) ? 'novo' : ''}" data-id="${m.ticket_id || ''}">
@@ -979,7 +979,7 @@ Views.meusPedidos = async function meusPedidos(el) {
 
     if (!ver.length) {
       corpo.innerHTML = emptyState(lista.length ? 'Nenhum pedido em andamento' : 'Você ainda não pediu material',
-        lista.length ? 'Todos os seus pedidos já foram entregues. Veja em "Todos".' : 'Abra um chamado de pedido de material para pedir mouse, teclado, cabo, toner...', 'bi-bag');
+        lista.length ? 'Todos os seus pedidos já foram entregues. Veja em "Todos".' : 'Peça mouse, teclado, cabo, toner e o que mais precisar.', 'bi-bag', lista.length ? null : { href: '#/new?material=1', label: 'Pedir material', icon: 'bi-bag-plus' });
       return;
     }
     corpo.innerHTML = ver.map((p) => {

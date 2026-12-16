@@ -78,7 +78,9 @@ const Urgencia = (() => {
   const FAIXAS_EMOJI = [[3, '😌', 'tranquilo'], [6, '🙂', 'baixo'], [9, '😐', 'atenção'], [12, '😟', 'preocupante'], [15, '😰', 'alto'], [FOGO, '😱', 'quase pegando fogo']];
   const faixaEmoji = (score) => FAIXAS_EMOJI.find(([ate]) => Number(score) < ate);
   // tamanho do número: cresce com o score até 18 (depois disso fica do tamanho do 18)
-  const tamanho = (score, base) => `${(base + 0.45 * Math.min(Math.max(Number(score), 0), FOGO) / FOGO).toFixed(2)}rem`;
+  // (16/12/2026) em degraus da escala de letras (12, 14, 16, 20, 24, 32): o fogo e o número crescem com o score, de degrau em degrau
+  const ESCALA = [12, 14, 16, 20, 24, 32];
+  const tamanho = (score, base) => { const px = (base + 0.45 * Math.min(Math.max(Number(score), 0), FOGO) / FOGO) * 16; return `var(--fs-${ESCALA.reduce((b, v) => (Math.abs(v - px) < Math.abs(b - px) ? v : b), 16)})`; };
   // operação parada é perigoso: ganha um foguinho menor mesmo com score abaixo de 18
   const temParada = (lista) => (lista || []).some((c) => Number(c.priority) === 4);
   const numScore = (score, alvo, cls = '', base = 1.05, parada = false) => {

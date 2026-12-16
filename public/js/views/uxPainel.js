@@ -20,7 +20,7 @@ Views.uxPainel = async function uxPainel(el) {
       <select class="form-select form-select-sm ux-perfil" aria-label="Perfil"><option value="">Todos os perfis</option>${['ORCIM', 'Gestor', 'Pessoa', 'Local', 'Setor'].map((p) => `<option>${p}</option>`).join('')}</select>
       <span class="ux-coleta" id="ux-coleta"></span>
     </div>
-    <div id="ux-corpo"><div class="text-muted small p-3"><span class="spinner-border spinner-border-sm"></span> Carregando…</div></div>
+    <div id="ux-corpo">${esqueleto('tela')}</div>
   </div>`;
   const corpo = el.querySelector('#ux-corpo');
   const qs = () => new URLSearchParams({ dias: st.dias, ...(st.dispositivo ? { dispositivo: st.dispositivo } : {}), ...(st.perfil ? { perfil: st.perfil } : {}) }).toString();

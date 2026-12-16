@@ -362,21 +362,22 @@ async function openAssetModal(asset, cb, padrao = {}) {
     body.controle = m.querySelector('#a-controle').value;
     if (body.controle === 'quantidade') {
       body.quantity = parseInt(m.querySelector('#a-qtd').value, 10);
-      if (!(body.quantity >= 0)) { toast('Informe a quantidade.', 'warning'); return; }
+      if (!(body.quantity >= 0)) { erroCampo(m.querySelector('#a-qtd'), 'Coloque quantas unidades há (0 se acabou).'); return; }
     }
-    if (!body.name || !body.entity_id) { toast('Nome e empresa são obrigatórios','warning'); return; }
+    if (!body.name) { erroCampo(m.querySelector('#a-name'), 'Escreva o nome do item.'); return; }
+    if (!body.entity_id) { erroCampo(m.querySelector('#a-entity'), 'Escolha a empresa do item.'); return; }
     if (onde === 'pessoa') {
       // com uma pessoa: usuário cadastrado ou só o nome (o item sai do local)
       if (selDono.value === OUTRA) {
         body.dono_nome = inDonoNome.value.trim();
         body.responsible_user_id = null;
-        if (!body.dono_nome) { toast('Escreva o nome de quem fica com o item.', 'warning'); inDonoNome.focus(); return; }
+        if (!body.dono_nome) { erroCampo(inDonoNome, 'Escreva o nome de quem fica com o item.'); return; }
       } else if (selDono.value) {
         body.responsible_user_id = Number(selDono.value); body.dono_nome = null;
-      } else { toast('Escolha com quem o item fica (ou escreva o nome).', 'warning'); return; }
+      } else { erroCampo(selDono, 'Escolha com quem o item fica, ou escreva o nome.'); return; }
     } else if (!travado && !selLoc.value) {
       // o item fica num local ou com uma pessoa: um dos dois
-      toast('Escolha o local onde o item fica (ou marque "Com uma pessoa").', 'warning'); selLoc.focus(); return;
+      erroCampo(selLoc, 'Escolha o local onde o item fica, ou marque "Com uma pessoa".'); return;
     } else if (comPessoa) {
       // estava com uma pessoa e agora vai para um local: deixa de ter dono
       body.responsible_user_id = null; body.dono_nome = null;
@@ -418,8 +419,8 @@ async function openAssetModal(asset, cb, padrao = {}) {
     let unidades = NP;
     if (pelaPilha) {
       if (sepN) unidades = parseInt(sepN.value, 10);
-      if (!(unidades >= 1 && unidades <= NP)) { toast(`Diga quantas unidades mudam (de 1 a ${NP}).`, 'warning'); sepN?.focus(); return; }
-      if (body.quantity !== NP) { toast('Mude a quantidade ou o estado/lugar, um de cada vez: salve um e depois o outro.', 'warning'); return; }
+      if (!(unidades >= 1 && unidades <= NP)) { erroCampo(sepN, `Diga quantas unidades mudam: de 1 a ${NP}.`); return; }
+      if (body.quantity !== NP) { erroCampo(m.querySelector('#a-qtd'), 'Mude a quantidade ou o estado e o lugar, um de cada vez: salve um e depois o outro.'); return; }
     }
     try {
       if (pelaPilha) {
