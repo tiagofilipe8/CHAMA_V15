@@ -34,12 +34,11 @@ const EtapasPedido = {
     return Math.max(0, passos.findIndex(([k]) => k === chave));
   },
   quando(m, k, criado) { return k === 'solicitado' ? criado : (m.etapas || {})[k] || null; },
-  // (16/12/2026) a van de entrega da ORCIM em cima da barra: na etapa atual; viajando (Comprado, a caminho da ORCIM, ou A caminho
-  //   do local), no meio do caminho até a próxima. Enfeite (o leitor de tela pula); quem prefere menos animação vê ela parada
+  // (16/12/2026) a van de entrega da ORCIM só quando a entrega está acontecendo (A caminho do local): as rodas em cima da
+  //   barra verde, chegando na bolinha da etapa. Enfeite (o leitor de tela pula); quem prefere menos animação vê ela parada
   carro(passos, atual) {
-    const k = passos[atual] && passos[atual][0];
-    const viajando = (k === 'comprado' || k === 'rota') && atual < passos.length - 1;
-    return `<li class="pd-carro${viajando ? ' viajando' : ''}" aria-hidden="true" style="--c:${atual + (viajando ? 0.5 : 0)}"><picture>
+    if (!passos[atual] || passos[atual][0] !== 'rota' || atual < 1) return '';
+    return `<li class="pd-carro" aria-hidden="true" style="--c:${atual}"><picture>
       <source srcset="/img/van-entrega-parado.png" media="(prefers-reduced-motion: reduce)"><img src="/img/van-entrega.gif" alt="" width="76" height="44" decoding="async"></picture></li>`;
   },
 };
@@ -210,7 +209,8 @@ const PedidoUI = (() => {
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
       ${st !== 'cancelado' ? (() => {
         const ps = EtapasPedido.passos(m); const at = EtapasPedido.atual(m, ps);
-        return `<ol class="pd-tempo tem-carro" aria-label="Etapas do item" style="--n:${ps.length};--p:${ps.length > 1 ? (at / (ps.length - 1)) * 100 : 0}%">${EtapasPedido.carro(ps, st === 'entregue' ? ps.length - 1 : at)}${ps.map(([k, nome], i) => {
+        const van = st === 'entregue' ? '' : EtapasPedido.carro(ps, at);
+        return `<ol class="pd-tempo${van ? ' tem-carro' : ''}" aria-label="Etapas do item" style="--n:${ps.length};--p:${ps.length > 1 ? (at / (ps.length - 1)) * 100 : 0}%">${van}${ps.map(([k, nome], i) => {
           const q = EtapasPedido.quando(m, k, t.created_at);
           return `<li class="${i < at || st === 'entregue' ? 'feito' : i === at ? 'agora' : ''}" title="${esc(nome)}${q ? ` · ${esc(fmt.dateTime(q))}` : ''}"><span class="pd-tempo-bola"></span><small>${esc(nome)}</small></li>`;
         }).join('')}</ol>`;
@@ -1017,7 +1017,8 @@ Views.meusPedidos = async function meusPedidos(el) {
       if (k === 'entregue' && m.previsao) return `<em class="prev">prev. ${diaCurto(`${String(m.previsao).slice(0, 10)}T12:00:00`)}</em>`;
       return '<em></em>';
     };
-    return `<ol class="mp-tempo tem-carro" style="--n:${passos.length};--p:${(atual / (passos.length - 1)) * 100}%">${EtapasPedido.carro(passos, atual)}${passos.map(([k, nome, ic], i) => `
+    const van = EtapasPedido.carro(passos, atual);
+    return `<ol class="mp-tempo${van ? ' tem-carro' : ''}" style="--n:${passos.length};--p:${(atual / (passos.length - 1)) * 100}%">${van}${passos.map(([k, nome, ic], i) => `
       <li class="${i < atual ? 'feito' : i === atual ? 'agora' : ''}"><span class="mp-bola"><i class="bi ${ic}"></i></span><small>${nome}</small>${quando(k, i)}</li>`).join('')}</ol>`;
   };
 

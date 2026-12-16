@@ -6356,13 +6356,14 @@ button.jg-stat:hover { filter: brightness(1.06); }
 .pd-ico-qtd .pd-ico-num { font-size: var(--fs-16); margin-left: -1px; }
 .pd-info .pd-ico.pd-editar { width: 28px; height: 28px; padding: 0; }
 /* (16/12/2026) a van de entrega da ORCIM em cima da barra de etapas do item (Pedidos e Meus pedidos) */
-.pd-tempo.tem-carro { margin-top: 46px; }
-.mp-tempo.tem-carro { margin-top: 46px; }
+.pd-tempo.tem-carro { margin-top: 38px; }
+.mp-tempo.tem-carro { margin-top: 30px; }
 .pd-tempo li.pd-carro, .mp-tempo li.pd-carro { position: absolute; z-index: 2; display: block; gap: 0; pointer-events: none;
-  left: calc((var(--c) + .5) * 100% / var(--n, 6)); transform: translateX(-50%); }
-.pd-tempo li.pd-carro { top: -45px; }
-.mp-tempo li.pd-carro { top: -46px; }
+  left: calc((var(--c) + .5) * 100% / var(--n, 6)); }
+/* a frente da van para um pouco antes da bolinha da etapa (o raio da bolinha + 4 px), seja qual for a largura da tela */
+.pd-tempo li.pd-carro { transform: translateX(calc(-100% - 10px)); }
+.mp-tempo li.pd-carro { transform: translateX(calc(-100% - 19px)); }
+/* as rodas (embaixo da imagem) em cima da linha verde da barra */
+.pd-tempo li.pd-carro { top: -36px; }
+.mp-tempo li.pd-carro { top: -27px; }
 .pd-carro img { display: block; width: 76px; height: 44px; }
-/* (16/12/2026) Meus pedidos > Entrega no menu: o ícone de sempre e a van da ORCIM na linha, à direita */
-.nav-item .nav-van { flex: none; display: inline-flex; margin-left: auto; }
-.nav-item .nav-van img { display: block; width: 28px; height: 16px; }
