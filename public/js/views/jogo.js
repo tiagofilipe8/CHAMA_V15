@@ -477,6 +477,7 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
       <div class="ig-filtros-corpo">
         <span class="ig-tam ig-sit" role="group" aria-label="Período">${[[30, '30 dias'], [90, '90 dias'], [365, '1 ano']].map(([n, t]) => `<button type="button" data-dias="${n}">${t}</button>`).join('')}</span>
         <span class="ig-tam ig-sit" role="group" aria-label="O que somar"><button type="button" data-escopo="inventario">Inventário todo</button><button type="button" data-escopo="estoque">Só o estoque</button></span>
+        <span class="ig-tam ig-sit${invVeSegredos() ? '' : ' d-none'}" role="group" aria-label="Preço"><button type="button" data-preco="">Com e sem preço</button><button type="button" data-preco="com">Com preço</button><button type="button" data-preco="sem">Sem preço</button></span>
         <select class="form-select form-select-sm" id="jr-ent"><option value="">Todas as empresas</option>${ents.map((e) => `<option value="${e.id}" ${String(e.id) === String(prefs.ent) ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
       </div></section>
     <div id="jr-corpo">${spinner()}</div></div>`;
@@ -490,16 +491,19 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
   async function carregar() {
     el.querySelectorAll('[data-dias]').forEach((b) => b.classList.toggle('on', Number(b.dataset.dias) === Number(prefs.dias)));
     el.querySelectorAll('[data-escopo]').forEach((b) => b.classList.toggle('on', b.dataset.escopo === prefs.escopo));
+    el.querySelectorAll('[data-preco]').forEach((b) => b.classList.toggle('on', b.dataset.preco === (prefs.preco || '')));
     corpo.innerHTML = spinner();
     let r;
-    try { r = await API.get(`/stock/report?dias=${prefs.dias}${prefs.ent ? `&entity_id=${prefs.ent}` : ''}&escopo=${prefs.escopo}${prefs.loc ? `&location_id=${prefs.loc}` : ''}`); } catch (e) { corpo.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
+    try { r = await API.get(`/stock/report?dias=${prefs.dias}${prefs.ent ? `&entity_id=${prefs.ent}` : ''}&escopo=${prefs.escopo}${prefs.loc ? `&location_id=${prefs.loc}` : ''}${prefs.preco ? `&preco=${prefs.preco}` : ''}`); } catch (e) { corpo.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
     const v = r.ve_valores;
     const periodo = prefs.dias === 365 ? 'no último ano' : `nos últimos ${prefs.dias} dias`;
     const hud = [
       v ? ['bi-coin', 'ouro', r.escopo === 'estoque' ? 'Valor do estoque' : 'Valor do inventário', invMoeda(r.inventario.valor), `${r.inventario.com_preco} de ${r.inventario.itens} com preço`] : null,
       ['bi-backpack2', 'azul', r.escopo === 'estoque' ? 'Itens no estoque' : 'Itens no inventário', n0(r.inventario.itens), 'sem descartados e extraviados'],
+      // (16/12/2026) os itens sem preço contam: quantos são (o valor deles não entra); clicar filtra só eles
+      v && (r.inventario.sem_preco || r.preco === 'sem') ? ['bi-tag', 'ambar', 'Itens sem preço', n0(r.inventario.sem_preco), r.preco === 'sem' ? 'mostrando só os sem preço' : 'não entram no valor · clique para ver', 'sem'] : null,
       ['bi-box-arrow-up', 'ambar', 'Retiradas', n0(r.totais.retiradas), periodo],
-      v ? ['bi-receipt-cutoff', 'vermelho', 'Custo das retiradas', invMoeda(r.totais.custo_retiradas), periodo] : null,
+      v ? ['bi-receipt-cutoff', 'vermelho', 'Custo das retiradas', invMoeda(r.totais.custo_retiradas), r.totais.retiradas_sem_preco ? `${periodo} · ${n0(r.totais.retiradas_sem_preco)} sem preço (fora do custo)` : periodo] : null,
       v ? ['bi-heartbreak', 'vermelho', 'Prejuízo', invMoeda(r.totais.prejuizo), `${r.totais.perdidos} perdido(s) ou estragado(s)`] : null,
       ['bi-arrow-left-right', 'roxo', 'Transferências / entradas', `${n0(r.totais.transferencias)} / ${n0(r.totais.entradas)}`, periodo],
     ].filter(Boolean);
@@ -508,14 +512,14 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
     const ranking = r.valor_por_posto.slice().sort((a, b) => (v ? b.valor - a.valor : b.n - a.n)).slice(0, 10);
     const maxRank = Math.max(0, ...ranking.map((x) => (v ? x.valor : x.n)));
     corpo.innerHTML = `
-      <div class="jg-hud">${hud.map(([ic, cor, tit, val, sub]) => `<div class="ig-painel jg-stat jg-${cor}"><i class="bi ${ic}"></i><span><small>${esc(tit)}</small><b>${val}</b><em>${esc(sub)}</em></span></div>`).join('')}</div>
+      <div class="jg-hud">${hud.map(([ic, cor, tit, val, sub, filtro]) => `<${filtro !== undefined ? `button type="button" data-preco="${r.preco === 'sem' ? '' : filtro}" title="${r.preco === 'sem' ? 'Voltar a mostrar com e sem preço' : 'Mostrar só os itens sem preço'}"` : 'div'} class="ig-painel jg-stat jg-${cor}"><i class="bi ${ic}"></i><span><small>${esc(tit)}</small><b>${val}</b><em>${esc(sub)}</em></span></${filtro !== undefined ? 'button' : 'div'}>`).join('')}</div>
       <div class="jg-rel">
         <section class="ig-painel"><div class="ig-tit"><i class="bi bi-trophy"></i> Placar dos postos <span class="ig-tit-n">${v ? 'quanto vale o que cada um tem' : 'itens em cada um'}</span></div>
           <div class="jg-rank">${ranking.length ? ranking.map((x, i) => `<button type="button" class="jg-rank-l ${prefs.loc && String(x.location_id || '') === String(prefs.loc) ? 'sel' : ''}" ${x.location_id ? `data-loc="${x.location_id}" title="Ver os itens de ${esc(x.posto || '')}"` : 'disabled title="Itens sem posto"'}>
             <span class="jg-pos" style="${i < 3 ? `--m:${MEDALHA[i]}` : ''}">${i < 3 ? '<i class="bi bi-trophy-fill"></i>' : `${i + 1}º`}</span>
             <span class="jg-rank-nome">${esc(x.posto || 'Sem local')}<small>${esc(x.empresa || '')}</small></span>
             ${gomos(v ? x.valor : x.n, maxRank, '#7ee787')}
-            <b>${v ? invMoeda(x.valor) : x.n}</b>${v && x.perdido ? `<em title="Perdido ou estragado">-${invMoeda(x.perdido)}</em>` : ''}</button>`).join('') : '<div class="ig-vazio-tx p-2">Nenhum equipamento.</div>'}</div></section>
+            <b>${v ? invMoeda(x.valor) : x.n}</b>${v && x.perdido ? `<em title="Perdido ou estragado">-${invMoeda(x.perdido)}</em>` : ''}${v && x.sem_preco ? `<em class="jg-sem-preco" title="Itens sem preço: não entram no valor">${x.sem_preco} sem preço</em>` : ''}</button>`).join('') : '<div class="ig-vazio-tx p-2">Nenhum equipamento.</div>'}</div></section>
         <section class="ig-painel"><div class="ig-tit"><i class="bi bi-heart-pulse"></i> Retiradas por motivo <span class="ig-tit-n">${periodo}</span></div>
           <div class="jg-barras">${r.por_motivo.length ? r.por_motivo.map((x) => `<div class="jg-barra-l"><span>${esc(x.motivo)}</span>${gomos(v ? x.custo : x.n, maxMot, '#ff7b72')}<b>${x.n}${v ? ` · ${invMoeda(x.custo)}` : ''}</b></div>`).join('') : '<div class="ig-vazio-tx">Nenhuma retirada no período.</div>'}</div>
           <div class="ig-tit jg-sub"><i class="bi bi-bar-chart-steps"></i> Retiradas por mês</div>
@@ -523,7 +527,7 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
       </div>
       <section class="ig-painel mt-3"><div class="ig-tit"><i class="bi bi-grid-3x3-gap"></i> Coleção por categoria <span class="ig-tit-n">hoje · número = itens · embaixo: no estoque${v ? ' e valor' : ''}</span></div>
         <div class="jg-cats">${r.por_categoria.map((x) => `<div class="jg-cat">${Jogo.slot({ id: x.type, nome: INV_TYPES[x.type] || x.type, icone: INV_ICONES[x.type] || 'bi-box', raro: 'est', qtd: x.n })}
-          <span><b>${esc(INV_TYPES[x.type] || x.type)}</b><small>${x.em_estoque} no estoque${v ? ` · ${invMoeda(x.valor)}` : ''}</small></span></div>`).join('') || '<div class="ig-vazio-tx">Nenhum equipamento.</div>'}</div></section>
+          <span><b>${esc(INV_TYPES[x.type] || x.type)}</b><small>${x.em_estoque} no estoque${v ? ` · ${invMoeda(x.valor)}` : ''}${v && x.sem_preco ? ` · ${x.sem_preco} sem preço` : ''}</small></span></div>`).join('') || '<div class="ig-vazio-tx">Nenhum equipamento.</div>'}</div></section>
       ${prefs.loc ? `<section class="ig-painel mt-3"><div class="ig-tit"><i class="bi bi-geo-alt-fill"></i> Itens de ${esc((r.valor_por_posto.find((x) => String(x.location_id) === String(prefs.loc)) || {}).posto || 'posto')} <button type="button" class="ig-tit-x" data-loc="" title="Fechar">×</button></div>
         <div class="ig-grade jg-itens-posto">${(r.itens_posto || []).map((a) => Jogo.slot({ id: a.id, nome: a.name, icone: Jogo.icone(a), raro: { OPERATING: 'ok', STOCK: 'est', READY: 'orc', ORDERED: 'cmp', REPAIR: 'cns', BROKEN: 'qbr' }[a.status] || 'cz', qtd: a.controle === 'quantidade' ? a.quantity : null, extra: `data-ficha="${a.id}" title="${esc(a.name)}${v && a.total != null ? ` · ${invMoeda(a.total)}` : ''}"` })).join('')}</div></section>` : ''}`;
     Jogo.completar(raiz, 1);
@@ -531,6 +535,7 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
   raiz.addEventListener('click', (e) => {
     const dd = e.target.closest('[data-dias]'); if (dd) { prefs.dias = Number(dd.dataset.dias); salvar(); carregar(); return; }
     const es = e.target.closest('[data-escopo]'); if (es) { prefs.escopo = es.dataset.escopo; salvar(); carregar(); return; }
+    const pr = e.target.closest('[data-preco]'); if (pr) { prefs.preco = pr.dataset.preco; salvar(); carregar(); return; }
     const lc = e.target.closest('[data-loc]'); if (lc) { prefs.loc = prefs.loc === lc.dataset.loc ? '' : lc.dataset.loc; salvar(); carregar(); return; }
     const fi = e.target.closest('[data-ficha]'); if (fi) ItemJanela.abrir(fi.dataset.ficha);
   });

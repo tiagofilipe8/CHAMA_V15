@@ -197,7 +197,7 @@ const PedidoUI = (() => {
           return `<li class="${i < at || st === 'entregue' ? 'feito' : i === at ? 'agora' : ''}" title="${esc(nome)}${q ? ` · ${esc(fmt.dateTime(q))}` : ''}"><span class="pd-tempo-bola"></span><small>${esc(nome)}</small></li>`;
         }).join('')}</ol>`;
       })() : ''}
-      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button>${botao}</span>`
+      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button><button type="button" class="btn btn-sm btn-outline-secondary pd-comprado-rapido" title="A ORCIM já comprou: marca como comprado agora, sem cotação e sem preço"><i class="bi bi-bag-check"></i> Já comprado</button>${botao}</span>`
     : voltarPara(m) ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-secondary pd-voltar" title="Voltar para ${esc(voltarPara(m).nome)}"><i class="bi bi-arrow-counterclockwise"></i> Voltar</button>${botao}</span>` : botao}
       ${campos}
     </div>`;
@@ -632,6 +632,17 @@ const PedidoUI = (() => {
       const dados = linhas.get(String(row.dataset.mat));
       const abrir = () => { if (dados) atender(dados.t, dados.m, dados.op, depois); };
       row.querySelector('.pd-estoque')?.addEventListener('click', abrir);
+      // (16/12/2026) Já comprado (rápido): sem cotação e sem preço; o item entra no inventário com o nome do local ou setor
+      row.querySelector('.pd-comprado-rapido')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
+        const onde = dd.m.para_nome || dd.m.location_name || dd.t.location_name || '';
+        const nome = `${String(dd.m.name || '').toUpperCase()}${onde ? ` (${String(onde).toUpperCase()})` : ''}`;
+        const ok = await confirmDialog({ title: 'Marcar como comprado?', confirmText: 'Marcar como comprado',
+          body: `<b>${esc(dd.m.name)}</b> vai para <b>Comprado</b> agora, sem cotação e sem preço.<br>Entra no inventário${onde ? ` de <b>${esc(onde)}</b>` : ''}, a caminho, como <b>${esc(nome)}</b>.<br><small class="text-muted">O preço pode ser colocado depois, no Recebido. Quem pediu recebe o aviso.</small>` });
+        if (!ok) return;
+        b.disabled = true;
+        try { await API.post(`${url}/status`, { status: 'comprado', rapido: true }); toast(`${dd.m.name}: comprado.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+      });
       row.querySelector('.pd-voltar')?.addEventListener('click', async (ev) => {
         const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
         const vp = voltarPara(dd.m); if (!vp) return;

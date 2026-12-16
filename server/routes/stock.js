@@ -288,11 +288,15 @@ router.get('/report', async (req, res) => {
   const pA = [];
   let fA = `AND a.entity_id IS NOT NULL ${filtroEmpresas(req.user, pA)}`; // itens da ORCIM (sem empresa) ficam fora
   // valor por empresa: compara todas as empresas que a pessoa vê (sem o filtro de empresa e de posto)
+  // (16/12/2026) ?preco=com|sem: só os itens (e as retiradas) com preço ou sem preço (quem não vê valores não filtra por isso)
+  const preco = veSegredos(req.user) && ['com', 'sem'].includes(req.query.preco) ? req.query.preco : '';
+  if (preco) fA += preco === 'com' ? ' AND a.price IS NOT NULL' : ' AND a.price IS NULL';
   const pEmp = [...pA]; let fEmp = fA;
   if (req.query.escopo === 'estoque') fEmp += ` AND a.status IN ('STOCK','READY','ORDERED')`;
   if (/^\d+$/.test(String(req.query.entity_id || ''))) { pA.push(req.query.entity_id); fA += ` AND a.entity_id = $${pA.length}`; }
   const pM = [dias];
   let fM = ' AND m.to_entity_id IS NOT NULL';
+  if (preco) fM += preco === 'com' ? ' AND m.price IS NOT NULL' : ' AND m.price IS NULL';
   const ents = entityIdsOf(req.user);
   if (ents !== null) { pM.push(ents); fM += ` AND m.to_entity_id::text = ANY($${pM.length}::text[])`; }
   if (/^\d+$/.test(String(req.query.entity_id || ''))) { pM.push(req.query.entity_id); fM += ` AND m.to_entity_id = $${pM.length}`; }
@@ -308,10 +312,10 @@ router.get('/report', async (req, res) => {
   }
   const periodo = `m.created_at >= now() - ($1::int * interval '1 day')`;
   const [inv, porStatus, porCategoria, porMotivo, porPosto, porMes, totais, recentes, valorPosto, itensPosto, valorEmpresa] = await Promise.all([
-    query(`SELECT COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::int AS itens, COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::float AS valor, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.price IS NOT NULL),0)::int AS com_preco
+    query(`SELECT COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::int AS itens, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.price IS NULL),0)::int AS sem_preco, COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::float AS valor, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.price IS NOT NULL),0)::int AS com_preco
            FROM assets a WHERE a.status NOT IN ('DISPOSED','LOST','BROKEN') ${fA}`, pA),
-    query(`SELECT a.status, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::int AS n, COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::float AS valor FROM assets a WHERE TRUE ${fA} GROUP BY a.status`, pA),
-    query(`SELECT a.type, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::int AS n, COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::float AS valor,
+    query(`SELECT a.status, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::int AS n, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.price IS NULL),0)::int AS sem_preco, COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::float AS valor FROM assets a WHERE TRUE ${fA} GROUP BY a.status`, pA),
+    query(`SELECT a.type, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::int AS n, COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.price IS NULL),0)::int AS sem_preco, COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)),0)::float AS valor,
                   COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.status = 'STOCK'),0)::int AS em_estoque
            FROM assets a WHERE a.status NOT IN ('DISPOSED','LOST','BROKEN') ${fA} GROUP BY a.type ORDER BY valor DESC, n DESC`, pA),
     query(`SELECT COALESCE(m.reason_name, 'Sem motivo') AS motivo, sum(m.quantity)::int AS n, COALESCE(sum(m.price),0)::float AS custo
@@ -325,6 +329,7 @@ router.get('/report', async (req, res) => {
                   COALESCE(sum(ra.price) FILTER (WHERE m.kind = 'withdraw' AND r.efeito IN ('LOST','BROKEN')),0)::float AS prejuizo,
                   count(ra.id) FILTER (WHERE m.kind = 'withdraw' AND r.efeito IN ('LOST','BROKEN'))::int AS perdidos,
                   COALESCE(sum(m.price) FILTER (WHERE m.kind = 'withdraw'),0)::float AS custo_retiradas,
+                  COALESCE(sum(m.quantity) FILTER (WHERE m.kind = 'withdraw' AND m.price IS NULL),0)::int AS retiradas_sem_preco,
                   count(*) FILTER (WHERE m.kind = 'transfer')::int AS transferencias,
                   count(*) FILTER (WHERE m.kind IN ('entry','return'))::int AS entradas
            FROM stock_movements m LEFT JOIN stock_reasons r ON r.id = m.reason_id LEFT JOIN assets ra ON ra.id = m.replaced_asset_id
@@ -337,6 +342,7 @@ router.get('/report', async (req, res) => {
     // valor por posto (o que existe e funciona) e quanto já se perdeu (estragado/extraviado)
     query(`SELECT a.location_id, COALESCE(l.name, 'Sem local') AS posto, e.name AS empresa,
                   COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.status NOT IN ('DISPOSED','LOST','BROKEN')),0)::int AS n,
+                  COALESCE(sum((CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.status NOT IN ('DISPOSED','LOST','BROKEN') AND a.price IS NULL),0)::int AS sem_preco,
                   COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.status NOT IN ('DISPOSED','LOST','BROKEN')),0)::float AS valor,
                   COALESCE(sum(a.price * (CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)) FILTER (WHERE a.status IN ('LOST','BROKEN')),0)::float AS perdido
            FROM assets a LEFT JOIN locations l ON l.id = a.location_id JOIN entities e ON e.id = a.entity_id
@@ -357,6 +363,7 @@ router.get('/report', async (req, res) => {
   res.json({
     dias,
     escopo: soEstoque ? 'estoque' : 'tudo',
+    preco,
     ve_valores: ver,
     inventario: semPreco([inv.rows[0]], ['valor'])[0],
     por_status: semPreco(porStatus.rows, ['valor']),

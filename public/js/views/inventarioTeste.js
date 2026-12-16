@@ -82,6 +82,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <div class="ig-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="ig-q" placeholder="Buscar item, etiqueta ou série em todos os locais" value="${esc(prefs.q)}"></div>
         <select class="form-select form-select-sm" id="ig-ent"><option value="">Todas as empresas</option></select>
         <select class="form-select form-select-sm" id="ig-estado"><option value="">Todos os estados</option>${Object.entries(INV_STATUS).map(([k, v]) => `<option value="${k}" ${prefs.estado === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+        ${invVeSegredos() ? `<select class="form-select form-select-sm" id="ig-preco" aria-label="Preço"><option value="">Com e sem preço</option><option value="com" ${prefs.preco === 'com' ? 'selected' : ''}>Com preço</option><option value="sem" ${prefs.preco === 'sem' ? 'selected' : ''}>Sem preço</option></select>` : ''}
         <span class="ig-tam" role="group" aria-label="Tamanho dos quadrados">${['p', 'm', 'g'].map((t) => `<button type="button" data-tam="${t}" class="${prefs.tam === t ? 'on' : ''}">${t.toUpperCase()}</button>`).join('')}</span>
       </div>
     </section>
@@ -518,6 +519,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     else base = itens.filter((a) => ESTOQUE.includes(a.status));
     if (prefs.estado) base = base.filter((a) => a.status === prefs.estado);
     if (prefs.grupo) base = base.filter((a) => grupo(a) === prefs.grupo);
+    // (16/12/2026) com ou sem preço (só para quem vê os valores)
+    if (prefs.preco && invVeSegredos()) base = base.filter((a) => (prefs.preco === 'sem') === (a.price === null || a.price === undefined || a.price === ''));
     // Estoque da ORCIM: primeiro a situação (livre, separado p/ chamados, em conserto, chegando), depois as categorias
     const contaSitu = {};
     let situ = '';
@@ -805,6 +808,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   el.querySelector('#ig-lq')?.addEventListener('input', desenharLocais);
   selEnt.addEventListener('change', () => { prefs.ent = selEnt.value; salvar(); desenharLocais(); desenharPessoas(); carregarPessoas().then(desenharPessoas); if (prefs.q) recarregar({ contagem: false, log: false }); });
   el.querySelector('#ig-estado').addEventListener('change', (e) => { prefs.estado = e.target.value; salvar(); desenharCentro(); });
+  el.querySelector('#ig-preco')?.addEventListener('change', (e) => { prefs.preco = e.target.value; salvar(); desenharCentro(); });
   // legenda = filtro: clicar mostra só aquele tipo; clicar de novo mostra todos
   el.querySelectorAll('[data-grupo]').forEach((b) => b.addEventListener('click', () => {
     prefs.grupo = prefs.grupo === b.dataset.grupo ? '' : b.dataset.grupo; salvar();

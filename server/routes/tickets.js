@@ -2171,6 +2171,22 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   }
   const mudouSituacao = novo.status !== atual.status;
   let ids = atual.asset_ids || [];
+  // (16/12/2026) comprado rápido: a ORCIM comprou e não passou pela cotação. Vai direto de Pedido para Comprado, sem preço,
+  //   e o item entra no inventário com o nome do local ou do setor no fim: "ROTEADOR (POSTO PALHA SECA)"
+  let nomeRapido = null;
+  if (b.rapido) {
+    if (b.status !== 'comprado' || atual.status !== 'solicitado' || atual.origem_orcim) return res.status(422).json({ error: 'O comprado rápido é só para itens que ainda estão em Pedido.' });
+    let destino = null;
+    if (novo.para_user_id) destino = ((await query('SELECT name FROM users WHERE id = $1', [novo.para_user_id])).rows[0] || {}).name || null;
+    if (!destino && novo.para_nome) destino = novo.para_nome;
+    if (!destino && ticket.requester_id) {
+      const r = (await query('SELECT name, conta_setor, location_id FROM users WHERE id = $1', [ticket.requester_id])).rows[0];
+      if (r && r.conta_setor && r.location_id) destino = r.name; // pedido da conta de um setor: o nome do setor
+    }
+    const lid = novo.location_id || ticket.location_id;
+    if (!destino && lid) destino = ((await query('SELECT name FROM locations WHERE id = $1', [lid])).rows[0] || {}).name || null;
+    nomeRapido = `${String(novo.name || '').toUpperCase()}${destino ? ` (${String(destino).toUpperCase()})` : ''}`.slice(0, 200);
+  }
   try {
   await withTransaction(async (q) => {
     // trava a linha: outra pessoa pode ter mudado o pedido agora há pouco
@@ -2181,6 +2197,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     //   mudar preço, posto ou previsão do pedido não mexe mais lá
     const jaEntregue = !mudouSituacao && atual.status === 'entregue';
     if (!jaEntregue && (mudouSituacao || ids.length || mexeInventario)) ids = await sincronizarEquipamentos(q, ticket, novo, novo.status, user);
+    if (nomeRapido && ids.length) await q('UPDATE assets SET name = $2 WHERE id = ANY($1::bigint[])', [ids, nomeRapido]);
     await q(`UPDATE ticket_materials SET status = $2, price = $3, location_id = $4, destino = $5, asset_type = $6, asset_ids = $7::bigint[],
                     asset_id = $8, status_at = CASE WHEN $9 THEN now() ELSE status_at END,
                     status_by = CASE WHEN $9 THEN $10 ELSE status_by END,
@@ -2201,6 +2218,9 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     await query('UPDATE ticket_materials SET etapas = etapas - $2::text[] WHERE id = $1', [atual.id, depois]);
     await addHistory(ticket.id, user.id, 'material_volta', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}: ${SITUACAO_MATERIAL[atual.status]}`,
       `${SITUACAO_MATERIAL[novo.status]}${forcar.motivo ? ` (${forcar.motivo})` : ''}`);
+  }
+  if (nomeRapido && mudouSituacao) {
+    await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`, `comprado sem cotação e sem preço · no inventário como ${nomeRapido}`);
   }
   // compra: fornecedor e nota fiscal da linha (preenchidos ao receber na ORCIM)
   const txtCompra = (v) => String(v ?? '').trim().slice(0, 120) || null;

@@ -6329,3 +6329,7 @@ code { font-size: var(--fs-12); }
 #ingresso-dica .igd-desc { margin-top: 3px; font-size: var(--fs-12); line-height: 1.4; color: var(--muted); }
 [data-bs-theme="dark"] #ingresso-dica { box-shadow: 0 8px 22px rgba(0, 0, 0, .5); }
 @media (prefers-reduced-motion: reduce) { #ingresso-dica { transition: none; } }
+/* (16/12/2026) relatório: o cartão "Itens sem preço" filtra; no placar, quantos estão sem preço */
+button.jg-stat { text-align: left; width: 100%; font: inherit; color: inherit; cursor: pointer; }
+button.jg-stat:hover { filter: brightness(1.06); }
+.jg-sem-preco { color: #f0b45b; font-style: normal; font-size: var(--fs-12); }
