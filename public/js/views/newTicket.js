@@ -1178,13 +1178,12 @@ Views.newTicket = async function newTicket(el) {
   const contaPessoal = Roles.ehContaPessoal(user);
   if (contaPessoal) {
     const nomeCampo = document.getElementById('nt-contato-nome');
+    // (16/12/2026) vem com o nome da conta, mas dá para trocar (às vezes se abre o chamado para um gerente)
     nomeCampo.value = user.name || '';
-    nomeCampo.readOnly = true;
-    nomeCampo.classList.add('bg-body-secondary');
-    nomeCampo.title = 'O nome da sua conta';
-    document.querySelector('label[for="nt-contato-nome"]').innerHTML = '<i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(da sua conta)</span>';
+    nomeCampo.placeholder = 'Quem está pedindo';
+    document.querySelector('label[for="nt-contato-nome"]').innerHTML = '<i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(requisitante)</span>';
     document.getElementById('nt-contato-zap').value = fmtWhatsapp(user.phone || (salvo && salvo.zap) || '');
-    document.querySelector('label[for="nt-contato-zap"]').innerHTML = '<i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-muted">(da sua conta)</span>';
+    document.querySelector('label[for="nt-contato-zap"]').innerHTML = '<i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD';
     document.getElementById('nt-contato-salvo').classList.add('d-none');
   }
   // (09/12/2026) conta de setor (perfil Usuário ligada a um local, que não é a conta do próprio posto): o campo vira
@@ -1584,7 +1583,9 @@ Views.newTicket = async function newTicket(el) {
       gravarUltimoPosto(entityId, locSel.value);
       guardarContato(contaPessoal ? '' : contatoNome, contaPessoal ? '' : (contatoZap || ''), contatoCargo);
       // (14/12/2026) conta de uma pessoa: o WhatsApp novo fica salvo na conta (vem preenchido da próxima vez)
-      if (contaPessoal && contatoZap && contatoZap !== String(user.phone || '').replace(/\D/g, '')) {
+      // (16/12/2026) o WhatsApp só vai para a conta quando o chamado é da própria pessoa (o nome é o da conta)
+      const praMim = !contatoNome || contatoNome.toLowerCase() === String(user.name || '').trim().toLowerCase();
+      if (contaPessoal && praMim && contatoZap && contatoZap !== String(user.phone || '').replace(/\D/g, '')) {
         API.patch('/auth/me', { phone: contatoZap }).then((r) => { API.user = Object.assign(API.user || {}, r.user); }).catch(() => {});
       }
       if (picked.length) {

@@ -654,9 +654,10 @@ async function criarChamado(req, res) {
     ? [...new Set(req.body.observadores.map(String).filter((x) => /^\d+$/.test(x) && x !== String(user.id)))].slice(0, 20) : [];
   // Quem está pedindo (03/12/2026, opcionais): o nome e o WhatsApp com DDD de quem abriu. A conta do local é usada
   //   por várias pessoas; o técnico chama no WhatsApp pelo botão do chamado
-  // (14/12/2026) conta de uma pessoa só (não é a do local nem a do setor): quem pede é a dona da conta, com o nome do cadastro
-  const contatoNome = ehContaPessoal(user) ? (String(user.name || '').trim() || null)
-    : (String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120) || null);
+  // (14/12/2026) conta de uma pessoa só: o nome vem preenchido com o da conta. (16/12/2026) Dá para trocar (abrir para um
+  //   gerente, por exemplo); sem nome, fica o da conta
+  const contatoNome = String(req.body?.contato_nome || '').trim().replace(/\s+/g, ' ').slice(0, 120)
+    || (ehContaPessoal(user) ? (String(user.name || '').trim() || null) : null);
   // (10/12/2026) notebook para colaborador novo: nome completo e WhatsApp com DDD + 9 dígitos (obrigatórios quando vem)
   let novoColab = null;
   if (req.body?.novo_colaborador) {
@@ -1178,7 +1179,7 @@ router.patch('/:id', async (req, res) => {
   // (14/12/2026) Editar tudo: quem pediu (nome, cargo e WhatsApp) e o colaborador novo do notebook. Na conta de uma
   //   pessoa só, o nome é o da conta e não muda aqui.
   const textoCurto = (v, n) => String(v === null || v === undefined ? '' : v).trim().replace(/\s+/g, ' ').slice(0, n) || null;
-  if (contato_nome !== undefined && !ehContaPessoal(dadosDoSolicitante(ticket))) {
+  if (contato_nome !== undefined) {
     const v = textoCurto(contato_nome, 120);
     if ((v || '') !== (ticket.contato_nome || '')) { add('contato_nome = ?', v); changes.push(['contato_nome', ticket.contato_nome, v]); }
   }

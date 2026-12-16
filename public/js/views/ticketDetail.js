@@ -277,7 +277,9 @@ Views.ticketDetail = function ticketDetail(id) {
     //   que a pessoa escreveu ao abrir; pelo SGO, o nome que veio do SGO
     const contaCompartilhada = !t.origem && !!t.requester_id && !t.requester_pessoal;
     const quemPediu = t.origem ? (t.contato_nome || t.solicitante_nome || '')
-      : t.requester_pessoal ? (t.requester_conta_nome || t.contato_nome || t.requester_name || '') : (t.contato_nome || '');
+      : t.requester_pessoal ? (t.contato_nome || t.requester_conta_nome || t.requester_name || '') : (t.contato_nome || '');
+    // (16/12/2026) conta de uma pessoa que abriu o chamado para outra (um gerente, por exemplo)
+    const abertoPorOutro = !!(t.requester_pessoal && t.contato_nome && t.requester_conta_nome && t.contato_nome.trim().toLowerCase() !== t.requester_conta_nome.trim().toLowerCase());
     const zapTexto = `Olá${quemPediu ? `, ${quemPediu.split(/\s+/)[0]}` : ''}! Aqui é ${user.name || 'a equipe'}, da TI, sobre o chamado #${String(t.number || t.id).replace(/^#/, '')}${t.location_name ? ` (${t.location_name})` : ''}: ${t.title || ''}`;
     const zapBtn = zapNum && equipeOrcim ? `<a class="btn btn-sm btn-outline-secondary btn-zap" id="act-whatsapp" href="${t.exemplo ? '#' : esc(linkWhatsapp(zapNum, zapTexto))}" ${t.exemplo ? 'onclick="return false"' : 'target="_blank" rel="noopener"'}
         title="Abrir a conversa no WhatsApp com ${esc(fmtWhatsapp(zapNum))}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '';
@@ -327,9 +329,10 @@ Views.ticketDetail = function ticketDetail(id) {
         <b>${quemPediu ? esc(quemPediu) : '<span class="text-muted fw-normal">nome não informado</span>'}</b>
         ${contaCompartilhada ? `<small><i class="bi bi-people"></i> pela conta ${t.requester_conta_setor ? 'do setor' : 'do local'} ${esc(t.requester_conta_nome || t.requester_name || '')}</small>` : ''}
         ${t.origem ? `<small><i class="bi bi-plug"></i> pelo ${esc(t.requester_conta_nome || 'SGO')}</small>` : ''}
+        ${abertoPorOutro ? `<small><i class="bi bi-person"></i> aberto por ${esc(t.requester_conta_nome)}</small>` : ''}
         ${t.contato_cargo ? `<small><i class="bi bi-briefcase"></i> ${esc(t.contato_cargo)}</small>` : ''}
         ${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}
-        ${t.requester_email && !contaCompartilhada ? `<small><i class="bi bi-envelope"></i> ${esc(t.requester_email)}</small>` : ''}
+        ${t.requester_email && !contaCompartilhada && !abertoPorOutro ? `<small><i class="bi bi-envelope"></i> ${esc(t.requester_email)}</small>` : ''}
         ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}
       </div></div>`;
     const diaHora = (d) => `${new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })} · ${new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}`;
@@ -1124,13 +1127,12 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="e-sec"><i class="bi bi-person-vcard"></i> Quem pediu</div>
             <div class="row">
               <div class="col-md-5 mb-2"><label class="form-label small" for="e-ct-nome">Nome</label>
-                <input class="form-control${t.requester_pessoal ? ' bg-body-secondary' : ''}" id="e-ct-nome" maxlength="120" value="${esc(t.requester_pessoal ? (t.requester_conta_nome || t.contato_nome || '') : (t.contato_nome || ''))}"${t.requester_pessoal ? ' readonly title="É o nome da conta de quem abriu"' : ''}></div>
+                <input class="form-control" id="e-ct-nome" maxlength="120" value="${esc(t.requester_pessoal ? (t.contato_nome || t.requester_conta_nome || '') : (t.contato_nome || ''))}"></div>
               <div class="col-md-3 mb-2"><label class="form-label small" for="e-ct-cargo">Cargo</label>
                 <input class="form-control" id="e-ct-cargo" maxlength="80" value="${esc(t.contato_cargo || '')}"></div>
               <div class="col-md-4 mb-2"><label class="form-label small" for="e-ct-zap">WhatsApp com DDD</label>
                 <input class="form-control e-zap" id="e-ct-zap" type="tel" inputmode="numeric" maxlength="16" placeholder="(31) 98765-4321" value="${esc(t.contato_whatsapp ? fmtWhatsapp(t.contato_whatsapp) : '')}"></div>
             </div>
-            ${t.requester_pessoal ? '<div class="form-text mt-0 mb-2">O nome é o da conta de quem abriu o chamado.</div>' : ''}
             ${t.novo_colab_nome ? `<div class="e-sec"><i class="bi bi-person-plus"></i> Colaborador novo (notebook)</div>
             <div class="row">
               <div class="col-md-7 mb-2"><label class="form-label small" for="e-colab-nome">Nome completo</label>
