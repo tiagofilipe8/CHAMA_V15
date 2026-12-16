@@ -2156,26 +2156,12 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   }
   // item já comprado (tem equipamento próprio) é entregue ele mesmo: não sai do Estoque da ORCIM
   if (b.orcim !== undefined) novo.origem_orcim = !!b.orcim && !(atual.asset_ids || []).length;
-  if (novo.status === 'entregue' && !novo.destino) novo.destino = 'inventario';
-  // entregue pela tela de pedidos = o técnico confirmou a entrega
-  if (novo.status === 'entregue' && atual.status !== 'entregue') {
-    if (!podeEntregarPedido(user, ticket) && novo.destino !== 'nenhum') return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
-    await query('UPDATE ticket_materials SET price = $2, location_id = $3, asset_type = $4, previsao = $5, cotacoes = $6::jsonb WHERE id = $1',
-      [atual.id, novo.price, novo.location_id, novo.asset_type || null, novo.previsao || null, JSON.stringify(novo.cotacoes || [])]);
-    try { const r2 = await concluirEntrega(ticket, { ...atual, ...novo, status: atual.status }, { destino: novo.destino, orcim: !!novo.origem_orcim }, user); return res.json({ ok: true, asset_ids: r2.ids }); }
-    catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
-  }
-  const mexeInventario = ['comprado', 'chegou', 'rota'].includes(novo.status) || (novo.status === 'entregue' && novo.destino !== 'nenhum');
-  if (mexeInventario && !has(user, 'inventory.manage')) {
-    return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
-  }
-  const mudouSituacao = novo.status !== atual.status;
-  let ids = atual.asset_ids || [];
-  // (16/12/2026) comprado rápido: a ORCIM comprou e não passou pela cotação. Vai direto de Pedido para Comprado, sem preço,
-  //   e o item entra no inventário com o nome do local ou do setor no fim: "ROTEADOR (POSTO PALHA SECA)"
+  // (16/12/2026) rápido: a ORCIM comprou (ou já entregou) e o sistema não foi atualizado. Vai direto de Pedido para Comprado
+  //   ou para Entregue, sem cotação e sem preço, e o item entra no inventário com o nome do local ou do setor no fim:
+  //   "ROTEADOR (POSTO PALHA SECA)"
   let nomeRapido = null;
   if (b.rapido) {
-    if (b.status !== 'comprado' || atual.status !== 'solicitado' || atual.origem_orcim) return res.status(422).json({ error: 'O comprado rápido é só para itens que ainda estão em Pedido.' });
+    if (!['comprado', 'entregue'].includes(b.status) || atual.status !== 'solicitado' || atual.origem_orcim) return res.status(422).json({ error: 'O rápido (já comprado ou já entregue) é só para itens que ainda estão em Pedido.' });
     let destino = null;
     if (novo.para_user_id) destino = ((await query('SELECT name FROM users WHERE id = $1', [novo.para_user_id])).rows[0] || {}).name || null;
     if (!destino && novo.para_nome) destino = novo.para_nome;
@@ -2187,6 +2173,29 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     if (!destino && lid) destino = ((await query('SELECT name FROM locations WHERE id = $1', [lid])).rows[0] || {}).name || null;
     nomeRapido = `${String(novo.name || '').toUpperCase()}${destino ? ` (${String(destino).toUpperCase()})` : ''}`.slice(0, 200);
   }
+  if (novo.status === 'entregue' && !novo.destino) novo.destino = 'inventario';
+  // entregue pela tela de pedidos = o técnico confirmou a entrega
+  if (novo.status === 'entregue' && atual.status !== 'entregue') {
+    if (!podeEntregarPedido(user, ticket) && novo.destino !== 'nenhum') return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
+    await query('UPDATE ticket_materials SET price = $2, location_id = $3, asset_type = $4, previsao = $5, cotacoes = $6::jsonb WHERE id = $1',
+      [atual.id, novo.price, novo.location_id, novo.asset_type || null, novo.previsao || null, JSON.stringify(novo.cotacoes || [])]);
+    try {
+      const r2 = await concluirEntrega(ticket, { ...atual, ...novo, status: atual.status }, { destino: novo.destino, orcim: !!novo.origem_orcim }, user);
+      if (nomeRapido) {
+        if (r2.ids.length) await query('UPDATE assets SET name = $2 WHERE id = ANY($1::bigint[])', [r2.ids, nomeRapido]);
+        await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`,
+          `já entregue, sem passar pelas etapas e sem preço · ${r2.ids.length ? `no inventário como ${nomeRapido}` : novo.destino === 'nenhum' ? 'só entrega (não entra no inventário)' : 'somado ao estoque do local'}`);
+      }
+      return res.json({ ok: true, asset_ids: r2.ids });
+    }
+    catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  }
+  const mexeInventario = ['comprado', 'chegou', 'rota'].includes(novo.status) || (novo.status === 'entregue' && novo.destino !== 'nenhum');
+  if (mexeInventario && !has(user, 'inventory.manage')) {
+    return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
+  }
+  const mudouSituacao = novo.status !== atual.status;
+  let ids = atual.asset_ids || [];
   try {
   await withTransaction(async (q) => {
     // trava a linha: outra pessoa pode ter mudado o pedido agora há pouco

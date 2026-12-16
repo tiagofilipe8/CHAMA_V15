@@ -176,7 +176,8 @@ function esqueleto(tipo = 'tela') {
 }
 
 // Modal de confirmacao generico
-function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false }) {
+// (16/12/2026) ler(m): devolve o que foi escolhido na janela (null = continua aberta, por exemplo com erro num campo)
+function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false, ler = null }) {
   return new Promise((resolve) => {
     const m = document.createElement('div');
     m.className = 'modal fade';
@@ -188,14 +189,14 @@ function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false 
         </div>
         <div class="modal-body">${body || ''}</div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Voltar</button>
           <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="confirmOk">${esc(confirmText)}</button>
         </div>
       </div></div>`;
     document.body.appendChild(m);
     const modal = new bootstrap.Modal(m);
     const done = (val) => { modal.hide(); m.addEventListener('hidden.bs.modal', () => m.remove()); resolve(val); };
-    m.querySelector('#confirmOk').onclick = () => done(true);
+    m.querySelector('#confirmOk').onclick = () => { const v = ler ? ler(m) : true; if (v === null || v === undefined) return; done(v); };
     m.addEventListener('hidden.bs.modal', () => { m.remove(); resolve(false); });
     modal.show();
   });

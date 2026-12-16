@@ -1,4 +1,5 @@
 // ---------------------------------------------------------------
+
 // Equipamentos > Pedidos: chamados com pedido de material, ligados ao inventário
 //   Em cada item: preço unitário, posto para onde vai, tipo do equipamento e a situação.
 //   Comprado -> cada unidade já entra no inventário ("Comprado - aguardando chegar") com o preço e o posto;
@@ -7,6 +8,11 @@
 //   "Atender" em cada item: tem no estoque do local (usa de lá), tem na ORCIM (separa) ou comprar.
 //   Quem abriu o chamado é avisado a cada mudança.
 // ---------------------------------------------------------------
+// (16/12/2026) botão pequeno só com o ícone; o nome aparece ao passar o mouse (data-dica) e é lido pelo leitor de tela
+const icoItem = (cls, icone, nome, tom = '') => `<button type="button" class="pd-ico ${cls}${tom ? ` pd-ico-${tom}` : ''}" data-dica="${esc(nome)}" aria-label="${esc(nome)}"><i class="bi ${icone}" aria-hidden="true"></i></button>`;
+
+// (16/12/2026) Já entregue: o texto do nome acompanha o "Onde fica" escolhido na janela
+document.addEventListener('change', (ev) => { if (ev.target.id !== 'pd-rap-destino') return; const t = document.getElementById('pd-rap-nome'); if (!t) return; if (ev.target.value === 'nenhum') { t.dataset.nome = t.dataset.nome || t.innerHTML; t.textContent = 'Não entra no inventário.'; } else if (t.dataset.nome) t.innerHTML = t.dataset.nome; });
 // (14/12/2026) As etapas de cada item, iguais para a ORCIM (Pedidos) e para quem pediu (Meus pedidos):
 //   Pedido -> Em cotação -> Comprado -> Recebido na ORCIM -> A caminho do local -> Entregue.
 //   Saiu do Estoque da ORCIM: Pedido -> Separado na ORCIM -> A caminho -> Entregue. Do estoque do local: Pedido -> Entregue.
@@ -197,8 +203,10 @@ const PedidoUI = (() => {
           return `<li class="${i < at || st === 'entregue' ? 'feito' : i === at ? 'agora' : ''}" title="${esc(nome)}${q ? ` · ${esc(fmt.dateTime(q))}` : ''}"><span class="pd-tempo-bola"></span><small>${esc(nome)}</small></li>`;
         }).join('')}</ol>`;
       })() : ''}
-      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-success pd-estoque" title="Tem no estoque do local ou no Estoque da ORCIM: escolher de onde sai"><i class="bi bi-box-seam"></i> Temos em estoque</button><button type="button" class="btn btn-sm btn-outline-secondary pd-comprado-rapido" title="A ORCIM já comprou: marca como comprado agora, sem cotação e sem preço"><i class="bi bi-bag-check"></i> Já comprado</button>${botao}</span>`
-    : voltarPara(m) ? `<span class="pd-botoes"><button type="button" class="btn btn-sm btn-outline-secondary pd-voltar" title="Voltar para ${esc(voltarPara(m).nome)}"><i class="bi bi-arrow-counterclockwise"></i> Voltar</button>${botao}</span>` : botao}
+      ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">
+          ${icoItem('pd-estoque', 'bi-box-seam', 'Temos em estoque')}${icoItem('pd-comprado-rapido', 'bi-bag-check', 'Já comprado (sem cotação)')}${icoItem('pd-entregue-rapido', 'bi-house-check', 'Já entregue')}
+          ${icoItem('pd-qtd', 'bi-123', 'Editar quantidade')}${icoItem('pd-cancelar', 'bi-x-circle', 'Cancelar item', 'perigo')}</span>${botao}</span>`
+    : voltarPara(m) ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">${icoItem('pd-voltar', 'bi-arrow-counterclockwise', `Voltar para ${voltarPara(m).nome}`)}</span>${botao}</span>` : botao}
       ${campos}
     </div>`;
   }
@@ -632,6 +640,47 @@ const PedidoUI = (() => {
       const dados = linhas.get(String(row.dataset.mat));
       const abrir = () => { if (dados) atender(dados.t, dados.m, dados.op, depois); };
       row.querySelector('.pd-estoque')?.addEventListener('click', abrir);
+      // (16/12/2026) Já entregue (rápido): o chamado foi atendido e o sistema não foi atualizado. Sem etapas e sem preço;
+      //   o item entra no inventário do local (em uso ou no estoque de T.I.) com o nome do local ou setor no fim
+      row.querySelector('.pd-entregue-rapido')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
+        const onde = dd.m.para_nome || dd.m.location_name || dd.t.location_name || '';
+        const nome = `${String(dd.m.name || '').toUpperCase()}${onde ? ` (${String(onde).toUpperCase()})` : ''}`;
+        const consumivel = dd.m.tipo === 'consumivel';
+        const pessoa = !!dd.m.para_nome;
+        const r = await confirmDialog({ title: 'Marcar como já entregue?', confirmText: 'Marcar como entregue',
+          body: `<b>${esc(dd.m.name)}</b> vai direto para <b>Entregue</b>, sem passar pelas etapas e sem preço.
+            ${pessoa ? `<div class="mt-2">Fica com <b>${esc(dd.m.para_nome)}</b>, como <b>${esc(nome)}</b>.</div>` : `<label class="form-label small mt-3 mb-1" for="pd-rap-destino">Onde fica</label>
+            <select class="form-select form-select-sm" id="pd-rap-destino">
+              <option value="inventario" ${consumivel ? '' : 'selected'}>Em uso no local (inventário)</option>
+              <option value="estoque">No estoque de T.I. do local</option>
+              <option value="nenhum" ${consumivel ? 'selected' : ''}>Só marcar entregue (não entra no inventário)</option></select>
+            <div class="form-text" id="pd-rap-nome">${consumivel ? 'Não entra no inventário.' : `Entra no inventário${onde ? ` de ${esc(onde)}` : ''} como <b>${esc(nome)}</b>.`}</div>`}
+            <small class="text-muted d-block mt-2">Fica no Histórico do chamado. Quem pediu recebe o aviso.</small>`,
+          ler: (m) => ({ destino: m.querySelector('#pd-rap-destino')?.value || 'inventario' }) });
+        if (!r) return;
+        b.disabled = true;
+        try { await API.post(`${url}/status`, { status: 'entregue', rapido: true, destino: r.destino }); toast(`${dd.m.name}: entregue.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+      });
+      // Editar quantidade (só enquanto o item está em Pedido)
+      row.querySelector('.pd-qtd')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
+        const r = await confirmDialog({ title: `Quantidade de ${dd.m.name}`, confirmText: 'Salvar',
+          body: `<label class="form-label small mb-1" for="pd-qtd-n">Quantas unidades</label><input class="form-control" id="pd-qtd-n" type="number" min="1" max="999" step="1" inputmode="numeric" value="${Number(dd.m.quantity) || 1}">`,
+          ler: (m) => { const c = m.querySelector('#pd-qtd-n'); const n = parseInt(c.value, 10); if (!(n >= 1 && n <= 999)) { erroCampo(c, 'De 1 a 999 unidades.'); return null; } return { n }; } });
+        if (!r || r.n === Number(dd.m.quantity)) return;
+        b.disabled = true;
+        try { await API.request('PATCH', `${url}/quantidade`, { quantity: r.n }); toast(`${dd.m.name}: ${r.n} un.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+      });
+      // Cancelar item: sai do pedido (fica marcado como Cancelado); quem pediu recebe o aviso
+      row.querySelector('.pd-cancelar')?.addEventListener('click', async (ev) => {
+        const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
+        const ok = await confirmDialog({ title: 'Cancelar este item?', confirmText: 'Cancelar o item', danger: true,
+          body: `Tem certeza que quer cancelar <b>${Number(dd.m.quantity) || 1} ${esc(dd.m.unit || 'un')} · ${esc(dd.m.name)}</b>?<br>O item fica como <b>Cancelado</b> no pedido e quem pediu recebe o aviso. O resto do chamado continua.` });
+        if (!ok) return;
+        b.disabled = true;
+        try { await API.post(`${url}/status`, { status: 'cancelado' }); toast(`${dd.m.name}: cancelado.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
+      });
       // (16/12/2026) Já comprado (rápido): sem cotação e sem preço; o item entra no inventário com o nome do local ou setor
       row.querySelector('.pd-comprado-rapido')?.addEventListener('click', async (ev) => {
         const b = ev.currentTarget; const dd = linhas.get(String(row.dataset.mat)); if (!dd) return;
