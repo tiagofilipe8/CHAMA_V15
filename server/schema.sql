@@ -2042,3 +2042,6 @@ DROP TRIGGER IF EXISTS trg_assets_touch ON assets;
 CREATE TRIGGER trg_assets_touch BEFORE UPDATE ON assets FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 CREATE INDEX IF NOT EXISTS idx_assets_updated ON assets(updated_at, id);
 CREATE INDEX IF NOT EXISTS idx_ticket_materials_updated ON ticket_materials(updated_at, id);
+-- leitura por data das manutenções, movimentações e histórico (o sistema de T.I. busca só o que é novo)
+CREATE INDEX IF NOT EXISTS idx_asset_history_created ON asset_history(created_at, id);
+CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements(created_at, id);

@@ -143,9 +143,9 @@ Views.integracao = async function integracao(el) {
           <span class="ms-auto">${est}</span>
         </div>
         <div class="card-body">
-          <p class="small text-muted mb-2">O sistema de T.I. do Grupo Beija-flor busca a cada 15 minutos os itens do inventário da empresa e os itens de pedido
-            (etapas, cotações, preço) que mudaram, e marca a origem deles como <b>Orcim</b>. Esta chave só lê: não abre chamado nem usa as rotas do SGO.
-            Os itens do Estoque da ORCIM, senhas, acessos, IP, MAC e telefones não saem.</p>
+          <p class="small text-muted mb-2">O sistema de T.I. do Grupo Beija-flor busca a cada 15 minutos os itens do inventário da empresa (com a ficha técnica e com quem está), os itens de pedido
+            (etapas, cotações, preço), as manutenções, as movimentações de estoque e o histórico de cada item que mudaram, e marca a origem deles como <b>Orcim</b>. Esta chave só lê: não abre chamado nem usa as rotas do SGO.
+            Os itens do Estoque da ORCIM, senhas, acessos, IP, MAC e telefones não saem (nem no histórico).</p>
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="small text-muted">Endereço</span>
             <code class="integ-url">${esc(baseTi)}</code>
@@ -155,7 +155,7 @@ Views.integracao = async function integracao(el) {
             <tbody>
               <tr><th>Chave</th><td>${o.gerada_em ? `${o.ativa ? 'criada' : 'desligada; a última foi criada'} em ${fmt.dateTime(o.gerada_em)}${o.gerada_por_nome ? ` por ${esc(o.gerada_por_nome)}` : ''}` : '<span class="text-muted">nenhuma ainda</span>'}</td></tr>
               <tr><th>Última leitura</th><td>${o.ultimo_uso ? `${fmt.timeAgo(o.ultimo_uso)} <small class="text-muted">(${fmt.dateTime(o.ultimo_uso)})</small>` : '<span class="text-muted">nunca</span>'}</td></tr>
-              <tr><th>O que lê</th><td><code>GET /inventario?desde=</code> · <code>GET /compras?desde=</code> · <code>GET /catalogo</code> · <code>GET /locais</code></td></tr>
+              <tr><th>O que lê</th><td><code>GET /inventario?desde=</code> · <code>GET /compras?desde=</code> · <code>GET /manutencoes?desde=</code> · <code>GET /movimentacoes?desde=</code> · <code>GET /historico?desde=</code> · <code>GET /catalogo</code> · <code>GET /locais</code></td></tr>
             </tbody>
           </table>
           <div class="d-flex flex-wrap gap-2">

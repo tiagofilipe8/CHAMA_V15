@@ -3,11 +3,15 @@
 //   Contrato da seção 9 de docs/integracao/Central-ORCIM-inventario-e-cotacoes.pdf. Só leitura.
 //     GET /api/publico/ti/inventario?desde=<data ISO>&pagina=1  itens do inventário criados ou alterados desde a data
 //     GET /api/publico/ti/compras?desde=<data ISO>&pagina=1     itens de pedido criados ou alterados desde a data
+//     GET /api/publico/ti/manutencoes?desde=&pagina=             manutenções dos itens (pedidos com etapas e registros feitos)
+//     GET /api/publico/ti/movimentacoes?desde=&pagina=           entradas, retiradas, devoluções e transferências de estoque
+//     GET /api/publico/ti/historico?desde=&pagina=               cada mudança de campo dos itens (quem, quando, de -> para)
 //     GET /api/publico/ti/catalogo                               categorias, situações, etapas e detalhes de origem
 //     GET /api/publico/ti/locais                                 locais com CNPJ (para casar os locais dos dois sistemas)
 //   Cabeçalho x-sge-chave com a chave da origem "ti" (Cadastros > Integração SGO); só o hash SHA-256 fica no banco.
 //   Esta chave só abre estas rotas (e a do SGO só as do SGO). Erros sempre { "erro": "..." } em português.
-//   Nunca saem: acessos e senhas (anydesk, usuário/senha mestre), IP e MAC, telefones e nomes de quem pediu.
+//   O inventário vai com a ficha técnica (processador, memória, disco, sistema, licença, toner...) e com quem o item está.
+//   Nunca saem: acessos e senhas (anydesk, usuário/senha mestre, nem no histórico), IP e MAC, telefones e nomes de quem pediu.
 //   Itens do Estoque da ORCIM (sem empresa) não saem: só o que já é da empresa.
 // ---------------------------------------------------------------------
 const express = require('express');
@@ -86,6 +90,8 @@ router.get('/inventario', seguro(async (req, res) => {
             a.asset_tag, a.etiqueta_empresa, a.manufacturer, a.model, a.serial_number, a.price, a.preco_proprio,
             a.fornecedor, a.nota_fiscal, a.purchase_date::text AS purchase_date, a.warranty_expiration::text AS warranty_expiration,
             a.department, a.description, a.notes, a.created_at, a.updated_at,
+            a.cpu_info, a.memory_info, a.hd_info, a.os_info, a.license_info, a.webcam, a.eth_port, a.toner, a.cilindro,
+            a.last_seen_at, a.next_maintenance_date::text AS proxima_manutencao, COALESCE(ru.name, a.dono_nome) AS responsavel,
             l.id AS l_id, l.name AS l_nome, l.cnpj AS l_cnpj, l.city AS l_cidade, l.state AS l_uf,
             c.nome AS cat_nome, c.grupo AS cat_grupo,
             tm.id AS tm_id, tm.ticket_id AS tm_ticket, tm.status AS tm_status, tm.etapas AS tm_etapas,
@@ -95,6 +101,7 @@ router.get('/inventario', seguro(async (req, res) => {
      LEFT JOIN entities e ON e.id = a.entity_id
      LEFT JOIN locations l ON l.id = a.location_id
      LEFT JOIN inv_categorias c ON c.chave = a.type
+     LEFT JOIN users ru ON ru.id = a.responsible_user_id
      LEFT JOIN LATERAL (
        SELECT x.id, x.ticket_id, x.status, x.etapas, x.origem_orcim, x.origem_local FROM ticket_materials x
        WHERE x.asset_id = a.id OR a.id = ANY(x.asset_ids) ORDER BY x.id DESC LIMIT 1
@@ -126,6 +133,12 @@ router.get('/inventario', seguro(async (req, res) => {
         preco_unitario: num(a.price), fornecedor: a.fornecedor || null, nota_fiscal: a.nota_fiscal || null,
         data_compra: a.purchase_date || null, garantia_ate: a.warranty_expiration || null,
         descricao: a.description || null, observacoes: a.notes || null,
+        responsavel: a.responsavel || null,
+        ficha_tecnica: {
+          processador: a.cpu_info || null, memoria: a.memory_info || null, disco: a.hd_info || null, sistema: a.os_info || null,
+          licenca: a.license_info || null, webcam: a.webcam ?? null, porta_rede: a.eth_port ?? null, toner: a.toner || null, cilindro: a.cilindro || null,
+        },
+        visto_pelo_agente_em: a.last_seen_at || null, proxima_manutencao: a.proxima_manutencao || null,
         pedido: a.tm_id ? { id_item_pedido: Number(a.tm_id), chamado: `#${a.tm_ticket}` } : null,
         criado_em: a.created_at, alterado_em: a.updated_at,
       };
@@ -178,6 +191,105 @@ router.get('/compras', seguro(async (req, res) => {
   });
 }));
 
+// resposta paginada padrão (gerado_em, pagina, por_pagina, tem_mais, total, itens)
+function pagina(p, rows, mapa) {
+  const total = rows.length ? Number(rows[0].total) : 0;
+  return {
+    gerado_em: new Date().toISOString(), pagina: p.pagina, por_pagina: POR_PAGINA, tem_mais: p.offset + rows.length < total, total,
+    itens: rows.map(mapa),
+  };
+}
+const ETAPAS_MANUTENCAO = {
+  pedida: 'A buscar para manutenção', retirada: 'Retirado pela TI', em_conserto: 'Em conserto', pronta: 'Pronto, na ORCIM',
+  rota: 'Voltando para o local', devolvida: 'Devolvido', sem_conserto: 'Sem conserto', cancelada: 'Cancelada',
+};
+const MOVIMENTOS = { entry: 'Entrada', withdraw: 'Retirada', return: 'Devolução', transfer: 'Transferência' };
+// histórico: nada de acesso, senha, IP, MAC nem telefone
+const HIST_FORA_ACOES = ['SecretChanged', 'SecretViewed'];
+const HIST_FORA_CAMPOS = '(anydesk|master_|password|senha|ip_address|mac_address|telefone)';
+
+// manutenções: os pedidos de manutenção (com etapas) e os registros de manutenção feita no item
+router.get('/manutencoes', seguro(async (req, res) => {
+  const p = paginacao(req, res);
+  if (!p) return;
+  const { rows } = await query(
+    `SELECT x.*, count(*) OVER () AS total FROM (
+       SELECT 'ordem-' || m.id AS id, 'ordem' AS tipo, m.asset_id, a.name AS item, m.ticket_id, m.problema AS descricao, m.status,
+              m.etapas, m.previsao::text AS previsao, m.solucao, NULL::text AS feita_em, m.created_at,
+              GREATEST(m.created_at, COALESCE(m.status_at, m.created_at)) AS alterado
+       FROM manutencoes m JOIN assets a ON a.id = m.asset_id WHERE a.entity_id IS NOT NULL
+       UNION ALL
+       SELECT 'registro-' || r.id, 'registro', r.asset_id, a.name, NULL, r.description, NULL,
+              '{}'::jsonb, NULL, NULL, r.performed_at::text, r.created_at, GREATEST(r.created_at, COALESCE(r.updated_at, r.created_at))
+       FROM asset_maintenances r JOIN assets a ON a.id = r.asset_id WHERE a.entity_id IS NOT NULL
+     ) x
+     WHERE ($1::timestamptz IS NULL OR x.alterado >= $1::timestamptz)
+     ORDER BY x.alterado, x.id
+     LIMIT ${POR_PAGINA} OFFSET $2`, [p.desde, p.offset]);
+  res.json(pagina(p, rows, (m) => ({
+    id_manutencao: m.id, tipo: m.tipo, id_central: Number(m.asset_id), item: m.item,
+    chamado: m.ticket_id ? `#${m.ticket_id}` : null, descricao: m.descricao || null,
+    etapa: m.status ? { valor: m.status, nome: ETAPAS_MANUTENCAO[m.status] || m.status } : null,
+    etapas: m.etapas || {}, previsao: m.previsao || null, solucao: m.solucao || null, feita_em: m.feita_em || null,
+    criado_em: m.created_at, alterado_em: m.alterado,
+  })));
+}));
+
+// movimentações de estoque dos itens da empresa (inclusive o que saiu do Estoque da ORCIM para ela)
+router.get('/movimentacoes', seguro(async (req, res) => {
+  const p = paginacao(req, res);
+  if (!p) return;
+  const { rows } = await query(
+    `SELECT sm.id, sm.asset_id, a.name AS item, sm.kind, sm.quantity, sm.reason_name, sm.price, sm.note, sm.created_at, sm.replaced_asset_id,
+            fl.name AS de_local, tl.name AS para_local, fe.name AS de_empresa, te.name AS para_empresa,
+            sm.from_entity_id, sm.to_entity_id, u.name AS feito_por, count(*) OVER () AS total
+     FROM stock_movements sm
+     LEFT JOIN assets a ON a.id = sm.asset_id
+     LEFT JOIN locations fl ON fl.id = sm.from_location_id LEFT JOIN locations tl ON tl.id = sm.to_location_id
+     LEFT JOIN entities fe ON fe.id = sm.from_entity_id LEFT JOIN entities te ON te.id = sm.to_entity_id
+     LEFT JOIN users u ON u.id = sm.user_id
+     WHERE (a.entity_id IS NOT NULL OR sm.from_entity_id IS NOT NULL OR sm.to_entity_id IS NOT NULL)
+       AND ($1::timestamptz IS NULL OR sm.created_at >= $1::timestamptz)
+     ORDER BY sm.created_at, sm.id
+     LIMIT ${POR_PAGINA} OFFSET $2`, [p.desde, p.offset]);
+  const lado = (local, empresa, idEmpresa) => ({ local: local || null, empresa: empresa || (idEmpresa ? null : 'Estoque da ORCIM') });
+  res.json(pagina(p, rows, (m) => ({
+    id_movimentacao: Number(m.id), id_central: m.asset_id ? Number(m.asset_id) : null, item: m.item || null,
+    tipo: { valor: m.kind, nome: MOVIMENTOS[m.kind] || m.kind }, quantidade: Number(m.quantity || 1), motivo: m.reason_name || null,
+    de: lado(m.de_local, m.de_empresa, m.from_entity_id), para: lado(m.para_local, m.para_empresa, m.to_entity_id),
+    preco_unitario: num(m.price), observacao: m.note || null, feito_por: m.feito_por || null,
+    substituiu_id_central: m.replaced_asset_id ? Number(m.replaced_asset_id) : null,
+    em: m.created_at, alterado_em: m.created_at,
+  })));
+}));
+
+// histórico de mudanças de cada item (ids de local, empresa e responsável viram nomes)
+router.get('/historico', seguro(async (req, res) => {
+  const p = paginacao(req, res);
+  if (!p) return;
+  const valor = (col) => `CASE
+      WHEN h.field = 'location_id' AND h.${col} ~ '^[0-9]+$' THEN (SELECT name FROM locations WHERE id = h.${col}::bigint)
+      WHEN h.field = 'entity_id' AND h.${col} ~ '^[0-9]+$' THEN (SELECT name FROM entities WHERE id = h.${col}::bigint)
+      WHEN h.field = 'responsible_user_id' AND h.${col} ~ '^[0-9]+$' THEN (SELECT name FROM users WHERE id = h.${col}::bigint)
+      ELSE h.${col} END`;
+  const { rows } = await query(
+    `SELECT h.id, h.asset_id, a.name AS item, h.action, h.field, ${valor('old_value')} AS antes, ${valor('new_value')} AS depois,
+            h.created_at, u.name AS quem, h.agent_id, count(*) OVER () AS total
+     FROM asset_history h
+     JOIN assets a ON a.id = h.asset_id
+     LEFT JOIN users u ON u.id = h.user_id
+     WHERE a.entity_id IS NOT NULL
+       AND NOT (h.action = ANY($3::text[])) AND (h.field IS NULL OR h.field !~* '${HIST_FORA_CAMPOS}')
+       AND ($1::timestamptz IS NULL OR h.created_at >= $1::timestamptz)
+     ORDER BY h.created_at, h.id
+     LIMIT ${POR_PAGINA} OFFSET $2`, [p.desde, p.offset, HIST_FORA_ACOES]);
+  res.json(pagina(p, rows, (h) => ({
+    id_historico: Number(h.id), id_central: Number(h.asset_id), item: h.item, acao: h.action, campo: h.field || null,
+    antes: h.antes ?? null, depois: h.depois ?? null,
+    quem: h.quem || (h.agent_id ? 'Agente do computador' : null), em: h.created_at, alterado_em: h.created_at,
+  })));
+}));
+
 router.get('/catalogo', seguro(async (req, res) => {
   const { rows } = await query('SELECT chave, nome, grupo FROM inv_categorias ORDER BY ordem, nome');
   res.json({
@@ -185,6 +297,8 @@ router.get('/catalogo', seguro(async (req, res) => {
     situacoes: Object.entries(SITUACOES).map(([valor, nome]) => ({ valor, nome })),
     etapas: Object.entries(ETAPAS).map(([valor, nome]) => ({ valor, nome })),
     origens_detalhe: Object.entries(ORIGENS_DETALHE).map(([valor, nome]) => ({ valor, nome })),
+    etapas_manutencao: Object.entries(ETAPAS_MANUTENCAO).map(([valor, nome]) => ({ valor, nome })),
+    tipos_movimentacao: Object.entries(MOVIMENTOS).map(([valor, nome]) => ({ valor, nome })),
   });
 }));
 
