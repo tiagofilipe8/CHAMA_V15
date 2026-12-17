@@ -6470,3 +6470,9 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .mp-tempo.tem-carro { margin-top: 40px; }
 .pd-tempo li.pd-carro { top: -46px; }
 .mp-tempo li.pd-carro { top: -37px; }
+/* (17/12/2026) a van fica EM CIMA da bolinha da etapa atual (centralizada nela, com as rodas apoiadas no alto da bolinha), em todas as etapas */
+.pd-tempo li.pd-carro, .mp-tempo li.pd-carro, .pd-tempo li.pd-carro.inicio, .mp-tempo li.pd-carro.inicio { left: max(38px, calc((var(--c) + .5) * 100% / var(--n, 6))); transform: translateX(-50%); }
+.pd-tempo li.pd-carro { top: -42px; }
+.mp-tempo li.pd-carro { top: -45px; }
+.pd-tempo.tem-carro { margin-top: 46px; }
+.mp-tempo.tem-carro { margin-top: 48px; }
