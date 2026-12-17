@@ -333,16 +333,27 @@ Views.ticketDetail = function ticketDetail(id) {
         ${acoes ? `<div class="td-info-acoes">${acoes}</div>` : ''}
         ${abaixo ? `<div class="td-info-abaixo">${abaixo}</div>` : ''}
       </div>`;
-    const quemPediuHtml = `<div class="td-info-pessoa"><span class="td-avatar" aria-hidden="true">${esc(iniciais)}</span><div>
-        <b>${quemPediu ? esc(quemPediu) : '<span class="text-muted fw-normal">nome não informado</span>'}</b>
+    // (17/12/2026) quem pediu: um cartão próprio, no alto da coluna da direita (acima do Técnico), com o WhatsApp
+    const solicDetalhes = `
         ${contaCompartilhada ? `<small><i class="bi bi-people"></i> pela conta ${t.requester_conta_setor ? 'do setor' : 'do local'} ${esc(t.requester_conta_nome || t.requester_name || '')}</small>` : ''}
         ${t.origem ? `<small><i class="bi bi-plug"></i> pelo ${esc(t.requester_conta_nome || 'SGO')}</small>` : ''}
         ${abertoPorOutro ? `<small><i class="bi bi-person"></i> aberto por ${esc(t.requester_conta_nome)}</small>` : ''}
         ${t.contato_cargo ? `<small><i class="bi bi-briefcase"></i> ${esc(t.contato_cargo)}</small>` : ''}
         ${zapNum ? `<small><i class="bi bi-whatsapp"></i> ${esc(fmtWhatsapp(zapNum))}</small>` : ''}
         ${t.requester_email && !contaCompartilhada && !abertoPorOutro ? `<small><i class="bi bi-envelope"></i> ${esc(t.requester_email)}</small>` : ''}
-        ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}
-      </div></div>`;
+        ${t.requester_rating_summary && t.requester_rating_summary.count ? `<small title="Média das notas dadas pela equipe">${starsHtml(t.requester_rating_summary.avg)} ${String(t.requester_rating_summary.avg).replace('.', ',')} em ${t.requester_rating_summary.count} chamado(s)</small>` : ''}`;
+    const solicCard = `
+      <div class="card panel-card mb-3 td-tec td-solic">
+        <div class="td-tec-corpo">
+          <span class="td-tec-foto td-solic-foto" aria-hidden="true">${esc(iniciais)}</span>
+          <div class="td-tec-tx td-solic-tx">
+            <small class="td-tec-rot">Solicitante</small>
+            <b class="td-tec-nome">${quemPediu ? esc(quemPediu) : '<span class="text-muted fw-normal">nome não informado</span>'}</b>
+            ${solicDetalhes}
+          </div>
+        </div>
+        ${zapBtn ? `<div class="td-tec-acoes td-solic-acoes">${zapBtn}</div>` : ''}
+      </div>`;
     const diaHora = (d) => `${new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })} · ${new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}`;
     // (14/12/2026) Técnico em destaque, no alto da coluna da direita: a foto (as iniciais), o nome ou "Ninguém assumiu
     //   ainda" bem claro, e Assumir / Escolher logo embaixo (sem rolar a tela)
@@ -375,8 +386,7 @@ Views.ticketDetail = function ticketDetail(id) {
           ${t.due_at ? infoLinha('Prazo SLA', esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
           ${infoLinha('Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>', { icone: 'bi-calendar-event' })}
           ${infoLinha('Tempo decorrido', esc(fmtDuration(t.created_at, t.closed_at || t.resolved_at)), { icone: 'bi-clock' })}
-          <div class="td-info-grupo"><i class="bi bi-person-lines-fill"></i> Quem pediu e onde</div>
-          ${infoLinha('Solicitante', quemPediuHtml, { abaixo: zapBtn })}
+          <div class="td-info-grupo"><i class="bi bi-geo-alt"></i> Onde</div>
           ${infoLinha('Empresa', empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold">Não atribuída</span>' : esc(t.entity_name || '—'), {
             icone: 'bi-building',
             acoes: podeAtribuirEmpresa ? `<button class="btn btn-sm btn-outline-secondary td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-entity" title="${empresaWaPadrao ? 'Atribuir este chamado a uma empresa (obrigatório antes de resolver)' : 'Trocar a empresa do chamado'}" aria-label="Trocar a empresa"><i class="bi bi-arrow-left-right"></i></button>` : '',
@@ -682,6 +692,7 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="col-lg-4">
           ${reabrirBtn && !/act-resolve|act-encerrar-usuario/.test(principal) ? `<button type="button" class="btn btn-primary w-100 td-fechar-lado" data-clica="act-reopen"><i class="bi bi-arrow-counterclockwise"></i> ${reabrirRot}</button>` : ''}
           <!-- (16/12/2026) um "Fechar chamado" só: o do alto da tela (o daqui, igual, saiu) -->
+          ${solicCard}
           ${tecCard}
           ${infoCard}
           ${slaCard}

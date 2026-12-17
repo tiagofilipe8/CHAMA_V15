@@ -6543,3 +6543,11 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .td-main > .td-painel { padding: 20px 24px; }
 /* no celular, os cartões ficam com um pouco menos de margem por dentro (a tela é estreita) */
 @media (max-width: 575.98px) { :where(#view) .card-body { padding: 14px 14px; } :where(#view) .card-header { padding: 10px 14px; } .td-main > .td-painel { padding: 16px 14px; } }
+
+/* (17/12/2026) Solicitante: cartão próprio no alto da coluna da direita, no mesmo desenho do Técnico */
+.td-solic-foto { background: rgba(13, 148, 136, .14); color: #0f766e; border: 2px solid rgba(13, 148, 136, .45); }
+[data-bs-theme="dark"] .td-solic-foto { background: rgba(45, 212, 191, .12); color: #5eead4; border-color: rgba(45, 212, 191, .45); }
+.td-solic-tx > small:not(.td-tec-rot) { color: var(--muted); font-size: var(--fs-12); display: block; margin-top: 1px; }
+.td-solic-tx > small i { margin-right: 4px; }
+.td-solic-acoes .btn-zap { color: #16a34a; border-color: rgba(22, 163, 74, .55); }
+.td-solic-acoes .btn-zap:hover { background: #16a34a; border-color: #16a34a; color: #fff; }
