@@ -12,6 +12,16 @@ Views.uxPainel = async function uxPainel(el) {
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const tempo = (s) => { s = Number(s || 0); if (!s) return '—'; if (s < 60) return `${s} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min ${s % 60 ? `${s % 60} s` : ''}`.trim() : `${Math.floor(m / 60)} h ${m % 60} min`; };
   const bytes = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+  // botão ou lugar sem nome (só o seletor, ex. span.pd-falta): uma descrição em português e o seletor pequeno ao lado
+  const TAGS = new Set(['a', 'b', 'i', 'p', 'em', 'li', 'td', 'th', 'tr', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'img', 'svg', 'use', 'path', 'span', 'small', 'strong', 'label', 'canvas', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'table', 'tbody', 'picture', 'figure', 'code', 'pre']);
+  const ehSeletor = (s) => { const t = String(s || ''); return /^[a-z][a-z0-9]*(\.[\w-]+)*$/.test(t) && (t.includes('.') || TAGS.has(t)); };
+  const nomeAlvo = (alvo, n, mortos) => {
+    if (!ehSeletor(alvo)) return esc(alvo);
+    const s = String(alvo).toLowerCase();
+    const tipo = /tag|badge|etiq/.test(s) ? 'Etiqueta' : /tit|nome|^h[1-6]\b/.test(s) ? 'Título' : /item|card|linha|^tr\b|^td\b|^li\b/.test(s) ? 'Linha ou cartão'
+      : /^(img|svg|i)\b|ico|icon/.test(s) ? 'Ícone ou imagem' : 'Texto';
+    return `${tipo}${mortos && mortos >= n ? ' sem ação' : ''} <code class="ux-alvo-cod">${esc(alvo)}</code>`;
+  };
   const seg = (nome, opcoes, atual) => `<div class="seg" role="group" aria-label="${nome}">${opcoes.map(([v, t]) => `<button type="button" data-${nome}="${v}" class="${String(atual) === String(v) ? 'active' : ''}" aria-pressed="${String(atual) === String(v)}">${t}</button>`).join('')}</div>`;
 
   // as telas na ordem do menu da esquerda (com as subcategorias) e as telas de detalhe dentro da categoria delas
@@ -100,7 +110,7 @@ Views.uxPainel = async function uxPainel(el) {
             : '<div class="text-muted small">Nenhum aviso de erro no período.</div>'}</section>
         <section class="card ux-card"><h2 class="ux-card-tit"><i class="bi bi-hand-index" aria-hidden="true"></i> Mais clicados</h2>
           ${r.alvos.length ? `<div class="table-responsive"><table class="table table-sm mb-0 ux-tabela"><thead><tr><th>Botão ou lugar</th><th>Tela</th><th class="text-end">Cliques</th><th class="text-end">Sem efeito</th></tr></thead>
-            <tbody>${r.alvos.map((x) => `<tr><td>${esc(x.alvo)}</td><td class="text-nowrap">${esc(nomeTela(x.rota))}</td><td class="text-end">${num(x.n)}</td><td class="text-end">${x.mortos ? `${pct(x.mortos, x.n)}%` : '—'}</td></tr>`).join('')}</tbody></table></div>`
+            <tbody>${r.alvos.map((x) => `<tr><td>${nomeAlvo(x.alvo, x.n, x.mortos)}</td><td class="text-nowrap">${esc(nomeTela(x.rota))}</td><td class="text-end">${num(x.n)}</td><td class="text-end">${x.mortos ? `${pct(x.mortos, x.n)}%` : '—'}</td></tr>`).join('')}</tbody></table></div>`
             : '<div class="text-muted small">Sem cliques no período.</div>'}</section>
       </div>
       <div class="ux-duas">
@@ -153,13 +163,7 @@ Views.uxPainel = async function uxPainel(el) {
         <select class="form-select form-select-sm ux-mapa-larg" aria-label="Largura da janela e zoom">${m.larguras.length ? m.larguras.map((l) => `<option value="${l.vw}" ${l.vw === W ? 'selected' : ''}>${larg(l)}</option>`).join('') : `<option value="">${W} px · sem cliques ainda</option>`}</select>
         <span class="form-check form-switch mb-0 ms-auto"><input class="form-check-input" type="checkbox" role="switch" id="ux-mortos" ${st.soMortos ? 'checked' : ''}><label class="form-check-label small" for="ux-mortos">Só os cliques sem efeito</label></span>
       </div>
-      <div class="ux-mapa-grade">
-        <div class="ux-mapa-onde">
-          <div class="${cel ? 'ux-cel' : 'ux-note'}"><div class="${cel ? 'ux-cel-tela' : 'ux-note-tela'}" tabindex="0" aria-label="Tela ${esc(nomeTela(st.rota))} com o mapa de calor (role para ver a página toda)">
-            <div class="ux-mapa-caixa"><div class="ux-mapa-palco"><iframe class="ux-mapa-quadro" title="Tela ${esc(nomeTela(st.rota))}" tabindex="-1" loading="lazy"></iframe><canvas class="ux-mapa-calor"></canvas><div class="ux-mapa-dica d-none"></div></div></div>
-          </div>${cel ? '' : '<div class="ux-note-base" aria-hidden="true"></div>'}</div>
-        </div>
-        <aside class="ux-mapa-lado">
+      <div class="ux-mapa-topo">
           <div class="ux-mapa-nums">
             <div><b>${num(m.visitas.n)}</b><span>${pl(m.visitas.n, 'visita', 'visitas')}</span></div>
             <div><b>${tempo(m.visitas.tempo_medio_s)}</b><span>tempo médio</span></div>
@@ -167,9 +171,17 @@ Views.uxPainel = async function uxPainel(el) {
             <div class="${m.mortos && pct(m.mortos, m.cliques) >= 12 ? 'alerta' : ''}"><b>${pct(m.mortos, m.cliques)}%</b><span>sem efeito</span></div>
           </div>
           <div class="ux-legenda" aria-hidden="true"><span>poucos cliques</span><i></i><span>muitos</span></div>
+      </div>
+      <div class="ux-mapa-onde">
+          <div class="${cel ? 'ux-cel' : 'ux-note'}"><div class="${cel ? 'ux-cel-tela' : 'ux-note-tela'}" tabindex="0" aria-label="Tela ${esc(nomeTela(st.rota))} com o mapa de calor (role para ver a página toda)">
+            <div class="ux-mapa-caixa"><div class="ux-mapa-palco"><iframe class="ux-mapa-quadro" title="Tela ${esc(nomeTela(st.rota))}" tabindex="-1" loading="lazy"></iframe><canvas class="ux-mapa-calor"></canvas><div class="ux-mapa-dica d-none"></div></div></div>
+          </div>${cel ? '' : '<div class="ux-note-base" aria-hidden="true"></div>'}</div>
+      </div>
+      <div class="ux-mapa-baixo">
           <p class="ux-mapa-info">A tela ao fundo é como você a vê agora, com os dados de agora, na largura ${W} px${m.zoom && Math.abs(m.zoom - 1) > 0.04 ? ` (quem estava com zoom de ${Math.round(m.zoom * 100)}%)` : ''}; os pontos são ${st.dias === 'tudo' ? 'de todo o período' : `dos últimos ${st.dias} dias`}.${m.em_janelas ? ` ${num(m.em_janelas)} cliques em janelas (pop-ups) ficam fora do mapa.` : ''}</p>
-          ${m.alvos.length ? `<h3 class="ux-mapa-sub">Nesta tela, os mais clicados</h3><ol class="ux-mapa-alvos">${m.alvos.map((a) => `<li><span>${esc(a.alvo)}</span><b>${num(a.n)}</b>${a.mortos ? `<small>${pct(a.mortos, a.n)}% sem efeito</small>` : ''}</li>`).join('')}</ol>` : '<p class="text-muted small mb-0">Ainda sem cliques nesta tela com essa largura.</p>'}
-        </aside>
+        <div>
+          ${m.alvos.length ? `<h3 class="ux-mapa-sub">Nesta tela, os mais clicados</h3><ol class="ux-mapa-alvos">${m.alvos.map((a) => `<li><span>${nomeAlvo(a.alvo, a.n, a.mortos)}</span><b>${num(a.n)}</b>${a.mortos ? `<small>${pct(a.mortos, a.n)}% sem efeito</small>` : ''}</li>`).join('')}</ol>` : '<p class="text-muted small mb-0">Ainda sem cliques nesta tela com essa largura.</p>'}
+        </div>
       </div>`;
     card.querySelector('.ux-mapa-tela').value = st.rota;
     card.querySelector('.ux-mapa-tela').addEventListener('change', (ev) => { st.rota = ev.target.value; st.vw = null; mapa(); });

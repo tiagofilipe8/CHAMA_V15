@@ -41,11 +41,12 @@ const EtapasPedido = {
     return Math.max(0, passos.findIndex(([k]) => k === chave));
   },
   quando(m, k, criado) { return k === 'solicitado' ? criado : (m.etapas || {})[k] || null; },
-  // (16/12/2026) a van de entrega da ORCIM só quando a entrega está acontecendo (A caminho do local): as rodas em cima da
-  //   barra verde, chegando na bolinha da etapa. Enfeite (o leitor de tela pula); quem prefere menos animação vê ela parada
+  // (17/12/2026) a van de entrega da ORCIM em todas as etapas: as rodas em cima da barra, a frente parando um pouco antes da
+  //   bolinha da etapa atual (na primeira, encostada no começo da barra). Enfeite (o leitor de tela pula); quem prefere menos
+  //   animação vê ela parada
   carro(passos, atual) {
-    if (!passos[atual] || passos[atual][0] !== 'rota' || atual < 1) return '';
-    return `<li class="pd-carro" aria-hidden="true" style="--c:${atual}"><picture>
+    if (!passos[atual]) return '';
+    return `<li class="pd-carro${atual === 0 ? ' inicio' : ''}" aria-hidden="true" style="--c:${atual}"><picture>
       <source srcset="/img/van-entrega-parado.png" media="(prefers-reduced-motion: reduce)"><img src="/img/van-entrega.gif" alt="" width="76" height="44" decoding="async"></picture></li>`;
   },
 };
@@ -216,7 +217,7 @@ const PedidoUI = (() => {
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
       ${st !== 'cancelado' ? (() => {
         const ps = EtapasPedido.passos(m); const at = EtapasPedido.atual(m, ps);
-        const van = st === 'entregue' ? '' : EtapasPedido.carro(ps, at);
+        const van = EtapasPedido.carro(ps, at);
         return `<ol class="pd-tempo${van ? ' tem-carro' : ''}" aria-label="Etapas do item" style="--n:${ps.length};--p:${ps.length > 1 ? (at / (ps.length - 1)) * 100 : 0}%">${van}${ps.map(([k, nome], i) => {
           const q = EtapasPedido.quando(m, k, t.created_at);
           return `<li class="${i < at || st === 'entregue' ? 'feito' : i === at ? 'agora' : ''}" title="${esc(nome)}${q ? ` · ${esc(fmt.dateTime(q))}` : ''}"><span class="pd-tempo-bola"></span><small>${esc(nome)}</small></li>`;

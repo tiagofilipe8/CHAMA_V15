@@ -131,20 +131,19 @@ Views.newTicket = async function newTicket(el) {
         <div class="card panel-card nt-card">
           <div class="card-body">
             <form id="new-ticket-form" onsubmit="return false">
-              ${step(1, 'Onde é o chamado?', 'O local e o seu contato já vêm preenchidos. Para mudar, use <b>Alterar</b>.',
+              ${step(1, 'Onde é o chamado?', 'O local e o seu contato já vêm preenchidos. Confira e mude o que precisar.',
                 `<div class="nt-local">
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 d-none" id="nt-where-linha">
                   <i class="bi bi-geo-alt-fill text-primary"></i>
                   <div class="flex-grow-1 small">
                     <div class="text-muted">Local do chamado</div>
                     <b id="nt-where">Carregando...</b>
-                    <div class="nt-quem" id="nt-quem" aria-live="polite"></div>
+                    <div class="nt-quem d-none" id="nt-quem"></div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-outline-secondary" id="nt-where-edit" aria-expanded="false" aria-controls="nt-contato"><i class="bi bi-pencil"></i> Alterar</button>
                 </div>
                 <div class="nt-local-nota d-none" id="nt-local-nota" role="note"><i class="bi bi-lock-fill"></i> Pedido de itens: a entrega é sempre no seu local.</div>
                 <div class="nt-local-nota d-none" id="nt-locais-nota" role="note"><i class="bi bi-geo-alt-fill"></i> Pedido de itens: a entrega é num dos locais que você atende.</div>
-                <div class="row g-2 mt-1" id="nt-where-box" style="display:none">
+                <div class="row g-2" id="nt-where-box">
                   ${chooseEntity ? `
                   <div class="col-md-6"><label class="form-label small mb-0">Empresa</label>
                     <select class="form-select form-select-sm" id="nt-entity"><option value="">Carregando...</option></select></div>` : ''}
@@ -152,7 +151,7 @@ Views.newTicket = async function newTicket(el) {
                     <select class="form-select form-select-sm" id="nt-location"><option value="">Carregando...</option></select></div>
                 </div>
               </div>
-              <div class="row g-2 mt-2 nt-contato d-none" id="nt-contato">
+              <div class="row g-2 mt-2 nt-contato" id="nt-contato">
                 <div class="col-sm-7 col-lg-5">
                   <label class="form-label small mb-1" for="nt-contato-nome"><i class="bi bi-person me-1"></i>Seu nome <span class="text-muted">(opcional)</span></label>
                   <input class="form-control" id="nt-contato-nome" maxlength="120" autocomplete="name" placeholder="Quem está pedindo">
@@ -389,8 +388,8 @@ Views.newTicket = async function newTicket(el) {
     document.getElementById('nt-locais-nota').classList.toggle('d-none', !(on && varios));
     const travar = !!(on && fixo && sel && [...sel.options].some((o) => o.value === fixo));
     if (travar && sel.value !== fixo) { sel.value = fixo; sel.dispatchEvent(new Event('change')); }
-    if (travar) document.getElementById('nt-where-box').style.display = 'none';
-    document.getElementById('nt-where-edit').dataset.localTravado = travar ? '1' : '';
+    document.getElementById('nt-where-box').style.display = travar ? 'none' : '';
+    document.getElementById('nt-where-linha').classList.toggle('d-none', !travar);
     document.getElementById('nt-local-nota').classList.toggle('d-none', !travar);
     return travar;
   }
@@ -1232,15 +1231,8 @@ Views.newTicket = async function newTicket(el) {
   const currentEntity = () => (chooseEntity ? document.getElementById('nt-entity').value : String(user.entity_id || ''));
   const whereBox = document.getElementById('nt-where-box');
   const showWhere = () => { whereBox.style.display = ''; };
-  // (16/12/2026) "Alterar" abre (e fecha) o local e o contato juntos
-  const contatoBox = document.getElementById('nt-contato');
-  const btAlterar = document.getElementById('nt-where-edit');
-  const abrirContato = (abrir) => { contatoBox.classList.toggle('d-none', !abrir); btAlterar.setAttribute('aria-expanded', String(abrir)); };
-  btAlterar.onclick = () => {
-    const abrir = contatoBox.classList.contains('d-none');
-    whereBox.style.display = abrir && !btAlterar.dataset.localTravado ? '' : 'none';
-    abrirContato(abrir);
-  };
+  // (17/12/2026) o local e o contato ficam sempre abertos (sem o "Alterar")
+  const abrirContato = () => {};
   // a linha do contato: nome (ou setor) e WhatsApp do que está nos campos
   const pintarQuem = () => {
     const nome = document.getElementById('nt-contato-nome').value.trim();

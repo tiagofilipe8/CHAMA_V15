@@ -65,7 +65,8 @@ router.post('/eventos', async (req, res) => {
 // filtros comuns: período, celular/computador e perfil
 function filtro(req) {
   const p = [dias(req.query.dias)];
-  let w = 'criado_em >= now() - make_interval(days => $1::int)';
+  // o próprio Painel de UX não conta (quem olha o painel não é o uso do sistema)
+  let w = "criado_em >= now() - make_interval(days => $1::int) AND rota NOT LIKE '#/sistema/ux%'";
   if (['celular', 'computador'].includes(req.query.dispositivo)) { p.push(req.query.dispositivo); w += ` AND dispositivo = $${p.length}`; }
   if (['ORCIM', 'Gestor', 'Pessoa', 'Local', 'Setor'].includes(req.query.perfil)) { p.push(req.query.perfil); w += ` AND perfil = $${p.length}`; }
   else if (req.query.perfil === 'Empresa') w += " AND perfil IN ('Gestor', 'Pessoa', 'Local', 'Setor')";

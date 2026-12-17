@@ -40,7 +40,7 @@ const UxColeta = (() => {
     }
     return 'tela';
   };
-  const empurrar = (e) => { if (desligada) return; fila.push(e); if (fila.length >= 40) enviar(); };
+  const empurrar = (e) => { if (desligada || String((e && e.rota) || '').startsWith('#/sistema/ux')) return; fila.push(e); if (fila.length >= 40) enviar(); };
 
   // cliques (o de irritação: 3 cliques em menos de 0,7 s no mesmo lugar)
   let ultimos = [];

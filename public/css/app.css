@@ -6363,6 +6363,9 @@ button.jg-stat:hover { filter: brightness(1.06); }
 /* a frente da van para um pouco antes da bolinha da etapa (o raio da bolinha + 4 px), seja qual for a largura da tela */
 .pd-tempo li.pd-carro { transform: translateX(calc(-100% - 10px)); }
 .mp-tempo li.pd-carro { transform: translateX(calc(-100% - 19px)); }
+/* (17/12/2026) em todas as etapas: na primeira não sobra lugar antes da bolinha, então a van encosta no começo da barra */
+.pd-tempo li.pd-carro { left: max(86px, calc((var(--c) + .5) * 100% / var(--n, 6))); }
+.mp-tempo li.pd-carro { left: max(95px, calc((var(--c) + .5) * 100% / var(--n, 6))); }
 /* as rodas (embaixo da imagem) em cima da linha verde da barra */
 .pd-tempo li.pd-carro { top: -36px; }
 .mp-tempo li.pd-carro { top: -27px; }
@@ -6438,3 +6441,21 @@ h2.ux-card-tit { font-size: var(--fs-16); margin: 0 0 12px; }
 @media (max-width: 575.98px) { .ux-calor-caixa { top: auto; bottom: 84px; left: 8px; right: 8px; width: auto; } }
 /* (16/12/2026) Painel de UX: o tipo de conta da empresa ao lado do filtro Equipe ORCIM / Empresa */
 .ux-filtros .ux-tipo { width: auto; min-width: 170px; }
+
+/* (17/12/2026) Painel de UX: os números em cima, a tela do mapa com a largura do cartão inteiro, as explicações e os mais clicados embaixo */
+.ux-mapa-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 16px; }
+.ux-mapa-topo .ux-mapa-nums { flex: 1 1 560px; grid-template-columns: repeat(4, minmax(110px, 1fr)); margin: 0; }
+.ux-mapa-topo .ux-legenda { flex: 0 1 280px; margin: 0; }
+.ux-mapa-onde .ux-note { width: 94%; max-width: 1240px; }
+.ux-mapa-onde .ux-note-base { margin: 12px -3% -32px; }
+.ux-mapa-baixo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 32px; margin-top: 8px; }
+@media (max-width: 900px) { .ux-mapa-baixo { grid-template-columns: 1fr; } .ux-mapa-topo .ux-mapa-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ux-mapa-baixo .ux-mapa-info { font-size: var(--fs-12); color: var(--muted); margin: 0; }
+.ux-mapa-baixo .ux-mapa-alvos { display: block; margin: 0; padding-left: 20px; }
+.ux-mapa-baixo .ux-mapa-alvos li { font-size: var(--fs-14); padding: 3px 0; }
+.ux-mapa-baixo .ux-mapa-alvos li b { margin-left: 6px; }
+.ux-mapa-baixo .ux-mapa-alvos li small { display: block; color: var(--bs-warning-text-emphasis); font-size: var(--fs-12); }
+code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: transparent; padding: 0; margin-left: 4px; }
+/* (17/12/2026) na primeira etapa (Pedido) não há lugar antes da bolinha: a van fica logo depois dela, saindo */
+.pd-tempo li.pd-carro.inicio { left: calc(50% / var(--n, 6)); transform: translateX(10px); }
+.mp-tempo li.pd-carro.inicio { left: calc(50% / var(--n, 6)); transform: translateX(19px); }
