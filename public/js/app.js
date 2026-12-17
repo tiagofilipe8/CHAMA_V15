@@ -1191,6 +1191,15 @@ async function boot() {
   document.getElementById('side-nav').addEventListener('click', (ev) => {
     if (ev.target.closest('a')) closeSidebar();
   });
+  // (17/12/2026) Chamados pelo menu (ou pela barra de baixo): abre sem filtro; se já estava na tela, recarrega limpa
+  const chamadosLimpo = (ev) => {
+    const a = ev.target.closest('a[href="#/tickets"]');
+    if (!a) return;
+    try { sessionStorage.setItem('tk_menu_limpo', '1'); } catch { /* sem sessionStorage */ }
+    if (location.hash === '#/tickets') { ev.preventDefault(); router(); }
+  };
+  document.getElementById('side-nav').addEventListener('click', chamadosLimpo);
+  document.getElementById('tabbar')?.addEventListener('click', chamadosLimpo);
   document.querySelector('.app-main').addEventListener('click', () => {
     if (document.body.classList.contains('sidebar-open')) closeSidebar();
   });

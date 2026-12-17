@@ -73,6 +73,13 @@ Views.tickets = async function tickets(el, opts = {}) {
     locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false, listaAba: 'abertos',
   }, loadBoardPrefs(prefKey));
   if (!Array.isArray(prefs.entities)) prefs.entities = [];
+  // (17/12/2026) clicou em Chamados no menu (ou na barra de baixo, no celular): abre sem filtro nenhum. Continuam a vista
+  //   (Quadro, Lista, Calendário), o agrupamento e a ordem; voltar de um chamado pelo navegador mantém o filtro que estava
+  if (prefKey === 'main' && sessionStorage.getItem('tk_menu_limpo') === '1') {
+    sessionStorage.removeItem('tk_menu_limpo');
+    Object.assign(prefs, { q: '', qTag: '', locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false, listaAba: 'abertos' });
+    saveBoardPrefs(prefKey, prefs);
+  }
   // link com busca pronta (ex.: #/tickets?busca=SGO Postos, vindo da tela da integração)
   const paramsLink = new URLSearchParams(location.hash.split('?')[1] || '');
   const buscaLink = paramsLink.get('busca');
