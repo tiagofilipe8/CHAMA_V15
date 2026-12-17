@@ -65,7 +65,8 @@ async function autenticar(req, res, next) {
   const chave = req.get('x-sge-chave');
   if (!chave || !String(chave).trim()) return erro(res, 401, 'Falta o cabeçalho x-sge-chave.');
   const linha = (await query('SELECT origem, user_id FROM integracao_chaves WHERE chave_hash = $1', [sha256(String(chave).trim())])).rows[0];
-  if (!linha) return erro(res, 401, 'Chave inválida.');
+  // só as chaves dos SGOs abrem estas rotas (a chave do sistema de T.I. só lê inventário e compras)
+  if (!linha || !ORIGENS[linha.origem]) return erro(res, 401, 'Chave inválida.');
   req.integ = { origem: linha.origem, nome: ORIGENS[linha.origem] || linha.origem, userId: linha.user_id };
   query('UPDATE integracao_chaves SET ultimo_uso = now() WHERE origem = $1', [linha.origem]).catch(() => {});
   return next();

@@ -9,6 +9,7 @@ Views.integracao = async function integracao(el) {
   if (!(await guardRole('admin'))) return;
   el.innerHTML = spinner();
   const base = `${location.origin}/api/publico/sgo`;
+  const baseTi = `${location.origin}/api/publico/ti`; // sistema de T.I. do Grupo Beija-flor: inventário e compras
   const PRIO_SGO = [
     ['critica', 'Crítica', 'parou a operação'],
     ['alta', 'Alta', 'atrapalha bastante'],
@@ -129,6 +130,43 @@ Views.integracao = async function integracao(el) {
       </div>`;
   }
 
+  // sistema de T.I. do Grupo Beija-flor: só lê o inventário e as compras (a chave dele não abre as rotas do SGO)
+  function cartaoTi(o) {
+    const est = o.ativa && o.ultimo_uso ? '<span class="tg tg-green"><i class="bi bi-check-circle-fill"></i> Ligada e lendo</span>'
+      : o.ativa ? '<span class="tg tg-amber"><i class="bi bi-hourglass-split"></i> Ligada, esperando a 1ª leitura</span>'
+        : o.gerada_em ? '<span class="tg tg-red"><i class="bi bi-plug"></i> Desligada</span>'
+          : '<span class="tg tg-gray"><i class="bi bi-dash-circle"></i> Ainda sem chave</span>';
+    return `
+      <div class="card panel-card mb-3 integ-origem" data-origem="ti">
+        <div class="card-header d-flex align-items-center gap-2">
+          <i class="bi bi-pc-display"></i> <b>${esc(o.nome)}</b> <span class="small text-muted">inventário e compras, só leitura</span>
+          <span class="ms-auto">${est}</span>
+        </div>
+        <div class="card-body">
+          <p class="small text-muted mb-2">O sistema de T.I. do Grupo Beija-flor busca a cada 15 minutos os itens do inventário da empresa e os itens de pedido
+            (etapas, cotações, preço) que mudaram, e marca a origem deles como <b>Orcim</b>. Esta chave só lê: não abre chamado nem usa as rotas do SGO.
+            Os itens do Estoque da ORCIM, senhas, acessos, IP, MAC e telefones não saem.</p>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="small text-muted">Endereço</span>
+            <code class="integ-url">${esc(baseTi)}</code>
+            <button class="btn btn-sm btn-outline-secondary" id="ig-copiar-url-ti" title="Copiar o endereço"><i class="bi bi-clipboard"></i> Copiar</button>
+          </div>
+          <table class="table table-sm mb-3 info-table">
+            <tbody>
+              <tr><th>Chave</th><td>${o.gerada_em ? `${o.ativa ? 'criada' : 'desligada; a última foi criada'} em ${fmt.dateTime(o.gerada_em)}${o.gerada_por_nome ? ` por ${esc(o.gerada_por_nome)}` : ''}` : '<span class="text-muted">nenhuma ainda</span>'}</td></tr>
+              <tr><th>Última leitura</th><td>${o.ultimo_uso ? `${fmt.timeAgo(o.ultimo_uso)} <small class="text-muted">(${fmt.dateTime(o.ultimo_uso)})</small>` : '<span class="text-muted">nunca</span>'}</td></tr>
+              <tr><th>O que lê</th><td><code>GET /inventario?desde=</code> · <code>GET /compras?desde=</code> · <code>GET /catalogo</code> · <code>GET /locais</code></td></tr>
+            </tbody>
+          </table>
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-primary btn-sm" data-acao="gerar"><i class="bi bi-key"></i> ${o.ativa ? 'Trocar a chave' : 'Gerar chave'}</button>
+            <button class="btn btn-outline-secondary btn-sm" data-acao="colar"><i class="bi bi-clipboard-plus"></i> Colar uma chave</button>
+            ${o.ativa ? '<button class="btn btn-outline-danger btn-sm ms-auto" data-acao="desligar"><i class="bi bi-plug"></i> Desligar</button>' : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+
   function desenhar() {
     const { origens, config, urgencias } = dados;
     const opUrg = (atual) => urgencias.map((u) => `<option value="${u.priority}" ${Number(atual) === Number(u.priority) ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
@@ -156,6 +194,7 @@ Views.integracao = async function integracao(el) {
 
         <div class="row g-3 mb-3">${origens.map(cartao).join('')}</div>
         ${perdidosCard()}
+        ${dados.ti ? cartaoTi(dados.ti) : ''}
 
         <div class="row g-3">
           <div class="col-lg-6">
@@ -212,8 +251,9 @@ Views.integracao = async function integracao(el) {
 
     el.querySelector('#ig-copiar-url').onclick = () => copiar(base);
     el.querySelector('#ig-copiar-ex').onclick = () => copiar(exemplo);
+    el.querySelector('#ig-copiar-url-ti')?.addEventListener('click', () => copiar(baseTi));
     el.querySelectorAll('.integ-origem').forEach((card) => {
-      const o = origens.find((x) => x.origem === card.dataset.origem);
+      const o = card.dataset.origem === 'ti' ? dados.ti : origens.find((x) => x.origem === card.dataset.origem);
       card.querySelectorAll('[data-acao]').forEach((b) => { b.onclick = () => acoes[b.dataset.acao](o, b); });
     });
     el.querySelector('#ig-salvar').onclick = async (ev) => {
@@ -253,7 +293,9 @@ Views.integracao = async function integracao(el) {
       <div class="integ-chave mb-2"><code id="ig-chave">${esc(chave)}</code></div>
       <button class="btn btn-outline-secondary btn-sm mb-3" id="ig-copiar-chave"><i class="bi bi-clipboard"></i> Copiar a chave</button>
       <ul class="small text-muted mb-0 ps-3">
-        <li>Cole no SGO, no lugar da chave da integração com a TI, junto com o endereço <code>${esc(base)}</code>.</li>
+        ${o.origem === 'ti'
+          ? `<li>Cole no Painel Beija-Flor, em Configurações, no cartão Integração com a Orcim, junto com o endereço <code>${esc(location.origin)}</code>.</li>`
+          : `<li>Cole no SGO, no lugar da chave da integração com a TI, junto com o endereço <code>${esc(base)}</code>.</li>`}
         <li>Mande o endereço e a chave em mensagens separadas. Não cole a chave em grupo nem em e-mail aberto.</li>
         <li>Vazou? Gere outra aqui: a anterior para de funcionar na hora.</li>
       </ul>`, '<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Já guardei</button>');
@@ -265,7 +307,9 @@ Views.integracao = async function integracao(el) {
       if (o.ativa) {
         const ok = await confirmDialog({
           title: `Trocar a chave do ${o.nome}?`,
-          body: '<p class="mb-0">A chave atual <b>para de funcionar agora</b>. O SGO fica sem mandar pedidos até alguém colar a chave nova lá.</p>',
+          body: o.origem === 'ti'
+            ? '<p class="mb-0">A chave atual <b>para de funcionar agora</b>. O sistema de T.I. para de ler o inventário até alguém colar a chave nova lá.</p>'
+            : '<p class="mb-0">A chave atual <b>para de funcionar agora</b>. O SGO fica sem mandar pedidos até alguém colar a chave nova lá.</p>',
           confirmText: 'Trocar a chave', danger: true,
         });
         if (!ok) return;
@@ -279,9 +323,9 @@ Views.integracao = async function integracao(el) {
     },
     colar(o) {
       const { m, fechar } = abrirModal(`Colar a chave do ${o.nome}`, `
-        <p class="small mb-2">Use quando a chave foi criada do lado do SGO e você só precisa cadastrá-la aqui.</p>
+        <p class="small mb-2">Use quando a chave foi criada do lado do ${o.origem === 'ti' ? 'sistema de T.I.' : 'SGO'} e você só precisa cadastrá-la aqui.</p>
         <input class="form-control font-monospace" id="ig-colada" autocomplete="off" spellcheck="false" placeholder="cole a chave aqui">
-        <div class="form-text">De 24 a 200 caracteres, sem espaços. Uma chave diferente para cada SGO.${o.ativa ? ' <b>A chave atual deixa de valer.</b>' : ''}</div>
+        <div class="form-text">De 24 a 200 caracteres, sem espaços. Uma chave diferente para cada sistema.${o.ativa ? ' <b>A chave atual deixa de valer.</b>' : ''}</div>
         <div class="text-danger small mt-1" id="ig-colada-erro"></div>`,
         '<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button type="button" class="btn btn-primary" id="ig-colada-ok">Guardar a chave</button>');
       const inp = m.querySelector('#ig-colada');
@@ -331,7 +375,9 @@ Views.integracao = async function integracao(el) {
     async desligar(o) {
       const ok = await confirmDialog({
         title: `Desligar o ${o.nome}?`,
-        body: '<p class="mb-0">A chave para de funcionar e o SGO não consegue mais mandar nem consultar pedidos. Os chamados que já chegaram continuam aqui. Para religar, gere ou cole uma chave.</p>',
+        body: o.origem === 'ti'
+          ? '<p class="mb-0">A chave para de funcionar e o sistema de T.I. não consegue mais ler o inventário nem as compras. O que ele já leu continua lá. Para religar, gere ou cole uma chave.</p>'
+          : '<p class="mb-0">A chave para de funcionar e o SGO não consegue mais mandar nem consultar pedidos. Os chamados que já chegaram continuam aqui. Para religar, gere ou cole uma chave.</p>',
         confirmText: 'Desligar', danger: true,
       });
       if (!ok) return;

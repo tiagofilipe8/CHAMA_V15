@@ -2018,3 +2018,27 @@ BEGIN
 END $fp$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS trg_limpa_fechamento_pedido ON tickets;
 CREATE TRIGGER trg_limpa_fechamento_pedido BEFORE UPDATE OF status ON tickets FOR EACH ROW EXECUTE FUNCTION chama_limpa_fechamento_pedido();
+
+-- =====================================================================
+-- Integração com o sistema de T.I. do Grupo Beija-flor (17/12/2026): inventário e compras, só leitura
+--   Rotas /api/publico/ti (server/routes/publicoTi.js) com a chave da origem "ti" (Cadastros > Integração SGO).
+--   O outro sistema busca só o que mudou desde a última leitura: assets.updated_at e ticket_materials.updated_at
+--   passam a ser marcados pelo banco a cada mudança (antes vários UPDATE de assets não mexiam no updated_at).
+-- =====================================================================
+DO $ti$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'integracao_chaves_origem_check'
+             AND pg_get_constraintdef(oid) NOT LIKE '%''ti''%') THEN
+    ALTER TABLE integracao_chaves DROP CONSTRAINT integracao_chaves_origem_check;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'integracao_chaves_origem_check') THEN
+    ALTER TABLE integracao_chaves ADD CONSTRAINT integracao_chaves_origem_check CHECK (origem IN ('sgo_postos','sgo_restaurantes','ti'));
+  END IF;
+END $ti$;
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+DROP TRIGGER IF EXISTS trg_ticket_materials_touch ON ticket_materials;
+CREATE TRIGGER trg_ticket_materials_touch BEFORE UPDATE ON ticket_materials FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+DROP TRIGGER IF EXISTS trg_assets_touch ON assets;
+CREATE TRIGGER trg_assets_touch BEFORE UPDATE ON assets FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+CREATE INDEX IF NOT EXISTS idx_assets_updated ON assets(updated_at, id);
+CREATE INDEX IF NOT EXISTS idx_ticket_materials_updated ON ticket_materials(updated_at, id);

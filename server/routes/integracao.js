@@ -5,6 +5,8 @@
 //                                          trocar derruba a anterior na hora; só o hash SHA-256 fica no banco
 //   DELETE /api/integracao/:origem/chave   desliga a origem (a chave para de funcionar)
 //   PUT    /api/integracao/config          { notaMinima, prioridades: { critica, alta, normal, baixa } }
+//   Origem "ti" (sistema de T.I. do Grupo Beija-flor): só a chave (gerar, colar, desligar). Ela só lê inventário e compras
+//   em /api/publico/ti e não tem usuário da integração (não abre chamado).
 // ---------------------------------------------------------------------
 const express = require('express');
 const crypto = require('crypto');
@@ -13,6 +15,9 @@ const { query } = require('../db');
 const { requireAuth, isMaster } = require('../middleware/auth');
 const settings = require('../services/settingsStore');
 const { ORIGENS, sha256, lerConfig, locaisSemUsuario } = require('./publicoSgo');
+
+const NOME_TI = 'Sistema de T.I. do Grupo Beija-flor';
+const COM_CHAVE = { ...ORIGENS, ti: NOME_TI }; // origens que têm chave nesta tela
 
 const router = express.Router();
 const seguro = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -57,12 +62,14 @@ router.get('/', seguro(async (req, res) => {
                                   WHERE origem IS NOT NULL AND location_id IS NULL AND status NOT IN (6, 7) ORDER BY id DESC LIMIT 50`)).rows;
   // usuário do local: o pedido do SGO fica no nome dele (sem ele, no usuário da integração)
   const usuarios = await locaisSemUsuario();
-  res.json({ origens, config: await lerConfig(), urgencias, locais, usuarios, perdidos });
+  const lt = linhas.find((x) => x.origem === 'ti') || {};
+  const ti = { origem: 'ti', nome: NOME_TI, ativa: !!lt.ativa, gerada_em: lt.gerada_em || null, gerada_por_nome: lt.gerada_por_nome || null, ultimo_uso: lt.ultimo_uso || null };
+  res.json({ origens, ti, config: await lerConfig(), urgencias, locais, usuarios, perdidos });
 }));
 
 router.post('/:origem/chave', seguro(async (req, res) => {
   const { origem } = req.params;
-  if (!ORIGENS[origem]) return res.status(404).json({ error: 'Origem desconhecida.' });
+  if (!COM_CHAVE[origem]) return res.status(404).json({ error: 'Origem desconhecida.' });
   const colada = req.body && req.body.chave ? String(req.body.chave).trim() : '';
   if (colada && (colada.length < 24 || colada.length > 200 || /\s/.test(colada))) {
     return res.status(422).json({ error: 'A chave precisa ter de 24 a 200 caracteres, sem espaços.' });
@@ -70,9 +77,9 @@ router.post('/:origem/chave', seguro(async (req, res) => {
   const chave = colada || `${origem}_${crypto.randomBytes(24).toString('base64url')}`;
   const hash = sha256(chave);
   if ((await query('SELECT 1 FROM integracao_chaves WHERE chave_hash = $1 AND origem <> $2', [hash, origem])).rows.length) {
-    return res.status(422).json({ error: 'Essa chave já é usada pela outra origem. Use uma chave diferente para cada SGO.' });
+    return res.status(422).json({ error: 'Essa chave já é usada por outra origem. Use uma chave diferente para cada sistema.' });
   }
-  const userId = await garantirUsuario(origem);
+  const userId = origem === 'ti' ? null : await garantirUsuario(origem);
   await query(
     `INSERT INTO integracao_chaves (origem, chave_hash, user_id, gerada_em, gerada_por) VALUES ($1, $2, $3, now(), $4)
      ON CONFLICT (origem) DO UPDATE SET chave_hash = EXCLUDED.chave_hash, user_id = EXCLUDED.user_id, gerada_em = now(),
@@ -109,7 +116,7 @@ router.delete('/:origem/aviso', seguro(async (req, res) => {
 
 router.delete('/:origem/chave', seguro(async (req, res) => {
   const { origem } = req.params;
-  if (!ORIGENS[origem]) return res.status(404).json({ error: 'Origem desconhecida.' });
+  if (!COM_CHAVE[origem]) return res.status(404).json({ error: 'Origem desconhecida.' });
   await query('UPDATE integracao_chaves SET chave_hash = NULL WHERE origem = $1', [origem]);
   res.json({ ok: true });
 }));
