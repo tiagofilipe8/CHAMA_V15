@@ -41,14 +41,8 @@ const EtapasPedido = {
     return Math.max(0, passos.findIndex(([k]) => k === chave));
   },
   quando(m, k, criado) { return k === 'solicitado' ? criado : (m.etapas || {})[k] || null; },
-  // (17/12/2026) a van de entrega da ORCIM em todas as etapas: as rodas em cima da barra, a frente parando um pouco antes da
-  //   bolinha da etapa atual (na primeira, encostada no começo da barra). Enfeite (o leitor de tela pula); quem prefere menos
-  //   animação vê ela parada
-  carro(passos, atual) {
-    if (!passos[atual]) return '';
-    return `<li class="pd-carro${atual === 0 ? ' inicio' : ''}" aria-hidden="true" style="--c:${atual}"><picture>
-      <source srcset="/img/van-entrega-parado.png" media="(prefers-reduced-motion: reduce)"><img src="/img/van-entrega.gif" alt="" width="76" height="44" decoding="async"></picture></li>`;
-  },
+  // (17/12/2026) a van de entrega saiu de todas as telas: a barra de etapas fica só com as bolinhas
+  carro() { return ''; },
 };
 window.EtapasPedido = EtapasPedido;
 
