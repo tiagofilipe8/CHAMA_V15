@@ -262,7 +262,7 @@ function pageDescFromPath() {
     '/admin/categories': 'Tipos de problema, níveis de urgência e causas de encerramento usados nos chamados.',
     '/admin/roles': 'O que cada perfil (Técnico, Gestor, Usuário...) pode ver e fazer no sistema.',
     '/admin/settings': 'Opções gerais: nome do sistema, avisos por e-mail e WhatsApp, backup.',
-    '/admin/integracao': 'Chaves do SGO Operação Postos e do SGO Restaurantes: os gerentes pedem TI por lá e o pedido chega aqui.',
+    '/admin/integracao': 'Chaves do SGO Operação Postos e do SGO Restaurantes (os gerentes pedem TI por lá e o pedido chega aqui) e do sistema de T.I. do Grupo Beija-flor (lê o inventário e as compras).',
     '/perfil': 'Seus dados de contato e sua senha.',
   };
   if (/^\/tickets\/\d+/.test(path)) return 'Situação, conversa e histórico do chamado.';
