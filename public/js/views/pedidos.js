@@ -102,6 +102,8 @@ const PedidoUI = (() => {
   // categoria da linha no inventário (a do pedido ou a padrão do tipo do material)
   const catDaLinha = (m) => (m.asset_type && INV_TYPES[m.asset_type] ? m.asset_type : InvCat.padraoDoTipo(m.tipo || 'periferico'));
   // (15/12/2026) cotação de mais de uma unidade: "Mesmo preço para todos" (padrão) ou um preço por unidade, num acordeão
+// (17/12/2026) quem fez a cotação (e quando), embaixo da linha dela
+const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi bi-person" aria-hidden="true"></i> por ${esc(c.por_nome)}${c.em ? ` · ${esc(fmt.dateTime(c.em))}` : ''}</small>` : '');
   const cotUnsHtml = (qtd, c = {}) => {
     const n = Math.max(1, Math.min(Number(qtd) || 1, 200));
     if (n < 2) return '';
@@ -170,7 +172,7 @@ const PedidoUI = (() => {
         ? `<button type="button" class="pd-prev-bt ${prev < hoje ? 'pd-atraso' : ''}" title="Previsão de chegada no local (quem pediu vê em Meus pedidos). Clique para mudar"><i class="bi bi-calendar-event"></i>chega ${prev.slice(8, 10)}/${prev.slice(5, 7)}${prev < hoje ? ' · atrasada' : ''}</button>`
         : '<button type="button" class="pd-prev-bt pd-falta" title="Marcar a previsão de chegada no local"><i class="bi bi-calendar-plus"></i>previsão de chegada</button>',
     ].filter(Boolean).join('');
-    const linhaCot = (c, i) => `<div class="pd-cot-it ${c.escolhida ? 'on' : ''}" data-i="${i}">
+    const linhaCot = (c, i) => `<div class="pd-cot-it ${c.escolhida ? 'on' : ''}" data-i="${i}" data-id="${esc(c.id || '')}">
         <input type="radio" class="form-check-input pd-cot-esc" name="cot-${m.id}" ${c.escolhida ? 'checked' : ''} title="Usar esta cotação" aria-label="Usar esta cotação">
         <input class="form-control form-control-sm pd-cot-loja" value="${esc(c.loja || '')}" maxlength="80" placeholder="Loja ou fornecedor" aria-label="Loja ou fornecedor">
         <input class="form-control form-control-sm pd-cot-modelo" value="${esc(c.modelo || '')}" maxlength="120" placeholder="Modelo" aria-label="Modelo cotado">
@@ -180,6 +182,7 @@ const PedidoUI = (() => {
         ${st === 'solicitado' ? '<button type="button" class="btn btn-sm btn-outline-success pd-cot-comprar" title="Escolher este orçamento e marcar o item como comprado"><i class="bi bi-cart-check"></i> Comprar esta</button>' : '<span></span>'}
         <button type="button" class="btn btn-sm btn-link text-danger pd-cot-del" title="Tirar esta cotação" aria-label="Tirar esta cotação"><i class="bi bi-x-lg"></i></button>
         <small class="pd-cot-msg"></small>
+        ${porCot(c)}
         ${cotUnsHtml(m.quantity, c)}
       </div>`;
     const blocoCot = vePreco ? `<div class="pd-cot" data-cot>
@@ -281,7 +284,7 @@ const PedidoUI = (() => {
           <div class="pd-opc">
             <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>cote, escolha o orçamento e marque como comprado</small></span></div>
             ${vePreco && cotJan.length ? `<div class="pd-jan-cots">${cotJan.map((c, i) => `<div class="pd-jan-cot ${c.escolhida ? 'on' : ''}">
-                <span class="pd-jan-cot-tx"><b>${esc(c.loja || 'Sem loja')}</b>${c.modelo ? `<small>${esc(c.modelo)}</small>` : ''}</span>
+                <span class="pd-jan-cot-tx"><b>${esc(c.loja || 'Sem loja')}</b>${c.modelo ? `<small>${esc(c.modelo)}</small>` : ''}${c.por_nome ? `<small class="pd-cot-por-jan"><i class="bi bi-person" aria-hidden="true"></i> por ${esc(c.por_nome)}${c.em ? ` · ${esc(fmt.dateTime(c.em))}` : ''}</small>` : ''}</span>
                 <span class="pd-jan-cot-preco">${c.preco != null ? (Array.isArray(c.precos_un) && c.precos_un.length ? `${invMoeda(somaUns(c.precos_un.map(Number)))}<small class="d-block text-muted fw-normal">${c.precos_un.length} preços</small>` : invMoeda(c.preco)) : '<span class="text-muted">sem preço</span>'}</span>
                 ${c.preco != null ? `<button type="button" class="btn btn-sm btn-outline-success" data-acao="comprar-cot" data-i="${i}"><i class="bi bi-cart-check"></i> Comprar esta</button>` : '<span></span>'}
               </div>`).join('')}</div>` : vePreco ? '<div class="pd-opc-nao">Nenhuma cotação ainda.</div>' : ''}
@@ -530,6 +533,7 @@ const PedidoUI = (() => {
       const cotBox = row.querySelector('[data-cot]');
       if (cotBox) {
         const lerCot = () => [...cotBox.querySelectorAll('.pd-cot-it')].map((it) => ({
+          ...(it.dataset.id ? { id: it.dataset.id } : {}),
           loja: it.querySelector('.pd-cot-loja').value.trim(),
           modelo: it.querySelector('.pd-cot-modelo').value.trim(),
           preco: it.querySelector('.pd-cot-preco').value === '' ? null : it.querySelector('.pd-cot-preco').value,
@@ -625,7 +629,7 @@ const PedidoUI = (() => {
         cotBox.querySelector('.pd-cot-add').addEventListener('click', () => {
           const lista = cotBox.querySelector('.pd-cot-lista');
           const n = lista.children.length;
-          lista.insertAdjacentHTML('beforeend', `<div class="pd-cot-it" data-i="${n}">
+          lista.insertAdjacentHTML('beforeend', `<div class="pd-cot-it" data-i="${n}" data-id="c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}">
             <input type="radio" class="form-check-input pd-cot-esc" name="cot-${row.dataset.mat}" ${n ? '' : 'checked'} title="Usar esta cotação" aria-label="Usar esta cotação">
             <input class="form-control form-control-sm pd-cot-loja" maxlength="80" placeholder="Loja ou fornecedor" aria-label="Loja ou fornecedor">
             <input class="form-control form-control-sm pd-cot-modelo" maxlength="120" placeholder="Modelo" aria-label="Modelo cotado">
@@ -635,6 +639,7 @@ const PedidoUI = (() => {
             ${row.querySelector('.pd-estoque') ? '<button type="button" class="btn btn-sm btn-outline-success pd-cot-comprar" title="Escolher este orçamento e marcar o item como comprado"><i class="bi bi-cart-check"></i> Comprar esta</button>' : '<span></span>'}
             <button type="button" class="btn btn-sm btn-link text-danger pd-cot-del" title="Tirar esta cotação" aria-label="Tirar esta cotação"><i class="bi bi-x-lg"></i></button>
             <small class="pd-cot-msg"></small>
+            ${porCot({ por_nome: (API.user || {}).name, em: new Date().toISOString() })}
             ${cotUnsHtml((linhas.get(String(row.dataset.mat)) || { m: {} }).m.quantity, {})}
           </div>`);
           const it = lista.lastElementChild;
@@ -819,6 +824,7 @@ Views.pedidos = async function pedidos(el) {
       </div>
       <select class="form-select form-select-sm" id="pd-posto"><option value="">Todos os locais</option></select>
       <div class="iv-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="pd-q" placeholder="Buscar material ou chamado"></div>
+      ${vePreco ? '<button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="pd-lista-cotar" title="Os itens que ainda precisam de cotação, em texto, para copiar ou baixar (dá para colar num assistente como o ChatGPT e pedir para procurar preços)"><i class="bi bi-clipboard-data" aria-hidden="true"></i> Lista para cotar</button>' : ''}
     </div></div>
     <div class="pd-resumo mb-2" id="pd-resumo"></div>
     <div id="pd-lista">${spinner()}</div>`;
@@ -831,6 +837,51 @@ Views.pedidos = async function pedidos(el) {
   } catch { /* sem filtro */ }
 
   let ultima = null;
+  // (17/12/2026) Lista para cotar: os itens em Pedido (ainda sem compra) do que está na tela, em texto com um pedido pronto
+  //   para um assistente (ChatGPT e parecidos) procurar preços em várias lojas. Sem nome nem contato de ninguém
+  el.querySelector('#pd-lista-cotar')?.addEventListener('click', () => {
+    const itens = [];
+    (ultima || []).forEach((t) => (t.materiais || []).forEach((m) => {
+      if (m.status !== 'solicitado' || m.origem_local || m.origem_orcim) return;
+      if (prefs.grupo && PedidoUI.grupoDe(m) !== prefs.grupo) return;
+      itens.push({ t, m });
+    }));
+    if (!itens.length) { toast('Nenhum item esperando cotação no que está na tela.', 'info'); return; }
+    const limpa = (v) => String(v || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+    const tipoDe = (m) => ({ etq: 'Equipamento', sem: 'Periférico', cons: 'Consumível' })[PedidoUI.grupoDe(m)] || '';
+    const hoje = new Date().toLocaleDateString('pt-BR');
+    const linhasTab = itens.map(({ t, m }, i) => `| ${i + 1} | ${m.quantity} ${limpa(m.unit || 'un')} | ${limpa(m.name)} | ${tipoDe(m)} | ${limpa([m.detalhe, m.sugestao].filter(Boolean).join(' · ')) || '—'} | ${limpa(t.location_name) || '—'} | ${String(t.number || t.id).replace(/^#?/, '#')} |`);
+    const jaTem = itens.filter(({ m }) => Array.isArray(m.cotacoes) && m.cotacoes.length).map(({ m }) => `- ${limpa(m.name)}: ${m.cotacoes.map((c) => [limpa(c.loja), limpa(c.modelo), c.preco != null ? invMoeda(c.preco) : '', c.link || ''].filter(Boolean).join(' · ')).join(' | ')}`);
+    const texto = [
+      `Preciso de cotações em lojas do Brasil para os itens abaixo (lista de ${hoje}).`,
+      'Para cada item, procure em sites diferentes (por exemplo KaBuM!, Amazon, Mercado Livre, Magazine Luiza, Pichau, Terabyte e Kalunga) e me devolva uma tabela com: número do item, loja, modelo encontrado, preço por unidade, frete (se aparecer) e o link da página.',
+      'Prefira produtos novos, com nota fiscal e de vendedores com boa reputação. Se a descrição do item for vaga, sugira um modelo comum para uso em escritório e diga qual escolheu.',
+      '',
+      '| # | Qtd | Item | Tipo | Detalhes | Local de entrega | Chamado |',
+      '|---|---|---|---|---|---|---|',
+      ...linhasTab,
+      ...(jaTem.length ? ['', 'Cotações que já temos (para comparar):', ...jaTem] : []),
+    ].join('\n');
+    const md = document.createElement('div'); md.className = 'modal fade'; md.tabIndex = -1;
+    md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-clipboard-data" aria-hidden="true"></i> Lista para cotar <small class="text-muted">${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</small></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body"><p class="small text-muted mb-2">Os itens em <b>Pedido</b> do que está na tela, com um pedido pronto. Copie e cole num assistente (ChatGPT e parecidos) para ele procurar preços em várias lojas. Não vai nome nem contato de ninguém.</p>
+        <textarea class="form-control pd-lista-cotar-tx" rows="14" readonly aria-label="Texto da lista para cotar">${esc(texto)}</textarea></div>
+      <div class="modal-footer"><button type="button" class="btn btn-sm btn-outline-secondary" data-baixar><i class="bi bi-download" aria-hidden="true"></i> Baixar .txt</button><button type="button" class="btn btn-sm btn-primary" data-copiar><i class="bi bi-clipboard" aria-hidden="true"></i> Copiar</button></div>
+    </div></div>`;
+    document.body.appendChild(md);
+    const bm = new bootstrap.Modal(md); md.addEventListener('hidden.bs.modal', () => md.remove());
+    md.querySelector('[data-copiar]').addEventListener('click', async () => {
+      const tx = md.querySelector('textarea');
+      try { await navigator.clipboard.writeText(texto); } catch { tx.select(); document.execCommand('copy'); }
+      toast('Copiado. Cole no assistente.', 'success');
+    });
+    md.querySelector('[data-baixar]').addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob(['\ufeff' + texto], { type: 'text/plain;charset=utf-8' })); const a = document.createElement('a');
+      a.href = url; a.download = `itens-para-cotar-${new Date().toISOString().slice(0, 10)}.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    });
+    bm.show();
+  });
   async function carregar() {
     el.querySelectorAll('[data-sit]').forEach((b) => b.classList.toggle('active', b.dataset.sit === prefs.situacao));
     const p = new URLSearchParams({ situacao: prefs.situacao });

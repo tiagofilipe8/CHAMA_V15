@@ -6459,3 +6459,9 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 /* (17/12/2026) na primeira etapa (Pedido) não há lugar antes da bolinha: a van fica logo depois dela, saindo */
 .pd-tempo li.pd-carro.inicio { left: calc(50% / var(--n, 6)); transform: translateX(10px); }
 .mp-tempo li.pd-carro.inicio { left: calc(50% / var(--n, 6)); transform: translateX(19px); }
+
+/* (17/12/2026) cotações: quem fez cada uma; e a Lista para cotar */
+.pd-cot-por { grid-column: 2 / -1; font-size: var(--fs-12); color: var(--muted); margin-top: -2px; }
+.pd-cot-por i, .pd-cot-por-jan i { margin-right: 2px; }
+.pd-jan-cot-tx small.pd-cot-por-jan { display: block; color: var(--muted); font-size: var(--fs-12); }
+.pd-lista-cotar-tx { font-family: var(--bs-font-monospace); font-size: var(--fs-12); white-space: pre-wrap; }

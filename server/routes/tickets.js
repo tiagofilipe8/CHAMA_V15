@@ -2114,6 +2114,11 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     if (!has(user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
     if (!Array.isArray(b.cotacoes) || b.cotacoes.length > 8) return res.status(422).json({ error: 'Até 8 cotações por item.' });
     const lista = [];
+    // (17/12/2026) quem fez cada cotação: a tela manda o id de cada uma; a que já existe mantém o autor (e a data),
+    //   a nova fica com quem está salvando. As de antes (sem id) continuam sem autor
+    const antigas = Array.isArray(atual.cotacoes) ? atual.cotacoes : [];
+    const porId = new Map(antigas.filter((x) => x && x.id).map((x) => [String(x.id), x]));
+    let semAutor = antigas.filter((x) => x && !x.id).length;
     for (const c of b.cotacoes) {
       const loja = String((c && c.loja) || '').trim().replace(/\s+/g, ' ').slice(0, 80);
       const bruto = c && c.preco;
@@ -2132,7 +2137,12 @@ async function atualizarItemPedido(req, res, forcar = {}) {
         precosUn = precosUn.map((v) => Math.round(v * 100) / 100);
         precoFinal = Math.round((precosUn.reduce((a, v) => a + v, 0) / precosUn.length) * 100) / 100;
       }
-      lista.push({ loja, modelo, preco: precoFinal, ...(precosUn ? { precos_un: precosUn } : {}), link: link || null, escolhida: !!(c && c.escolhida) });
+      const idCot = /^[\w-]{6,40}$/.test(String((c && c.id) || '')) ? String(c.id) : null;
+      let autor = {};
+      if (idCot && porId.has(idCot)) { const a = porId.get(idCot); autor = { id: idCot, por_id: a.por_id || null, por_nome: a.por_nome || null, em: a.em || null }; }
+      else if (!idCot && semAutor > 0) semAutor -= 1;
+      else autor = { id: idCot || `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, por_id: user.id, por_nome: user.name || null, em: new Date().toISOString() };
+      lista.push({ ...autor, loja, modelo, preco: precoFinal, ...(precosUn ? { precos_un: precosUn } : {}), link: link || null, escolhida: !!(c && c.escolhida) });
     }
     let marcada = false;
     lista.forEach((c) => { if (c.escolhida) { if (marcada) c.escolhida = false; marcada = true; } });
