@@ -6484,3 +6484,27 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 /* (17/12/2026) chamado: "Fechamento solicitado por Fulano" no alto */
 .badge.td-fech-pedido { background: rgba(13, 110, 253, .12); color: var(--bs-primary-text-emphasis, #0a58ca); border: 1px solid rgba(13, 110, 253, .35); font-weight: 600; }
 .badge.td-fech-pedido i { margin-right: 3px; }
+
+/* (17/12/2026) fechamento solicitado: cor-de-rosa (nenhuma situação nem urgência usa), a bolinha nas listas e o selo no chamado */
+.fech-ponto { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #db2777; margin: 0 3px 0 6px; vertical-align: middle;
+  box-shadow: 0 0 0 2px var(--card, #fff), 0 0 0 3.5px rgba(219, 39, 119, .45); }
+.badge.td-fech-pedido { background: #fce7f3; color: #9d174d; border: 1px solid #f9a8d4; }
+[data-bs-theme="dark"] .badge.td-fech-pedido { background: rgba(219, 39, 119, .16); color: #f9a8d4; border-color: rgba(244, 114, 182, .5); }
+/* no carrossel do alto do chamado a bolinha fica no canto do cartão, na altura do número */
+.tdc-card { position: relative; }
+.tdc-card .fech-ponto { position: absolute; top: 9px; right: 9px; margin: 0; }
+/* (17/12/2026) a bolinha do fechamento solicitado com a portinha fechada dentro; o mesmo ícone no selo e no menu */
+.fech-ponto { width: 17px; height: 17px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; line-height: 1; vertical-align: -3px;
+  box-shadow: 0 0 0 2px var(--card, #fff), 0 1px 3px rgba(0, 0, 0, .25); }
+.fech-ponto i { display: block; line-height: 1; }
+.tdc-card .fech-ponto { top: 7px; right: 7px; }
+.fech-cor { color: #db2777; }
+[data-bs-theme="dark"] .fech-cor { color: #f472b6; }
+/* (17/12/2026) fechamento solicitado: a etiquetinha cor-de-rosa "fechar?" (com o check), que diz o que é sem precisar adivinhar o ícone */
+.fech-ponto { width: auto; height: auto; border-radius: 10px; padding: 0 7px 0 5px; gap: 3px; font-size: 11px; font-weight: 600; line-height: 17px; vertical-align: 1px; white-space: nowrap; }
+.fech-ponto i { font-size: 11px; }
+.tdc-card .fech-ponto { top: 6px; right: 6px; font-size: 10px; line-height: 15px; padding: 0 6px 0 4px; }
+.tdc-card .fech-ponto i { font-size: 10px; }
+/* no carrossel (cartão pequeno): só a bolinha com o check, sem a palavra (passar o mouse mostra quem pediu e o motivo) */
+.tdc-card .fech-ponto { font-size: 0; padding: 0; gap: 0; width: 17px; height: 17px; border-radius: 50%; }
+.tdc-card .fech-ponto i { font-size: 11px; }

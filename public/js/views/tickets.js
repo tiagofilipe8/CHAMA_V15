@@ -358,7 +358,7 @@ Views.tickets = async function tickets(el, opts = {}) {
       <article class="kcard ${tone} ${(window.temNovidade && window.temNovidade(t.id)) || semTec ? 'atencao' : ''}" data-sem-tecnico="${semTec ? 1 : 0}" data-id="${t.id}" tabindex="0" aria-label="Chamado ${esc(t.number)}: ${esc(t.title)}">
         <header>
           <span class="kurg"><i></i>${esc(t.impact_name || LABELS.priority[t.priority] || '')}</span>
-          <span class="knum" title="Chamado ${esc(t.number)} · aberto em ${fmt.dateTime(t.created_at)}">${ingresso(shortNum)} · ${fmt.timeAgo(t.created_at)}</span>
+          <span class="knum" title="Chamado ${esc(t.number)} · aberto em ${fmt.dateTime(t.created_at)}">${ingresso(shortNum)}${fechPonto(t)} · ${fmt.timeAgo(t.created_at)}</span>
           <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
         </header>
         <h4>${esc(t.title)}</h4>
@@ -644,7 +644,7 @@ Views.tickets = async function tickets(el, opts = {}) {
           <tbody>
             ${list.map((t) => `
               <tr class="ticket-row ${URGENCY_TONE[t.priority] || ''} ${(window.temNovidade && window.temNovidade(t.id)) || (window.semTecnicoParaMim && window.semTecnicoParaMim(t)) ? 'atencao' : ''}" data-sem-tecnico="${window.semTecnicoParaMim && window.semTecnicoParaMim(t) ? 1 : 0}" data-id="${t.id}">
-                <td class="tk-col"><div class="tk-linha">${ingresso(t.number, 'tk-num')}
+                <td class="tk-col"><div class="tk-linha">${ingresso(t.number, 'tk-num')}${fechPonto(t)}
                   <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
                   <span class="tk-tit" title="${esc(t.title)}">${esc(t.title)}</span>${t.origem ? seloSgo(t) : ''}${icosChamado(t)}</div>
                   <small class="text-muted">${esc(t.display_category || '')}</small></td>

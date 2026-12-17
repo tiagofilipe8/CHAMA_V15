@@ -355,6 +355,12 @@ function seloSgo(t) {
 }
 
 // Número do chamado num ingresso de cinema vermelho (picote e meia-lua dos lados). extra: classes a mais (ex.: 'grande')
+// (17/12/2026) fechamento solicitado: a bolinha cor-de-rosa ao lado do ingresso, nas listas (passar o mouse: quem pediu e o motivo)
+function fechPonto(t) {
+  if (!t || !t.fechamento_pedido_em || ![1, 2, 3, 4].includes(Number(t.status))) return '';
+  const dica = `Fechamento solicitado por ${t.fechamento_pedido_por_nome || 'alguém da ORCIM'}${t.fechamento_motivo ? ` · ${t.fechamento_motivo}` : ''}`;
+  return `<span class="fech-ponto" role="img" aria-label="${esc(dica)}" title="${esc(dica)}"><i class="bi bi-check2-circle" aria-hidden="true"></i>fechar?</span>`;
+}
 function ingresso(n, extra = '') {
   let s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
   if (s === '900000001') s = 'EXEMPLO'; // o chamado de mentira do tutorial (exemplo.js)

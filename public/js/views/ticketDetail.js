@@ -24,7 +24,7 @@ const TdCarrossel = (() => {
   const numDe = (x) => String(x.number || x.id).replace(/^#/, '');
   const card = (x, atual) => `<a class="tdc-card ${TOM[x.priority] || 'u-req'}${String(x.id) === String(atual) ? ' atual' : ''}" href="#/tickets/${x.id}" data-id="${x.id}"
       aria-label="${esc(`Chamado #${numDe(x)}: ${x.title || ''}`)}"${String(x.id) === String(atual) ? ' aria-current="page"' : ''}>
-      ${ingresso(numDe(x))}<span class="tdc-tit">${esc(x.title || '')}</span>
+      ${ingresso(numDe(x))}${fechPonto(x)}<span class="tdc-tit">${esc(x.title || '')}</span>
     </a>`;
   const lista = (atual) => {
     if (!listas.abertos && !listas.resolvidos) return '<div class="tdc-carregando">Carregando chamados…</div>';
@@ -56,7 +56,7 @@ const TdCarrossel = (() => {
     }
     const quem = x.contato_nome || x.requester_name || '';
     const desc = String(x.description || '').replace(/\s+/g, ' ').trim();
-    pop.innerHTML = `<div class="tdc-pop-cab">${ingresso(numDe(x))}${badgeStatus(x.status)}${x.impact_name || x.priority ? badgeImpact(x) : ''}</div>
+    pop.innerHTML = `<div class="tdc-pop-cab">${ingresso(numDe(x))}${fechPonto(x)}${badgeStatus(x.status)}${x.impact_name || x.priority ? badgeImpact(x) : ''}</div>
       <div class="tdc-pop-tit">${esc(x.title || '')}</div>
       ${desc ? `<div class="tdc-pop-desc">${esc(desc.length > 180 ? desc.slice(0, 180) + '…' : desc)}</div>` : ''}
       <dl class="tdc-pop-dl">
@@ -109,7 +109,8 @@ const TdCarrossel = (() => {
       const arr = (r) => (Array.isArray(r) ? r : ((r && (r.items || r.rows)) || []));
       const enxuto = (x) => ({ id: x.id, number: x.number, title: x.title, priority: x.priority, status: x.status, location_name: x.location_name,
         created_at: x.created_at, description: String(x.description || '').slice(0, 400), requester_name: x.requester_name, contato_nome: x.contato_nome,
-        assigned_name: x.assigned_name, impact_name: x.impact_name, display_category: x.display_category });
+        assigned_name: x.assigned_name, impact_name: x.impact_name, display_category: x.display_category,
+        fechamento_pedido_em: x.fechamento_pedido_em, fechamento_pedido_por_nome: x.fechamento_pedido_por_nome, fechamento_motivo: x.fechamento_motivo });
       const sete = 7 * 864e5;
       try {
         const [ra, rr] = await Promise.all([API.get('/tickets?' + pa.toString()), API.get('/tickets?' + pr.toString()).catch(() => [])]);
@@ -119,7 +120,7 @@ const TdCarrossel = (() => {
         // resolvidos nos últimos 7 dias: o mais recente primeiro
         const quando = (x) => new Date(x.resolved_at || x.closed_at || x.updated_at || 0).getTime();
         const resolvidos = arr(rr).filter((x) => [5, 6].includes(Number(x.status)) && Date.now() - quando(x) <= sete).sort((a, b) => quando(b) - quando(a));
-        const assinatura = () => JSON.stringify(['abertos', 'resolvidos'].map((k) => (listas[k] || []).map((x) => [x.id, x.status, x.title, x.assigned_name])));
+        const assinatura = () => JSON.stringify(['abertos', 'resolvidos'].map((k) => (listas[k] || []).map((x) => [x.id, x.status, x.title, x.assigned_name, x.fechamento_pedido_em])));
         const antes = assinatura();
         listas.abertos = abertos.map(enxuto);
         listas.resolvidos = resolvidos.map(enxuto);
@@ -197,8 +198,8 @@ Views.ticketDetail = function ticketDetail(id) {
     const daOrcim = ['admin', 'moderator', 'technician'].includes(user.role);
     if (daOrcim && [1, 2, 3, 4].includes(t.status)) {
       extras.push(t.fechamento_pedido_em
-        ? '<button type="button" class="dropdown-item" id="act-fech-retirar"><i class="bi bi-send-x text-secondary"></i> Retirar a solicitação de fechamento</button>'
-        : '<button type="button" class="dropdown-item" id="act-fech-pedir"><i class="bi bi-send-check text-primary"></i> Solicitar fechamento</button>');
+        ? '<button type="button" class="dropdown-item" id="act-fech-retirar"><i class="bi bi-x-circle text-secondary"></i> Retirar a solicitação de fechamento</button>'
+        : '<button type="button" class="dropdown-item" id="act-fech-pedir"><i class="bi bi-check2-circle fech-cor"></i> Solicitar fechamento</button>');
     }
     if (can.cancel && !can.status && !isRequester && [1, 2, 3, 4].includes(t.status)) {
       extras.push('<button type="button" class="dropdown-item text-danger" id="act-cancel"><i class="bi bi-slash-circle"></i> Cancelar chamado</button>');
@@ -579,7 +580,7 @@ Views.ticketDetail = function ticketDetail(id) {
             ${t.origem ? seloSgo(t) : ''}
             ${badgeImpact(t)}
             ${t.approval_status !== 'none' ? `<span class="badge bd-approval-${t.approval_status}">${LABELS.approval[t.approval_status]}</span>` : ''}
-            ${t.fechamento_pedido_em && [1, 2, 3, 4].includes(t.status) ? `<span class="badge td-fech-pedido" title="Motivo: ${esc(t.fechamento_motivo || '')} · ${esc(fmt.dateTime(t.fechamento_pedido_em))}"><i class="bi bi-send-check-fill" aria-hidden="true"></i> Fechamento solicitado por ${esc(t.fechamento_pedido_por_nome || 'alguém da ORCIM')}</span>` : ''}
+            ${t.fechamento_pedido_em && [1, 2, 3, 4].includes(t.status) ? `<span class="badge td-fech-pedido" title="Motivo: ${esc(t.fechamento_motivo || '')} · ${esc(fmt.dateTime(t.fechamento_pedido_em))}"><i class="bi bi-check2-circle" aria-hidden="true"></i> Fechamento solicitado por ${esc(t.fechamento_pedido_por_nome || 'alguém da ORCIM')}</span>` : ''}
           </div>
           <h1 class="tdh-tit">${esc(t.title)}</h1>
           <div class="tdh-meta">

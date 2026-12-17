@@ -359,7 +359,7 @@ const CalendarUI = (() => {
           <i class="cg-num ${URG_CLS[i.prioridade]}" title="${esc(nomes[i.prioridade])}"></i>
           <span class="cg-item-tx">
             <span class="t">${sinoItem(i)}${esc(i.t.title)}</span>
-            <span class="cg-sub">${ingresso(i.t.number || i.t.id)}${i.t.location_name ? ` · ${esc(i.t.location_name)}` : ''} · ${i.t.assigned_name ? esc(i.t.assigned_name) : '<em>sem técnico</em>'}${i.dia !== diaSel ? ` · ${dateLabel.toLowerCase()} ${curta(i.dia)}` : ''}</span>
+            <span class="cg-sub">${ingresso(i.t.number || i.t.id)}${fechPonto(i.t)}${i.t.location_name ? ` · ${esc(i.t.location_name)}` : ''} · ${i.t.assigned_name ? esc(i.t.assigned_name) : '<em>sem técnico</em>'}${i.dia !== diaSel ? ` · ${dateLabel.toLowerCase()} ${curta(i.dia)}` : ''}</span>
           </span>
           <span class="cg-item-tg">${etiqueta(i)}</span>
         </a>`;
