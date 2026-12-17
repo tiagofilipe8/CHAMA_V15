@@ -115,6 +115,8 @@ Views.newTicket = async function newTicket(el) {
   // a equipe escolhe a empresa; o gestor escolhe entre as empresas que acompanha
   const chooseEntity = Roles.isStaff(user) || myEntities.length > 1;
 
+  // (17/12/2026) campos obrigatórios: asterisco vermelho (o leitor de tela fala "obrigatório")
+  const OBRIG = '<span class="text-danger obrig" aria-hidden="true">*</span><span class="visually-hidden"> (obrigatório)</span>';
   const step = (n, title, hint, body) => `
     <div class="nt-step mb-4" id="nt-step-${n}">
       <div class="d-flex align-items-baseline gap-2 mb-2">
@@ -131,6 +133,7 @@ Views.newTicket = async function newTicket(el) {
         <div class="card panel-card nt-card">
           <div class="card-body">
             <form id="new-ticket-form" onsubmit="return false">
+              <p class="nt-obrig-leg"><span class="text-danger" aria-hidden="true">*</span> obrigatório</p>
               ${step(1, 'Onde é o chamado?', 'O local e o seu contato já vêm preenchidos. Confira e mude o que precisar.',
                 `<div class="nt-local">
                 <div class="d-flex align-items-center gap-2 d-none" id="nt-where-linha">
@@ -145,9 +148,9 @@ Views.newTicket = async function newTicket(el) {
                 <div class="nt-local-nota d-none" id="nt-locais-nota" role="note"><i class="bi bi-geo-alt-fill"></i> Pedido de itens: a entrega é num dos locais que você atende.</div>
                 <div class="row g-2" id="nt-where-box">
                   ${chooseEntity ? `
-                  <div class="col-md-6"><label class="form-label small mb-0">Empresa</label>
+                  <div class="col-md-6"><label class="form-label small mb-0">Empresa ${OBRIG}</label>
                     <select class="form-select form-select-sm" id="nt-entity"><option value="">Carregando...</option></select></div>` : ''}
-                  <div class="${chooseEntity ? 'col-md-6' : 'col-12'}"><label class="form-label small mb-0">Localização</label>
+                  <div class="${chooseEntity ? 'col-md-6' : 'col-12'}"><label class="form-label small mb-0">Localização ${OBRIG}</label>
                     <select class="form-select form-select-sm" id="nt-location"><option value="">Carregando...</option></select></div>
                 </div>
               </div>
@@ -176,12 +179,12 @@ Views.newTicket = async function newTicket(el) {
                 <div class="form-text">Quem você marcar vira <b>observador</b>: recebe os avisos deste chamado (mensagens, técnico, situação) e consegue abri-lo.</div>
               </div>`)}
 
-              ${step(2, 'Do que você precisa?', 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
+              ${step(2, `Do que você precisa? ${OBRIG}`, 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
                 `<div id="nt-cat-box"><div class="text-muted small">Carregando categorias...</div></div>`)}
 
-              ${step(3, '<span id="nt-step2-tit">Descreva o que você precisa</span>', '',
+              ${step(3, `<span id="nt-step2-tit">Descreva o que você precisa</span> ${OBRIG}`, '',
                 `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
-                   <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? <span class="text-danger">*</span></label>
+                   <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? ${OBRIG}</label>
                    <input type="hidden" id="nt-manut-equip" value="">
                    <button type="button" class="nt-manut-escolha" id="nt-manut-btn" aria-haspopup="dialog"></button>
                    <button type="button" class="btn btn-link btn-sm p-0 mt-1 nt-manut-naosei" id="nt-manut-naosei"><i class="bi bi-question-circle me-1"></i>Não sei o número da etiqueta</button>
@@ -205,9 +208,9 @@ Views.newTicket = async function newTicket(el) {
                      <label class="nt-reserva-op"><input type="radio" name="nt-colab" value="sim"> <span>Sim, para um colaborador novo</span></label>
                    </div>
                    <div class="row g-2 mt-1 d-none" id="nt-colab-dados">
-                     <div class="col-md-7"><label class="form-label small mb-1" for="nt-colab-nome"><i class="bi bi-person me-1"></i>Nome completo do colaborador novo <span class="text-danger">*</span></label>
+                     <div class="col-md-7"><label class="form-label small mb-1" for="nt-colab-nome"><i class="bi bi-person me-1"></i>Nome completo do colaborador novo ${OBRIG}</label>
                        <input class="form-control" id="nt-colab-nome" maxlength="120" autocomplete="off" placeholder="Nome e sobrenome"></div>
-                     <div class="col-md-5"><label class="form-label small mb-1" for="nt-colab-zap"><i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD <span class="text-danger">*</span></label>
+                     <div class="col-md-5"><label class="form-label small mb-1" for="nt-colab-zap"><i class="bi bi-whatsapp me-1"></i>WhatsApp com DDD ${OBRIG}</label>
                        <input class="form-control" id="nt-colab-zap" inputmode="tel" maxlength="16" placeholder="(31) 98765-4321" autocomplete="off"></div>
                      <div class="col-12 form-text">A ORCIM fala direto com o colaborador novo para entregar o notebook e passar os acessos. O WhatsApp precisa do DDD e dos 9 dígitos do celular.</div>
                    </div>
@@ -233,7 +236,7 @@ Views.newTicket = async function newTicket(el) {
                  <div class="nt-galeria mt-2" id="nt-galeria"></div>
                  <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>`)}
 
-              ${step(4, 'Isso está afetando a operação?', 'Clique no termômetro ou no cartão do nível.',
+              ${step(4, `Isso está afetando a operação? ${OBRIG}`, 'Já vem em <b>Requisição</b>. Se estiver atrapalhando o trabalho, clique no termômetro ou no cartão do nível.',
                 `<div class="nt-urg" id="nt-impact-box"><div class="text-muted small">Carregando...</div></div>`)}
 
               ${step(5, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Arraste no termômetro e veja quantos chamados já estão marcados para o dia.',
@@ -1155,6 +1158,9 @@ Views.newTicket = async function newTicket(el) {
     };
     // no termômetro vale o nível mais perto de onde a pessoa clicou (ou até onde arrastou)
     ligarTermometro(box.querySelector('.nt-termo'), pts, { escolher });
+    // (17/12/2026) Requisição já vem marcada (a maioria dos chamados não para a operação); dá para trocar
+    const iReq = lv.findIndex((l) => Number(l.priority) === 1);
+    if (iReq >= 0) { radios[iReq].checked = true; marcar(iReq); }
   } catch (e) { showError(e); }
   }
 

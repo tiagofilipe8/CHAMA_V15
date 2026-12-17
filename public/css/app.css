@@ -6476,3 +6476,7 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .mp-tempo li.pd-carro { top: -45px; }
 .pd-tempo.tem-carro { margin-top: 46px; }
 .mp-tempo.tem-carro { margin-top: 48px; }
+
+/* (17/12/2026) Abrir chamado: asterisco vermelho nos obrigatórios e a legenda */
+.nt-obrig-leg { margin: -4px 0 12px; text-align: right; font-size: var(--fs-12); color: var(--muted); }
+.obrig { font-weight: 700; margin-left: 2px; }

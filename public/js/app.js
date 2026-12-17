@@ -130,11 +130,12 @@ function buildNav(u) {
   ] : [];
   // (16/12/2026) Painel de UX: cliques, mapas de calor e erros de cada tela (equipe da ORCIM)
   const painelUx = ['admin', 'moderator', 'technician'].includes(u.role) ? [{ href: '#/sistema/ux', icon: 'bi-cursor', label: 'Painel de UX' }] : [];
-  grupo('Sistema', 'g-sis', [...painelUx, ...(master ? [
+  // (17/12/2026) o Painel de UX é o último do menu
+  grupo('Sistema', 'g-sis', [...(master ? [
     { href: '#/admin/roles', icon: 'bi-shield-check', label: 'Perfis e permissões' },
     { href: '#/admin/settings', icon: 'bi-gear', label: 'Configurações' },
     { href: '#/admin/integracao', icon: 'bi-plug', label: 'Integração SGO' },
-  ] : []), ...popups]);
+  ] : []), ...popups, ...painelUx]);
   return items;
 }
 
