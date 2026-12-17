@@ -1980,3 +1980,23 @@ CREATE INDEX IF NOT EXISTS idx_ux_eventos_rota ON ux_eventos (rota, criado_em);
 CREATE INDEX IF NOT EXISTS idx_ux_eventos_criado ON ux_eventos (criado_em);
 -- (16/12/2026) o zoom do navegador (0,8 = 80%) e a guarda sem prazo (a equipe exporta e o admin mestre apaga no painel)
 ALTER TABLE ux_eventos ADD COLUMN IF NOT EXISTS zoom REAL;
+
+-- =====================================================================
+-- LED/TV (17/12/2026, marco categoria_led_tv): TV, monitor de propaganda e painéis de LED (preços dos combustíveis,
+--   letreiro). Categoria simples nova, antes de "Outros", apontando para Hardware > LED / TV, com "Pedido de materiais"
+--   (controle, cabo, suporte) e "Manutenção" ligados. O administrador muda o texto, a ordem e as chaves em
+--   Cadastros > Categorias. Só entra se ainda não existir uma categoria com o mesmo nome.
+-- =====================================================================
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'categoria_led_tv') THEN
+    INSERT INTO categories (name, icon, description, examples, sort_order, kind, maps_to_id, active, extras)
+    SELECT 'LED/TV', '📺',
+           'TV, monitor de propaganda ou painel de LED (preços, letreiro) sem imagem, com defeito ou para trocar o que aparece.',
+           'TV sem imagem ou sem som; painel de LED dos preços apagado ou com números falhando; letreiro de LED queimado; controle remoto não funciona; trocar o vídeo ou a imagem da TV',
+           13, 'simple', chama_ensure_category(ARRAY['Hardware', 'LED / TV']), TRUE,
+           jsonb_build_object('materiais', true, 'manutencao', true)
+    WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE c.kind = 'simple' AND lower(c.name) = lower('LED/TV'));
+    INSERT INTO schema_marcos (nome) VALUES ('categoria_led_tv');
+  END IF;
+END $marco$;
