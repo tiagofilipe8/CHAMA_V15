@@ -6480,3 +6480,7 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 /* (17/12/2026) Abrir chamado: asterisco vermelho nos obrigatórios e a legenda */
 .nt-obrig-leg { margin: -4px 0 12px; text-align: right; font-size: var(--fs-12); color: var(--muted); }
 .obrig { font-weight: 700; margin-left: 2px; }
+
+/* (17/12/2026) chamado: "Fechamento solicitado por Fulano" no alto */
+.badge.td-fech-pedido { background: rgba(13, 110, 253, .12); color: var(--bs-primary-text-emphasis, #0a58ca); border: 1px solid rgba(13, 110, 253, .35); font-weight: 600; }
+.badge.td-fech-pedido i { margin-right: 3px; }

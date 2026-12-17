@@ -2000,3 +2000,21 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('categoria_led_tv');
   END IF;
 END $marco$;
+
+-- =====================================================================
+-- Solicitar fechamento (17/12/2026): alguém da equipe da ORCIM pede o fechamento do chamado, com o motivo (ex.: já
+--   resolvido). O chamado continua aberto para o técnico responsável, que recebe o aviso e fecha (ou não). Ao resolver,
+--   fechar ou cancelar, o pedido sai sozinho (o gatilho abaixo); o que aconteceu fica no Histórico do chamado.
+-- =====================================================================
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fechamento_pedido_por BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fechamento_pedido_em TIMESTAMPTZ;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS fechamento_motivo TEXT;
+CREATE OR REPLACE FUNCTION chama_limpa_fechamento_pedido() RETURNS trigger AS $fp$
+BEGIN
+  IF NEW.status IN (5, 6, 7) AND NEW.fechamento_pedido_em IS NOT NULL THEN
+    NEW.fechamento_pedido_por := NULL; NEW.fechamento_pedido_em := NULL; NEW.fechamento_motivo := NULL;
+  END IF;
+  RETURN NEW;
+END $fp$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_limpa_fechamento_pedido ON tickets;
+CREATE TRIGGER trg_limpa_fechamento_pedido BEFORE UPDATE OF status ON tickets FOR EACH ROW EXECUTE FUNCTION chama_limpa_fechamento_pedido();

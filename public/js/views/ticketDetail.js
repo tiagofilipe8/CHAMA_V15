@@ -193,6 +193,13 @@ Views.ticketDetail = function ticketDetail(id) {
     if (can.status && [1, 2, 3].includes(t.status)) {
       extras.push('<button type="button" class="dropdown-item" id="act-pause"><i class="bi bi-pause-circle text-warning"></i> Pausar</button>');
     }
+    // (17/12/2026) Solicitar fechamento: só a equipe da ORCIM; o chamado continua aberto para o técnico responsável
+    const daOrcim = ['admin', 'moderator', 'technician'].includes(user.role);
+    if (daOrcim && [1, 2, 3, 4].includes(t.status)) {
+      extras.push(t.fechamento_pedido_em
+        ? '<button type="button" class="dropdown-item" id="act-fech-retirar"><i class="bi bi-send-x text-secondary"></i> Retirar a solicitação de fechamento</button>'
+        : '<button type="button" class="dropdown-item" id="act-fech-pedir"><i class="bi bi-send-check text-primary"></i> Solicitar fechamento</button>');
+    }
     if (can.cancel && !can.status && !isRequester && [1, 2, 3, 4].includes(t.status)) {
       extras.push('<button type="button" class="dropdown-item text-danger" id="act-cancel"><i class="bi bi-slash-circle"></i> Cancelar chamado</button>');
     }
@@ -572,6 +579,7 @@ Views.ticketDetail = function ticketDetail(id) {
             ${t.origem ? seloSgo(t) : ''}
             ${badgeImpact(t)}
             ${t.approval_status !== 'none' ? `<span class="badge bd-approval-${t.approval_status}">${LABELS.approval[t.approval_status]}</span>` : ''}
+            ${t.fechamento_pedido_em && [1, 2, 3, 4].includes(t.status) ? `<span class="badge td-fech-pedido" title="Motivo: ${esc(t.fechamento_motivo || '')} · ${esc(fmt.dateTime(t.fechamento_pedido_em))}"><i class="bi bi-send-check-fill" aria-hidden="true"></i> Fechamento solicitado por ${esc(t.fechamento_pedido_por_nome || 'alguém da ORCIM')}</span>` : ''}
           </div>
           <h1 class="tdh-tit">${esc(t.title)}</h1>
           <div class="tdh-meta">
@@ -730,6 +738,26 @@ Views.ticketDetail = function ticketDetail(id) {
     el.querySelector('.td-fechar-lado')?.addEventListener('click', (ev) => el.querySelector('#' + ev.currentTarget.dataset.clica)?.click());
     el.querySelector('#act-resolve')?.addEventListener('click', () => TicketModals.resolve(t, { toStatus: (fechaDireto || t.awaiting_evaluation) ? 6 : 5, onDone: () => afterReload() }));
     el.querySelector('#act-pause')?.addEventListener('click', () => TicketModals.pause(t, { onDone: () => afterReload() }));
+    el.querySelector('#act-fech-pedir')?.addEventListener('click', async () => {
+      const MOTIVOS = ['Já resolvido', 'Resolvido em outro chamado (duplicado)', 'Sem retorno de quem pediu', 'Não é com a T.I.', 'Outro'];
+      const r = await confirmDialog({ title: 'Solicitar fechamento', confirmText: 'Solicitar fechamento',
+        body: `<p class="small text-muted mb-2">O chamado continua aberto para o técnico responsável${t.assigned_name ? ` (<b>${esc(t.assigned_name)}</b>)` : ''}, que recebe o aviso e fecha. Fica no alto do chamado: <b>Fechamento solicitado por ${esc(user.name || '')}</b>.</p>
+          <fieldset class="pd-compra-onde"><legend class="form-label small mb-1">Por que fechar?</legend>
+          ${MOTIVOS.map((m, i) => `<label class="pd-compra-op"><input type="radio" name="fech-motivo" value="${esc(m)}" ${i === 0 ? 'checked' : ''}><span><b>${esc(m)}</b></span></label>`).join('')}</fieldset>
+          <label class="form-label small mt-3 mb-1" for="fech-detalhe">Detalhes <span class="text-muted">(opcional; em "Outro", conte o motivo)</span></label>
+          <textarea class="form-control form-control-sm" id="fech-detalhe" rows="2" maxlength="300" placeholder="Ex.: o técnico trocou o cabo na visita de ontem"></textarea>`,
+        ler: (mm) => {
+          const motivo = mm.querySelector('input[name="fech-motivo"]:checked').value; const detalhe = mm.querySelector('#fech-detalhe').value.trim();
+          if (motivo === 'Outro' && detalhe.length < 3) { erroCampo(mm.querySelector('#fech-detalhe'), 'Conte o motivo.'); return null; }
+          return { motivo, detalhe };
+        } });
+      if (!r) return;
+      try { await API.post(`/tickets/${t.id}/fechamento-solicitado`, r); toast(t.assigned_name ? `Fechamento solicitado. ${t.assigned_name} foi avisado.` : 'Fechamento solicitado.', 'success'); afterReload(); } catch (e) { showError(e); }
+    });
+    el.querySelector('#act-fech-retirar')?.addEventListener('click', async () => {
+      if (!await confirmDialog({ title: 'Retirar a solicitação de fechamento', confirmText: 'Retirar', body: `Fechamento solicitado por <b>${esc(t.fechamento_pedido_por_nome || '')}</b>. Motivo: ${esc(t.fechamento_motivo || '')}.` })) return;
+      try { await API.request('DELETE', `/tickets/${t.id}/fechamento-solicitado`); toast('Solicitação de fechamento retirada.', 'success'); afterReload(); } catch (e) { showError(e); }
+    });
     // pedido de material: preço, posto, tipo e situação de cada item (ligado ao inventário)
     const tdPedido = el.querySelector('#td-pedido');
     if (tdPedido && (can.resolve || Roles.can(user, 'inventory.manage'))) {

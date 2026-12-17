@@ -11,7 +11,7 @@ const {
   requireAuth, scopeConditions, canViewTicket, canTriage, canAccessEntity, seesAll, has,
   isMaster, isLocalAdmin, isModerator, canAssign, canTake, canManageWatchers, canRemoveWatchers, canAddItems, canWork,
   canStatusAny, canResolve, needsApproval, canApprove, canCancel, canReopen, reopenEquipe, canEditTicket, canAlterarProprio, canMessage,
-  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos, ehContaPessoal,
+  canInternal, inScope, ticketAbilities, isRequester, entityIdsOf, localFixo, locaisPermitidos, ehContaPessoal, ehEquipeOrcim,
 } = require('../middleware/auth');
 const notify = require('../services/notify');
 const orcimEstoque = require('../services/orcimEstoque');
@@ -100,6 +100,7 @@ const TICKET_SELECT = `
          (SELECT rl.name FROM locations rl WHERE rl.id = u_req.location_id) AS requester_local,
          (SELECT su.name FROM setor_pessoas sp JOIN users su ON su.id = sp.setor_user_id WHERE sp.user_id = u_req.id LIMIT 1) AS requester_setor_nome,
          u_mod.name AS moderator_name,
+         (SELECT fu.name FROM users fu WHERE fu.id = t.fechamento_pedido_por) AS fechamento_pedido_por_nome,
          e.name AS entity_name, e.category_mode,
          c.name AS category_name, chama_category_path(t.category_id) AS category_path,
          sc.id AS display_simple_id, sc.name AS simple_category_name, sc.icon AS simple_category_icon,
@@ -510,6 +511,47 @@ router.post('/atendimento/parar', async (req, res) => {
   await query('UPDATE users SET working_ticket_id = NULL, working_since = NULL WHERE id = $1', [req.user.id]);
   realtime.emitBroadcastRoles(['admin', 'moderator', 'technician'], 'equipe:atendimento', { user_id: req.user.id });
   res.json({ ok: true });
+});
+
+// (17/12/2026) Solicitar fechamento: alguém da equipe da ORCIM pede o fechamento, com o motivo. O chamado continua aberto
+//   para o técnico responsável (recebe o aviso e fecha, ou não). Sai sozinho ao resolver, fechar ou cancelar (gatilho no banco).
+const MOTIVOS_FECHAMENTO = ['Já resolvido', 'Resolvido em outro chamado (duplicado)', 'Sem retorno de quem pediu', 'Não é com a T.I.', 'Outro'];
+router.post('/:id/fechamento-solicitado', async (req, res) => {
+  const user = req.user;
+  if (!ehEquipeOrcim(user)) return res.status(403).json({ error: 'Só a equipe da ORCIM pode solicitar o fechamento.' });
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket || !canViewTicket(user, ticket)) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (![1, 2, 3, 4].includes(ticket.status)) return res.status(422).json({ error: 'Este chamado já foi resolvido, fechado ou cancelado.' });
+  const motivo = String((req.body && req.body.motivo) || '').trim();
+  const detalhe = String((req.body && req.body.detalhe) || '').trim().replace(/\s+/g, ' ').slice(0, 300);
+  if (!MOTIVOS_FECHAMENTO.includes(motivo)) return res.status(422).json({ error: 'Escolha o motivo.' });
+  if (motivo === 'Outro' && detalhe.length < 3) return res.status(422).json({ error: 'Conte o motivo.', campo: 'detalhe' });
+  const texto = detalhe ? `${motivo}: ${detalhe}` : motivo;
+  await query('UPDATE tickets SET fechamento_pedido_por = $2, fechamento_pedido_em = now(), fechamento_motivo = $3 WHERE id = $1', [ticket.id, user.id, texto]);
+  await addHistory(ticket.id, user.id, 'fechamento_solicitado', null, texto);
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'internal', $3)",
+    [ticket.id, user.id, `${user.name} solicitou o fechamento do chamado. Motivo: ${texto}`]);
+  if (ticket.assigned_user_id && String(ticket.assigned_user_id) !== String(user.id)) {
+    await notify.createInApp(ticket.assigned_user_id, `#${ticket.id}: fechamento solicitado`, `${user.name} pediu para fechar o chamado. Motivo: ${texto}`, ticket.id).catch(() => {});
+  }
+  const updated = await loadTicket(ticket.id);
+  emitUpdate(updated, await notify.summary(updated));
+  res.json({ ok: true, ticket: decorate(updated, user) });
+});
+// retirar a solicitação (qualquer pessoa da equipe da ORCIM)
+router.delete('/:id/fechamento-solicitado', async (req, res) => {
+  const user = req.user;
+  if (!ehEquipeOrcim(user)) return res.status(403).json({ error: 'Só a equipe da ORCIM mexe na solicitação de fechamento.' });
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket || !canViewTicket(user, ticket)) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!ticket.fechamento_pedido_em) return res.status(422).json({ error: 'Este chamado não tem fechamento solicitado.' });
+  await query('UPDATE tickets SET fechamento_pedido_por = NULL, fechamento_pedido_em = NULL, fechamento_motivo = NULL WHERE id = $1', [ticket.id]);
+  await addHistory(ticket.id, user.id, 'fechamento_retirado', ticket.fechamento_motivo, null);
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'internal', $3)",
+    [ticket.id, user.id, `${user.name} retirou a solicitação de fechamento.`]);
+  const updated = await loadTicket(ticket.id);
+  emitUpdate(updated, await notify.summary(updated));
+  res.json({ ok: true, ticket: decorate(updated, user) });
 });
 
 router.post('/:id/atender', async (req, res) => {
