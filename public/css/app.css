@@ -6465,3 +6465,8 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .pd-cot-por i, .pd-cot-por-jan i { margin-right: 2px; }
 .pd-jan-cot-tx small.pd-cot-por-jan { display: block; color: var(--muted); font-size: var(--fs-12); }
 .pd-lista-cotar-tx { font-family: var(--bs-font-monospace); font-size: var(--fs-12); white-space: pre-wrap; }
+/* (17/12/2026) a van um pouco mais alta, em cima do mostrador de etapas (10 px acima da linha) */
+.pd-tempo.tem-carro { margin-top: 48px; }
+.mp-tempo.tem-carro { margin-top: 40px; }
+.pd-tempo li.pd-carro { top: -46px; }
+.mp-tempo li.pd-carro { top: -37px; }
