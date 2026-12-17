@@ -6508,3 +6508,38 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 /* no carrossel (cartão pequeno): só a bolinha com o check, sem a palavra (passar o mouse mostra quem pediu e o motivo) */
 .tdc-card .fech-ponto { font-size: 0; padding: 0; gap: 0; width: 17px; height: 17px; border-radius: 50%; }
 .tdc-card .fech-ponto i { font-size: 11px; }
+
+/* =====================================================================
+   (17/12/2026) RESPIRO: mais espaço entre os blocos e dentro deles; os textos grandes 1 a 2 px menores.
+   O texto do corpo continua 14 px e o pequeno 12 px (abaixo disso fica difícil de ler).
+   Os seletores com :where(#view) não ganham das regras próprias de cada tela (só do Bootstrap).
+   ===================================================================== */
+:root { --fs-16: .9375rem; --fs-20: 1.1875rem; --fs-24: 1.375rem; --fs-32: 1.875rem; }
+@media (min-width: 992px) { .main-content { padding: 28px 34px 64px; } }
+:where(#view) .mb-3 { margin-bottom: 1.25rem !important; }
+:where(#view) .mb-4 { margin-bottom: 1.75rem !important; }
+:where(#view) .card-body { padding: 18px 20px; }
+:where(#view) .card-header { padding: 12px 20px; }
+:where(#view) .table:not(.table-sm) > :not(caption) > * > * { padding: .6rem .75rem; }
+/* menu da esquerda: meio ponto menor, para caber mais sem apertar */
+.nav-item { font-size: .84375rem; }
+/* Painel */
+.dp-faixa { margin-bottom: 18px; }
+.dp-resumo { gap: 18px; margin-bottom: 18px; }
+.dp-meio { gap: 18px; margin-bottom: 18px; }
+.dp-meio-lado { gap: 18px; }
+.dp-dist { padding: 14px 18px; gap: 8px 28px; }
+/* Quadro de chamados */
+.board { gap: 14px; }
+.kcol-head { padding: 12px 14px 10px; }
+.kcol-body { padding: 6px 10px 12px; gap: 10px; }
+.kcard { padding: 12px 14px 11px 17px; }
+.kcard header { margin-bottom: 8px; }
+.kcard h4 { margin-bottom: 8px; }
+.kfech { margin: -2px 0 8px; }
+.kfech .fech-ponto { margin-left: 0; }
+/* Chamado */
+.tdh { margin: 8px 0 22px; }
+.td-main > .td-painel { padding: 20px 24px; }
+/* no celular, os cartões ficam com um pouco menos de margem por dentro (a tela é estreita) */
+@media (max-width: 575.98px) { :where(#view) .card-body { padding: 14px 14px; } :where(#view) .card-header { padding: 10px 14px; } .td-main > .td-painel { padding: 16px 14px; } }

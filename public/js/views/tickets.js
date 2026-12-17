@@ -358,10 +358,11 @@ Views.tickets = async function tickets(el, opts = {}) {
       <article class="kcard ${tone} ${(window.temNovidade && window.temNovidade(t.id)) || semTec ? 'atencao' : ''}" data-sem-tecnico="${semTec ? 1 : 0}" data-id="${t.id}" tabindex="0" aria-label="Chamado ${esc(t.number)}: ${esc(t.title)}">
         <header>
           <span class="kurg"><i></i>${esc(t.impact_name || LABELS.priority[t.priority] || '')}</span>
-          <span class="knum" title="Chamado ${esc(t.number)} · aberto em ${fmt.dateTime(t.created_at)}">${ingresso(shortNum)}${fechPonto(t)} · ${fmt.timeAgo(t.created_at)}</span>
+          <span class="knum" title="Chamado ${esc(t.number)} · aberto em ${fmt.dateTime(t.created_at)}">${ingresso(shortNum)} · ${fmt.timeAgo(t.created_at)}</span>
           <span class="knovo ${window.temNovidade && window.temNovidade(t.id) ? '' : 'd-none'}" data-tk-novidade="${t.id}" title="Teve novidade desde a última vez que você abriu"><i class="bi bi-bell-fill"></i></span>
         </header>
         <h4>${esc(t.title)}</h4>
+        ${fechPonto(t) ? `<div class="kfech">${fechPonto(t)}</div>` : ""}
         ${(t.location_name || cat || t.origem || prefs.group !== 'status') ? `
         <div class="kmeta">
           ${t.origem ? seloSgo(t) : ''}
