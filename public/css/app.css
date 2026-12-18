@@ -6551,3 +6551,8 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .td-solic-tx > small i { margin-right: 4px; }
 .td-solic-acoes .btn-zap { color: #16a34a; border-color: rgba(22, 163, 74, .55); }
 .td-solic-acoes .btn-zap:hover { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+/* (17/12/2026) APIs de Integração: as abas SGO e Sistema de T.I. Beija-flor */
+.integ-abas { margin-bottom: 18px; }
+.integ-abas .mc-aba small { font-weight: 400; color: var(--muted); }
+.integ-ti-lista th { white-space: nowrap; width: 1%; }

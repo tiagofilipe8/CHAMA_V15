@@ -134,7 +134,7 @@ function buildNav(u) {
   grupo('Sistema', 'g-sis', [...(master ? [
     { href: '#/admin/roles', icon: 'bi-shield-check', label: 'Perfis e permissões' },
     { href: '#/admin/settings', icon: 'bi-gear', label: 'Configurações' },
-    { href: '#/admin/integracao', icon: 'bi-plug', label: 'Integração SGO' },
+    { href: '#/admin/integracao', icon: 'bi-plug', label: 'APIs de Integração' },
   ] : []), ...popups, ...painelUx]);
   return items;
 }
@@ -194,7 +194,7 @@ function pageTitleFromPath(h) {
     '/admin/categories': 'Categorias e opções',
     '/admin/settings': 'Configurações',
     '/admin/roles': 'Perfis e permissões',
-    '/admin/integracao': 'Integração SGO',
+    '/admin/integracao': 'APIs de Integração',
     '/perfil': 'Minha conta',
   };
   if (path.startsWith('/tickets/')) return 'Chamado';
@@ -721,7 +721,7 @@ const routes = [
   { re: /^#\/admin\/entities(\?.*)?$/, view: () => Views.adminEntities },
   { re: /^#\/admin\/categories$/, view: () => Views.adminCategories },
   { re: /^#\/admin\/settings$/, view: () => Views.adminSettings },
-  { re: /^#\/admin\/integracao$/, view: () => Views.integracao },
+  { re: /^#\/admin\/integracao(\?.*)?$/, view: () => Views.integracao },
   { re: /^#\/admin\/roles$/, view: () => Views.adminRoles },
   { re: /^#\/perfil$/, view: () => Views.profile },
 ];

@@ -481,7 +481,7 @@
   def('loc-cnpj', [
     { ir: '#/admin/locations', alvo: ['.l-edit', '#l-body'], titulo: 'CNPJ do local', texto: 'Ao editar o local, o CNPJ (14 dígitos). O pedido do SGO cai no local cujo CNPJ bate; um CNPJ só pode estar em um local.' },
     { alvo: ['.l-edit', '#l-body'], titulo: 'Usuário do local', texto: 'No mesmo lugar, crie o <b>usuário do posto</b>: os chamados do SGO daquele local ficam no nome dele e todos do SGO ligados ao local acompanham.' },
-    { ir: '#/admin/integracao', alvo: ['#ig-url', '#view'], titulo: 'Conferir', texto: 'Em <b>Integração SGO</b>, quantos locais têm CNPJ e quais ainda não têm o usuário do local.' },
+    { ir: '#/admin/integracao', alvo: ['#ig-url', '#view'], titulo: 'Conferir', texto: 'Em <b>APIs de Integração</b> (aba SGO), quantos locais têm CNPJ e quais ainda não têm o usuário do local.' },
   ]);
   def('loc-mapa', [
     { ir: '#/admin/locations', alvo: ['.l-edit', '#l-body'], titulo: 'Pôr no mapa', texto: 'Ao editar o local, ponha a latitude e a longitude: é o que as rotas usam no mapa e na distância.' },

@@ -1,5 +1,7 @@
 // ---------------------------------------------------------------
-// Integração SGO (só o administrador mestre)
+// APIs de Integração (só o administrador mestre). Duas abas (17/12/2026):
+//   SGO: os pedidos de TI que chegam do SGO Operação Postos e do SGO Restaurantes.
+//   Sistema de T.I. Beija-flor: a chave com que o sistema de T.I. do Grupo Beija-flor lê o inventário e os pedidos de compra.
 //   Os gerentes dos postos e dos restaurantes pedem TI pelo SGO; o SGO manda o pedido para cá
 //   pela API pública /api/publico/sgo com a chave da sua origem no cabeçalho x-sge-chave.
 //   Aqui: gerar ou colar a chave de cada SGO, desligar, ver se está chegando pedido e ajustar
@@ -10,6 +12,21 @@ Views.integracao = async function integracao(el) {
   el.innerHTML = spinner();
   const base = `${location.origin}/api/publico/sgo`;
   const baseTi = `${location.origin}/api/publico/ti`; // sistema de T.I. do Grupo Beija-flor: inventário e compras
+  const abaUrl = new URLSearchParams(location.hash.split('?')[1] || '').get('aba');
+  let aba = abaUrl === 'ti' || abaUrl === 'sgo' ? abaUrl : (localStorage.getItem('integ_aba') === 'ti' ? 'ti' : 'sgo');
+  try { localStorage.setItem('integ_aba', aba); } catch { /* sem armazenamento */ }
+  // o que o sistema de T.I. lê (todas com a chave da origem "ti" no cabeçalho x-sge-chave; só leitura)
+  const CHAMADAS_TI = [
+    ['GET /inventario?desde=', 'Os itens do inventário da empresa criados ou mudados desde a data: categoria, situação, local, etiquetas, preço, compra, ficha técnica e com quem está.'],
+    ['GET /compras?desde=', 'Os itens pedidos nos chamados (Requisição de materiais e os que o técnico acrescenta): etapas, cotações com quem fez, loja, preço e as unidades que entraram no inventário.'],
+    ['GET /manutencoes?desde=', 'Os pedidos de manutenção dos itens, com as etapas, a previsão e a solução.'],
+    ['GET /movimentacoes?desde=', 'Entradas, retiradas, devoluções e transferências de estoque, com o motivo e de onde para onde.'],
+    ['GET /historico?desde=', 'Cada mudança de campo dos itens: o que mudou, de quê para quê, quem e quando.'],
+    ['GET /catalogo', 'Categorias do inventário, situações, etapas dos pedidos e o detalhe da origem.'],
+    ['GET /locais', 'Os locais com CNPJ, para casar os locais dos dois sistemas.'],
+  ];
+  const exemploTi = `curl "${baseTi}/inventario?desde=2026-12-01T00:00:00Z" \\
+  -H "x-sge-chave: SUA_CHAVE"`;
   const PRIO_SGO = [
     ['critica', 'Crítica', 'parou a operação'],
     ['alta', 'Alta', 'atrapalha bastante'],
@@ -155,7 +172,6 @@ Views.integracao = async function integracao(el) {
             <tbody>
               <tr><th>Chave</th><td>${o.gerada_em ? `${o.ativa ? 'criada' : 'desligada; a última foi criada'} em ${fmt.dateTime(o.gerada_em)}${o.gerada_por_nome ? ` por ${esc(o.gerada_por_nome)}` : ''}` : '<span class="text-muted">nenhuma ainda</span>'}</td></tr>
               <tr><th>Última leitura</th><td>${o.ultimo_uso ? `${fmt.timeAgo(o.ultimo_uso)} <small class="text-muted">(${fmt.dateTime(o.ultimo_uso)})</small>` : '<span class="text-muted">nunca</span>'}</td></tr>
-              <tr><th>O que lê</th><td><code>GET /inventario?desde=</code> · <code>GET /compras?desde=</code> · <code>GET /manutencoes?desde=</code> · <code>GET /movimentacoes?desde=</code> · <code>GET /historico?desde=</code> · <code>GET /catalogo</code> · <code>GET /locais</code></td></tr>
             </tbody>
           </table>
           <div class="d-flex flex-wrap gap-2">
@@ -175,8 +191,49 @@ Views.integracao = async function integracao(el) {
   -H "Content-Type: application/json" \\
   -d '{"idExterno":"TESTE-1","cnpj":"11.222.333/0001-81","solicitante":{"nome":"Fulano"},
        "descricao":"Teste da integração: pode cancelar","prioridade":"baixa"}'`;
+    const abasHtml = `<nav class="mc-abas integ-abas" aria-label="APIs de Integração">
+        <a class="mc-aba ${aba === 'sgo' ? 'ativa' : ''}" href="#/admin/integracao?aba=sgo" ${aba === 'sgo' ? 'aria-current="page"' : ''}><i class="bi bi-shop"></i> SGO <small>postos e restaurantes</small></a>
+        <a class="mc-aba ${aba === 'ti' ? 'ativa' : ''}" href="#/admin/integracao?aba=ti" ${aba === 'ti' ? 'aria-current="page"' : ''}><i class="bi bi-pc-display"></i> Sistema de T.I. Beija-flor <small>inventário e compras</small></a>
+      </nav>`;
+    if (aba === 'ti') {
+      el.innerHTML = `
+      <div style="max-width:1060px">
+        ${abasHtml}
+        ${dados.ti ? cartaoTi(dados.ti) : '<div class="alert alert-warning">A origem do sistema de T.I. ainda não existe neste servidor: falta atualizar o banco (npm run init).</div>'}
+        <div class="row g-3">
+          <div class="col-lg-7">
+            <div class="card panel-card h-100">
+              <div class="card-header"><i class="bi bi-diagram-3 me-1"></i> O que o sistema de T.I. lê</div>
+              <div class="card-body p-0">
+                <table class="table table-sm mb-0 info-table integ-ti-lista">
+                  <tbody>${CHAMADAS_TI.map(([c, d]) => `<tr><th><code>${esc(c)}</code></th><td>${d}</td></tr>`).join('')}</tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <div class="card panel-card mb-3">
+              <div class="card-header"><i class="bi bi-tag me-1"></i> Origem dos produtos</div>
+              <div class="card-body small">
+                <p class="mb-2">Tudo o que sai daqui chega lá com a origem <b>Orcim</b>. A origem <b>Setor de compras</b> fica para o que o sistema de T.I. cadastra por conta própria.</p>
+                <p class="mb-0 text-muted">Junto vai o detalhe de como chegou: estoque da ORCIM, estoque do local, compra direta no local, compra pela ORCIM ou cadastro direto no inventário.</p>
+              </div>
+            </div>
+            <div class="card panel-card">
+              <div class="card-header d-flex align-items-center"><i class="bi bi-terminal me-1"></i> Teste rápido
+                <button class="btn btn-sm btn-link ms-auto p-0" id="ig-copiar-ex-ti"><i class="bi bi-clipboard"></i> Copiar</button></div>
+              <div class="card-body">
+                <pre class="integ-pre mb-2">${esc(exemploTi)}</pre>
+                <div class="form-text">Troque <code>SUA_CHAVE</code> pela chave desta aba. Cada resposta vem em páginas de 500 (<code>&amp;pagina=2</code>...) e diz se tem mais.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    } else {
     el.innerHTML = `
       <div style="max-width:1060px">
+        ${abasHtml}
         <div class="card panel-card mb-3">
           <div class="card-body">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -194,7 +251,6 @@ Views.integracao = async function integracao(el) {
 
         <div class="row g-3 mb-3">${origens.map(cartao).join('')}</div>
         ${perdidosCard()}
-        ${dados.ti ? cartaoTi(dados.ti) : ''}
 
         <div class="row g-3">
           <div class="col-lg-6">
@@ -249,14 +305,16 @@ Views.integracao = async function integracao(el) {
         </div>
       </div>`;
 
-    el.querySelector('#ig-copiar-url').onclick = () => copiar(base);
-    el.querySelector('#ig-copiar-ex').onclick = () => copiar(exemplo);
+    }
+    el.querySelector('#ig-copiar-url')?.addEventListener('click', () => copiar(base));
+    el.querySelector('#ig-copiar-ex')?.addEventListener('click', () => copiar(exemplo));
+    el.querySelector('#ig-copiar-ex-ti')?.addEventListener('click', () => copiar(exemploTi));
     el.querySelector('#ig-copiar-url-ti')?.addEventListener('click', () => copiar(baseTi));
     el.querySelectorAll('.integ-origem').forEach((card) => {
       const o = card.dataset.origem === 'ti' ? dados.ti : origens.find((x) => x.origem === card.dataset.origem);
       card.querySelectorAll('[data-acao]').forEach((b) => { b.onclick = () => acoes[b.dataset.acao](o, b); });
     });
-    el.querySelector('#ig-salvar').onclick = async (ev) => {
+    if (el.querySelector('#ig-salvar')) el.querySelector('#ig-salvar').onclick = async (ev) => {
       const b = ev.currentTarget;
       const prioridades = {};
       el.querySelectorAll('[data-prio]').forEach((s) => { prioridades[s.dataset.prio] = Number(s.value); });
