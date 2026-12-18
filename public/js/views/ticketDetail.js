@@ -552,11 +552,12 @@ Views.ticketDetail = function ticketDetail(id) {
     // (14/12/2026) abas do chamado: Detalhes (a descrição, os anexos e a conversa juntos) e Histórico (a escolhida fica
     //   lembrada nesta aba do navegador); com alteração nova, abre no Histórico
     // (14/12/2026) Conversa ganhou aba própria, com sininho quando tem mensagem nova (e abre nela)
-    const ABAS = ['detalhes', 'conversa', 'alteracoes'];
+    // (18/12/2026) a Conversa fica dentro de Detalhes, ao lado da Descrição (sem aba própria)
+    const ABAS = ['detalhes', 'alteracoes'];
     const convNova = msgsConversa.some((m) => depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id));
     let abaInicial = 'detalhes';
     try { const s = sessionStorage.getItem('td_aba'); if (ABAS.includes(s)) abaInicial = s; } catch { /* padrão */ }
-    if (convNova) abaInicial = 'conversa'; else if (altNova) abaInicial = 'alteracoes';
+    if (convNova) abaInicial = 'detalhes'; else if (altNova) abaInicial = 'alteracoes';
     const naDetalhes = abaInicial === 'detalhes' ? '' : 'd-none';
     const nAnexos = (t.attachments || []).length;
     // "Hoje, 14:32", "Ontem, 09:10" ou "12/12/2026, 08:00"
@@ -608,14 +609,13 @@ Views.ticketDetail = function ticketDetail(id) {
       ${approvalBox}
 
       <div class="row g-3">
-        <div class="col-lg-8">
+        <div class="col-lg-8 td-col-main">
           <div class="card panel-card mb-3 td-main">
             <div class="td-tabs td-abas" role="tablist" aria-label="Partes do chamado">
               <button type="button" class="td-aba ${abaInicial === 'detalhes' ? 'on' : ''}" data-aba="detalhes" role="tab"><i class="bi bi-file-earmark-text"></i> Detalhes</button>
-              <button type="button" class="td-aba ${abaInicial === 'conversa' ? 'on' : ''}" data-aba="conversa" role="tab"><i class="bi bi-chat-dots"></i> Conversa${msgsConversa.length ? ` <b>${msgsConversa.length}</b>` : ''}${convNova ? '<span class="td-aba-sino" title="Tem mensagem nova"><i class="bi bi-bell-fill"></i></span>' : ''}</button>
               <button type="button" class="td-aba ${abaInicial === 'alteracoes' ? 'on' : ''}" data-aba="alteracoes" role="tab" title="Tudo o que mudou no chamado: situação, campos, técnico, itens, com quem fez"><i class="bi bi-clock-history"></i> Histórico${alteracoes.length ? ` <b>${alteracoes.length}</b>` : ''}${altNova ? '<span class="td-aba-ponto" title="Tem alteração nova"></span>' : ''}</button>
             </div>
-            <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
+            <div class="card-body td-painel td-p-desc ${naDetalhes}" data-painel="detalhes">
               <div class="td-bloco td-desc-bloco">
                 <div class="td-sec"><i class="bi bi-file-earmark-text"></i> Descrição</div>
                 <p class="mb-0 ticket-desc">${Mencoes.formatar(esc(t.description)).replace(/\n/g, '<br>')}</p>
@@ -624,7 +624,7 @@ Views.ticketDetail = function ticketDetail(id) {
                   <i class="bi bi-cart-plus" aria-hidden="true"></i> Adicionar requisição de item</button></div>` : ''}
               </div>
             </div>
-            <div class="card-body td-painel ${naDetalhes}" data-painel="detalhes">
+            <div class="card-body td-painel td-p-anexos ${naDetalhes}" data-painel="detalhes">
               <div class="td-bloco">
               <div class="td-anexos-barra">
                 <div class="td-sec mb-0"><i class="bi bi-paperclip"></i> Anexos${nAnexos ? ` <b>${nAnexos}</b>` : ''}${nAnexos ? '' : '<span class="td-sec-nota">nenhum ainda</span>'}</div>
@@ -653,7 +653,7 @@ Views.ticketDetail = function ticketDetail(id) {
               </div>
           </div>
 
-            <div class="card-body td-painel ${abaInicial === 'conversa' ? '' : 'd-none'}" data-painel="conversa" id="td-conversa">
+            <div class="card-body td-painel td-p-conv ${naDetalhes}" data-painel="detalhes" id="td-conversa">
               <div class="td-bloco">
               <div class="td-sec"><i class="bi bi-chat-dots"></i> Conversa${msgsConversa.length ? ` <b>${msgsConversa.length}</b>` : ''}${convNova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</div>
               ${nAntigas ? `<button type="button" class="btn btn-link btn-sm p-0 mb-2 td-ver-antigas"><i class="bi bi-chevron-up"></i> Mostrar ${nAntigas} ${nAntigas === 1 ? 'mensagem anterior' : 'mensagens anteriores'}</button>` : ''}
@@ -682,7 +682,7 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="mp-itens">${t.manutencoes.map((m) => ManutUI.item(m, { problema: false })).join('')}</div>
           </div>` : ''}
           ${(t.materials || []).length ? `
-          <div class="card panel-card mb-3 ${pedidoNovo ? 'atencao pisca-3' : ''}">
+          <div class="card panel-card mb-3 td-pedido-card ${pedidoNovo ? 'atencao pisca-3' : ''}">
             <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
 </div>
             <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'inventory.secrets'), locais: [] })).join('')}</div>
@@ -984,7 +984,7 @@ Views.ticketDetail = function ticketDetail(id) {
 
       el.querySelector('#act-reopen')?.addEventListener('click', () => TicketModals.reopen(t, { equipe: !!can.reopen_equipe, onDone: () => afterReload() }));
 
-      el.querySelector('#act-note-focus')?.addEventListener('click', () => { el.querySelector('.td-aba[data-aba="conversa"]')?.click(); el.querySelector('#msg-content').scrollIntoView({ block: 'center' }); el.querySelector('#msg-content').focus(); });
+      el.querySelector('#act-note-focus')?.addEventListener('click', () => { el.querySelector('.td-aba[data-aba="detalhes"]')?.click(); el.querySelector('#msg-content').scrollIntoView({ block: 'center' }); el.querySelector('#msg-content').focus(); });
 
       // chamado perdido: escolher o local (e, se quiser, gravar o CNPJ nele para os próximos pedidos)
       const selPerdido = el.querySelector('#td-perdido-loc');

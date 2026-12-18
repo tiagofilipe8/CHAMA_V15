@@ -6556,3 +6556,27 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .integ-abas { margin-bottom: 18px; }
 .integ-abas .mc-aba small { font-weight: 400; color: var(--muted); }
 .integ-ti-lista th { white-space: nowrap; width: 1%; }
+
+/* (18/12/2026) Chamado: a Conversa ao lado da Descrição (Anexos embaixo da Descrição) quando o cartão tem largura;
+   estreito (notebook pequeno, celular), uma embaixo da outra */
+.td-col-main { container-type: inline-size; container-name: tdcol; }
+.td-main > .td-p-conv { padding-bottom: 18px; }
+@container tdcol (min-width: 820px) {
+  .td-main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  .td-main > .td-tabs, .td-main > .td-painel { grid-column: 1 / -1; }
+  .td-main > .td-painel.td-p-desc { grid-column: 1; grid-row: 2; }
+  .td-main > .td-painel.td-p-anexos { grid-column: 1; grid-row: 3; padding-bottom: 18px; }
+  .td-main > .td-painel.td-p-conv { grid-column: 2; grid-row: 2 / span 2; padding-left: 0; }
+  .td-main > .td-painel.td-p-conv .timeline { max-height: 520px; overflow-y: auto; }
+}
+/* Materiais pedidos: o cartão cor de papelão (como o "Adicionar requisição de item") */
+.td-pedido-card { --papelao: #f7ecd8; --papelao-forte: #efdcb9; --papelao-borda: #c9a36d; --papelao-tx: #6b4520;
+  background: var(--papelao); border-color: var(--papelao-borda); }
+.td-pedido-card > .card-header { background: var(--papelao-forte); border-bottom-color: var(--papelao-borda); color: var(--papelao-tx); }
+.td-pedido-card > .card-header .bi-box-seam { color: #a86b2d; }
+[data-bs-theme="dark"] .td-pedido-card { --papelao: rgba(196, 150, 96, .08); --papelao-forte: rgba(196, 150, 96, .16); --papelao-borda: rgba(196, 150, 96, .45); --papelao-tx: #ecc995; }
+[data-bs-theme="dark"] .td-pedido-card > .card-header .bi-box-seam { color: #d9a866; }
+[data-bs-theme="dark"] .card.td-pedido-card { background: var(--papelao); border-color: var(--papelao-borda); }
+[data-bs-theme="dark"] .card.td-pedido-card > .card-header { background: var(--papelao-forte); border-bottom-color: var(--papelao-borda); color: var(--papelao-tx); }
+/* a conversa comprida não abre vão entre a Descrição e os Anexos: a sobra vai para uma linha vazia no fim */
+@container tdcol (min-width: 820px) { .td-main { grid-template-rows: auto auto auto 1fr; } .td-main > .td-painel.td-p-conv { grid-row: 2 / span 3; } }
