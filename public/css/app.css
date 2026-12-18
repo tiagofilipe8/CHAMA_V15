@@ -6557,18 +6557,8 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .integ-abas .mc-aba small { font-weight: 400; color: var(--muted); }
 .integ-ti-lista th { white-space: nowrap; width: 1%; }
 
-/* (18/12/2026) Chamado: a Conversa ao lado da Descrição (Anexos embaixo da Descrição) quando o cartão tem largura;
-   estreito (notebook pequeno, celular), uma embaixo da outra */
-.td-col-main { container-type: inline-size; container-name: tdcol; }
+/* (18/12/2026) Chamado: Descrição, Anexos e Conversa um embaixo do outro (o lado a lado saiu) */
 .td-main > .td-p-conv { padding-bottom: 18px; }
-@container tdcol (min-width: 820px) {
-  .td-main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
-  .td-main > .td-tabs, .td-main > .td-painel { grid-column: 1 / -1; }
-  .td-main > .td-painel.td-p-desc { grid-column: 1; grid-row: 2; }
-  .td-main > .td-painel.td-p-anexos { grid-column: 1; grid-row: 3; padding-bottom: 18px; }
-  .td-main > .td-painel.td-p-conv { grid-column: 2; grid-row: 2 / span 2; padding-left: 0; }
-  .td-main > .td-painel.td-p-conv .timeline { max-height: 520px; overflow-y: auto; }
-}
 /* Materiais pedidos: o cartão cor de papelão (como o "Adicionar requisição de item") */
 .td-pedido-card { --papelao: #f7ecd8; --papelao-forte: #efdcb9; --papelao-borda: #c9a36d; --papelao-tx: #6b4520;
   background: var(--papelao); border-color: var(--papelao-borda); }
@@ -6578,5 +6568,14 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 [data-bs-theme="dark"] .td-pedido-card > .card-header .bi-box-seam { color: #d9a866; }
 [data-bs-theme="dark"] .card.td-pedido-card { background: var(--papelao); border-color: var(--papelao-borda); }
 [data-bs-theme="dark"] .card.td-pedido-card > .card-header { background: var(--papelao-forte); border-bottom-color: var(--papelao-borda); color: var(--papelao-tx); }
-/* a conversa comprida não abre vão entre a Descrição e os Anexos: a sobra vai para uma linha vazia no fim */
-@container tdcol (min-width: 820px) { .td-main { grid-template-rows: auto auto auto 1fr; } .td-main > .td-painel.td-p-conv { grid-row: 2 / span 3; } }
+/* (18/12/2026) Conversa do chamado mais compacta: sem a caixa em volta do texto, ícone menor, nome e data na mesma linha */
+#td-conversa .timeline-item { gap: 10px; padding-bottom: 12px; }
+#td-conversa .timeline-item::before { left: 13px; top: 30px; }
+#td-conversa .tl-badge { width: 28px; height: 28px; font-size: 13px; }
+#td-conversa .tl-head { gap: 6px; flex-wrap: nowrap; min-width: 0; line-height: 1.3; }
+#td-conversa .tl-head > strong { font-size: var(--fs-14); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#td-conversa .tl-head .badge, #td-conversa .tl-head .tg { flex: none; }
+#td-conversa .tl-head > .text-muted.small { flex: none; font-size: var(--fs-12); white-space: nowrap; }
+#td-conversa .tl-content { background: none; border: 0; border-radius: 0; padding: 0; margin-top: 2px; line-height: 1.45; color: var(--text); }
+#td-conversa .timeline-item.system .tl-content { padding: 0; font-size: var(--fs-12); }
+#td-conversa .timeline-item.tl-internal .tl-body { padding: 4px 8px; }
