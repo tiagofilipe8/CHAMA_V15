@@ -819,6 +819,7 @@ Views.pedidos = async function pedidos(el) {
       <select class="form-select form-select-sm" id="pd-posto"><option value="">Todos os locais</option></select>
       <div class="iv-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="pd-q" placeholder="Buscar material ou chamado"></div>
       ${vePreco ? '<button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="pd-lista-cotar" title="Os itens que ainda precisam de cotação, em texto, para copiar ou baixar (dá para colar num assistente como o ChatGPT e pedir para procurar preços)"><i class="bi bi-clipboard-data" aria-hidden="true"></i> Lista para cotar</button>' : ''}
+      ${vePreco ? '<button type="button" class="btn btn-sm btn-outline-secondary" id="pd-cotacoes-pdf" title="As cotações dos itens em Pedido, por local, com o link de cada loja e a mais barata em verde: para mandar ao setor de compras"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Cotações em PDF</button>' : ''}
     </div></div>
     <div class="pd-resumo mb-2" id="pd-resumo"></div>
     <div id="pd-lista">${spinner()}</div>`;
@@ -875,6 +876,68 @@ Views.pedidos = async function pedidos(el) {
       a.href = url; a.download = `itens-para-cotar-${new Date().toISOString().slice(0, 10)}.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     });
     bm.show();
+  });
+  // (18/12/2026) Cotações em PDF: os itens em Pedido do que está na tela, separados por local; cada item com as suas cotações
+  //   (loja, modelo, preço da unidade, total e o link) e a mais barata em verde; o total de cada local soma a mais barata
+  //   de cada item. Vai pela impressão do navegador (Salvar como PDF): os links continuam clicáveis no PDF.
+  el.querySelector('#pd-cotacoes-pdf')?.addEventListener('click', () => {
+    const itens = [];
+    (ultima || []).forEach((t) => (t.materiais || []).forEach((m) => {
+      if (m.status !== 'solicitado' || m.origem_local || m.origem_orcim) return;
+      if (prefs.grupo && PedidoUI.grupoDe(m) !== prefs.grupo) return;
+      itens.push({ t, m });
+    }));
+    if (!itens.length) { toast('Nenhum item em Pedido no que está na tela.', 'info'); return; }
+    const reais = (v) => (v === null || v === undefined || v === '' ? '—' : invMoeda(Number(v)));
+    const totalCot = (c, qtd) => (Array.isArray(c.precos_un) && c.precos_un.length ? c.precos_un.reduce((s, v) => s + Number(v || 0), 0) : (c.preco != null ? Number(c.preco) * qtd : null));
+    const dominio = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'link'; } };
+    const porLocal = new Map();
+    itens.forEach((x) => { const k = x.t.location_name || 'Sem local'; if (!porLocal.has(k)) porLocal.set(k, []); porLocal.get(k).push(x); });
+    const locais = [...porLocal.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    let totalGeral = 0; let semCotacao = 0; let nItens = 0;
+    const blocos = locais.map((loc) => {
+      let totalLocal = 0;
+      const linhas = porLocal.get(loc).sort((a, b) => Number(a.t.id) - Number(b.t.id)).map(({ t, m }) => {
+        nItens += 1;
+        const qtd = Number(m.quantity || 1);
+        const cots = (Array.isArray(m.cotacoes) ? m.cotacoes : []).filter((c) => c && (c.loja || c.modelo || c.preco != null || c.link));
+        const comPreco = cots.filter((c) => totalCot(c, qtd) !== null);
+        const barata = comPreco.length ? comPreco.reduce((a, b) => (totalCot(b, qtd) < totalCot(a, qtd) ? b : a)) : null;
+        if (barata) totalLocal += totalCot(barata, qtd); else semCotacao += 1;
+        const cab = `<td class="cp-cham" rowspan="${Math.max(1, cots.length)}">#${esc(String(t.number || t.id).replace(/^#/, ''))}</td>
+          <td class="cp-item" rowspan="${Math.max(1, cots.length)}"><b>${esc(m.name)}</b>${m.detalhe ? `<small>${esc(m.detalhe)}</small>` : ''}</td>
+          <td class="cp-num" rowspan="${Math.max(1, cots.length)}">${qtd} ${esc(m.unit || 'un')}</td>`;
+        if (!cots.length) return `<tr class="cp-sem">${cab}<td colspan="5"><i>sem cotação ainda</i></td></tr>`;
+        return cots.map((c, i) => {
+          const tot = totalCot(c, qtd);
+          const eBarata = c === barata;
+          return `<tr class="${eBarata ? 'cp-barata' : ''} ${i === cots.length - 1 ? 'cp-fim' : ''}">${i === 0 ? cab : ''}
+            <td>${esc(c.loja || '—')}${eBarata ? ' <span class="cp-selo">mais barata</span>' : ''}${c.escolhida ? ' <span class="cp-esc">escolhida</span>' : ''}</td>
+            <td>${esc(c.modelo || '')}</td>
+            <td class="cp-num">${Array.isArray(c.precos_un) && c.precos_un.length ? `${c.precos_un.length} preços` : reais(c.preco)}</td>
+            <td class="cp-num"><b>${reais(tot)}</b></td>
+            <td class="cp-link">${c.link ? `<a href="${esc(c.link)}">${esc(dominio(c.link))}</a>` : '—'}</td></tr>`;
+        }).join('');
+      }).join('');
+      totalGeral += totalLocal;
+      return `<section class="cp-local"><h2><span>${esc(loc)}</span><small>${porLocal.get(loc).length} ${porLocal.get(loc).length === 1 ? 'item' : 'itens'} · pela mais barata: <b>${invMoeda(totalLocal)}</b></small></h2>
+        <table class="cp-tab"><thead><tr><th>Chamado</th><th>Item</th><th class="cp-num">Qtd</th><th>Loja</th><th>Modelo</th><th class="cp-num">Preço un.</th><th class="cp-num">Total</th><th>Link</th></tr></thead>
+        <tbody>${linhas}</tbody></table></section>`;
+    }).join('');
+    const agora = new Date();
+    const doc = `<div class="cp-doc">
+      <header class="cp-cab"><div><h1>Cotações para compra</h1>
+        <div class="cp-sub">${nItens} ${nItens === 1 ? 'item' : 'itens'} em Pedido · ${locais.length} ${locais.length === 1 ? 'local' : 'locais'}${semCotacao ? ` · ${semCotacao} ainda sem cotação` : ''}</div></div>
+        <div class="cp-tot">Total pela mais barata<b>${invMoeda(totalGeral)}</b><small>Gerado em ${agora.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} por ${esc((API.user || {}).name || '')}</small></div></header>
+      <p class="cp-leg"><span class="cp-leg-verde"></span> Em verde, a loja mais barata de cada item (pelo total). "Escolhida" é a cotação marcada na Central. Clique no link para abrir a página da loja.</p>
+      ${blocos}</div>`;
+    const caixa = document.createElement('div'); caixa.id = 'rl-print'; caixa.innerHTML = doc;
+    document.body.appendChild(caixa); document.body.classList.add('imprimindo-relatorio', 'imprimindo-cotacoes');
+    const tituloAntes = document.title;
+    document.title = `Cotacoes por local ${agora.toISOString().slice(0, 10)}`;
+    const limpar = () => { document.body.classList.remove('imprimindo-relatorio', 'imprimindo-cotacoes'); caixa.remove(); document.title = tituloAntes; window.removeEventListener('afterprint', limpar); };
+    window.addEventListener('afterprint', limpar);
+    setTimeout(() => { window.print(); setTimeout(() => { if (document.getElementById('rl-print')) limpar(); }, 1500); }, 150);
   });
   async function carregar() {
     el.querySelectorAll('[data-sit]').forEach((b) => b.classList.toggle('active', b.dataset.sit === prefs.situacao));
