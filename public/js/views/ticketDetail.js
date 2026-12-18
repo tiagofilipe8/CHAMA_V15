@@ -497,35 +497,33 @@ Views.ticketDetail = function ticketDetail(id) {
     const copiaDaDescricao = primeiroCom && String(primeiroCom.content || '').trim() === String(t.description || '').trim() ? primeiroCom : null;
     const msgsConversa = (t.messages || []).filter((m) => m.kind !== 'system' && m !== copiaDaDescricao);
     const VISIVEIS = 6; // as mais antigas ficam atrás do "Mostrar anteriores": a conversa não fica comprida
+    // (18/12/2026) Conversa no jeito de chat: quem pediu (e o pessoal da empresa) à esquerda, a equipe da ORCIM à direita,
+    //   nota interna em amarelo com cadeado, os avisos do sistema pequenos no meio e um separador a cada dia
+    const ehOrcim = (r) => ['admin', 'moderator', 'technician'].includes(r);
+    const diaDe = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const hoje = diaDe(Date.now()); const ontem = diaDe(Date.now() - 864e5);
+    const nomeDia = (d) => { const x = diaDe(d); return x === hoje ? 'hoje' : x === ontem ? 'ontem' : x; };
+    const hora = (d) => new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+    let diaAnterior = '';
     const timeline = msgsConversa.map((m, i) => {
       const antiga = i < msgsConversa.length - VISIVEIS;
-      if (m.kind === 'system') {
-        const nova = depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id);
-        return `<li class="timeline-item system ${nova ? 'tl-nova' : ''}">
-          <div class="tl-badge"><i class="bi bi-gear"></i></div>
-          <div class="tl-body ${nova ? 'atencao pisca-3' : ''}">
-            <div class="tl-content text-muted">${Mencoes.formatar(esc(m.content))}</div>
-            <small class="text-muted">${esc(m.author_name)}${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })} · ${fmt.dateTime(m.created_at)}</small>
-          </div>
-        </li>`;
-      }
-      const icon = m.kind === 'note' ? 'bi-chat-square-quote' : m.kind === 'approval'
-        ? 'bi-check2-square' : m.kind === 'internal' ? 'bi-lock' : 'bi-chat-dots';
-      const tone = m.kind === 'note' ? 'tl-warning' : m.kind === 'approval' ? 'tl-primary'
-        : m.kind === 'internal' ? 'tl-secondary' : 'tl-info';
-      const badgeCls = { 'tl-warning': 'text-bg-warning', 'tl-primary': 'text-bg-primary', 'tl-info': 'text-bg-info' }[tone] || 'text-bg-secondary';
-      const kindLabel = { note: 'Instrução', approval: 'Aprovação', internal: 'Nota interna (só equipe)' }[m.kind] || 'Mensagem';
       const nova = depoisDoAviso(m.created_at) && String(m.user_id) !== String(user.id);
-      return `<li class="timeline-item ${m.kind === 'internal' ? 'tl-internal' : ''} ${nova ? 'tl-nova' : ''} ${antiga && !nova ? 'tl-antiga d-none' : ''}">
-        <div class="tl-badge ${tone}"><i class="bi ${icon}"></i></div>
-        <div class="tl-body ${nova ? 'atencao pisca-3' : ''}">
-          <div class="tl-head">
-            <strong>${esc(m.author_name)}</strong>${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })}
-            ${m.kind === 'comment' ? '' : `<span class="badge ${badgeCls} ms-1">${kindLabel}</span>`}${nova ? '<span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}
-            <span class="text-muted small ms-auto">${fmt.dateTime(m.created_at)}</span>
-          </div>
-          <div class="tl-content">${Mencoes.formatar(esc(m.content)).replace(/\n/g, '<br>')}</div>
-        </div>
+      const esconde = antiga && !nova ? 'tl-antiga d-none' : '';
+      const dia = diaDe(m.created_at);
+      const separador = dia !== diaAnterior ? `<li class="chat-dia ${esconde}"><span>${esc(nomeDia(m.created_at))}</span></li>` : '';
+      diaAnterior = dia;
+      if (m.kind === 'system') {
+        return `${separador}<li class="chat-sis ${nova ? 'tl-nova' : ''} ${esconde}" title="${esc(fmt.dateTime(m.created_at))}">
+          <span class="${nova ? 'atencao pisca-3' : ''}">${Mencoes.formatar(esc(m.content))} <small>· ${esc(hora(m.created_at))}</small></span></li>`;
+      }
+      const lado = m.kind === 'internal' || ehOrcim(m.author_role) ? 'chat-dir' : 'chat-esq';
+      const tom = m.kind === 'internal' ? 'chat-interna' : m.kind === 'note' ? 'chat-instrucao' : m.kind === 'approval' ? 'chat-aprovacao' : '';
+      const rotulo = { note: '<span class="chat-tipo"><i class="bi bi-chat-square-quote"></i> Instrução</span>', approval: '<span class="chat-tipo"><i class="bi bi-check2-square"></i> Aprovação</span>',
+        internal: '<span class="chat-tipo"><i class="bi bi-lock-fill"></i> nota interna</span>' }[m.kind] || '';
+      return `${separador}<li class="chat-msg ${lado} ${tom} ${nova ? 'tl-nova' : ''} ${esconde}">
+        <div class="chat-cab"><strong>${esc(m.author_name)}</strong>${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })}${rotulo}${nova ? '<span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}
+          <span class="chat-hora" title="${esc(fmt.dateTime(m.created_at))}">${esc(hora(m.created_at))}</span></div>
+        <div class="chat-balao ${nova ? 'atencao pisca-3' : ''}">${Mencoes.formatar(esc(m.content)).replace(/\n/g, '<br>')}</div>
       </li>`;
     }).join('');
     const nAntigas = Math.max(0, msgsConversa.length - VISIVEIS);
@@ -657,7 +655,7 @@ Views.ticketDetail = function ticketDetail(id) {
               <div class="td-bloco">
               <div class="td-sec"><i class="bi bi-chat-dots"></i> Conversa${msgsConversa.length ? ` <b>${msgsConversa.length}</b>` : ''}${convNova ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}</div>
               ${nAntigas ? `<button type="button" class="btn btn-link btn-sm p-0 mb-2 td-ver-antigas"><i class="bi bi-chevron-up"></i> Mostrar ${nAntigas} ${nAntigas === 1 ? 'mensagem anterior' : 'mensagens anteriores'}</button>` : ''}
-              ${msgsConversa.length ? `<ul class="timeline mb-0">${timeline}</ul>` : '<div class="text-muted small">Nenhuma mensagem ainda.</div>'}
+              ${msgsConversa.length ? `<ul class="chat-lista mb-0">${timeline}</ul>` : '<div class="text-muted small">Nenhuma mensagem ainda.</div>'}
               <div class="d-flex gap-2 mt-3">
                 <input class="form-control" id="msg-content" placeholder="${isManager ? 'Escreva uma instrução para a equipe...' : 'Escreva uma mensagem... (@ cita uma pessoa, # cita um chamado)'}" maxlength="2000" autocomplete="off">
                 <button class="btn btn-primary" id="btn-send-msg">
