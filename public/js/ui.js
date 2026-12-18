@@ -30,16 +30,76 @@ const fmt = {
 };
 
 const LABELS = {
-  status: { 1: 'Novo', 2: 'Atribuído', 3: 'Em andamento', 4: 'Pendente', 5: 'Resolvido', 6: 'Fechado', 7: 'Cancelado' },
-  priority: { 1: 'Baixa', 2: 'Média', 3: 'Alta', 4: 'Urgente' },
-  role: { admin: 'Administrador', technician: 'Técnico', client: 'Cliente' },
-  clientLevel: { 1: 'Requisitante', 2: 'Gestor' },
+  status: { 1: 'Novo', 2: 'Atribuído', 3: 'Em andamento', 4: 'Em pausa', 5: 'Resolvido', 6: 'Fechado', 7: 'Cancelado' },
+  // motivos da pausa e do encerramento pelo próprio usuário
+  pausa: { peca: 'Aguardando peça ou compra', usuario: 'Aguardando o usuário', fornecedor: 'Aguardando fornecedor ou terceiro', agendado: 'Visita agendada', outro: 'Outro' },
+  encerraUsuario: { resolvido: 'Já foi resolvido', sozinho: 'Resolvi sozinho', engano: 'Aberto por engano', repetido: 'Chamado repetido', nao_preciso: 'Não preciso mais', outro: 'Outro motivo' },
+  // um nome só para a mesma coisa: a urgência do chamado
+  priority: { 1: 'Requisição', 2: 'Operação prejudicada', 3: 'Parada iminente', 4: 'Operação parada' },
+  role: {
+    admin: 'Administrador Mestre', admin_local: 'Administrador Local', moderator: 'Moderador',
+    technician: 'Técnico', client: 'Cliente',
+  },
+  clientLevel: { 1: 'Usuário', 2: 'Gestor' },
+  history: {
+    created: 'Chamado criado', status: 'Status alterado', reopened: 'Chamado reaberto',
+    marked_resolved: 'Usuário avisou que resolveu', closed_by_requester: 'Encerrado pelo usuário',
+    integracao: 'Veio do SGO', avaliacao_sgo: 'Avaliação do SGO', reaberto_sgo: 'Reaberto pelo SGO',
+    technician: 'Técnico', moderator: 'Moderador', category: 'Categoria', impact: 'Urgência',
+    entity: 'Empresa',
+    priority: 'Urgência', location: 'Localização', needed_by: 'Data de necessidade',
+    estimated_at: 'Previsão de atendimento', due_at: 'Prazo (SLA)', asset: 'Equipamento',
+    title: 'Título', description: 'Descrição alterada', watcher_added: 'Observador adicionado',
+    watcher_removed: 'Observador removido', materials_added: 'Item pedido para o chamado', material_qtd: 'Quantidade de item mudou', material_volta: 'Item voltou de etapa', fechamento_solicitado: 'Fechamento solicitado', fechamento_retirado: 'Solicitação de fechamento retirada', material_removed: 'Item tirado do pedido', solution: 'Solução registrada',
+    approved: 'Solução aprovada', rejected: 'Solução reprovada', resolution: 'Encerramento',
+    // (14/12/2026) editar tudo e os itens do pedido
+    contato_nome: 'Nome de quem pediu', contato_cargo: 'Cargo de quem pediu', contato_whatsapp: 'WhatsApp de quem pediu',
+    novo_colab_nome: 'Nome do colaborador novo', novo_colab_whatsapp: 'WhatsApp do colaborador novo', material_campos: 'Item do pedido mudou',
+  },
+  equipmentAction: {
+    repaired: 'Reparado / consertado no local',
+    adjusted: 'Configurado / ajustado (sem troca de peça)',
+    part_replaced: 'Peça trocada',
+    replaced: 'Equipamento substituído por outro',
+    sent_external: 'Enviado para manutenção externa',
+    no_change: 'Nenhuma alteração no equipamento',
+    discarded: 'Equipamento descartado / sem conserto',
+    no_equipment: 'Não envolveu equipamento',
+  },
   approval: { none: '—', pending: 'Aprovação pendente', approved: 'Aprovado', rejected: 'Reprovado' },
 };
+
+// Checklist da nota do usuário (cada "sim" = 1 estrela) — nomes curtos para resumo e relatório
+const CHECKLIST_NOTA = {
+  clara: 'Explicou de forma clara', disponivel: 'Estava disponível e respondeu', orientacoes: 'Seguiu as orientações',
+  sem_mau_uso: 'Não foi mau uso nem erro repetido', ajudou: 'Ajudou a mais',
+};
+
+// Situação de cada material pedido (Pedidos e no chamado): [nome, ícone]
+const PEDIDO_STATUS = {
+  solicitado: ['Pedido', 'bi-hourglass-split'], comprado: ['Comprado (a caminho da ORCIM)', 'bi-truck'],
+  chegou: ['Separado para rota', 'bi-bag-check'], rota: ['A caminho do local', 'bi-signpost-split'],
+  entregue: ['Entregue', 'bi-check2-circle'], cancelado: ['Cancelado', 'bi-x-circle'],
+};
+const pedidoTag = (st) => { const [nome, ic] = PEDIDO_STATUS[st || 'solicitado'] || [st, 'bi-dot']; return `<span class="pd-tag pd-${esc(st || 'solicitado')}"><i class="bi ${ic}"></i>${esc(nome)}</span>`; };
 
 const STATUS_BADGE = { 1: 'new', 2: 'assigned', 3: 'progress', 4: 'pending', 5: 'solved', 6: 'closed', 7: 'canceled' };
 const Views = {};
 const PRIO_BADGE = { 1: 'prio-low', 2: 'prio-med', 3: 'prio-high', 4: 'prio-urgent' };
+
+// Anexos: fotos, PDF, Word e Excel sem macro (o servidor confere de novo)
+const ANEXO_ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif,.docx,.xlsx';
+const ANEXO_MSG = 'Só é possível anexar fotos, PDF, Word (.docx) ou Excel (.xlsx). Word e Excel com macro (.docm, .xlsm) ou antigos (.doc, .xls) não entram.';
+function anexoPermitido(f) {
+  return /\.(pdf|png|jpe?g|webp|gif|heic|heif|docx|xlsx)$/i.test(f?.name || '');
+}
+// Separa os arquivos aceitos; avisa sobre os recusados
+function filtrarAnexos(files) {
+  const ok = [], ruins = [];
+  for (const f of Array.from(files || [])) (anexoPermitido(f) ? ok : ruins).push(f);
+  if (ruins.length) toast(`${ruins.map((f) => f.name).join(', ')}: ${ANEXO_MSG}`, 'warning');
+  return ok;
+}
 
 function badgeStatus(s) {
   return `<span class="badge bd-${STATUS_BADGE[s] || 'new'}">${LABELS.status[s] || s}</span>`;
@@ -54,15 +114,27 @@ function esc(s) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function toast(message, type = 'info') {
+// toast(msg, tipo, { acao: { texto, aoClicar }, tempo })
+function toast(message, type = 'info', extra = {}) {
   const colors = { info: 'text-bg-primary', success: 'text-bg-success', danger: 'text-bg-danger', warning: 'text-bg-warning' };
   const box = document.getElementById('toast-wrap');
   const t = document.createElement('div');
-  t.className = `toast align-items-center border-0 ${colors[type]}`;
-  t.innerHTML = `<div class="d-flex"><div class="toast-body">${esc(message)}</div>
-    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+  t.className = `toast align-items-center border-0 ${colors[type] || colors.info}`;
+  t.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+  t.setAttribute('aria-live', type === 'danger' ? 'assertive' : 'polite');
+  // fundo amarelo: texto e X escuros (contraste)
+  const xClaro = type !== 'warning';
+  t.innerHTML = `<div class="d-flex align-items-center"><div class="toast-body">${esc(message)}</div>
+    ${extra.acao ? `<button type="button" class="btn btn-sm ${xClaro ? 'btn-light' : 'btn-dark'} me-1 toast-acao">${esc(extra.acao.texto)}</button>` : ''}
+    <button type="button" class="btn-close ${xClaro ? 'btn-close-white' : ''} me-2 m-auto" data-bs-dismiss="toast" aria-label="Fechar"></button></div>`;
   box.appendChild(t);
-  const bs = new bootstrap.Toast(t, { delay: 4500 });
+  // erro nao some sozinho: fica ate a pessoa fechar
+  const bs = new bootstrap.Toast(t, type === 'danger'
+    ? { autohide: false }
+    : { delay: extra.tempo || (extra.acao ? 8000 : 4500) });
+  if (extra.acao) {
+    t.querySelector('.toast-acao').addEventListener('click', () => { bs.hide(); extra.acao.aoClicar(); });
+  }
   bs.show();
   t.addEventListener('hidden.bs.toast', () => t.remove());
 }
@@ -77,16 +149,35 @@ function spinner() {
     <div class="text-muted mt-2">Carregando...</div></div>`;
 }
 
-function emptyState(title, subtitle, icon = 'bi-inbox') {
+// (16/12/2026) tela vazia sempre com a próxima ação: acao = { href, label, icon } (um link) ou nada.
+//   Erro de carregar ("Não foi possível...") ganha sozinho o "Tentar de novo".
+function emptyState(title, subtitle, icon = 'bi-inbox', acao = null) {
+  const a = acao || (/^Não foi possível/.test(title) ? { recarregar: true, label: 'Tentar de novo', icon: 'bi-arrow-clockwise' } : null);
+  const bt = !a ? '' : a.href
+    ? `<a class="btn btn-primary btn-sm" href="${esc(a.href)}">${a.icon ? `<i class="bi ${a.icon}" aria-hidden="true"></i> ` : ''}${esc(a.label)}</a>`
+    : `<button type="button" class="btn btn-outline-secondary btn-sm" data-vazio-acao="recarregar">${a.icon ? `<i class="bi ${a.icon}" aria-hidden="true"></i> ` : ''}${esc(a.label)}</button>`;
   return `<div class="empty-state">
     <i class="bi ${icon}"></i>
     <h5>${esc(title)}</h5>
     <p>${esc(subtitle || '')}</p>
+    ${bt ? `<div class="empty-state-acao">${bt}</div>` : ''}
   </div>`;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-vazio-acao="recarregar"]') && typeof router === 'function') router(); });
+
+// (16/12/2026) esqueleto da tela enquanto carrega (no lugar do "Carregando..."): 'lista' (linhas) ou 'tela' (cartões)
+function esqueleto(tipo = 'tela') {
+  const l = (w, h = 12) => `<span class="esq" style="width:${w};height:${h}px"></span>`;
+  const corpo = tipo === 'lista'
+    ? `<div class="esq-barra">${l('38%', 34)}</div>${[1, 2, 3, 4, 5, 6].map(() => `<div class="esq-linha">${l('34px', 34)}<div class="esq-col">${l('55%', 14)}${l('32%', 10)}</div>${l('70px', 22)}</div>`).join('')}`
+    : `<div class="esq-grade">${[1, 2, 3, 4].map(() => `<div class="esq-card">${l('45%', 10)}${l('65%', 26)}</div>`).join('')}</div>
+       <div class="esq-card esq-alto">${l('28%', 14)}${l('92%')}${l('84%')}${l('88%')}${l('60%')}</div>`;
+  return `<div class="esq-tela" aria-busy="true"><span class="visually-hidden">Carregando…</span>${corpo}</div>`;
 }
 
 // Modal de confirmacao generico
-function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false }) {
+// (16/12/2026) ler(m): devolve o que foi escolhido na janela (null = continua aberta, por exemplo com erro num campo)
+function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false, ler = null }) {
   return new Promise((resolve) => {
     const m = document.createElement('div');
     m.className = 'modal fade';
@@ -98,15 +189,397 @@ function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false 
         </div>
         <div class="modal-body">${body || ''}</div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Voltar</button>
           <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="confirmOk">${esc(confirmText)}</button>
         </div>
       </div></div>`;
     document.body.appendChild(m);
     const modal = new bootstrap.Modal(m);
     const done = (val) => { modal.hide(); m.addEventListener('hidden.bs.modal', () => m.remove()); resolve(val); };
-    m.querySelector('#confirmOk').onclick = () => done(true);
+    m.querySelector('#confirmOk').onclick = () => { const v = ler ? ler(m) : true; if (v === null || v === undefined) return; done(v); };
     m.addEventListener('hidden.bs.modal', () => { m.remove(); resolve(false); });
     modal.show();
   });
 }
+
+// ---------------- Perfis ----------------
+// admin = Administrador Mestre (admin_local antigo = Gestor)
+// moderator = Moderador (triagem) | technician = Técnico
+// client: client_level 1 = Usuário, 2 = Gestor
+const Roles = {
+  isMaster: (u) => !!u && u.role === 'admin',
+  // o antigo Administrador Local virou Gestor
+  isLocalAdmin: (u) => !!u && (u.role === 'admin_local' || (u.role === 'client' && Number(u.client_level) === 2)),
+  isModerator: (u) => !!u && u.role === 'moderator',
+  isTechnician: (u) => !!u && u.role === 'technician',
+  isClient: (u) => !!u && u.role === 'client',
+  isManager: (u) => !!u && u.role === 'client' && Number(u.client_level) === 2,
+  // Permissoes (vindas do servidor; o Administrador Mestre tem todas)
+  can: (u, perm) => !!u && (u.role === 'admin' || (Array.isArray(u.permissions) && u.permissions.includes(perm))),
+  // ve chamados de todas as empresas
+  isStaff: (u) => Roles.can(u, 'ticket.view_all'),
+  // ve notas internas
+  isTeam: (u) => Roles.can(u, 'ticket.internal'),
+  canSeeDashboard: (u) => Roles.can(u, 'dashboard.view'),
+  canSeeInventory: (u) => Roles.can(u, 'inventory.view'),
+  canManageUsers: (u) => Roles.can(u, 'users.manage'),
+  canManageLocations: (u) => Roles.can(u, 'locations.manage'),
+  // perfil Usuário: vê inventário, estoque e manutenções só dos locais que atende (o gestor vê todos).
+  //   (09/12/2026) "Locais que atende" no cadastro: só o do cadastro (padrão), alguns locais ou todos os da empresa.
+  //   locaisPermitidos: null = sem limite de local; lista = os ids (texto) dos locais que a pessoa atende.
+  locaisPermitidos(u) {
+    if (!u || u.role !== 'client' || Number(u.client_level) === 2) return null;
+    if (u.locais_alcance === 'todos') return null;
+    const ids = [u.location_id, ...(u.locais_alcance === 'lista' ? (u.extra_location_ids || []) : [])].map((x) => String(x || '')).filter((x) => x && x !== '0');
+    return [...new Set(ids)];
+  },
+  // preso a um local só (a tela mostra "Seu local" e esconde os filtros de local)
+  presoAoLocal: (u) => { const l = Roles.locaisPermitidos(u); return l !== null && l.length <= 1; },
+  // limitado a alguns locais (um ou vários)
+  restritoALocais: (u) => Roles.locaisPermitidos(u) !== null,
+  // (09/12/2026) o perfil Usuário (o comum: posto, setor, pessoa) não vê o inventário da empresa; o gestor e a TI veem
+  semInventario: (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2,
+  // (09/12/2026) conta de setor: perfil Usuário ligado a um local, que não é a conta do próprio posto (ex.: Escritório Central)
+  ehContaDeSetor: (u) => !!u && u.role === 'client' && !!u.conta_setor && !!u.location_id, // (10/12/2026) a marca do cadastro
+  // (09/12/2026) usuário do tipo "Local": o usuário do posto, com o mesmo nome do local do cadastro (etiqueta "Local")
+  // (14/12/2026) conta de uma pessoa só (não é a do local nem a do setor): o nome de quem pede é o da conta e o WhatsApp fica salvo nela
+  ehContaPessoal: (u) => !!u && !Roles.ehContaDeSetor(u) && !Roles.ehUsuarioDoLocal(u),
+  ehUsuarioDoLocal: (u) => !!u && u.role === 'client' && !!u.location_id && !!u.location_name && String(u.name || '').trim() === String(u.location_name).trim(),
+  label(u) {
+    if (!u) return '';
+    if (u.role === 'client') return LABELS.clientLevel[u.client_level] || 'Usuário';
+    return LABELS.role[u.role] || u.role;
+  },
+};
+
+// O que um perfil faz, em frases curtas, a partir das permissões marcadas (03/12/2026).
+//   perms: lista de chaves. Devolve { pode: [...], nao: [...] }. Usado na prévia de cada perfil em "Perfis e permissões"
+//   e na faixa da Visualização de cargos, para bater sempre com o que está salvo (e não com um texto fixo).
+function resumoPerfil(perms) {
+  const s = new Set(perms || []);
+  const tem = (k) => s.has(k);
+  const pode = []; const nao = [];
+  const linha = (ok, sim, naoTx) => { if (ok) pode.push(sim); else if (naoTx) nao.push(naoTx); };
+  if (tem('ticket.view_all')) pode.push('vê os chamados de todas as empresas');
+  else if (tem('ticket.view_company')) pode.push('vê os chamados da própria empresa');
+  else pode.push('vê só os chamados que abriu');
+  linha(tem('ticket.create'), 'abre chamados e pede material', 'abrir chamados');
+  linha(tem('ticket.approve'), 'aprova ou reprova a solução');
+  linha(tem('ticket.cancel'), 'cancela e reabre os seus chamados');
+  linha(tem('ticket.triage'), 'faz a triagem', 'fazer a triagem');
+  linha(tem('ticket.assign'), 'escolhe ou troca o técnico', 'escolher o técnico');
+  linha(tem('ticket.take'), 'assume chamados sem técnico');
+  linha(tem('ticket.work'), 'atende os chamados que estão com ele', 'atender chamados');
+  linha(tem('ticket.status_any'), 'muda a situação de qualquer chamado que vê');
+  linha(tem('ticket.resolve_direct'), 'fecha sem pedir aprovação', tem('ticket.work') || tem('ticket.status_any') ? 'fechar sem pedir aprovação' : '');
+  linha(tem('ticket.internal'), 'lê e escreve notas internas', 'ver as notas internas');
+  linha(tem('ticket.manager_note'), 'escreve instruções de gestor');
+  linha(tem('ticket.rating'), 'vê causa e nota do encerramento');
+  linha(tem('dashboard.view'), 'painel, score de urgência, rotas e relatórios', 'ver o painel e as rotas');
+  linha(tem('inventory.view'), 'vê o inventário', 'ver o inventário');
+  linha(tem('inventory.manage'), 'cadastra e edita equipamentos', tem('inventory.view') ? 'mexer nos equipamentos' : '');
+  linha(tem('inventory.secrets'), 'vê preço e senhas', tem('inventory.view') ? 'ver preço e senhas' : '');
+  linha(tem('stock.withdraw'), 'dá baixa no estoque');
+  linha(tem('stock.transfer'), 'transfere itens entre locais');
+  linha(tem('stock.report'), 'vê o relatório de custos');
+  const cad = [['users.manage', 'usuários'], ['locations.manage', 'localizações'], ['materials.manage', 'materiais']].filter(([k]) => tem(k)).map(([, n]) => n);
+  if (cad.length) pode.push(`cadastra ${cad.join(', ').replace(/, ([^,]*)$/, ' e $1')}`);
+  else nao.push('cadastrar usuários, locais e materiais');
+  return { pode, nao };
+}
+
+// Tempo entre duas datas em texto curto (ex.: "2 d 3 h", "45 min")
+function fmtDuration(fromIso, toIso) {
+  if (!fromIso) return '—';
+  const ms = (toIso ? new Date(toIso) : new Date()) - new Date(fromIso);
+  if (!(ms >= 0)) return '—';
+  const min = Math.floor(ms / 60000);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ${min % 60} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+// Urgencia do chamado (nome configuravel) com a cor da prioridade equivalente
+function badgeImpact(t) {
+  if (!t.impact_name) return badgePriority(t.priority);
+  return `<span class="badge ${PRIO_BADGE[t.priority] || 'prio-med'}" title="Nível: ${esc(LABELS.priority[t.priority] || '')}"><i class="bi bi-flag-fill me-1"></i>${esc(t.impact_name)}</span>`;
+}
+
+// Valor legivel no historico do chamado (datas em formato brasileiro)
+function fmtHistValue(action, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (action === 'estimated_at' || action === 'due_at') return fmt.dateTime(v);
+  if (action === 'needed_by') return fmt.date(String(v).slice(0, 10) + 'T12:00:00');
+  if (/whatsapp$/.test(action)) return fmtWhatsapp(v);
+  return String(v);
+}
+
+// Pedido que veio do SGO (integração): selo curto na lista e no quadro
+const ORIGEM_SGO = { sgo_postos: 'SGO Postos', sgo_restaurantes: 'SGO Restaurantes' };
+const ORIGEM_SGO_NOME = { sgo_postos: 'SGO Operação Postos', sgo_restaurantes: 'SGO Restaurantes' };
+// WhatsApp com DDD (03/12/2026). zapDigitos: só os números do celular com o DDD, sem o 55 do Brasil (ex.: 31998765432);
+//   '' = vazio, false = sem o DDD ou incompleto. Sempre 11 números: DDD (11 a 99, sem 0) + 9 + 8 números,
+//   como (31) 9xxxx-xxxx. fmtWhatsapp: (31) 98765-4321 (também enquanto digita).
+function zapDigitos(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 13 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 12 && d.startsWith('0')) d = d.slice(1);
+  return /^[1-9][1-9]9\d{8}$/.test(d) ? d : false;
+}
+function fmtWhatsapp(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  d = d.slice(0, 11);
+  if (!d) return '';
+  if (d.length <= 2) return `(${d}`;
+  const r = d.slice(2);
+  const corte = r.length > 8 ? 5 : 4;
+  return `(${d.slice(0, 2)}) ${r.length > corte ? `${r.slice(0, corte)}-${r.slice(corte)}` : r}`;
+}
+// o link do WhatsApp (abre o WhatsApp do computador ou do celular) com uma mensagem já escrita
+const linkWhatsapp = (digitos, texto) => `https://wa.me/55${digitos}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
+
+// CNPJ com pontuação: 11.222.333/0001-81 (vai pondo conforme digita; aceita o CNPJ com letras)
+function fmtCnpj(v) {
+  const c = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
+  return [[0, 2, ''], [2, 5, '.'], [5, 8, '.'], [8, 12, '/'], [12, 14, '-']].map(([a, z, sep]) => (c.length > a ? sep + c.slice(a, z) : '')).join('');
+}
+function seloSgo(t) {
+  if (!t || !t.origem) return '';
+  const espera = [5, 6].includes(Number(t.status)) && !t.avaliacao_nota;
+  const dica = `Pedido ${t.id_externo || ''} do ${ORIGEM_SGO_NOME[t.origem] || t.origem}${t.avaliacao_nota ? ` · avaliado com nota ${t.avaliacao_nota}` : espera ? ' · esperando a avaliação do gerente' : ''}`;
+  const semLocal = !t.location_id && ![6, 7].includes(Number(t.status)) ? '<span class="tg tg-amber" title="O CNPJ do pedido não bateu com nenhum local: escolha o local no chamado"><i class="bi bi-geo-alt"></i>sem local</span>' : '';
+  return `${semLocal}<span class="tg tg-teal tg-sgo" title="${esc(dica)}"><i class="bi bi-box-arrow-in-down-right"></i>${esc(ORIGEM_SGO[t.origem] || 'SGO')}${t.avaliacao_nota ? ` <i class="bi bi-star-fill"></i>${t.avaliacao_nota}` : ''}</span>`;
+}
+
+// Número do chamado num ingresso de cinema vermelho (picote e meia-lua dos lados). extra: classes a mais (ex.: 'grande')
+// (17/12/2026) fechamento solicitado: a bolinha cor-de-rosa ao lado do ingresso, nas listas (passar o mouse: quem pediu e o motivo)
+function fechPonto(t) {
+  if (!t || !t.fechamento_pedido_em || ![1, 2, 3, 4].includes(Number(t.status))) return '';
+  const dica = `Fechamento solicitado por ${t.fechamento_pedido_por_nome || 'alguém da ORCIM'}${t.fechamento_motivo ? ` · ${t.fechamento_motivo}` : ''}`;
+  return `<span class="fech-ponto" role="img" aria-label="${esc(dica)}" title="${esc(dica)}"><i class="bi bi-check2-circle" aria-hidden="true"></i>Fechamento solicitado</span>`;
+}
+function ingresso(n, extra = '') {
+  let s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
+  if (s === '900000001') s = 'EXEMPLO'; // o chamado de mentira do tutorial (exemplo.js)
+  // (16/12/2026) sem title: passar o mouse mostra a janelinha com o título e a descrição (IngressoDica, abaixo)
+  return s ? `<span class="ingresso ${extra}">#${esc(s)}</span>` : '';
+}
+
+// Número da rota: o número dela no sistema (Rota 24). Não muda nunca, nem se a rota for reagendada ou outra for excluída.
+// De onde a pessoa é, ao lado do nome: ORCIM (cargos da equipe: administrador, moderador, técnico) ou a empresa onde
+//   trabalha (cliente: gestor, usuário). p: { role, level (client_level), entity (nome da empresa), local }
+const CARGO_ORCIM = { admin: 'Administrador', moderator: 'Moderador', technician: 'Técnico' };
+function tagOnde(p) {
+  if (!p || !p.role) return '';
+  if (CARGO_ORCIM[p.role]) return `<span class="tag-onde tag-orcim" title="ORCIM · ${CARGO_ORCIM[p.role]}"><i class="bi bi-boxes"></i>ORCIM</span>`;
+  if (!p.entity) return '';
+  const perfil = p.role === 'client' ? (Number(p.level) === 2 ? 'Gestor' : 'Usuário') : p.role === 'admin_local' ? 'Administrador local' : '';
+  return `<span class="tag-onde tag-empresa" title="${esc([p.entity, perfil, p.local].filter(Boolean).join(' · '))}"><i class="bi bi-building"></i>${esc(p.entity)}</span>`;
+}
+window.tagOnde = tagOnde;
+function codRota(r) {
+  const o = r && typeof r === 'object' ? r : { id: r };
+  if (String(o.id) === '900000002') return 'de exemplo'; // a rota de mentira do tutorial (exemplo.js)
+  return o.id !== null && o.id !== undefined && o.id !== '' ? String(o.id) : '';
+}
+function numRota(r, extra = '') {
+  const c = codRota(r);
+  return c ? `<span class="rota-num ${extra}" title="Rota ${esc(c)}"><i class="bi bi-truck"></i>${esc(c)}</span>` : '';
+}
+// o dia da rota em poucas letras: hoje, amanhã, ontem ou "qua 03/12"
+function diaRota(d) {
+  const x = new Date(`${String(d || '').slice(0, 10)}T12:00:00`);
+  if (isNaN(x)) return String(d || '');
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const dif = Math.round((x - hoje) / 864e5);
+  if (dif === 0) return 'hoje';
+  if (dif === 1) return 'amanhã';
+  if (dif === -1) return 'ontem';
+  return `${x.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+}
+
+// Estrelas (0 a 5) somente leitura
+function starsHtml(n) {
+  const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+  return `<span class="stars" title="${v} de 5">${'<i class="bi bi-star-fill"></i>'.repeat(v)}${'<i class="bi bi-star"></i>'.repeat(5 - v)}</span>`;
+}
+
+// ---------------------------------------------------------------
+// Siglas explicadas: qualquer sigla conhecida que aparece na tela ganha
+// um sublinhado pontilhado. No computador, passe o mouse; no celular, toque.
+// ---------------------------------------------------------------
+const SIGLAS = {
+  NOC: 'Painel da equipe que mostra os chamados ao vivo.',
+  SLA: 'Prazo combinado para resolver o chamado.',
+  TMR: 'Tempo médio até a equipe dar a primeira resposta.',
+  TMA: 'Tempo médio até o chamado ser resolvido.',
+  OS: 'O mesmo que chamado.',
+  TI: 'A equipe que cuida de computadores, internet e sistemas.',
+  TAG: 'Etiqueta com o número do equipamento.',
+  PDV: 'O caixa da loja.',
+  IP: 'Endereço do equipamento na rede.',
+  MAC: 'Código da placa de rede do equipamento.',
+  CPU: 'Processador do computador.',
+  RAM: 'Memória do computador.',
+  HD: 'Disco onde ficam os arquivos do computador.',
+  SSD: 'Disco rápido onde ficam os arquivos do computador.',
+  DNS: 'Serviço que encontra o endereço dos sites na internet.',
+  VPN: 'Conexão segura com a rede da empresa pela internet.',
+  UF: 'Estado (ex.: SP).',
+  QR: 'Código para ler com a câmera do celular.',
+  ID: 'Número do registro.',
+};
+const SIGLA_RE = new RegExp(`(^|[^\\wÀ-ÿ])(${Object.keys(SIGLAS).join('|')})(?=$|[^\\wÀ-ÿ])`, 'g');
+const SIGLA_PULAR = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CODE', 'PRE', 'ABBR', 'SVG', 'TEXT', 'TSPAN', 'TITLE', 'BUTTON']);
+function marcarSiglas(raiz) {
+  if (!raiz || raiz.nodeType !== 1) return;
+  const walker = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, {
+    acceptNode(n) {
+      for (let p = n.parentNode; p && p !== raiz.parentNode; p = p.parentNode) {
+        if (p.nodeType === 1 && (SIGLA_PULAR.has(p.nodeName.toUpperCase()) || p.isContentEditable || (p.classList && p.classList.contains('sem-sigla')))) return NodeFilter.FILTER_REJECT;
+      }
+      SIGLA_RE.lastIndex = 0;
+      return SIGLA_RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    },
+  });
+  const nos = [];
+  while (walker.nextNode()) nos.push(walker.currentNode);
+  for (const n of nos) {
+    const frag = document.createDocumentFragment();
+    let ult = 0;
+    const txt = n.nodeValue;
+    SIGLA_RE.lastIndex = 0;
+    let m;
+    while ((m = SIGLA_RE.exec(txt))) {
+      const ini = m.index + m[1].length;
+      frag.appendChild(document.createTextNode(txt.slice(ult, ini)));
+      const ab = document.createElement('abbr');
+      ab.className = 'sigla';
+      ab.title = SIGLAS[m[2]];
+      ab.textContent = m[2];
+      frag.appendChild(ab);
+      ult = ini + m[2].length;
+    }
+    frag.appendChild(document.createTextNode(txt.slice(ult)));
+    n.parentNode.replaceChild(frag, n);
+  }
+}
+function ligarSiglas(aviso) {
+  let fila = [];
+  let agendado = false;
+  const obs = new MutationObserver((muts) => {
+    muts.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) fila.push(n); }));
+    if (!agendado && fila.length) {
+      agendado = true;
+      requestAnimationFrame(() => {
+        obs.disconnect();
+        const lote = fila; fila = []; agendado = false;
+        lote.forEach((n) => { if (n.isConnected && !n.closest('#board, .sem-sigla')) marcarSiglas(n); });
+        obs.observe(document.body, { childList: true, subtree: true });
+      });
+    }
+  });
+  marcarSiglas(document.body);
+  obs.observe(document.body, { childList: true, subtree: true });
+  // toque no celular: mostra a explicação
+  // (o toque na sigla não abre o cartão/linha que está por baixo)
+  document.addEventListener('click', (ev) => {
+    const ab = ev.target.closest && ev.target.closest('abbr.sigla');
+    if (!ab) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    aviso(`${ab.textContent}: ${ab.title}`);
+  }, true);
+}
+
+document.addEventListener('DOMContentLoaded', () => ligarSiglas((msg) => toast(msg, 'info')));
+
+// (16/12/2026) acessibilidade: botão ou link só de ícone, sem nome, usa o title como nome para o leitor de tela
+function nomearIcones(raiz) {
+  (raiz || document).querySelectorAll('button:not([aria-label]):not([aria-labelledby]), a[href]:not([aria-label]):not([aria-labelledby]), [role="button"]:not([aria-label]):not([aria-labelledby])').forEach((b) => {
+    if ((b.textContent || '').trim()) return;
+    const t = b.getAttribute('title');
+    if (t) b.setAttribute('aria-label', t);
+  });
+}
+(() => {
+  let espera = null;
+  const rodar = () => { espera = null; nomearIcones(document); };
+  const obs = new MutationObserver(() => { if (!espera) espera = requestAnimationFrame(rodar); });
+  const ligar = () => { rodar(); obs.observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) ligar(); else document.addEventListener('DOMContentLoaded', ligar);
+})();
+
+// (16/12/2026) erro ao lado do campo, em vez do aviso que some: borda vermelha, a mensagem logo embaixo (lida pelo leitor
+//   de tela) e o foco no campo. Some quando a pessoa mexe no campo. Conta no Painel de UX como aviso de erro.
+function limparErroCampo(campo) {
+  if (!campo) return;
+  campo.classList.remove('is-invalid'); campo.removeAttribute('aria-invalid');
+  const id = campo.getAttribute('aria-describedby');
+  if (id && id.startsWith('erro-campo-')) { const d = document.getElementById(id); if (d) d.remove(); campo.removeAttribute('aria-describedby'); }
+}
+function erroCampo(campo, msg) {
+  if (!campo || !campo.isConnected) { toast(msg, 'warning'); return; }
+  limparErroCampo(campo);
+  const d = document.createElement('div');
+  d.className = 'campo-erro'; d.id = `erro-campo-${campo.id || Math.random().toString(36).slice(2)}`; d.setAttribute('role', 'alert');
+  d.innerHTML = `<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> ${esc(msg)}`;
+  (campo.closest('.input-group') || campo).insertAdjacentElement('afterend', d);
+  campo.classList.add('is-invalid'); campo.setAttribute('aria-invalid', 'true'); campo.setAttribute('aria-describedby', d.id);
+  try { campo.focus({ preventScroll: true }); } catch { /* sem foco */ }
+  d.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const sair = () => limparErroCampo(campo);
+  campo.addEventListener('input', sair, { once: true }); campo.addEventListener('change', sair, { once: true });
+  if (window.UxColeta) UxColeta.erro(msg);
+}
+
+// (16/12/2026) passar o mouse no ingresso vermelho (#12) de qualquer tela: uma janelinha discreta ao lado, com o título
+//   e o começo da descrição do chamado. Só com mouse (no celular não há "passar o mouse"); não aparece na tela do
+//   próprio chamado nem no carrossel (que já tem a janelinha dele). Guarda o que buscou por 2 minutos.
+const IngressoDica = (() => {
+  const cache = new Map(); let timer = null; let atual = null; let caixa = null;
+  const comMouse = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const idDe = (el) => { const m = (el.textContent || '').match(/(\d{1,7})/); return m ? m[1] : null; };
+  const esconder = () => { clearTimeout(timer); atual = null; if (caixa) caixa.classList.remove('on'); };
+  const posicionar = (el) => {
+    const r = el.getBoundingClientRect(); const w = caixa.offsetWidth; const h = caixa.offsetHeight;
+    let x = r.right + 8; if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 8);
+    const y = Math.min(Math.max(8, r.top + r.height / 2 - 16), innerHeight - h - 8);
+    caixa.style.left = `${Math.round(x)}px`; caixa.style.top = `${Math.round(y)}px`;
+  };
+  const buscar = async (id) => {
+    const c = cache.get(id);
+    if (c && Date.now() - c.em < 120000) return c.t;
+    let t; try { t = await API.get(`/tickets/${id}`); } catch { t = null; }
+    cache.set(id, { t, em: Date.now() });
+    return t;
+  };
+  const mostrar = async (el) => {
+    const id = idDe(el);
+    if (!id || location.hash.split('?')[0] === `#/tickets/${id}` || el.closest('.tdc-card, #tdc-pop')) return;
+    const t = await buscar(id);
+    if (atual !== el || !t || !t.title) return;
+    if (!caixa) { caixa = document.createElement('div'); caixa.id = 'ingresso-dica'; caixa.setAttribute('role', 'tooltip'); document.body.appendChild(caixa); }
+    const desc = String(t.description || '').replace(/\s+/g, ' ').trim();
+    caixa.innerHTML = `<div class="igd-tit">${esc(t.title)}</div>${desc ? `<div class="igd-desc">${esc(desc.length > 220 ? `${desc.slice(0, 220)}…` : desc)}</div>` : ''}`;
+    caixa.classList.add('on');
+    posicionar(el);
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (!comMouse() || !e.target.closest) return;
+    const el = e.target.closest('.ingresso');
+    if (!el || el === atual) return;
+    esconder(); atual = el; timer = setTimeout(() => mostrar(el), 350);
+  });
+  document.addEventListener('mouseout', (e) => {
+    const el = e.target.closest && e.target.closest('.ingresso');
+    if (el && el === atual && !el.contains(e.relatedTarget)) esconder();
+  });
+  window.addEventListener('scroll', esconder, true);
+  window.addEventListener('hashchange', esconder);
+  return { esconder, esquecer: (id) => cache.delete(String(id)) };
+})();
+window.IngressoDica = IngressoDica;

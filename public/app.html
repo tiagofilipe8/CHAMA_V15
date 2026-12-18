@@ -2,11 +2,14 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Central de Serviços</title>
+  <script>try{var t=localStorage.getItem('tema');document.documentElement.setAttribute('data-bs-theme',t==='dark'||t==='quente'?'dark':'light');if(t==='quente')document.documentElement.setAttribute('data-tema','quente')}catch(e){}</script>
+  <link rel="icon" type="image/svg+xml" href="/img/favicon-orcim.svg">
+  <script src="/js/favicon.js?v=20261218o" defer></script>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css">
   <link rel="stylesheet" href="/vendor/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/app.css?v=20261218o">
 </head>
 <body class="app-body">
 
@@ -14,13 +17,14 @@
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <div class="sidebar-logo" id="side-logo"><i class="bi bi-headset"></i></div>
+        <div class="sidebar-logo orcim" id="side-logo" title="ORCIM Soluções em TI"><svg class="orcim-nuvem" viewBox="0 0 64 44" aria-hidden="true"><path class="orcim-nuvem-corpo" d="M13 42C6 42 1 37 1 30.5S6 19 13 19.5C14 11 20.5 6 27.5 7.5 31 2.5 36.5 0 42 1c9 1.5 15.5 9 14.5 18.5C61 21 63.5 25.5 63 31c-.5 6.5-6 11-12.5 11z"/><path class="orcim-nuvem-traco" d="M21 15.5c3.5-.5 6 2.5 5.5 6M44 9.5c4 .5 6.5 4.5 5.5 8.5"/></svg></div>
         <div>
           <strong id="side-title">Central</strong>
-          <small>Ordens de Serviço</small>
+          <small>Chamados</small>
         </div>
       </div>
       <nav class="sidebar-nav" id="side-nav"><!-- gerado por usuario --></nav>
+      <div class="sidebar-versao"><span id="side-versao"></span> · <a href="#/privacidade" class="side-privacidade">Privacidade</a></div>
       <div class="sidebar-foot">
         <div class="user-mini">
           <div class="avatar" id="side-avatar">?</div>
@@ -28,7 +32,7 @@
             <strong id="side-user-name">—</strong>
             <small id="side-user-role">—</small>
           </div>
-          <button class="btn-link icon-btn" id="btn-logout" title="Sair"><i class="bi bi-box-arrow-right"></i></button>
+          <button class="btn-link icon-btn" id="btn-logout" title="Sair" aria-label="Sair do sistema"><i class="bi bi-box-arrow-right"></i></button>
         </div>
       </div>
     </aside>
@@ -37,20 +41,30 @@
     <div class="app-main">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="icon-btn d-lg-none" id="btn-side-toggle"><i class="bi bi-list"></i></button>
-          <h2 id="page-title">Painel</h2>
+          <button class="icon-btn d-lg-none" id="btn-side-toggle" aria-label="Abrir menu"><i class="bi bi-list"></i></button>
+          <div class="page-head">
+            <nav class="migalhas" id="migalhas" aria-label="Você está em"></nav>
+            <div class="page-head-row">
+              <h2 id="page-title">Painel</h2>
+              <span class="tg page-modulo" id="page-modulo"></span>
+            </div>
+            <small class="page-desc" id="page-desc"></small>
+          </div>
         </div>
         <div class="topbar-right">
-          <button class="icon-btn" id="btn-voice" title="Notificação por voz">
+          <button class="icon-btn d-none" id="btn-calor" title="Mapa de calor desta tela" aria-label="Mapa de calor desta tela" aria-pressed="false"><i class="bi bi-fire"></i></button>
+          <button class="icon-btn btn-tut-inicial" id="btn-tut-inicial" title="Tutorial inicial: os menus do seu perfil" aria-label="Ver o tutorial inicial"><i class="bi bi-question-circle"></i></button>
+          <button class="icon-btn" id="btn-tema" title="Mudar o tema (claro ou escuro)" aria-label="Mudar o tema (claro ou escuro)"><i class="bi bi-moon-stars-fill"></i></button>
+          <button class="icon-btn" id="btn-voice" title="Som dos avisos" aria-label="Som dos avisos" aria-pressed="true">
             <i class="bi bi-volume-up-fill" id="voice-icon"></i>
           </button>
           <div class="dropdown notif-drop">
-            <button class="icon-btn position-relative" id="btn-notif" data-bs-toggle="dropdown">
+            <button class="icon-btn position-relative" id="btn-notif" data-bs-toggle="dropdown" aria-label="Notificações">
               <i class="bi bi-bell"></i>
               <span class="notif-badge badge rounded-pill text-bg-danger d-none" id="notif-count">0</span>
             </button>
             <div class="dropdown-menu dropdown-menu-end notif-menu">
-              <div class="notif-header">Notificações <button class="btn btn-sm btn-link" id="btn-notif-read">marcar lidas</button></div>
+              <div class="notif-header">Notificações <button class="btn btn-sm btn-link" id="btn-notif-read">marcar todas como lidas</button></div>
               <div id="notif-list" class="notif-list"></div>
             </div>
           </div>
@@ -60,19 +74,56 @@
     </div>
   </div>
 
-  <div class="toast-wrap" id="toast-wrap"></div>
+  <!-- celular: as telas mais usadas, Abrir chamado e o Menu ao alcance do polegar -->
+  <nav class="tabbar" id="tabbar" aria-label="Navegação principal"></nav>
+  <a href="#/new" class="fab-novo" id="fab-novo" aria-label="Abrir chamado"><i class="bi bi-plus-lg"></i><span>Abrir chamado</span></a>
+  <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/bootstrap.bundle.min.js"></script>
-  <script src="/js/ui.js"></script>
-  <script src="/js/api.js"></script>
-  <script src="/js/voice.js"></script>
-  <script src="/js/views/dashboard.js"></script>
-  <script src="/js/views/tickets.js"></script>
-  <script src="/js/views/ticketDetail.js"></script>
-  <script src="/js/views/newTicket.js"></script>
-  <script src="/js/views/settingsView.js"></script>
-  <script src="/js/views/inventory.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="/js/ui.js?v=20261218o"></script>
+  <script src="/js/item.js?v=20261218o"></script>
+  <script src="/js/toque.js?v=20261218o"></script>
+  <script src="/js/api.js?v=20261218o"></script>
+  <script src="/js/voice.js?v=20261218o"></script>
+  <script src="/js/calendar.js?v=20261218o"></script>
+  <script src="/js/mencoes.js?v=20261218o"></script>
+  <script src="/js/views/dashboard.js?v=20261218o"></script>
+  <script src="/js/views/causas.js?v=20261218o"></script>
+  <script src="/js/views/relatorios.js?v=20261218o"></script>
+  <script src="/js/views/autoatendimento.js?v=20261218o"></script>
+  <script src="/js/views/consulta.js?v=20261218o"></script>
+  <script src="/js/views/uxPainel.js?v=20261218o"></script>
+  <script src="/js/views/urgencia.js?v=20261218o"></script>
+  <script src="/js/views/rotas.js?v=20261218o"></script>
+  <script src="/js/views/chat.js?v=20261218o"></script>
+  <script src="/js/views/estoque.js?v=20261218o"></script>
+  <script src="/js/views/pedidos.js?v=20261218o"></script>
+  <script src="/js/views/feedback.js?v=20261218o"></script>
+  <script src="/js/views/avisos.js?v=20261218o"></script>
+  <script src="/js/views/manutencao.js?v=20261218o"></script>
+  <script src="/js/views/orcim.js?v=20261218o"></script>
+  <script src="/js/views/tickets.js?v=20261218o"></script>
+  <script src="/js/views/ticketModals.js?v=20261218o"></script>
+  <script src="/js/views/ticketDetail.js?v=20261218o"></script>
+  <script src="/js/views/newTicket.js?v=20261218o"></script>
+  <script src="/js/views/settingsView.js?v=20261218o"></script>
+  <script src="/js/views/integracao.js?v=20261218o"></script>
+  <script src="/js/views/inventory.js?v=20261218o"></script>
+  <script src="/js/views/inventarioTeste.js?v=20261218o"></script>
+  <script src="/js/views/jogo.js?v=20261218o"></script>
+  <script src="/js/itemJanela.js?v=20261218o"></script>
+  <script src="/js/ajuda.js?v=20261218o"></script>
+  <script src="/js/tutorial.js?v=20261218o"></script>
+  <script src="/js/exemplo.js?v=20261218o"></script>
+  <script src="/js/tutoriais.js?v=20261218o"></script>
+  <script src="/js/popups.js?v=20261218o"></script>
+  <script src="/js/tutorialInicial.js?v=20261218o"></script>
+  <script src="/js/privacidade.js?v=20261218o"></script>
+  <script src="/js/galeria.js?v=20261218o"></script>
+  <script src="/js/testeInternet.js?v=20261218o"></script>
+  <script src="/js/uxColeta.js?v=20261218o"></script>
+  <script src="/js/uxCalor.js?v=20261218o"></script>
+  <script src="/js/app.js?v=20261218o"></script>
 </body>
 </html>
