@@ -208,9 +208,9 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       : `<button type="button" class="btn btn-sm ${pxv.cls} pd-prox" data-prox="${pxv.acao}" title="${esc(pxv.dica)}">
         <i class="bi ${pxv.ic || 'bi-arrow-right'}"></i> ${esc(pxv.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
-      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}${st === 'solicitado' && !bloqueado && Number(m.quantity) >= 2 && !m.origem_orcim && !m.origem_local ? icoItem('pd-separar', 'bi-diagram-2', 'Separar unidades (cotar e comprar à parte)') : ''}</span>
+      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}${st === 'solicitado' && !bloqueado && Number(m.quantity) >= 2 && !m.origem_orcim && !m.origem_local ? icoItem('pd-separar', 'bi-scissors', 'Separar unidades (cotar e comprar à parte)', 'neutro') : ''}</span>
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
-      <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil-square', 'Editar preço, tipo e previsão')}</span>
+      <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil', 'Editar preço, tipo e previsão', 'neutro')}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
       ${st !== 'cancelado' ? (() => {
         const ps = EtapasPedido.passos(m); const at = EtapasPedido.atual(m, ps);
@@ -221,9 +221,9 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         }).join('')}</ol>`;
       })() : ''}
       ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">
-          ${icoItem('pd-cancelar', 'bi-x-circle', 'Cancelar item', 'perigo')}<span class="pd-ico-sep" aria-hidden="true"></span>
-          ${icoItem('pd-estoque', 'bi-box-seam', 'Temos em estoque')}${icoItem('pd-comprado-rapido', 'bi-bag-check', 'Já comprado (sem cotação)')}${icoItem('pd-entregue-rapido', 'bi-house-check', 'Já entregue')}</span>${botao}</span>`
-    : voltarPara(m) ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">${icoItem('pd-voltar', 'bi-arrow-counterclockwise', `Voltar para ${voltarPara(m).nome}`)}</span>${botao}</span>` : botao}
+          ${icoItem('pd-cancelar', 'bi-x-lg', 'Cancelar item', 'perigo')}<span class="pd-ico-sep" aria-hidden="true"></span>
+          ${icoItem('pd-estoque', 'bi-boxes', 'Temos em estoque', 'estoque')}${icoItem('pd-comprado-rapido', 'bi-cart-check', 'Já comprado (sem cotação)', 'comprado')}${icoItem('pd-entregue-rapido', 'bi-check2-circle', 'Já entregue', 'entregue')}</span>${botao}</span>`
+    : voltarPara(m) ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">${icoItem('pd-voltar', 'bi-arrow-counterclockwise', `Voltar para ${voltarPara(m).nome}`, 'neutro')}</span>${botao}</span>` : botao}
       ${campos}
     </div>`;
   }

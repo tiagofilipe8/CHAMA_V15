@@ -6610,3 +6610,31 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 [data-bs-theme="dark"] .chat-interna .chat-tipo { color: #fbbf24; }
 @media (max-width: 575.98px) { .chat-msg { max-width: 92%; } }
 .chat-dia span { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 10px; }
+
+/* (18/12/2026) Pedidos: os ícones da linha do item com cara de botão (contorno fino), todos do mesmo tamanho e com a cor do que
+   fazem: cancelar em vermelho, estoque em verde-petróleo, comprado em azul, entregue em verde; editar, separar e voltar em cinza */
+.pd-icones { gap: 4px; }
+.pd-ico { width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; color: var(--text); background: var(--card); transition: background .12s, border-color .12s, color .12s; }
+.pd-ico:hover, .pd-ico:focus-visible { background: var(--bs-tertiary-bg); border-color: var(--bs-border-color); }
+.pd-ico.pd-ico-neutro { color: var(--muted); }
+.pd-ico.pd-ico-neutro:hover, .pd-ico.pd-ico-neutro:focus-visible { color: var(--text); }
+.pd-ico.pd-ico-perigo { color: #dc2626; border-color: rgba(220, 38, 38, .35); }
+.pd-ico.pd-ico-perigo:hover, .pd-ico.pd-ico-perigo:focus-visible { background: #dc2626; border-color: #dc2626; color: #fff; }
+.pd-ico.pd-ico-estoque { color: #0f766e; border-color: rgba(15, 118, 110, .35); }
+.pd-ico.pd-ico-estoque:hover, .pd-ico.pd-ico-estoque:focus-visible { background: #0f766e; border-color: #0f766e; color: #fff; }
+.pd-ico.pd-ico-comprado { color: #1d4ed8; border-color: rgba(29, 78, 216, .35); }
+.pd-ico.pd-ico-comprado:hover, .pd-ico.pd-ico-comprado:focus-visible { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.pd-ico.pd-ico-entregue { color: #15803d; border-color: rgba(21, 128, 61, .35); }
+.pd-ico.pd-ico-entregue:hover, .pd-ico.pd-ico-entregue:focus-visible { background: #15803d; border-color: #15803d; color: #fff; }
+[data-bs-theme="dark"] .pd-ico.pd-ico-perigo { color: #f87171; border-color: rgba(248, 113, 113, .4); }
+[data-bs-theme="dark"] .pd-ico.pd-ico-estoque { color: #2dd4bf; border-color: rgba(45, 212, 191, .4); }
+[data-bs-theme="dark"] .pd-ico.pd-ico-comprado { color: #93c5fd; border-color: rgba(147, 197, 253, .4); }
+[data-bs-theme="dark"] .pd-ico.pd-ico-entregue { color: #4ade80; border-color: rgba(74, 222, 128, .4); }
+[data-bs-theme="dark"] .pd-ico.pd-ico-perigo:hover, [data-bs-theme="dark"] .pd-ico.pd-ico-estoque:hover, [data-bs-theme="dark"] .pd-ico.pd-ico-comprado:hover, [data-bs-theme="dark"] .pd-ico.pd-ico-entregue:hover { color: #fff; }
+/* editar quantidade: o lápis e o 123 juntos, na mesma altura dos outros */
+.pd-ico.pd-ico-qtd { height: 26px; padding: 0 6px; font-size: 13px; color: var(--muted); }
+.pd-ico.pd-ico-qtd:hover, .pd-ico.pd-ico-qtd:focus-visible { color: var(--text); }
+.pd-ico-sep { height: 22px; margin: 0 6px; }
+@media (pointer: coarse) { .pd-ico { width: 38px; height: 38px; font-size: 17px; } }
+/* celular (tela estreita ou toque): botões de 38 px para o dedo, inclusive o editar e o separar */
+@media (pointer: coarse), (max-width: 575.98px) { .pd-icones .pd-ico, .pd-info .pd-ico.pd-editar, .pd-qtd .pd-ico:not(.pd-ico-qtd) { width: 38px; height: 38px; font-size: 17px; } }
