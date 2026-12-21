@@ -408,7 +408,7 @@ Views.jogoManutencao = async function jogoManutencao(el) {
           <label class="es-razao"><input type="radio" name="jm-fim" value="sem_conserto"><span><b><i class="bi bi-x-octagon"></i> Sem conserto</b><small>O item fica como Estragado.</small></span></label>
           <label class="es-razao"><input type="radio" name="jm-fim" value="cancelada"><span><b><i class="bi bi-x-circle"></i> Cancelar</b><small>A manutenção não vai acontecer.</small></span></label></div>
           <label class="form-label small fw-semibold mt-2">O que foi feito? (fica no histórico do item)</label><textarea class="form-control form-control-sm" rows="2" data-sol></textarea></div>
-        <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Voltar</button><button class="btn btn-primary btn-sm" data-ok>Confirmar</button></div></div></div>`;
+        <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary btn-sm" data-ok>Confirmar</button></div></div></div>`;
       document.body.appendChild(md);
       const bm = new bootstrap.Modal(md);
       let r = null;

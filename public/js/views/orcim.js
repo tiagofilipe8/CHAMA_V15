@@ -235,7 +235,7 @@ function orcimAbrirItem(a, depois) {
             <option value="quantidade" ${a?.controle === 'quantidade' ? 'selected' : ''}>Por quantidade — sem etiqueta (mouse, teclado, cabo)</option>
           </select></div>
         <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? '' : 'd-none'}" id="o-qtd-box"><label class="form-label small">Quantidade</label><input class="form-control" id="o-qtd" type="number" min="0" value="${a?.quantity ?? 1}"></div>
-        <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? 'd-none' : ''}" id="o-tag-box"><label class="form-label small">Etiqueta Orcim</label><input class="form-control inv-upper" id="o-tag" value="${esc(a?.asset_tag || '')}"></div>
+        <div class="col-md-4 mb-2 ${a?.controle === 'quantidade' ? 'd-none' : ''}" id="o-tag-box"><label class="form-label small">Etiqueta ORCIM</label><input class="form-control inv-upper" id="o-tag" value="${esc(a?.asset_tag || '')}"></div>
       </div>
       <div class="row">
         <div class="col-md-4 mb-2"><label class="form-label small">Fabricante</label><input class="form-control inv-upper" id="o-man" value="${esc(a?.manufacturer || '')}"></div>

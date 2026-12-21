@@ -14,7 +14,7 @@ Views.consultaInternet = async function consultaInternet(el) {
   const equipe = Roles.isStaff(user);
   // (09/12/2026) a equipe da ORCIM (Mestre, Moderador, Técnico) corrige e exclui testes
   const orcim = ['admin', 'moderator', 'technician'].includes(user.role);
-  el.innerHTML = '<div class="text-muted p-3">Carregando...</div>';
+  el.innerHTML = esqueleto('tela');
   // locsTeste: onde a pessoa pode dizer que está (todos os locais da empresa); locs: os do filtro do histórico (os que ela vê)
   let locsTeste = [];
   try { locsTeste = await API.get('/locations?active=true'); } catch { /* sem locais */ }
@@ -56,7 +56,7 @@ Views.consultaInternet = async function consultaInternet(el) {
         </div>
         <div id="ci-rede"></div>
         <div class="ci-resumo" id="ci-resumo"></div>
-        <div id="ci-lista"><div class="text-muted small">Carregando...</div></div>
+        <div id="ci-lista">${esqueleto('mini')}</div>
       </div></div>
     </div>`;
 
@@ -254,7 +254,7 @@ Views.consultaOnline = async function consultaOnline(el) {
       <div class="ci-hist-topo"><h6 class="mb-0"><i class="bi bi-broadcast"></i> Com o sistema aberto agora <span class="tg tg-gray" id="on-n">…</span></h6>
         <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="on-atualizar"><i class="bi bi-arrow-clockwise"></i> Atualizar</button></div>
       <p class="small text-muted mt-2 mb-2">O teste roda no navegador da pessoa (mede a internet daquele navegador, não do PC inteiro) e só funciona com o sistema aberto. Ela vê um aviso no canto enquanto testa. Com a aba escondida, o resultado pode sair mais baixo.</p>
-      <div id="on-lista"><div class="text-muted p-2"><span class="spinner-border spinner-border-sm"></span> Carregando...</div></div>
+      <div id="on-lista">${esqueleto('mini')}</div>
     </div></div>`;
   let pessoas = [];
   const resultado = (p) => {

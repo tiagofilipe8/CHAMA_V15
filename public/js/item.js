@@ -260,7 +260,7 @@ const Item = {
     const manutSt = o.manut !== false ? Item.campo(a, 'manut_status') : null;
     if (manutSt && !MANUT_FIM.includes(manutSt)) {
       const [n, ic] = MANUT_ETAPAS[manutSt] || [manutSt, 'bi-tools'];
-      partes.push(Item.link('#/manutencao', `<i class="bi ${ic}"></i>${esc(n)}`, `Em manutenção: ${n}`, `mt-tag mt-${esc(manutSt)} it-etapa it-est`));
+      partes.push(Item.link('#/inventario-teste/manutencao', `<i class="bi ${ic}"></i>${esc(n)}`, `Em manutenção: ${n}`, `mt-tag mt-${esc(manutSt)} it-etapa it-est`));
     } else if (o.estado && st && !temEtapa) {
       partes.push(`<span class="est est-${esc(st)} it-est" title="Estado: ${esc(INV_STATUS[st] || st)}"><i class="bi ${INV_ESTADO_ICONE[st] || 'bi-dot'}"></i>${esc(INV_STATUS_CURTO[st] || st)}</span>`);
     }
@@ -533,7 +533,7 @@ const PedidoItens = {
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
         <div class="modal-body">
           ${texto ? `<p class="small text-muted mb-2">${esc(texto)}</p>` : ''}
-          <div id="pi-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
+          <div id="pi-cat">${esqueleto('mini')}</div>
           <div class="ai-lista mt-3" id="pi-lista" aria-live="polite"></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>

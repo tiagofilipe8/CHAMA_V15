@@ -55,13 +55,13 @@ Views.adminUsers = async function adminUsers(el) {
         <select class="form-select form-select-sm multi-empresa" id="u-entity" style="max-width:220px">
           <option value="">Todas as empresas</option>
         </select>
-        <button class="btn btn-primary btn-sm ms-auto" id="btn-new-user"><i class="bi bi-person-plus"></i> Novo usuário</button>
+        <button class="btn btn-primary btn-sm ms-auto" id="btn-new-user"><i class="bi bi-plus-lg"></i> Novo usuário</button>
       </div>
     </div>
     <div class="card panel-card">
       <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Usuário</th><th>Perfil</th><th>Onde trabalha</th><th>Localização</th><th>Contato</th><th>Ativo</th><th class="text-end">Ações</th></tr></thead>
-        <tbody id="u-body"><tr><td colspan="7" class="text-center py-3 text-muted">Carregando usuários...</td></tr></tbody>
+        <thead><tr><th>Usuário</th><th>Perfil</th><th>Onde trabalha</th><th>Local</th><th>Contato</th><th>Ativo</th><th class="text-end">Ações</th></tr></thead>
+        <tbody id="u-body"><tr><td colspan="7">${esqueleto('mini')}</td></tr></tbody>
       </table></div>
     </div>`;
 
@@ -91,7 +91,7 @@ Views.adminUsers = async function adminUsers(el) {
               : `<span class="tag-onde tag-empresa ms-0"><i class="bi bi-building"></i>${esc(u.entity_name || 'sem empresa')}</span>${(u.extra_entity_ids || []).length ? `<br><small class="text-muted">+${u.extra_entity_ids.length} empresa(s)</small>` : ''}`}</td>
             <td>${ehDaOrcim(u.role) ? '<span class="text-muted">—</span>' : esc(u.location_name || '—')}${u.setor_nome ? `<br><span class="tg tg-violet" title="Pessoa do setor"><i class="bi bi-diagram-3"></i> ${esc(u.setor_nome)}</span>` : ''}${u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'todos' ? '<br><span class="tg tg-blue" title="Atende todos os locais da empresa"><i class="bi bi-geo"></i> todos os locais</span>'
               : u.role === 'client' && Number(u.client_level) !== 2 && u.locais_alcance === 'lista' && (u.extra_location_ids || []).length ? `<br><span class="tg tg-blue" title="Atende outros locais além do cadastro"><i class="bi bi-geo"></i> +${u.extra_location_ids.length} ${u.extra_location_ids.length === 1 ? 'local' : 'locais'}</span>` : ''}</td>
-            <td>${esc(u.email || '')}<br><small class="text-muted">${esc(u.phone || '')}</small></td>
+            <td>${esc(u.email || '')}<br><small class="text-muted">${esc((fmtWhatsapp(u.phone || '') || u.phone || ''))}</small></td>
             <td>${u.active ? '<span class="tg tg-green">Ativo</span>' : '<span class="tg tg-gray">Inativo</span>'}</td>
             <td class="text-end">
               <button class="btn btn-sm btn-outline-primary u-edit" data-id="${u.id}" title="Editar"><i class="bi bi-pencil"></i></button>
@@ -211,7 +211,7 @@ Views.adminUsers = async function adminUsers(el) {
             <select class="form-select" id="f-entity" ${isMgrModal ? 'disabled' : ''}></select></div>
         </div>
         <div class="row f-so-empresa">
-          <div class="col-md-6 mb-2"><label class="form-label small">Localização (posto)</label>
+          <div class="col-md-6 mb-2"><label class="form-label small">Local</label>
             <select class="form-select" id="f-location"><option value="">—</option></select>
             <div class="form-text">A localização base: vem marcada ao abrir chamado.</div></div>
           <div class="col-12 mb-2" id="f-conta-setor-box"><label class="form-check-label small d-flex align-items-center gap-2"><input class="form-check-input mt-0" type="checkbox" id="f-conta-setor" ${u && u.conta_setor ? 'checked' : ''}>
@@ -468,7 +468,7 @@ Views.adminEntities = async function adminEntities(el) {
       <div class="seg" role="group" aria-label="O que ver">
         <button type="button" data-aba-ent="empresas"><i class="bi bi-buildings"></i> ${window.EMPRESA_UNICA ? 'Empresa' : 'Empresas'}</button>
         <button type="button" data-aba-ent="base"><i class="bi bi-house-gear"></i> Base da ORCIM</button></div>
-      <button class="btn btn-primary multi-empresa ms-auto" id="btn-new-entity"><i class="bi bi-building-add"></i> Nova empresa</button>
+      <button class="btn btn-primary btn-sm multi-empresa ms-auto" id="btn-new-entity"><i class="bi bi-plus-lg"></i> Nova empresa</button>
     </div>
     <div class="row g-3" id="ent-grid">${spinner()}</div>
     <div class="d-none" id="base-orcim"></div>`;
@@ -492,7 +492,7 @@ Views.adminEntities = async function adminEntities(el) {
                 <span class="badge ${e.active ? 'text-bg-success' : 'text-bg-secondary'}">${e.active ? 'Ativa' : 'Inativa'}</span>
               </div>
               <div class="small text-muted mt-2">
-                <div><i class="bi bi-telephone me-1"></i>${esc(e.phone || '—')}</div>
+                <div><i class="bi bi-telephone me-1"></i>${esc(e.phone ? (fmtWhatsapp(e.phone) || e.phone) : '—')}</div>
                 <div><i class="bi bi-envelope me-1"></i>${esc(e.email || '—')}</div>
                 <div><i class="bi bi-geo-alt me-1"></i>${esc(e.address || '—')}</div>
                 <div><i class="bi bi-stopwatch me-1"></i>SLA: ${e.sla_days || 0}d ${e.sla_hours || 0}h</div>
@@ -516,7 +516,7 @@ Views.adminEntities = async function adminEntities(el) {
       : emptyState('Nenhuma empresa cadastrada', 'Crie a primeira empresa/cliente.', 'bi-building');
       grid.querySelectorAll('.ent-edit').forEach((b) => b.addEventListener('click', () => openEntityModal(parseInt(b.dataset.id, 10))));
       grid.querySelectorAll('.ent-del').forEach((b) => b.addEventListener('click', async () => {
-        const ok = await confirmDialog({ title: 'Remover entidade', body: 'Se houver chamados, a entidade será desativada.', confirmText: 'Remover', danger: true });
+        const ok = await confirmDialog({ title: 'Excluir empresa', body: 'Se houver chamados, a empresa será desativada.', confirmText: 'Excluir', danger: true });
         if (!ok) return;
         try { await API.del('/entities/' + b.dataset.id); toast('Empresa removida/desativada.', 'warning'); load(); } catch (e) { showError(e); }
       }));
@@ -845,7 +845,7 @@ Views.adminCategories = async function adminCategories(el) {
       else if (tab === 'stock') await renderStockReasons(body);
       else renderSimple(body, await API.get('/categories' + qsPerfil()));
       aplicarTrava(body);
-    } catch (e) { body.innerHTML = emptyState('Erro ao carregar', e.message, 'bi-exclamation-triangle'); }
+    } catch (e) { body.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); }
   }
 
   function renderSimple(body, cats) {
@@ -1105,7 +1105,7 @@ Views.adminCategories = async function adminCategories(el) {
           <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="c-req-asset" ${c && c.requires_asset ? 'checked' : ''}>
             <label class="form-check-label small" for="c-req-asset"><b>Manutenção:</b> pedir qual equipamento do inventário</label>
-            <div class="form-text mt-0">Quem abre pode marcar o item pela etiqueta da Orcim, "Não se aplica" (ex.: mouse) ou "Não encontrei a etiqueta" (a equipe marca depois). Se não marcar nada, o chamado segue sem equipamento.</div>
+            <div class="form-text mt-0">Quem abre pode marcar o item pela etiqueta da ORCIM, "Não se aplica" (ex.: mouse) ou "Não encontrei a etiqueta" (a equipe marca depois). Se não marcar nada, o chamado segue sem equipamento.</div>
           </div>
           ${c && (c.is_material || c.is_manutencao) ? '' : `
           <div class="cat-form-junto mb-2">
@@ -1419,7 +1419,7 @@ Views.adminLocations = async function adminLocations(el) {
         <option value="sem">Só os sem CNPJ</option>
       </select>
       <label class="form-check-label small d-flex align-items-center gap-1 ms-1"><input class="form-check-input mt-0" type="checkbox" id="l-inativas"> Mostrar inativas</label>
-      <button class="btn btn-primary btn-sm ms-auto" id="btn-new-loc"><i class="bi bi-geo-alt"></i> Nova localização</button>
+      <button class="btn btn-primary btn-sm ms-auto" id="btn-new-loc"><i class="bi bi-plus-lg"></i> Nova localização</button>
     </div></div>
     <div id="l-base"></div>
     <div id="l-body">${spinner()}</div>`;
@@ -1911,7 +1911,7 @@ Views.adminSettings = async function adminSettings(el) {
             <p class="small text-muted">Personalize as mensagens enviadas por e-mail e WhatsApp. Use os placeholders: <code>{{number}}</code> <code>{{title}}</code> <code>{{status_label}}</code> <code>{{priority_label}}</code> <code>{{assigned_name}}</code> <code>{{requester_name}}</code> <code>{{entity_name}}</code> <code>{{body}}</code> <code>{{author_name}}</code> <code>{{responder_name}}</code></p>
             <div class="accordion" id="tpl-accordion"></div>
             <div class="d-flex gap-2 mt-3">
-              <button class="btn btn-outline-secondary btn-sm" id="btn-save-tpl"><i class="bi bi-check-lg"></i> Salvar modelos</button>
+              <button class="btn btn-primary btn-sm" id="btn-save-tpl"><i class="bi bi-check-lg"></i> Salvar modelos</button>
               <span class="small text-muted align-self-center" id="tpl-save-hint"></span>
             </div>
           </div>
@@ -2350,9 +2350,9 @@ Views.profile = async function profile(el) {
             ${user.entity_logo ? `<img src="${esc(user.entity_logo)}" class="profile-entity-logo" alt="logo ${esc(user.entity_name || '')}">` : ''}
             <div class="avatar avatar-lg mx-auto mb-2">${esc((user.name || '?').trim().charAt(0).toUpperCase())}</div>
             <h5 class="mb-0">${esc(user.name)}</h5>
-            <span class="badge text-bg-primary mt-1">${LABELS.role[user.role]}</span>
+            <span class="badge text-bg-primary mt-1">${esc(Roles.label(user))}</span>
             ${user.entity_name ? `<div class="text-muted small mt-1"><i class="bi bi-building me-1"></i>${esc(user.entity_name)}</div>` : ''}
-            <div class="text-muted small mt-2">@${esc(user.username)}${user.email ? ` · ${esc(user.email)}` : ''}${user.phone ? ` · ${esc(user.phone)}` : ''}</div>
+            <div class="text-muted small mt-2">@${esc(user.username)}${user.email ? ` · ${esc(user.email)}` : ''}${user.phone ? ` · ${esc((fmtWhatsapp(user.phone) || user.phone))}` : ''}</div>
           </div>
         </div>
         ${pessoal ? `
@@ -2449,7 +2449,7 @@ Views.adminRoles = async function adminRoles(el) {
       <div class="roles-intro">
         <p>Marque o que cada perfil pode fazer. O <b>Administrador Mestre</b> sempre pode tudo e é o único que mexe nesta tela.
           As mudanças valem para todos os usuários do perfil assim que você salvar (eles veem na próxima página que abrirem).</p>
-        <p class="small text-muted mb-0"><b>Orcim</b>: Admin Mestre, Moderador e Técnico trabalham na Orcim e atendem as empresas.
+        <p class="small text-muted mb-0"><b>ORCIM</b>: Administrador Mestre, Moderador e Técnico trabalham na ORCIM e atendem as empresas.
           <b>Por empresa</b>: Gestor e Usuário são pessoas de cada empresa cliente e só veem a própria empresa.</p>
       </div>
 
@@ -2500,7 +2500,7 @@ Views.adminRoles = async function adminRoles(el) {
             <thead>
               <tr>
                 <th class="perm-name">Função</th>
-                <th class="perm-col master" title="Sempre pode tudo">Admin Mestre<small class="perm-lado orcim">Orcim</small>
+                <th class="perm-col master" title="Sempre pode tudo">Administrador Mestre<small class="perm-lado orcim">ORCIM</small>
                   <small class="perm-cargo">${esc(CARGO_DESC.admin)}</small></th>
                 ${roles.map((r) => `
                   <th class="perm-col${divisa(r) ? ' perm-div' : ''}">
@@ -2846,7 +2846,7 @@ Views.adminMaterials = async function adminMaterials(el) {
           <div class="mat-foto-acoes">
             <label class="btn btn-sm btn-outline-primary mb-0"><i class="bi bi-camera"></i> <span id="m-foto-txt">${matFotoUrl(m) ? 'Trocar foto' : 'Colocar foto'}</span>
               <input type="file" accept="image/png,image/jpeg,image/webp" id="m-foto" hidden></label>
-            <button type="button" class="btn btn-sm btn-outline-danger ${matFotoUrl(m) ? '' : 'd-none'}" id="m-foto-del"><i class="bi bi-x-lg"></i> Remover foto</button>
+            <button type="button" class="btn btn-sm btn-outline-danger ${matFotoUrl(m) ? '' : 'd-none'}" id="m-foto-del"><i class="bi bi-trash"></i> Excluir foto</button>
             <small class="text-muted d-block mt-1">Ajuda a pessoa a reconhecer o item na requisição. JPG, PNG ou WEBP até 5 MB. Sem foto, aparece o ícone.</small>
           </div>
         </div>

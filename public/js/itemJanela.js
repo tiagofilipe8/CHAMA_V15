@@ -170,7 +170,7 @@ const ItemJanela = (() => {
     const tagOrc = a.asset_tag ? `<span class="it-chip it-etq"><i class="bi bi-upc"></i>${esc(String(a.asset_tag).toUpperCase())}</span>`
       : !qtd && !['DISPOSED', 'LOST'].includes(a.status) ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> falta</span>' : '';
     const tagEmp = a.etiqueta_empresa ? `<span class="it-chip it-etq it-etq-emp"><i class="bi bi-tag-fill"></i>${esc(String(a.etiqueta_empresa).toUpperCase())}</span>` : '';
-    const comQuem = a.responsible_name ? `<i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}` : '';
+    const comQuem = a.responsible_name ? `<i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc((fmtWhatsapp(a.dono_contato) || a.dono_contato))}` : ''}` : '';
     const preco = invVeSegredos() && a.price !== null && a.price !== undefined
       ? (qtd ? `${invMoeda(a.price)} por unidade · ${invMoeda(Number(a.price) * Number(a.quantity || 0))}` : invMoeda(a.price)) : '';
     const tickets = (a.tickets || []).slice(0, 6);
@@ -364,7 +364,8 @@ const ItemJanela = (() => {
     if (e.target.id !== 'ij-foto-in' || !item) return;
     const file = e.target.files[0];
     if (!file) return;
-    const legenda = prompt('Legenda da foto (opcional):') || '';
+    const legenda = await perguntarTexto({ title: 'Enviar foto', label: 'Legenda da foto (opcional)', confirmText: 'Enviar foto' });
+    if (legenda === null) { e.target.value = ''; return; }
     const fd = new FormData(); fd.append('photo', file); fd.append('caption', legenda);
     try { await API.post(`/inventory/assets/${item.id}/photos`, fd, true); toast('Foto enviada.', 'success'); recarregar(); } catch (err) { showError(err); }
   }

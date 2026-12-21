@@ -353,7 +353,7 @@ const RelDoc = (() => {
     const velhos = L.filter((t) => t.horas_aberto >= 72).length;
     return sec('abertos', 'bi-ticket-detailed', 'Chamados abertos agora', 'Chamados que ainda não foram resolvidos, do mais urgente para o menos urgente.',
       kpis([[num(L.length), 'abertos'], [num(parados), 'operação parada', parados ? 'ruim' : ''], [num(velhos), 'abertos há mais de 3 dias', velhos ? 'medio' : '']])
-      + tabela([['#'], ['Chamado'], ['Posto'], ['Urgência'], ['Situação'], ['Técnico'], ['Aberto há', 'rl-num']],
+      + tabela([['#'], ['Chamado'], ['Local'], ['Urgência'], ['Situação'], ['Técnico'], ['Aberto há', 'rl-num']],
         L.map((t) => [`#${t.id}`, esc(t.title), ondeTxt(t), `<span class="rl-urg rl-urg-${t.priority}">${esc(t.urgencia || '—')}</span>`, STATUS[t.status], esc(t.tecnico || 'Sem técnico'), horas(t.horas_aberto)]),
         { vazio: 'Nenhum chamado aberto. 🎉' }));
   };
@@ -365,7 +365,7 @@ const RelDoc = (() => {
       kpis([[num(L.length), 'fechados'], [num(somar(d.fechados_serie, 'n')), 'abertos no período'], [horas(media), 'tempo médio para resolver'],
         r.pode.notas && comNota.length ? [nota(somar(comNota, 'nota') / comNota.length) + ' ★', 'nota média dos usuários'] : null])
       + colunas(bs, [{ nome: 'Abertos', cor: 'var(--rl-c3)', valores: porChave(d.fechados_serie) }, { nome: 'Fechados', cor: 'var(--rl-c1)', valores: porChave(d.fechados_serie2) }])
-      + tabela([['#'], ['Chamado'], ['Posto'], ['Fechado em'], ['Levou', 'rl-num'], ['Técnico'], ...(r.pode.notas ? [['Causa'], ['Nota', 'rl-num']] : [])],
+      + tabela([['#'], ['Chamado'], ['Local'], ['Fechado em'], ['Levou', 'rl-num'], ['Técnico'], ...(r.pode.notas ? [['Causa'], ['Nota', 'rl-num']] : [])],
         L.map((t) => [`#${t.id}`, esc(t.title), ondeTxt(t), dataHoraBR(t.fechado_em), horas(t.horas), esc(t.tecnico || '—'),
           ...(r.pode.notas ? [esc(t.causa || '—'), t.nota === null || t.nota === undefined ? '—' : `${t.nota} ★`] : [])])));
   };
@@ -384,7 +384,7 @@ const RelDoc = (() => {
       kpis([[num(L.length), 'atrasados'], [num(abertos.length), 'ainda abertos e atrasados', abertos.length ? 'ruim' : ''], [horas(media), 'atraso médio'],
         pct === null ? null : [`${pct}%`, 'fechados dentro do prazo', pct >= 80 ? 'bom' : pct >= 50 ? 'medio' : 'ruim']])
       + barras(L.slice(0, 10).map((t) => ({ rot: `#${t.id} ${t.title}`, v: t.horas_atraso, cor: Number(t.status) <= 4 ? 'var(--rl-c4)' : 'var(--rl-c3)' })), { fmt: horas, max: 10 })
-      + tabela([['#'], ['Chamado'], ['Posto'], ['Prazo'], ['Situação'], ['Atraso', 'rl-num']],
+      + tabela([['#'], ['Chamado'], ['Local'], ['Prazo'], ['Situação'], ['Atraso', 'rl-num']],
         L.map((t) => [`#${t.id}`, esc(t.title), ondeTxt(t), dataHoraBR(t.prazo), Number(t.status) <= 4 ? '<b class="rl-ruim-t">Aberto</b>' : `Fechado ${dataBR(t.fim)}`, `<b>${horas(t.horas_atraso)}</b>`]),
         { vazio: 'Nenhum chamado atrasado no período. 👏' }));
   };
@@ -396,7 +396,7 @@ const RelDoc = (() => {
     return sec('paradas', 'bi-fire', titulo, 'Chamados de urgência "Operação parada" (não dava para trabalhar ou vender) que a TI resolveu no período.',
       `<div class="rl-fogo-box">${REL_FOGO(64)}<div><b class="rl-fogo-n">${num(L.length)}</b> ${L.length === 1 ? 'incêndio apagado' : 'incêndios apagados'}
         <div class="rl-mut">tempo médio para voltar a funcionar: <b>${minutos(media)}</b>${L.length ? ` · o mais rápido: <b>${minutos(rapido)}</b>` : ''}${ab ? ` · <span class="rl-ruim-t">${ab} ainda pegando fogo</span>` : ''}</div></div></div>`
-      + tabela([[''], ['#'], ['Chamado'], ['Posto'], ['Resolvido em'], ['Parado por', 'rl-num'], ['Quem resolveu']],
+      + tabela([[''], ['#'], ['Chamado'], ['Local'], ['Resolvido em'], ['Parado por', 'rl-num'], ['Quem resolveu']],
         L.map((t) => [REL_FOGO(14), `#${t.id}`, esc(t.title), ondeTxt(t), dataHoraBR(t.fechado_em), minutos(t.minutos), esc(t.tecnico || '—')]),
         { vazio: 'Nenhuma operação parada no período.' }));
   };
@@ -421,7 +421,7 @@ const RelDoc = (() => {
           ${p.itens.map((x) => `<tr><td class="rl-ind">${esc(x.item)}</td><td class="rl-num">${num(x.qtd)}</td>${vv ? `<td class="rl-num">${x.valor ? moeda(x.valor) : '—'}</td>` : ''}</tr>`).join('')}`).join('')}
         </tbody></table>`));
   };
-  const listaItens = (L, r, quandoRot) => tabela([['Item'], ['Qtd.', 'rl-num'], ['Posto'], ['Chamado'], [quandoRot], ['Etapa agora'], ...(r.pode.valores ? [['Valor', 'rl-num']] : [])],
+  const listaItens = (L, r, quandoRot) => tabela([['Item'], ['Qtd.', 'rl-num'], ['Local'], ['Chamado'], [quandoRot], ['Etapa agora'], ...(r.pode.valores ? [['Valor', 'rl-num']] : [])],
     L.map((x) => [esc(x.item), `${num(x.qtd)} ${esc(x.unit || '')}`, ondeTxt(x), `#${x.ticket_id}`, dataBR(x.quando), ETAPA[x.status] || x.status, ...(r.pode.valores ? [x.valor ? moeda(x.valor) : '—'] : [])]));
   S.comprados = (d, r) => {
     const L = d.comprados || [];
@@ -441,7 +441,7 @@ const RelDoc = (() => {
     return sec('pendentes', 'bi-hourglass', 'Itens ainda não entregues', 'Tudo o que foi pedido e ainda não chegou ao posto (hoje), do pedido mais antigo para o mais novo.',
       kpis([[num(somar(L, 'qtd')), 'itens esperando'], [num(atrasados), 'com a previsão vencida', atrasados ? 'ruim' : ''], r.pode.valores ? [moeda(somar(L, 'valor')), 'valor'] : null])
       + barras(['solicitado', 'comprado', 'chegou', 'rota'].map((s) => ({ rot: ETAPA[s], v: porEtapa[s] || 0 })), { cor: 'var(--rl-c3)' })
-      + tabela([['Item'], ['Qtd.', 'rl-num'], ['Posto'], ['Chamado'], ['Pedido há', 'rl-num'], ['Etapa agora'], ['Previsão'], ...(r.pode.valores ? [['Valor', 'rl-num']] : [])],
+      + tabela([['Item'], ['Qtd.', 'rl-num'], ['Local'], ['Chamado'], ['Pedido há', 'rl-num'], ['Etapa agora'], ['Previsão'], ...(r.pode.valores ? [['Valor', 'rl-num']] : [])],
         L.map((x) => [esc(x.item), `${num(x.qtd)} ${esc(x.unit || '')}`, ondeTxt(x), `#${x.ticket_id}`, `${x.dias} d`, ETAPA[x.status] || x.status, dataBR(x.previsao), ...(r.pode.valores ? [x.valor ? moeda(x.valor) : '—'] : [])]),
         { vazio: 'Nenhum item esperando entrega. 🎉' }));
   };
@@ -463,7 +463,7 @@ const RelDoc = (() => {
     return sec('estrelas', 'bi-star-half', 'Estrelas dos postos', `Nota (0 a 5 estrelas) que a TI dá a quem abriu o chamado, por posto. A variação compara ${nomeMes(0)} com ${nomeMes(-1)}.`,
       kpis([[num(lista.length), 'postos avaliados'], [num(subiram), 'subiram', subiram ? 'bom' : ''], [num(cairam), 'cairam', cairam ? 'ruim' : '']])
       + (Object.keys(geral).length > 1 ? `<h3>Média geral por ${nomeBalde(r.periodo)}</h3>${colunas(bs, [{ nome: 'Média de estrelas', cor: 'var(--rl-c5)', valores: geral }], { fmt: (v) => nota(v), altura: 150 })}` : '')
-      + tabela([['Posto'], ['Média no período'], [`${nomeMes(-1)}`, 'rl-num'], [`${nomeMes(0)}`, 'rl-num'], ['Variação', 'rl-num'], [`Por ${nomeBalde(r.periodo)}`]],
+      + tabela([['Local'], ['Média no período'], [`${nomeMes(-1)}`, 'rl-num'], [`${nomeMes(0)}`, 'rl-num'], ['Variação', 'rl-num'], [`Por ${nomeBalde(r.periodo)}`]],
         lista.map((p) => [ondeTxt(p), estrelas(p.media), p.anterior === null ? '—' : nota(p.anterior), p.atual === null ? '—' : nota(p.atual),
           p.dif === null ? '<span class="rl-mut">sem comparação</span>' : Math.abs(p.dif) < 0.05 ? '<span class="rl-mut">= igual</span>'
             : p.dif > 0 ? `<b class="rl-bom-t">▲ +${nota(p.dif)}</b>` : `<b class="rl-ruim-t">▼ ${nota(p.dif)}</b>`, mini(bs, p.valores)]),
@@ -502,9 +502,9 @@ const RelDoc = (() => {
       kpis([[moeda(somar(lista, 'compras')), 'compras'], [moeda(somar(lista, 'retiradas')), 'retiradas do estoque'], [moeda(somar(lista, 'total')), 'custo de T.I.'], [moeda(somar(lista, 'perdas')), 'prejuízo', somar(lista, 'perdas') ? 'ruim' : '']])
       + `<div class="rl-2col"><div><h3>Custo de T.I. por posto</h3>${barras(lista.filter((p) => p.total).sort((a, b) => b.total - a.total).map((p) => ({ rot: p.posto, v: p.total })), { fmt: moeda })}</div>
         <div><h3>Prejuízo por posto</h3>${barras(lista.filter((p) => p.perdas).sort((a, b) => b.perdas - a.perdas).map((p) => ({ rot: p.posto, v: p.perdas })), { fmt: moeda, cor: 'var(--rl-c4)' })}</div></div>`
-      + tabela([['Posto'], ['Compras', 'rl-num'], ['Retiradas', 'rl-num'], ['Custo de T.I.', 'rl-num'], ['Prejuízo', 'rl-num']],
+      + tabela([['Local'], ['Compras', 'rl-num'], ['Retiradas', 'rl-num'], ['Custo de T.I.', 'rl-num'], ['Prejuízo', 'rl-num']],
         lista.map((p) => [ondeTxt(p), moeda(p.compras), moeda(p.retiradas), `<b>${moeda(p.total)}</b>`, p.perdas ? `<b class="rl-ruim-t">${moeda(p.perdas)}</b>` : moeda(0)]))
-      + (perdas.length ? `<h3>Lista de prejuízo</h3>${tabela([['Item'], ['Posto'], ['Como ficou'], ['Qtd.', 'rl-num'], ['Valor', 'rl-num']],
+      + (perdas.length ? `<h3>Lista de prejuízo</h3>${tabela([['Item'], ['Local'], ['Como ficou'], ['Qtd.', 'rl-num'], ['Valor', 'rl-num']],
         perdas.map((x) => [esc(x.item), ondeTxt(x), x.status === 'LOST' ? 'Extraviado' : 'Estragado', num(x.n), moeda(x.valor)]))}` : ''));
   };
 
@@ -562,10 +562,10 @@ const RelDoc = (() => {
           { nome: 'Pularam', cor: 'var(--rl-c4)', valores: serie('pulou') }])
         + `<h3>Por categoria</h3>${tabela([['Categoria'], ['Resolveram sozinhos', 'rl-num'], ['Abriram chamado', 'rl-num'], ['Pularam', 'rl-num'], ['Resolvido sem chamado', 'rl-num']],
           cats.map((c) => [esc(c.nome), num(c.resolveu), num(c.abriu), num(c.pulou), pct(c.resolveu, c.resolveu + c.abriu + c.pulou)]))}`
-        + `<h3>Quem resolveu sozinho</h3>${tabela([['Pessoa'], ['Perfil'], ['Posto'], ['Resolveu sozinho', 'rl-num'], ['Abriu chamado', 'rl-num'], ['Pulou', 'rl-num']],
+        + `<h3>Quem resolveu sozinho</h3>${tabela([['Pessoa'], ['Perfil'], ['Local'], ['Resolveu sozinho', 'rl-num'], ['Abriu chamado', 'rl-num'], ['Pulou', 'rl-num']],
           pes.map((p) => [esc(p.pessoa || '—'), p.perfil === 'Gestor' ? '<b>Gestor</b>' : esc(p.perfil), ondeTxt(p), num(p.resolveu), num(p.abriu), num(p.pulou)]))}`
         + ((d.aa_passos || []).length ? `<h3>Passos que mais deram "Não consegui"</h3>${barras(d.aa_passos.map((x) => ({ rot: `${x.categoria}: ${x.passo}`, v: x.n })), { cor: 'var(--rl-c4)', max: 10 })}` : '')
-        + ((d.aa_pulos || []).length ? `<h3>Por que pularam</h3>${tabela([['Quando'], ['Pessoa'], ['Posto'], ['Categoria'], ['Motivo'], ['Chamado']],
+        + ((d.aa_pulos || []).length ? `<h3>Por que pularam</h3>${tabela([['Quando'], ['Pessoa'], ['Local'], ['Categoria'], ['Motivo'], ['Chamado']],
           d.aa_pulos.map((x) => [dataHoraBR(x.created_at), esc(x.pessoa || '—'), ondeTxt(x), esc(x.categoria || '—'), esc(x.motivo || '—'), x.ticket_id ? `#${x.ticket_id}` : '—']))}` : ''));
   };
   S.incluidos = (d) => {
@@ -576,11 +576,11 @@ const RelDoc = (() => {
         [num(add.length), 'vezes que a TI adicionou itens']])
       + (mat.length || man.length ? `<div class="rl-2col"><div><h3>Materiais, por categoria</h3>${barras(contarPor(mat, 'categoria'))}</div>
         <div><h3>Manutenção, por categoria</h3>${barras(contarPor(man, 'categoria'), { cor: 'var(--rl-c2)' })}</div></div>` : '')
-      + (mat.length ? `<h3>Materiais pedidos na abertura</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Posto'], ['Itens']],
+      + (mat.length ? `<h3>Materiais pedidos na abertura</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Local'], ['Itens']],
         mat.map((t) => [`#${t.id}`, esc(t.title), esc(t.categoria || '—'), ondeTxt(t), esc(t.lista || '—')]))}` : '')
       + (man.length ? `<h3>Manutenções incluídas</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Equipamento'], ['Etapa'], ['Reserva']],
         man.map((m) => [`#${m.ticket_id}`, esc(m.title), esc(m.categoria || '—'), equipTxt(m), esc(etapaManut(m.status)), m.precisa_reserva ? 'Sim' : '—']))}` : '')
-      + (add.length ? `<h3>Itens que a TI adicionou depois</h3>${tabela([['Quando'], ['#'], ['Chamado'], ['Posto'], ['Quem pediu'], ['Itens']],
+      + (add.length ? `<h3>Itens que a TI adicionou depois</h3>${tabela([['Quando'], ['#'], ['Chamado'], ['Local'], ['Quem pediu'], ['Itens']],
         add.map((x) => [dataHoraBR(x.created_at), `#${x.ticket_id}`, esc(x.title), ondeTxt(x), esc(x.tecnico || '—'), esc(x.itens || '—')]))}` : '')
       + (!mat.length && !man.length && !add.length ? '<p class="rl-vazio">Nada no período.</p>' : ''));
   };
@@ -591,7 +591,7 @@ const RelDoc = (() => {
       'Quem pediu manutenção e precisava de um equipamento reserva enquanto o seu estava no conserto (as que ainda estão abertas entram mesmo se pedidas antes do período).',
       kpis([[num(tot.com_reserva || 0), 'pediram reserva no período'], [num(tot.total || 0), 'manutenções pedidas no período'],
         [pct(tot.com_reserva || 0, tot.total || 0), 'precisaram de reserva'], [num(abertas.length), 'ainda no conserto', abertas.length ? 'medio' : '']])
-      + tabela([['Pedido em'], ['#'], ['Equipamento'], ['Posto'], ['Etapa']],
+      + tabela([['Pedido em'], ['#'], ['Equipamento'], ['Local'], ['Etapa']],
         L.map((m) => [dataBR(m.created_at), m.ticket_id ? `#${m.ticket_id}` : '—', equipTxt(m), ondeTxt(m), esc(etapaManut(m.status))]),
         { vazio: 'Ninguém pediu equipamento reserva no período.' }));
   };

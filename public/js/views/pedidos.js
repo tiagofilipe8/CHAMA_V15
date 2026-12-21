@@ -308,7 +308,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
           <select class="form-select form-select-sm w-auto d-inline-block" data-etapa>${Object.entries(PEDIDO_STATUS).filter(([k]) => !['entregue', 'cancelado'].includes(k)).map(([k, v]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-acao="etapa">Mudar</button></details>
       </div>
-      <div class="modal-footer"><button type="button" class="btn btn-sm btn-link text-danger me-auto" data-acao="cancelar">Cancelar este item</button><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Fechar</button></div>
+      <div class="modal-footer"><button type="button" class="btn btn-outline-danger me-auto" data-acao="cancelar"><i class="bi bi-x-circle"></i> Cancelar este item</button><button class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button></div>
     </div></div>`;
     document.body.appendChild(md);
     const bm = new bootstrap.Modal(md);
@@ -1111,7 +1111,7 @@ Views.meusPedidos = async function meusPedidos(el) {
   // (21/12/2026) Meus pedidos e Pedidos de manutenção são itens separados no menu: o que veio no endereço manda
   const abaNoEndereco = /aba=(manut|entrega)/.test(location.hash);
   el.innerHTML = `
-    <div class="mp-abas" role="tablist" aria-label="Tipo de pedido">
+    <div class="mp-abas" role="tablist" aria-label="Tipo de pedido" hidden><!-- (21/12/2026) os dois são itens do menu: as abas ficam escondidas -->
       <button type="button" role="tab" data-aba="entregas"><i class="bi bi-box-seam"></i><span>Pedidos de entrega</span><span class="mp-aba-n" data-n="entregas"></span></button>
       <button type="button" role="tab" data-aba="manutencoes"><i class="bi bi-tools"></i><span>Pedidos de manutenção</span><span class="mp-aba-n" data-n="manutencoes"></span></button>
     </div>
@@ -1151,7 +1151,8 @@ Views.meusPedidos = async function meusPedidos(el) {
     const andE = lista.filter((p) => (p.materiais || []).some((m) => !['entregue', 'cancelado'].includes(m.status || 'solicitado'))).length;
     const andM = manuts.filter((m) => !MANUT_FIM.includes(m.status)).length;
     const conta = (k, qtd, sino) => {
-      el.querySelector(`[data-n="${k}"]`).innerHTML = `${qtd ? `<b title="${qtd} em andamento">${qtd}</b>` : ''}${sino ? '<span class="knovo" title="Teve novidade"><i class="bi bi-bell-fill"></i></span>' : ''}`;
+      const alvo = el.querySelector(`[data-n="${k}"]`); if (!alvo) return;
+      alvo.innerHTML = `${qtd ? `<b title="${qtd} em andamento">${qtd}</b>` : ''}${sino ? '<span class="knovo" title="Teve novidade"><i class="bi bi-bell-fill"></i></span>' : ''}`;
     };
     conta('entregas', andE, lista.some((p) => window.pedidoTemNovidade?.(p.id)));
     conta('manutencoes', andM, manuts.some(novoManut));
@@ -1225,7 +1226,13 @@ Views.meusPedidos = async function meusPedidos(el) {
       primeiraCarga = true;
       if (!abaNoEndereco && manuts.some(novoManut) && !lista.some((p) => window.pedidoTemNovidade?.(p.id))) aba = 'manutencoes';
       // o endereço diz a aba aberta, para o item certo do menu ficar aceso
-      try { history.replaceState(null, '', `#/meus-pedidos?aba=${aba === 'manutencoes' ? 'manutencoes' : 'entrega'}`); if (typeof activeNav === 'function') activeNav(); } catch { /* sem histórico */ }
+      try {
+        history.replaceState(null, '', `#/meus-pedidos?aba=${aba === 'manutencoes' ? 'manutencoes' : 'entrega'}`);
+        if (typeof activeNav === 'function') activeNav();
+        // o título e a descrição do alto seguem o que está aberto (Meus pedidos ou Pedidos de manutenção)
+        if (typeof pageTitleFromPath === 'function') { const tt = document.getElementById('page-title'); if (tt) tt.textContent = pageTitleFromPath(); }
+        if (typeof pageDescFromPath === 'function') { const ds = document.getElementById('page-desc') || document.querySelector('.page-desc'); if (ds) ds.textContent = pageDescFromPath(); }
+      } catch { /* sem histórico */ }
     }
     desenhar();
   }

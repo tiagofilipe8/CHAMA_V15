@@ -5,6 +5,8 @@
 //   celular x computador e perfis. Os dados são anônimos (uxColeta.js) e ficam sem prazo: exportar (CSV) e apagar (admin mestre).
 // ---------------------------------------------------------------
 Views.uxPainel = async function uxPainel(el) {
+  // (21/12/2026) a mesma resposta das outras telas da equipe (antes: "Não foi possível carregar" com um "Tentar de novo" que não adiantava)
+  if (!['admin', 'moderator', 'technician'].includes((API.user || {}).role)) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'O Painel de UX é visto só pela equipe da ORCIM.', 'ic-equipe'); return; }
   const st = { dias: 30, dispositivo: '', quem: '', tipo: '', rota: null, mapaDisp: 'computador', vw: null, soMortos: false };
   const perfilPedido = () => (st.quem === 'Empresa' ? (st.tipo || 'Empresa') : st.quem);
   const num = (n) => Number(n || 0).toLocaleString('pt-BR');
@@ -56,7 +58,7 @@ Views.uxPainel = async function uxPainel(el) {
       <div class="ux-filtros-r">
         <span class="ux-coleta" id="ux-coleta"></span>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="ux-exportar"><i class="bi bi-download" aria-hidden="true"></i> Exportar CSV</button>
-        <button type="button" class="btn btn-sm btn-outline-danger d-none" id="ux-apagar"><i class="bi bi-trash3" aria-hidden="true"></i> Apagar dados…</button>
+        <button type="button" class="btn btn-sm btn-outline-danger d-none" id="ux-apagar"><i class="bi bi-trash" aria-hidden="true"></i> Excluir dados…</button>
       </div>
     </div>
     <div id="ux-corpo">${esqueleto('tela')}</div>

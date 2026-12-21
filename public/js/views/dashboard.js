@@ -16,7 +16,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
       API.get('/dashboard/noc').catch(() => null),
     ]);
   } catch (e) {
-    el.innerHTML = emptyState('Erro ao carregar o painel', e.message, 'bi-exclamation-triangle');
+    el.innerHTML = emptyState('Não foi possível carregar o painel', e.message, 'bi-exclamation-triangle');
     return;
   }
 

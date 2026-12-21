@@ -64,7 +64,7 @@ Views.feedback = async function feedback(el) {
     <div class="card panel-card fb-intro mb-3"><i class="bi bi-megaphone"></i>
       <div><b>Semanas de teste da Central de Serviços</b>
         <p class="mb-0">Escreva aqui qualquer coisa sobre o sistema: uma dúvida, um menu confuso, algo que não funcionou, uma ideia para melhorar.
-          Vale tudo, do jeito que vier. ${mestre ? 'Os feedbacks de todo mundo aparecem embaixo (só você vê).' : 'Só o administrador do sistema lê.'}</p></div></div>
+          Vale tudo, do jeito que vier. ${mestre ? 'Os feedbacks de todo mundo aparecem embaixo (só você vê).' : 'Só o Administrador Mestre lê.'}</p></div></div>
     ${(window.TESTE_ATUAL || {}).atual ? `<div class="fb-teste mb-3"><i class="bi bi-clipboard-check"></i>
       <div><b>Teste de hoje: ${esc(TESTE_ATUAL.atual.nome)}</b><small>${esc(TesteDoDia.rotulo(TESTE_ATUAL.atual, TESTE_ATUAL.hoje))}</small>
         ${TESTE_ATUAL.atual.descricao ? `<p class="mb-0">${esc(TESTE_ATUAL.atual.descricao)}</p>` : ''}</div></div>` : ''}
@@ -163,7 +163,7 @@ Views.feedback = async function feedback(el) {
         <div class="flex-grow-1"><b>${esc(t.nome)}</b> <small class="text-muted">${t.inicio === t.fim ? diaBR(t.inicio) : `${diaBR(t.inicio)} a ${diaBR(t.fim)}`} · ${t.feedbacks} feedback${t.feedbacks === 1 ? '' : 's'}</small>
           ${t.descricao ? `<small class="d-block text-muted">${esc(t.descricao)}</small>` : ''}</div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-teste="editar"><i class="bi bi-pencil"></i></button>
-        <button type="button" class="btn btn-sm btn-link text-danger" data-teste="apagar" title="Apagar (os feedbacks ficam)"><i class="bi bi-trash"></i></button></li>`;
+        <button type="button" class="btn btn-sm btn-outline-danger" data-teste="apagar" title="Excluir (os feedbacks ficam)" aria-label="Excluir o teste (os feedbacks ficam)"><i class="bi bi-trash"></i></button></li>`;
     }).join('')}</ul>`;
     box.querySelectorAll('[data-teste]').forEach((b) => b.addEventListener('click', async () => {
       const t = d.itens.find((x) => String(x.id) === b.closest('[data-id]').dataset.id);

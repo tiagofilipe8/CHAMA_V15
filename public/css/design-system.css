@@ -82,7 +82,10 @@
   --ds-rapido: 120ms; --ds-medio: 200ms; --ds-lento: 300ms; --ds-curva: cubic-bezier(.2, .8, .2, 1);
 
   /* ---------- Camadas ---------- */
-  --ds-z-topo: 1000; --ds-z-janela: 1055; --ds-z-aviso: 1200; --ds-z-dica: 1300;
+  /* (21/12/2026) de baixo para cima: o que abre dentro da tela (sugestões, listas), a barra do topo, o menu lateral no
+     celular (e o escuro atrás dele), o botão flutuante, as janelas, os avisos e, por cima de tudo, os balões */
+  --ds-z-pop: 50; --ds-z-topo: 60; --ds-z-menu-fundo: 99; --ds-z-menu: 100; --ds-z-flutuante: 1040;
+  --ds-z-gaveta: 1045; --ds-z-janela: 1055; --ds-z-aviso: 1200; --ds-z-dica: 1300;
 
   /* ---------- Passar o mouse, marcado e em atenção (seguem o tema; a letra continua legível) ---------- */
   --ds-hover: color-mix(in srgb, var(--primary) 8%, var(--card));          /* fundo do que está sob o mouse (linha, item, cartão) */

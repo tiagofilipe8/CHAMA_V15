@@ -150,7 +150,7 @@ Views.newTicket = async function newTicket(el) {
                   ${chooseEntity ? `
                   <div class="col-md-6"><label class="form-label small mb-0">Empresa ${OBRIG}</label>
                     <select class="form-select form-select-sm" id="nt-entity"><option value="">Carregando...</option></select></div>` : ''}
-                  <div class="${chooseEntity ? 'col-md-6' : 'col-12'}"><label class="form-label small mb-0">Localização ${OBRIG}</label>
+                  <div class="${chooseEntity ? 'col-md-6' : 'col-12'}"><label class="form-label small mb-0">Local ${OBRIG}</label>
                     <select class="form-select form-select-sm" id="nt-location"><option value="">Carregando...</option></select></div>
                 </div>
               </div>
@@ -180,7 +180,7 @@ Views.newTicket = async function newTicket(el) {
               </div>`)}
 
               ${step(2, `Do que você precisa? ${OBRIG}`, 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
-                `<div id="nt-cat-box"><div class="text-muted small">Carregando categorias...</div></div>`)}
+                `<div id="nt-cat-box">${esqueleto('mini')}</div>`)}
 
               ${step(3, `<span id="nt-step2-tit">Descreva o que você precisa</span> ${OBRIG}`, '',
                 `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
@@ -237,7 +237,7 @@ Views.newTicket = async function newTicket(el) {
                  <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>`)}
 
               ${step(4, `Isso está afetando a operação? ${OBRIG}`, 'Já vem em <b>Requisição</b>. Se estiver atrapalhando o trabalho, clique no termômetro ou no cartão do nível.',
-                `<div class="nt-urg" id="nt-impact-box"><div class="text-muted small">Carregando...</div></div>`)}
+                `<div class="nt-urg" id="nt-impact-box">${esqueleto('mini')}</div>`)}
 
               ${step(5, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Arraste no termômetro e veja quantos chamados já estão marcados para o dia.',
                 `<div class="nt-prazo">
@@ -257,7 +257,7 @@ Views.newTicket = async function newTicket(el) {
               <div class="mb-4 nt-equip d-none" id="nt-equip-box">
                 <label class="form-label fw-semibold mb-1" for="nt-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento? <span class="text-muted fw-normal small">(opcional)</span></label>
                 <select class="form-select vazio" id="nt-equip" aria-describedby="nt-equip-ajuda"></select>
-                <div class="form-text" id="nt-equip-ajuda">Se quiser, marque o equipamento pela etiqueta da Orcim colada nele (ex.: ORC-0101). Se não marcar, o chamado segue do mesmo jeito.</div>
+                <div class="form-text" id="nt-equip-ajuda">Se quiser, marque o equipamento pela etiqueta da ORCIM colada nele (ex.: ORC-0101). Se não marcar, o chamado segue do mesmo jeito.</div>
               </div>
 
               <details class="mb-4" id="nt-more">
@@ -408,7 +408,7 @@ Views.newTicket = async function newTicket(el) {
     if (on && PARA_QUEM_LIGADO) montarPara();
     if (!on) return;
     if (!materiais) {
-      boxM.innerHTML = '<div class="text-muted small">Carregando materiais...</div>';
+      boxM.innerHTML = esqueleto('mini');
       try { materiais = await API.get('/materials'); } catch (e) { boxM.innerHTML = `<div class="text-danger small">${esc(e.message)}</div>`; return; }
     }
     if (!boxM.querySelector('#nt-mat-lista')) montarCatalogo(); else pintarMateriais();
@@ -1598,12 +1598,12 @@ Views.newTicket = async function newTicket(el) {
           <div class="card panel-card text-center"><div class="card-body py-5">
             <i class="bi bi-check-circle text-success" style="font-size:3rem"></i>
             <h4 class="mt-2">Chamado ${ingresso(t.number, 'grande')} aberto!</h4>
-            <p class="text-muted mb-1">Status: <b>${esc(LABELS.status[t.status] || '')}</b></p>
+            <p class="text-muted mb-1">Situação: <b>${esc(LABELS.status[t.status] || '')}</b></p>
             <p class="text-muted">A equipe vai analisar e informar a previsão de atendimento.
               Você recebe um aviso a cada novidade.</p>
             ${pediuJunto ? '<p class="mb-3 small"><i class="bi bi-bag-check me-1"></i>Os materiais foram pedidos junto: acompanhe a entrega em <a href="#/meus-pedidos">Meus pedidos</a>.</p>' : ''}
             ${observadores.length ? `<p class="mb-3 small"><i class="bi bi-eye me-1"></i>Também acompanham (recebem os avisos): <b>${observadores.map((p) => esc(p.name)).join(', ')}</b></p>` : ''}
-            ${manutOk ? `<p class="mb-3"><span class="mt-tag mt-pedida"><i class="bi bi-tools"></i>A buscar para manutenção</span> Acompanhe o conserto do item em <a href="#/manutencao">Itens em manutenção</a>.${pediuReserva ? '<br><i class="bi bi-arrow-left-right"></i> A TI vai levar um equipamento reserva para você usar enquanto isso.' : ''}</p>` : ''}
+            ${manutOk ? `<p class="mb-3"><span class="mt-tag mt-pedida"><i class="bi bi-tools"></i>A buscar para manutenção</span> Acompanhe o conserto do item em <a href="#/inventario-teste/manutencao">Itens em manutenção</a>.${pediuReserva ? '<br><i class="bi bi-arrow-left-right"></i> A TI vai levar um equipamento reserva para você usar enquanto isso.' : ''}</p>` : ''}
             <div class="d-flex flex-wrap gap-2 justify-content-center">
               <a class="btn btn-primary" href="#/tickets/${t.id}"><i class="bi bi-eye me-1"></i> Acompanhar chamado</a>
               <button type="button" class="btn btn-outline-primary" id="nt-outro"><i class="bi bi-plus-lg me-1"></i> Abrir outro chamado</button>

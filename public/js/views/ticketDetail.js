@@ -141,7 +141,7 @@ Views.ticketDetail = function ticketDetail(id) {
       if (e.status === 410 && e.data && e.data.excluido) {
         const x = e.data.excluido;
         el.innerHTML = `<div class="empty-state td-excluido">
-          <i class="bi bi-trash3"></i>
+          <i class="bi bi-trash"></i>
           <h5>O chamado #${esc(String(x.id))} foi excluído</h5>
           <p>Excluído em ${fmt.dateTime(x.em)}${x.por ? ` por ${esc(x.por)}` : ''}. Tudo dele saiu do sistema (conversa, alterações e anexos) e o número #${esc(String(x.id))} não volta a ser usado.</p>
           <button type="button" class="btn btn-outline-secondary btn-sm" id="td-excluido-voltar"><i class="bi bi-arrow-left"></i> Voltar</button>
@@ -310,7 +310,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <span class="flex-grow-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i> Ocorrências <span class="badge text-bg-secondary" id="td-oc-n">…</span></span>
           <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="td-oc-add"><i class="bi bi-plus-lg" aria-hidden="true"></i> Registrar</button>
         </div>
-        <div id="td-oc-lista" class="small text-muted px-3 py-2">Carregando…</div>
+        <div id="td-oc-lista" class="small text-muted px-3 py-2">${esqueleto('mini')}</div>
       </div>` : '';
     const obsCard = `
       <div class="card panel-card mb-3 td-obs">
@@ -687,7 +687,7 @@ Views.ticketDetail = function ticketDetail(id) {
           ${(t.manutencoes || []).length ? `
           <div class="card panel-card mb-3 td-manut ${manutNovo ? 'atencao pisca-3' : ''}">
             <div class="card-header d-flex align-items-center flex-wrap gap-2"><span><i class="bi bi-tools me-1"></i> Manutenção do item${manutNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
-              ${Roles.can(user, 'inventory.manage') && Roles.isStaff(user) ? '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/manutencao"><i class="bi bi-arrow-repeat"></i> Mudar a etapa</a>' : '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/meus-pedidos?aba=manutencao"><i class="bi bi-bag-check"></i> Meus pedidos</a>'}</div>
+              ${Roles.can(user, 'inventory.manage') && Roles.isStaff(user) ? '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/inventario-teste/manutencao"><i class="bi bi-arrow-repeat"></i> Mudar a etapa</a>' : '<a class="btn btn-sm btn-outline-secondary ms-auto" href="#/meus-pedidos?aba=manutencao"><i class="bi bi-bag-check"></i> Meus pedidos</a>'}</div>
             <div class="mp-itens">${t.manutencoes.map((m) => ManutUI.item(m, { problema: false })).join('')}</div>
           </div>` : ''}
           ${(t.materials || []).length ? `
@@ -854,7 +854,7 @@ Views.ticketDetail = function ticketDetail(id) {
         <div class="modal-body">
           <p class="small text-muted mb-2">Escolha no catálogo. O item entra no pedido deste chamado e segue o caminho normal: comprar, separar, rota e entrega.
             ${isRequester ? 'Você acompanha em Meus pedidos.' : `${esc(t.requester_name || 'O solicitante')} é avisado e acompanha em Meus pedidos.`}</p>
-          <div id="ai-cat"><div class="text-muted small">Carregando o catálogo...</div></div>
+          <div id="ai-cat">${esqueleto('mini')}</div>
           <div class="ai-lista mt-3" id="ai-lista" aria-live="polite"></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -965,7 +965,7 @@ Views.ticketDetail = function ticketDetail(id) {
       // a foto grande ao clicar no quadradinho; "Remover" na janela (o mesmo que o lixinho da lista)
       Galeria.ligar(el.querySelector('#td-galeria'), fotosDoChamado(t), {
         aoRemover: async (it) => {
-          const ok = await confirmDialog({ title: 'Remover foto', body: `Excluir ${esc(it.nome || 'esta foto')} do chamado?`, confirmText: 'Remover', danger: true });
+          const ok = await confirmDialog({ title: 'Excluir foto', body: `Excluir ${esc(it.nome || 'esta foto')} do chamado?`, confirmText: 'Excluir', danger: true });
           if (!ok) return;
           try { await API.del(`/tickets/${t.id}/attachments/${it.id}`); toast('Foto removida.', 'warning'); afterReload(); } catch (e) { showError(e); }
         },
@@ -1129,7 +1129,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <div class="modal-body">
             <label class="form-label small">Empresa existente${empresaWaPadrao ? ' <span class="text-danger">*</span> <span class="text-muted">(obrigatória antes de resolver)</span>' : ''}</label>
             <select class="form-select" id="ent-select"><option value="">Carregando...</option></select>
-            <div class="form-text">O chamado passa a pertencer à empresa escolhida. Localização e equipamento
+            <div class="form-text">O chamado passa a pertencer à empresa escolhida. Local e equipamento
               só permanecem quando também pertencerem a ela.</div>
           </div>
           <div class="modal-footer">
@@ -1142,7 +1142,7 @@ Views.ticketDetail = function ticketDetail(id) {
     function statusModal() {
       return `<div class="modal fade" id="modal-status" tabindex="-1">
         <div class="modal-dialog"><div class="modal-content">
-          <div class="modal-header"><h6>Alterar status · ${esc(t.number)}</h6>
+          <div class="modal-header"><h6>Mudar a situação · ${esc(t.number)}</h6>
             <button class="btn-close" data-bs-dismiss="modal"></button></div>
           <div class="modal-body">
             <select class="form-select mb-2" id="s-status">
@@ -1187,7 +1187,7 @@ Views.ticketDetail = function ticketDetail(id) {
                 <select class="form-select" id="e-impact"><option value="">Carregando...</option></select></div>
             </div>`}
             <div class="row">
-              ${soProprio ? '' : `<div class="col-md-6 mb-2"><label class="form-label small">Localização</label>
+              ${soProprio ? '' : `<div class="col-md-6 mb-2"><label class="form-label small">Local</label>
                 <select class="form-select" id="e-location"><option value="">Carregando...</option></select></div>`}
               <div class="col-md-6 mb-2"><label class="form-label small" for="e-needed">Precisa até (data de necessidade)</label>
                 <input class="form-control" type="date" id="e-needed" value="${t.needed_by ? String(t.needed_by).slice(0, 10) : ''}"${isRequester ? '' : ' disabled'}>
@@ -1273,7 +1273,7 @@ Views.ticketDetail = function ticketDetail(id) {
             comment: el.querySelector('#s-comment').value.trim(),
           });
           hideModal('modal-status');
-          toast('Status atualizado.', 'success'); afterReload();
+          toast('Situação atualizada.', 'success'); afterReload();
         } catch (e) {
           if (e.data?.resolution_form || e.data?.request_approval) {
             hideModal('modal-status');

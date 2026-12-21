@@ -158,7 +158,7 @@ const Estoque = (() => {
       <div class="row g-2 mt-2">
         <div class="col-sm-6"><label class="form-label small fw-semibold mb-1">Empresa</label>
           <select class="form-select form-select-sm" id="es-ent">${ents.map((e) => `<option value="${e.id}" ${String(e.id) === String(it.entity_id) ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
-        <div class="col-sm-6"><label class="form-label small fw-semibold mb-1">Unidade (posto) *</label>
+        <div class="col-sm-6"><label class="form-label small fw-semibold mb-1">Local *</label>
           <select class="form-select form-select-sm" id="es-loc"></select></div>
       </div>
       <label class="form-label small fw-semibold mt-3 mb-1">Observação</label>
@@ -198,10 +198,10 @@ const Estoque = (() => {
         : varios ? '<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>Estoque de T.I. dos locais que você atende. Você vê e pega itens só deles.</span></div>' : ''}
       <div class="card panel-card mb-3"><div class="card-body py-2 es-filtros ds-filtros">
         <select class="form-select form-select-sm ${preso || varios ? 'd-none' : ''}" id="es-f-ent"><option value="">Todas as empresas</option>${ents.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>
-        <select class="form-select form-select-sm ${preso ? 'd-none' : ''}" id="es-f-loc"><option value="">Todos os postos</option></select>
+        <select class="form-select form-select-sm ${preso ? 'd-none' : ''}" id="es-f-loc"><option value="">Todos os locais</option></select>
         <select class="form-select form-select-sm" id="es-f-st"><option value="">Todos os estados</option>${Object.entries(NO_ESTOQUE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <input class="form-control form-control-sm" id="es-f-q" placeholder="Buscar item, etiqueta, modelo">
-        ${can('inventory.manage') ? '<a class="btn btn-sm btn-primary ms-auto" href="#/inventory" title="Cadastre o item no inventário com o estado Em estoque"><i class="bi bi-plus-lg"></i> Colocar item no estoque</a>' : ''}
+        ${can('inventory.manage') ? '<a class="btn btn-sm btn-primary ms-auto" href="#/inventario-teste/inventario" title="Cadastre o item no inventário com o estado Em estoque"><i class="bi bi-plus-lg"></i> Colocar item no estoque</a>' : ''}
       </div></div>
       <ul class="nav nav-tabs mb-3" id="es-abas">
         <li class="nav-item"><a class="nav-link" href="#" data-aba="itens"><i class="bi bi-box-seam"></i> Itens no estoque</a></li>
@@ -214,7 +214,7 @@ const Estoque = (() => {
       let locs = [];
       try { locs = await API.get(`/locations?${qs}`); } catch { /* sem postos */ }
       if (varios) locs = locs.filter((l) => permitidos.includes(String(l.id)));
-      fLoc.innerHTML = `<option value="">${varios ? 'Todos os seus locais' : 'Todos os postos'}</option>` + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+      fLoc.innerHTML = `<option value="">${varios ? 'Todos os seus locais' : 'Todos os locais'}</option>` + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
     };
     const corpo = el.querySelector('#es-corpo');
 
@@ -349,7 +349,7 @@ const Estoque = (() => {
       <div id="er-corpo">${spinner()}</div>`;
     const barra = (v, max) => `<span class="ur-barra er-barra"><i style="--w:${max ? Math.max(3, Math.round((v / max) * 100)) : 0}%"></i></span>`;
     // "?" no canto do card: explica o número ao passar o mouse (ou ao tocar, no celular)
-    const ajuda = (texto) => `<span class="er-ajuda" tabindex="0" aria-label="${esc(texto)}"><i class="bi bi-question-circle"></i><span class="er-ajuda-tx" role="tooltip">${esc(texto)}</span></span>`;
+    const ajuda = (texto) => `<span class="er-ajuda" tabindex="0" aria-label="${esc(texto)}" data-dica="${esc(texto)}"><i class="bi bi-question-circle"></i></span>`; // (21/12/2026) o texto vai na Dica
     async function carregar() {
       const corpo = el.querySelector('#er-corpo');
       corpo.innerHTML = spinner();
@@ -401,13 +401,13 @@ const Estoque = (() => {
             ${r.por_categoria.map((x) => `<tr><td>${esc(tipoNome(x.type))}</td><td class="w-25">${barra(v ? x.valor : x.n, maxCat)}</td><td class="text-end">${x.n}</td><td class="text-end">${x.em_estoque}</td>${v ? `<td class="text-end text-nowrap">${invMoeda(x.valor)}</td>` : ''}</tr>`).join('')}
             </tbody></table>` : '<div class="dp-vazio">Nenhum equipamento cadastrado.</div>'}</div>
           <div class="card panel-card"><div class="dp-bloco-cab"><span><i class="bi bi-geo-alt"></i> Retiradas por posto ${ajuda('Para qual localidade foram os itens retirados e quanto custaram. Um posto com muitas retiradas pode ter equipamento velho, mau uso ou precisar de treinamento.')}</span><small class="text-muted">${periodo}</small></div>
-            ${r.por_posto.length ? `<table class="table table-sm align-middle mb-0 er-tab"><thead><tr><th>Posto</th><th class="text-end">Retiradas</th>${v ? '<th class="text-end">Custo</th>' : ''}</tr></thead><tbody>
+            ${r.por_posto.length ? `<table class="table table-sm align-middle mb-0 er-tab"><thead><tr><th>Local</th><th class="text-end">Retiradas</th>${v ? '<th class="text-end">Custo</th>' : ''}</tr></thead><tbody>
             ${r.por_posto.map((x) => `<tr><td>${esc(x.posto)}<small class="text-muted"> · ${esc(x.empresa || '')}</small></td><td class="text-end">${x.n}</td>${v ? `<td class="text-end text-nowrap">${invMoeda(x.custo)}</td>` : ''}</tr>`).join('')}
             </tbody></table>` : '<div class="dp-vazio">Nenhuma retirada no período.</div>'}</div>
         </div>
         <div class="er-grade mt-3">
           <div class="card panel-card"><div class="dp-bloco-cab"><span><i class="bi bi-trophy"></i> Valor por posto ${ajuda('Quanto vale o que cada posto tem agora (preço × quantidade), do maior para o menor. Estragados e extraviados saem da soma e aparecem em "Perdido". Clique num posto para ver os itens dele.')}</span><small class="text-muted">hoje</small></div>
-            ${r.valor_por_posto.length ? `<table class="table table-sm table-hover align-middle mb-0 er-tab er-click"><thead><tr><th>#</th><th>Posto</th><th></th><th class="text-end">Itens</th>${v ? '<th class="text-end">Valor</th><th class="text-end">Perdido</th>' : ''}</tr></thead><tbody>
+            ${r.valor_por_posto.length ? `<table class="table table-sm table-hover align-middle mb-0 er-tab er-click"><thead><tr><th>#</th><th>Local</th><th></th><th class="text-end">Itens</th>${v ? '<th class="text-end">Valor</th><th class="text-end">Perdido</th>' : ''}</tr></thead><tbody>
             ${porEmpresa(r.valor_por_posto).map(([emp, lista]) => `${multi ? `<tr class="er-emp-lin"><td colspan="${v ? 6 : 4}"><i class="bi bi-building"></i> ${esc(emp)}</td></tr>` : ''}${lista.map((x, i) => `<tr data-loc="${x.location_id || ''}" class="${String(x.location_id || '') === String(loc) && loc ? 'table-active' : ''}"><td class="text-muted">${i + 1}º</td><td>${esc(x.posto)}<small class="text-muted"> · ${esc(x.empresa || '')}</small></td>
               <td class="w-25">${barra(v ? x.valor : x.n, maxPosto)}</td><td class="text-end">${x.n}</td>${v ? `<td class="text-end text-nowrap"><b>${invMoeda(x.valor)}</b></td><td class="text-end text-nowrap ${x.perdido ? 'text-danger' : 'text-muted'}">${x.perdido ? invMoeda(x.perdido) : '—'}</td>` : ''}</tr>`).join('')}`).join('')}
             </tbody></table>` : '<div class="dp-vazio">Nenhum equipamento.</div>'}</div>

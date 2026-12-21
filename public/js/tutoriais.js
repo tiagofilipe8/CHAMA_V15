@@ -141,7 +141,7 @@
   ]);
   def('chamado-depois', [
     { ir: listaEx(meus), alvo: ['#tickets-body [data-id]', '#tickets-body'], titulo: 'O seu chamado', texto: 'Depois de enviar, ele aparece aqui como <b>Novo</b>. Clique para abrir.' },
-    { ir: chamadoEx((t) => meu(t) && aberto(t), 'meu_comigo'), alvo: '.resp-card', titulo: 'Quem está cuidando', texto: 'A empresa, o técnico e a situação. <b>Novo</b> → <b>Atribuído</b> (um técnico pegou) → <b>Em andamento</b> → <b>Resolvido</b> → <b>Fechado</b>.' },
+    { ir: chamadoEx((t) => meu(t) && aberto(t), 'meu_comigo'), alvo: '.td-info', titulo: 'Quem está cuidando', texto: 'A empresa, o técnico e a situação. <b>Novo</b> → <b>Atribuído</b> (um técnico pegou) → <b>Em andamento</b> → <b>Resolvido</b> → <b>Fechado</b>.' },
     { alvo: '.conversa-card', titulo: 'A conversa', texto: 'Tudo o que a TI escreveu e o que você respondeu. A aba <b>Alterações</b> mostra o que mudou no chamado.' },
     { alvo: ['#act-encerrar-usuario', '.conversa-card'], titulo: 'Resolveu sozinho?', texto: '<b>Resolvi / não preciso mais</b> encerra o chamado dizendo o motivo, para a TI não ir à toa.' },
   ]);
@@ -178,7 +178,7 @@
   ]);
   def('meus-observar', [
     { ir: listaEx(meus), alvo: ['.mc-aba[data-aba="observador"]', '#tickets-body'], titulo: 'Os que você acompanha', texto: 'Quando alguém marca você como <b>observador</b>, o chamado aparece em <b>Meus chamados</b>, na aba <b>Como observador</b>, com um olho e você recebe os avisos dele (mensagens, técnico, situação).' },
-    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.resp-card'], titulo: 'Sair', texto: 'No cartão <b>Observadores</b> do chamado, <b>Sair</b> para de receber os avisos. Quem só via o chamado por ser observador deixa de vê-lo.' },
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.td-info'], titulo: 'Sair', texto: 'No cartão <b>Observadores</b> do chamado, <b>Sair</b> para de receber os avisos. Quem só via o chamado por ser observador deixa de vê-lo.' },
   ]);
   def('meus-conversa', [
     { ir: listaEx(meus, 'comigo'), alvo: '#tickets-body', titulo: 'Abra o chamado', texto: 'Clique no chamado para ver a conversa com a TI.' },
@@ -194,11 +194,11 @@
     { alvo: ['#act-reject', '.pending-box'], titulo: 'Não resolveu', texto: '<b>Reprovar</b> devolve para o técnico, com o que ainda está errado.' },
   ]);
   def('meus-encerrar', [
-    { ir: chamadoEx((t) => meu(t) && aberto(t), 'meu_novo'), alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'Resolvi / não preciso mais', texto: 'Se o problema sumiu, você resolveu sozinho, abriu por engano ou é repetido, encerre aqui: a TI não vai à toa.', falta: 'O botão aparece nos chamados abertos por você.' },
-    { alvo: ['#act-encerrar-usuario', '.resp-card'], titulo: 'O motivo', texto: 'Escolha o motivo (resolvi sozinho, já foi resolvido, aberto por engano, repetido, não preciso mais) e, se for o caso, conte como resolveu.' },
+    { ir: chamadoEx((t) => meu(t) && aberto(t), 'meu_novo'), alvo: ['#act-encerrar-usuario', '.td-info'], titulo: 'Resolvi / não preciso mais', texto: 'Se o problema sumiu, você resolveu sozinho, abriu por engano ou é repetido, encerre aqui: a TI não vai à toa.', falta: 'O botão aparece nos chamados abertos por você.' },
+    { alvo: ['#act-encerrar-usuario', '.td-info'], titulo: 'O motivo', texto: 'Escolha o motivo (resolvi sozinho, já foi resolvido, aberto por engano, repetido, não preciso mais) e, se for o caso, conte como resolveu.' },
   ]);
   def('meus-reabrir', [
-    { ir: chamadoEx((t) => meu(t) && Number(t.status) === 6 && !t.closed_by_requester && t.reopen_until && new Date(t.reopen_until) > new Date(), 'meu_fechado'), alvo: ['#act-reopen', '.resp-card'], titulo: 'O problema voltou?', texto: 'Até 3 dias depois de fechado, <b>Não resolveu? Reabrir</b> devolve o chamado para a TI, com o que aconteceu.', falta: 'O botão aparece em chamados seus fechados há menos de 3 dias.' },
+    { ir: chamadoEx((t) => meu(t) && Number(t.status) === 6 && !t.closed_by_requester && t.reopen_until && new Date(t.reopen_until) > new Date(), 'meu_fechado'), alvo: ['#act-reopen', '.td-info'], titulo: 'O problema voltou?', texto: 'Até 3 dias depois de fechado, <b>Não resolveu? Reabrir</b> devolve o chamado para a TI, com o que aconteceu.', falta: 'O botão aparece em chamados seus fechados há menos de 3 dias.' },
     { alvo: '.conversa-card', titulo: 'Depois do prazo', texto: 'Passou dos 3 dias: abra um chamado novo e cite o número do antigo (com <b>#</b>) na descrição.' },
   ]);
 
@@ -227,8 +227,8 @@
   ]);
   def('atend-fechar', [
     { ir: chamadoEx(comigo, 'comigo'), alvo: '#act-resolve', titulo: 'Resolver ou fechar', texto: 'No chamado que está com você, <b>Fechar chamado</b> (ou <b>Resolver chamado</b>, se o seu perfil pede a aprovação de quem abriu).' },
-    { alvo: ['#act-resolve', '.resp-card'], titulo: 'O que vai junto', texto: 'O que foi feito (quem abriu lê), a causa do problema (vai para o relatório de Causas) e a nota de quem abriu, em perguntas rápidas.' },
-    { alvo: '.resp-card', titulo: 'Depois de fechar', texto: 'Quem abriu é avisado e ainda pode reabrir em até 3 dias. Se pediu aprovação, o chamado fica <b>Resolvido</b> até a pessoa aprovar.' },
+    { alvo: ['#act-resolve', '.td-info'], titulo: 'O que vai junto', texto: 'O que foi feito (quem abriu lê), a causa do problema (vai para o relatório de Causas) e a nota de quem abriu, em perguntas rápidas.' },
+    { alvo: '.td-info', titulo: 'Depois de fechar', texto: 'Quem abriu é avisado e ainda pode reabrir em até 3 dias. Se pediu aprovação, o chamado fica <b>Resolvido</b> até a pessoa aprovar.' },
   ]);
 
   // ---------- Chamados ----------
@@ -238,37 +238,37 @@
   ]);
   def('tickets-assumir', [
     { ir: listaEx('#/tickets'), alvo: ['#nav-chamados .nav-novos', '#tickets-body'], titulo: 'Os novos', texto: 'O número no menu (<b>N novos</b>) mostra os chamados que ainda não têm técnico. Eles aparecem sozinhos na lista quando alguém abre.' },
-    { ir: chamadoEx((t) => Number(t.status) === 1 && !t.assigned_user_id, 'novo'), alvo: ['#act-take', '#act-assign', '.resp-card'], titulo: 'Assumir ou passar', texto: '<b>Assumir</b> fica com você; <b>Escolher</b> passa para outro técnico, que é avisado.', falta: 'Os botões aparecem para quem pode pegar ou distribuir chamados.' },
-    { alvo: ['[data-bs-target="#modal-edit"]', '.resp-card'], titulo: 'Triagem', texto: 'Antes de começar, confira a categoria, a urgência, o local e o equipamento em <b>Triagem / editar</b>.' },
+    { ir: chamadoEx((t) => Number(t.status) === 1 && !t.assigned_user_id, 'novo'), alvo: ['#act-take', '#act-assign', '.td-info'], titulo: 'Assumir ou passar', texto: '<b>Assumir</b> fica com você; <b>Escolher</b> passa para outro técnico, que é avisado.', falta: 'Os botões aparecem para quem pode pegar ou distribuir chamados.' },
+    { alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem', texto: 'Antes de começar, confira a categoria, a urgência, o local e o equipamento em <b>Triagem / editar</b>.' },
   ]);
   def('tickets-triagem', [
-    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['[data-bs-target="#modal-edit"]', '.resp-card'], titulo: 'Triagem / editar', texto: 'Corrija o que veio errado: categoria, urgência, local, previsão, equipamento, título e descrição.', falta: 'O botão aparece para quem faz a triagem.' },
-    { alvo: '.resp-card', titulo: 'A urgência manda na fila', texto: 'Operação parada passa na frente de tudo e acende o fogo do Score de urgência. Requisição vai por último.' },
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem / editar', texto: 'Corrija o que veio errado: categoria, urgência, local, previsão, equipamento, título e descrição.', falta: 'O botão aparece para quem faz a triagem.' },
+    { alvo: '.td-info', titulo: 'A urgência manda na fila', texto: 'Operação parada passa na frente de tudo e acende o fogo do Score de urgência. Requisição vai por último.' },
     { alvo: ['.td-abas', '.conversa-card'], titulo: 'Fica registrado', texto: 'Toda mudança entra em <b>Alterações</b>, com quem mudou e quando. Pedido do SGO avisa o SGO do que mudou.' },
   ]);
   def('tickets-conversa', [
     { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: '#msg-content', titulo: 'Falar com quem abriu', texto: 'Pergunte o que precisa: quem abriu é avisado e responde no próprio chamado. <b>@</b> cita alguém da equipe.' },
-    { alvo: ['#act-whatsapp', '.resp-card'], titulo: 'Chamar no WhatsApp', texto: 'Se quem abriu deixou o WhatsApp, em <b>Quem pediu</b> aparece o botão <b>WhatsApp</b>: abre a conversa com a mensagem do chamado já escrita.' },
+    { alvo: ['#act-whatsapp', '.td-info'], titulo: 'Chamar no WhatsApp', texto: 'Se quem abriu deixou o WhatsApp, em <b>Quem pediu</b> aparece o botão <b>WhatsApp</b>: abre a conversa com a mensagem do chamado já escrita.' },
     { alvo: ['#msg-internal', '#msg-content'], titulo: 'Nota interna', texto: 'Marque <b>Nota interna</b> para escrever só para a equipe: quem abriu (e o SGO) nunca vê.', falta: 'A nota interna aparece para quem é da equipe.' },
     { alvo: ['.tl-internal', '.conversa-card'], titulo: 'Como aparece', texto: 'A nota interna fica com o cadeado e o fundo cinza na conversa.' },
   ]);
   def('tickets-situacao', [
-    { ir: chamadoEx(comigo, 'comigo'), alvo: ['[data-bs-target="#modal-status"]', '.resp-card'], titulo: 'Mudar a situação', texto: 'Em <b>Responsáveis</b>, <b>Alterar</b> muda a situação (Atribuído, Em andamento...) com um comentário.' },
-    { alvo: ['#act-pause', '.resp-card'], titulo: 'Pausar', texto: '<b>Pausar</b> quando depende de peça, fornecedor, de quem abriu ou de uma visita: diga o motivo e até quando. Em pausa não conta no Score de urgência.' },
-    { alvo: ['#act-resolve', '.resp-card'], titulo: 'Fechar', texto: 'Quando terminar, <b>Fechar chamado</b> com o que foi feito e a causa.' },
+    { ir: chamadoEx(comigo, 'comigo'), alvo: ['[data-bs-target="#modal-status"]', '.td-info'], titulo: 'Mudar a situação', texto: 'No cartão <b>Informações</b>, o botão das setas ao lado de <b>Situação</b> muda a situação (Atribuído, Em andamento...) com um comentário.' },
+    { alvo: ['#act-pause', '.td-info'], titulo: 'Pausar', texto: '<b>Pausar</b> quando depende de peça, fornecedor, de quem abriu ou de uma visita: diga o motivo e até quando. Em pausa não conta no Score de urgência.' },
+    { alvo: ['#act-resolve', '.td-info'], titulo: 'Fechar', texto: 'Quando terminar, <b>Fechar chamado</b> com o que foi feito e a causa.' },
   ]);
   // (07/12/2026) observadores, o que a pessoa tentou antes de abrir e Adicionar item
   def('tickets-observadores', [
-    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.resp-card'], titulo: 'Observadores', texto: 'Quem foi marcado para acompanhar: recebe os mesmos avisos de quem abriu e consegue abrir o chamado. Mostra quem marcou cada um.' },
-    { alvo: ['.td-obs', '.resp-card'], titulo: 'Marcar e tirar', texto: '<b>Marcar</b> busca pelo nome (pessoas da empresa e a equipe da ORCIM). Tiram: quem abriu, quem marcou e quem vê os chamados da empresa; a própria pessoa pode <b>Sair</b>.' },
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-obs', '.td-info'], titulo: 'Observadores', texto: 'Quem foi marcado para acompanhar: recebe os mesmos avisos de quem abriu e consegue abrir o chamado. Mostra quem marcou cada um.' },
+    { alvo: ['.td-obs', '.td-info'], titulo: 'Marcar e tirar', texto: '<b>Marcar</b> busca pelo nome (pessoas da empresa e a equipe da ORCIM). Tiram: quem abriu, quem marcou e quem vê os chamados da empresa; a própria pessoa pode <b>Sair</b>.' },
   ]);
   def('tickets-antes', [
     { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['.td-antes', '.conversa-card'], titulo: 'O que já tentaram', texto: 'Se a categoria tem o checklist <b>Antes de abrir</b>, este cartão mostra cada passo: ✓ fez, ✗ não conseguiu. Não precisa perguntar se já reiniciou.', falta: 'O cartão aparece nos chamados de categorias com o checklist ligado.' },
     { alvo: ['.td-antes', '.conversa-card'], titulo: 'E se pulou', texto: 'Se a pessoa disse que não dava para tentar, o cartão fica amarelo com o motivo (ex.: o caixa parou e a loja está cheia).' },
   ]);
   def('tickets-item', [
-    { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: ['.td-add-item', '.resp-card'], titulo: 'Adicionar item', texto: 'Viu que o problema precisa de uma peça? <b>Adicionar item</b> abre o catálogo (3 abas): escolha os itens e a quantidade.' },
-    { alvo: ['.td-add-item', '.resp-card'], titulo: 'Segue pelo pedido', texto: 'O item entra no pedido deste chamado (Pedidos, rota e entrega) e quem abriu é avisado em Meus pedidos. Serve também para mandar o <b>equipamento reserva</b> de uma manutenção.' },
+    { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: ['.td-add-item', '.td-info'], titulo: 'Adicionar item', texto: 'Viu que o problema precisa de uma peça? <b>Adicionar item</b> abre o catálogo (3 abas): escolha os itens e a quantidade.' },
+    { alvo: ['.td-add-item', '.td-info'], titulo: 'Segue pelo pedido', texto: 'O item entra no pedido deste chamado (Pedidos, rota e entrega) e quem abriu é avisado em Meus pedidos. Serve também para mandar o <b>equipamento reserva</b> de uma manutenção.' },
   ]);
   def('tickets-vistas', [
     { ir: listaEx('#/tickets'), alvo: '[data-view="list"]', titulo: 'Lista', texto: 'Uma linha por chamado, para achar rápido.' },

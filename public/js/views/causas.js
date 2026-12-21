@@ -46,7 +46,7 @@ Views.causas = async function causas(el) {
       </div>
       <div class="cz-fgrupo">
         <span class="cz-flabel"><i class="bi bi-geo-alt"></i> Posto</span>
-        <select class="form-select form-select-sm cz-sel" id="cz-posto"><option value="">Todos os postos</option></select>
+        <select class="form-select form-select-sm cz-sel" id="cz-posto"><option value="">Todos os locais</option></select>
       </div>
       <button type="button" class="btn btn-sm btn-link cz-limpar" id="cz-limpar"><i class="bi bi-x-circle"></i> Limpar filtros</button>
       <div class="cz-resumo" id="cz-info"></div>
@@ -82,7 +82,7 @@ Views.causas = async function causas(el) {
     let locs = [];
     try { locs = await API.get(`/locations${prefs.entity ? `?entity_id=${encodeURIComponent(prefs.entity)}` : ''}`); } catch { /* sem lista */ }
     nomesPostos = locs;
-    selPosto.innerHTML = '<option value="">Todos os postos</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+    selPosto.innerHTML = '<option value="">Todos os locais</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
     if (!locs.some((l) => String(l.id) === String(prefs.posto))) prefs.posto = '';
     selPosto.value = prefs.posto;
   };

@@ -276,7 +276,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       let total = cadastradas ? cadastradas.length + semCadastro.length : '…';
       if (!cadastradas) {
         if (busca) return '';
-        corpo = aberta ? '<div class="ig-vazio-tx">Carregando…</div>' : '';
+        corpo = aberta ? esqueleto('mini') : '';
       } else {
         const lista = [
           ...cadastradas.map((p) => ({ uid: String(p.id), nome: p.name, sub: p.location_name || Roles.label(p), n: itensDaPessoa(eid, p.id) })),
@@ -310,7 +310,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       let corpo = ''; let total = '…';
       if (!todas) {
         if (busca) return '';
-        corpo = aberta ? '<div class="ig-vazio-tx">Carregando…</div>' : '';
+        corpo = aberta ? esqueleto('mini') : '';
       } else {
         // (09/12/2026) cada setor com as pessoas dele (as cadastradas e quem já tem item com o setor)
         const comItem = (uid) => [...new Set(cont.pessoas.filter((r) => String(r.responsible_user_id) === String(uid) && r.pessoa_setor).map((r) => r.pessoa_setor))];
@@ -380,8 +380,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       const gente = pessoasPorEnt.get(eid);
       cab = e.name || entNome(eid) || 'Empresa'; ico = 'bi-buildings-fill';
       desc = [e.description ? `<span>${esc(e.description)}</span>` : '', e.address ? `<span>${esc(e.address)}</span>` : '',
-        e.phone ? `<span><span class="bi bi-telephone"></span> ${esc(e.phone)}</span>` : '', e.email ? `<span><span class="bi bi-envelope"></span> ${esc(e.email)}</span>` : ''];
-      stats = [['Localidades', `<span class="bi bi-geo-alt"></span> ${nf(locs.filter((l) => String(l.entity_id) === eid).length)}`],
+        e.phone ? `<span><span class="bi bi-telephone"></span> ${esc((fmtWhatsapp(e.phone) || e.phone))}</span>` : '', e.email ? `<span><span class="bi bi-envelope"></span> ${esc(e.email)}</span>` : ''];
+      stats = [['Locais', `<span class="bi bi-geo-alt"></span> ${nf(locs.filter((l) => String(l.entity_id) === eid).length)}`],
         ['Em uso', `<span class="bi bi-pc-display"></span> ${nf(c.reduce((s, x) => s + x.ativo, 0))} item(ns)`],
         ['No estoque', `<span class="bi bi-box-seam"></span> ${nf(c.reduce((s, x) => s + x.estoque, 0))} item(ns)`],
         ['Com pessoas', `<span class="bi bi-backpack"></span> ${nf(cont.pessoas.filter((x) => String(x.entity_id) === eid).reduce((s, x) => s + x.n, 0))} item(ns)`],
@@ -654,7 +654,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         ${noEstoque && podeRetirar && a.status === 'STOCK' ? '<button type="button" class="btn btn-sm ig-bt" data-acao="baixa"><i class="bi bi-box-arrow-up"></i> Tirar do estoque</button>' : ''}
         ${selecionado.origem !== 'orcim' && !foraPosto && podeTransferir && a.entity_id ? '<button type="button" class="btn btn-sm ig-bt" data-acao="transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
         ${selecionado.origem !== 'orcim' && grupo(a) === 'etq' && a.entity_id && !['DISPOSED', 'LOST', 'ORDERED'].includes(a.status) && Roles.can(user, 'ticket.create')
-    ? (a.manut_status ? '<a class="btn btn-sm ig-bt" href="#/manutencao"><i class="bi bi-wrench-adjustable"></i> Já está em manutenção</a>'
+    ? (a.manut_status ? '<a class="btn btn-sm ig-bt" href="#/inventario-teste/manutencao"><i class="bi bi-wrench-adjustable"></i> Já está em manutenção</a>'
       : `<a class="btn btn-sm ig-bt ig-bt-manut" href="#/new?entity_id=${a.entity_id}&asset_id=${a.id}&manutencao=1"><i class="bi bi-tools"></i> Solicitar manutenção</a>`) : ''}
       </div>`;
     box.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('click', () => {

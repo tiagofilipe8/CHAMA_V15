@@ -319,7 +319,7 @@ async function avisarOQueNaoVai(p, user) {
     const temManut = mans.some((x) => String(x.location_id) === loc);
     for (const g of gestores) {
       await notify.createInApp(g.id, `Rota da TI em ${parada.location_name}: o que ainda não vai hoje`,
-        linhas.join(' · ').slice(0, 900), null, temManut ? '#/manutencao' : '#/pedidos').catch(() => {});
+        linhas.join(' · ').slice(0, 900), null, temManut ? '#/inventario-teste/manutencao' : '#/pedidos').catch(() => {});
     }
   }
 }

@@ -174,9 +174,9 @@ const Chat = (() => {
       painel.querySelector('#ch-add').addEventListener('click', (e) => { e.preventDefault(); escolherPessoas({ adicionar: id, ja: membros.map((m) => String(m.id)) }); });
       painel.querySelector('#ch-renomear').addEventListener('click', async (e) => {
         e.preventDefault();
-        const nome = prompt('Novo nome do grupo:', c.name || '');
-        if (!nome || !nome.trim()) return;
-        try { await API.patch(`/chat/conversations/${id}`, { name: nome.trim() }); abrirConversa(id); carregarLista(); } catch (err) { showError(err); }
+        const nome = await perguntarTexto({ title: 'Renomear grupo', label: 'Nome do grupo', valor: c.name || '', obrigatorio: true, max: 80 });
+        if (!nome) return;
+        try { await API.patch(`/chat/conversations/${id}`, { name: nome }); abrirConversa(id); carregarLista(); } catch (err) { showError(err); }
       });
       painel.querySelector('#ch-sair').addEventListener('click', async (e) => {
         e.preventDefault();

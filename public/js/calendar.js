@@ -372,13 +372,13 @@ const CalendarUI = (() => {
       const filtroPosto = `<div class="cg-posto ${filtro.local ? 'on' : ''}">
           <div class="cg-posto-linha">
             <button type="button" class="cg-posto-bt" data-posto-abre aria-haspopup="listbox" aria-expanded="${lp.aberta}" title="Mostrar só os chamados de um posto (vale para o calendário todo)">
-              <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span class="cgp-nome">${esc(sel ? sel.nome : 'Todos os postos')}</span>${sel ? icones(sel.k) : ''}<i class="bi bi-chevron-down cgp-seta" aria-hidden="true"></i>
+              <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span class="cgp-nome">${esc(sel ? sel.nome : 'Todos os locais')}</span>${sel ? icones(sel.k) : ''}<i class="bi bi-chevron-down cgp-seta" aria-hidden="true"></i>
             </button>
             ${filtro.local ? '<button type="button" class="btn btn-sm btn-link cg-posto-x" data-posto-limpar title="Voltar a mostrar todos os postos" aria-label="Voltar a mostrar todos os postos"><i class="bi bi-x-lg"></i></button>' : ''}
           </div>
           <div class="cg-posto-lista ${lp.aberta ? '' : 'd-none'}" role="listbox" aria-label="Postos">
             ${ps.length > 6 ? `<input class="form-control form-control-sm cg-posto-busca" data-posto-busca placeholder="Buscar posto..." value="${esc(lp.busca)}" aria-label="Buscar posto">` : ''}
-            <button type="button" role="option" class="cgp-linha cgp-todos ${!filtro.local ? 'on' : ''}" data-posto-v="" aria-selected="${!filtro.local}" data-busca="todos os postos"><span class="cgp-nome">Todos os postos</span></button>
+            <button type="button" role="option" class="cgp-linha cgp-todos ${!filtro.local ? 'on' : ''}" data-posto-v="" aria-selected="${!filtro.local}" data-busca="todos os postos"><span class="cgp-nome">Todos os locais</span></button>
             ${ps.map(linhaPosto).join('')}
             ${Object.keys(info).length ? '<div class="cgp-leg"><span>chave: a buscar para manutenção</span><span>caixa: entregas</span><span><i class="bi bi-ticket-detailed"></i> chamados em aberto</span><span>score de urgência</span></div>' : ''}
           </div>

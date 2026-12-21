@@ -87,9 +87,9 @@ async function openAssetModal(asset, cb, padrao = {}) {
             <input class="form-control" id="a-anydesk-pw" type="password" autocomplete="new-password" placeholder="${a?.tem_senha_anydesk ? '•••••• (em branco = manter)' : ''}"></div>` : ''}
         </div>
         ${invVeSegredos() ? `<div class="row">
-          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre Orcim: usuário <i class="ic-equipe" title="Só a equipe vê"></i></label>
+          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre ORCIM: usuário <i class="ic-equipe" title="Só a equipe vê"></i></label>
             <input class="form-control" id="a-master-user" autocomplete="off" placeholder="${a?.tem_acesso_mestre ? '•••••• (em branco = manter)' : ''}"></div>
-          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre Orcim: senha <i class="ic-equipe" title="Só a equipe vê"></i></label>
+          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre ORCIM: senha <i class="ic-equipe" title="Só a equipe vê"></i></label>
             <input class="form-control" id="a-master-pw" type="password" autocomplete="new-password" placeholder="${a?.tem_acesso_mestre ? '•••••• (em branco = manter)' : ''}"></div>
           ${isEdit && (a?.tem_senha_anydesk || a?.tem_acesso_mestre) ? `<div class="col-md-4 mb-2 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="a-apagar-senhas"><label class="form-check-label small" for="a-apagar-senhas">Apagar as senhas guardadas</label></div></div>` : ''}
         </div>
@@ -667,7 +667,7 @@ function invAvisoEtqHtml(a) {
     <span class="iv-aviso-tx"><b>Falta a etiqueta da ORCIM.</b> ${podeEtq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'A TI cola a etiqueta e preenche na próxima visita.'}
       ${a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
     ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">
-      <button class="btn btn-sm btn-warning" type="submit"><i class="bi bi-check2"></i> Salvar</button></form>` : ''}</div>` : '';
+      <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> Salvar</button></form>` : ''}</div>` : '';
   return avisoEtq;
 }
 
@@ -692,7 +692,7 @@ function invLigarAvisoEtq(a, el, depois) {
 
 Views.assetDetail = async function assetDetail(id, el) {
   const user = API.user || {};
-  const a = await API.get('/inventory/assets/' + id).catch(e=>{ el.innerHTML=emptyState('Erro', e.message,'bi-exclamation'); return null; });
+  const a = await API.get('/inventory/assets/' + id).catch(e=>{ el.innerHTML=emptyState('Não foi possível abrir o equipamento', e.message,'bi-exclamation-triangle'); return null; });
   if (!a) return;
   if (window.migalhaDetalhe) window.migalhaDetalhe(`${a.name}${a.asset_tag ? ` (${a.asset_tag})` : ''}`.slice(0, 70));
   const faltaEtq = a.controle !== 'quantidade' && !a.asset_tag && !TAG_FIM.includes(a.status);
@@ -702,7 +702,7 @@ Views.assetDetail = async function assetDetail(id, el) {
       <h4 class="mb-0">${Item.titulo(a, { link: false, semEtiqueta: true }).replace('class="it-tit"', 'class="it-tit it-grande"')}</h4>
       <div class="d-flex gap-2 flex-wrap iv-ficha-botoes">
         ${a.entity_id !== null && !a.manut_status && Roles.can(user, 'ticket.create') && !['DISPOSED', 'LOST', 'ORDERED'].includes(a.status) ? `<a class="btn btn-sm btn-warning" href="#/new?entity_id=${a.entity_id}&asset_id=${a.id}&manutencao=1" title="Abre um chamado para a TI buscar e consertar este item"><i class="bi bi-tools"></i> Pedir manutenção</a>` : ''}
-        ${a.manut_status ? `<a class="btn btn-sm btn-outline-warning" href="#/manutencao"><i class="bi bi-tools"></i> Ver a manutenção</a>` : ''}
+        ${a.manut_status ? `<a class="btn btn-sm btn-outline-warning" href="#/inventario-teste/manutencao"><i class="bi bi-tools"></i> Ver a manutenção</a>` : ''}
         ${a.entity_id === null ? '<a class="btn btn-sm btn-outline-primary" href="#/orcim"><i class="bi bi-boxes"></i> Abrir no Estoque da ORCIM</a>' : !Roles.can(user, 'inventory.manage') ? '' : `
         ${Roles.can(user, 'inventory.manage') ? '<button class="btn btn-sm btn-outline-secondary" id="btn-transferir"><i class="bi bi-arrow-left-right"></i> Transferir</button>' : ''}
         <button class="btn btn-sm btn-outline-secondary" id="btn-edit-asset"><i class="bi bi-pencil"></i> Editar</button>
@@ -738,7 +738,7 @@ Views.assetDetail = async function assetDetail(id, el) {
           <div class="inv-ac"><span>AnyDesk</span><b>${esc(a.anydesk_id || '—')}</b>${a.anydesk_id ? `<button class="btn btn-sm btn-link p-0 inv-copiar" data-copiar="${esc(a.anydesk_id)}" title="Copiar"><i class="bi bi-clipboard"></i></button>` : ''}</div>
           ${invVeSegredos() ? `
           <div class="inv-ac"><span>Senha do AnyDesk</span><b id="sec-anydesk">${a.tem_senha_anydesk ? '••••••••' : '—'}</b>${a.tem_senha_anydesk ? '<button class="btn btn-sm btn-outline-secondary inv-mostrar" data-quais="anydesk"><i class="bi bi-eye"></i> Mostrar</button>' : ''}</div>
-          <div class="inv-ac"><span>Acesso mestre Orcim</span><b id="sec-mestre">${a.tem_acesso_mestre ? '•••••••• / ••••••••' : '—'}</b>${a.tem_acesso_mestre ? '<button class="btn btn-sm btn-outline-secondary inv-mostrar" data-quais="mestre"><i class="bi bi-eye"></i> Mostrar</button>' : ''}</div>
+          <div class="inv-ac"><span>Acesso mestre ORCIM</span><b id="sec-mestre">${a.tem_acesso_mestre ? '•••••••• / ••••••••' : '—'}</b>${a.tem_acesso_mestre ? '<button class="btn btn-sm btn-outline-secondary inv-mostrar" data-quais="mestre"><i class="bi bi-eye"></i> Mostrar</button>' : ''}</div>
           <div class="text-muted mt-1"><i class="bi bi-shield-lock"></i> Ver uma senha fica registrado no histórico.</div>` : ''}
         </div></div>` : ''}
 
@@ -857,7 +857,7 @@ Views.assetDetail = async function assetDetail(id, el) {
       </div>
       <div class="col-lg-4">
         <div class="card panel-card mb-3"><div class="card-header">Chamados deste equipamento</div><div class="list-group list-group-flush" id="asset-tickets">${(a.tickets||[]).map(t=>`<a href="#/tickets/${t.id}" class="list-group-item list-group-item-action small">${ingresso(t.number)} ${esc(t.title)}<br><span class="badge text-bg-secondary">${t.status}</span></a>`).join('') || '<div class="p-3 text-muted small">Nenhuma OS vinculada</div>'}</div>
-          <div class="card-body"><button class="btn btn-sm btn-outline-primary w-100" id="btn-new-os-asset"><i class="bi bi-plus"></i> Nova OS para este ativo</button></div>
+          <div class="card-body"><button class="btn btn-sm btn-outline-primary w-100" id="btn-new-os-asset"><i class="bi bi-plus-lg"></i> Nova OS para este ativo</button></div>
         </div>
         <div class="card panel-card"><div class="card-header"><i class="bi bi-clock-history me-1"></i> Histórico (log)</div><div class="list-group list-group-flush" style="max-height:520px;overflow:auto">${invLogHtml(a) || '<div class="p-3 text-muted small">Sem histórico</div>'}</div></div>
       </div>
@@ -887,7 +887,7 @@ Views.assetDetail = async function assetDetail(id, el) {
   if (btnTr) btnTr.onclick = () => Estoque.transferir(a, () => Views.assetDetail(a.id, el));
   noBotao('btn-del-asset', async ()=>{
     if (!await confirmDialog({title:'Excluir ativo', body:'Excluir permanentemente este ativo? Fotos e histórico serão removidos.', confirmText:'Excluir', danger:true})) return;
-    try{ await API.del('/inventory/assets/' + a.id); toast('Ativo excluído','warning'); location.hash='#/inventory'; }catch(e){ showError(e); }
+    try{ await API.del('/inventory/assets/' + a.id); toast('Ativo excluído','warning'); location.hash='#/inventario-teste/inventario'; }catch(e){ showError(e); }
   });
   noBotao('btn-provision', async ()=>{
     try{
@@ -996,7 +996,8 @@ Views.assetDetail = async function assetDetail(id, el) {
   document.getElementById('btn-add-photo').onclick = ()=> photoInput.click();
   photoInput.onchange = async ()=>{
     const file = photoInput.files[0]; if(!file) return;
-    const caption = prompt('Legenda da foto (opcional):') || '';
+    const caption = await perguntarTexto({ title: 'Enviar foto', label: 'Legenda da foto (opcional)', confirmText: 'Enviar foto' });
+    if (caption === null) { photoInput.value = ''; return; }
     const fd = new FormData(); fd.append('photo', file); fd.append('caption', caption);
     try{ await API.post(`/inventory/assets/${a.id}/photos`, fd, true); toast('Foto enviada','success'); Views.assetDetail(a.id, el); }catch(e){ showError(e); }
   };
@@ -1011,7 +1012,7 @@ Views.assetDetail = async function assetDetail(id, el) {
 };
 
 Views.agents = async function agents(el){
-  el.innerHTML = `<h4 class="mb-3"><i class="bi bi-cpu me-2"></i> Agentes Orcim</h4><div class="card panel-card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Agent ID</th><th>Ativo</th><th class="">Empresa</th><th>Versão</th><th>Status</th><th>Último contato</th></tr></thead><tbody id="agents-body">${spinner()}</tbody></table></div></div>`;
+  el.innerHTML = `<div class="card panel-card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Agent ID</th><th>Ativo</th><th class="">Empresa</th><th>Versão</th><th>Status</th><th>Último contato</th></tr></thead><tbody id="agents-body">${spinner()}</tbody></table></div></div>`;
   try{
     const agents = await API.get('/inventory/agents');
     document.getElementById('agents-body').innerHTML = agents.length ? agents.map(a=>`

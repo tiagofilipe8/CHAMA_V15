@@ -37,17 +37,17 @@ const LABELS = {
   // um nome só para a mesma coisa: a urgência do chamado
   priority: { 1: 'Requisição', 2: 'Operação prejudicada', 3: 'Parada iminente', 4: 'Operação parada' },
   role: {
-    admin: 'Administrador Mestre', admin_local: 'Administrador Local', moderator: 'Moderador',
+    admin: 'Administrador Mestre', admin_local: 'Gestor', moderator: 'Moderador',
     technician: 'Técnico', client: 'Cliente',
   },
   clientLevel: { 1: 'Usuário', 2: 'Gestor' },
   history: {
-    created: 'Chamado criado', status: 'Status alterado', reopened: 'Chamado reaberto',
+    created: 'Chamado criado', status: 'Situação alterada', reopened: 'Chamado reaberto',
     marked_resolved: 'Usuário avisou que resolveu', closed_by_requester: 'Encerrado pelo usuário',
     integracao: 'Veio do SGO', avaliacao_sgo: 'Avaliação do SGO', reaberto_sgo: 'Reaberto pelo SGO',
     technician: 'Técnico', moderator: 'Moderador', category: 'Categoria', impact: 'Urgência',
     entity: 'Empresa',
-    priority: 'Urgência', location: 'Localização', needed_by: 'Data de necessidade',
+    priority: 'Urgência', location: 'Local', needed_by: 'Data de necessidade',
     estimated_at: 'Previsão de atendimento', due_at: 'Prazo (SLA)', asset: 'Equipamento',
     title: 'Título', description: 'Descrição alterada', watcher_added: 'Observador adicionado',
     watcher_removed: 'Observador removido', materials_added: 'Item pedido para o chamado', material_qtd: 'Quantidade de item mudou', material_volta: 'Item voltou de etapa', fechamento_solicitado: 'Fechamento solicitado', fechamento_retirado: 'Solicitação de fechamento retirada', ocorrencia_registrada: 'Ocorrência registrada', ocorrencia_ligada: 'Ocorrência ligada ao chamado', ocorrencia_desligada: 'Ocorrência tirada do chamado', ocorrencia_apagada: 'Ocorrência apagada', material_removed: 'Item tirado do pedido', solution: 'Solução registrada',
@@ -189,7 +189,7 @@ function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false,
         </div>
         <div class="modal-body">${body || ''}</div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Voltar</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
           <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="confirmOk">${esc(confirmText)}</button>
         </div>
       </div></div>`;
@@ -201,6 +201,24 @@ function confirmDialog({ title, body, confirmText = 'Confirmar', danger = false,
     modal.show();
   });
 }
+
+// (21/12/2026) Pergunta um texto numa janela do sistema (no lugar do prompt() do navegador, que não segue o tema).
+//   Devolve o texto (pode ser vazio) ou null se a pessoa cancelar.
+async function perguntarTexto({ title, label, valor = '', confirmText = 'Salvar', obrigatorio = false, max = 200 }) {
+  const r = await confirmDialog({
+    title,
+    confirmText,
+    body: `<label class="form-label" for="pt-tx">${esc(label)}</label><input class="form-control" id="pt-tx" maxlength="${max}" value="${esc(valor)}" autocomplete="off"><div class="invalid-feedback">Preencha este campo.</div>`,
+    ler: (m) => {
+      const inp = m.querySelector('#pt-tx'); const v = inp.value.trim();
+      if (obrigatorio && !v) { inp.classList.add('is-invalid'); inp.focus(); return null; }
+      return v;
+    },
+  });
+  return r === false ? null : r;
+}
+window.perguntarTexto = perguntarTexto;
+document.addEventListener('shown.bs.modal', (e) => { const i = e.target.querySelector('#pt-tx'); if (i) { i.focus(); i.select(); } });
 
 // ---------------- Perfis ----------------
 // admin = Administrador Mestre (admin_local antigo = Gestor)
@@ -376,7 +394,7 @@ function tagOnde(p) {
   if (!p || !p.role) return '';
   if (CARGO_ORCIM[p.role]) return `<span class="tag-onde tag-orcim" title="ORCIM · ${CARGO_ORCIM[p.role]}"><i class="bi bi-boxes"></i>ORCIM</span>`;
   if (!p.entity) return '';
-  const perfil = p.role === 'client' ? (Number(p.level) === 2 ? 'Gestor' : 'Usuário') : p.role === 'admin_local' ? 'Administrador local' : '';
+  const perfil = p.role === 'client' ? (Number(p.level) === 2 ? 'Gestor' : 'Usuário') : p.role === 'admin_local' ? 'Gestor' : '';
   return `<span class="tag-onde tag-empresa" title="${esc([p.entity, perfil, p.local].filter(Boolean).join(' · '))}"><i class="bi bi-building"></i>${esc(p.entity)}</span>`;
 }
 window.tagOnde = tagOnde;
@@ -746,10 +764,12 @@ const Dica = (() => {
   const comMouse = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
   const esconder = () => { clearTimeout(timer); alvo = null; if (caixa) caixa.classList.remove('on'); };
   const mostrar = (el) => {
+    const rico = el.hasAttribute('data-dica-rica') ? el.querySelector('[data-dica-corpo], .ck-dica') : null;
     const tx = el.getAttribute('data-dica');
-    if (!tx || !el.isConnected) return;
+    if ((!tx && !rico) || !el.isConnected) return;
     if (!caixa) { caixa = document.createElement('div'); caixa.id = 'ds-dica'; caixa.setAttribute('role', 'tooltip'); document.body.appendChild(caixa); }
-    caixa.textContent = tx; caixa.classList.remove('baixo');
+    if (rico) caixa.innerHTML = rico.innerHTML; else caixa.textContent = tx;
+    caixa.classList.toggle('rica', !!rico); caixa.classList.remove('baixo');
     const r = el.getBoundingClientRect(); const w = caixa.offsetWidth; const h = caixa.offsetHeight;
     const x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
     let y = r.top - h - 8;
@@ -765,11 +785,11 @@ const Dica = (() => {
   };
   document.addEventListener('mouseover', (e) => {
     if (!comMouse() || !e.target.closest) return;
-    const el = e.target.closest('[data-dica]');
+    const el = e.target.closest('[data-dica], [data-dica-rica]');
     if (el) entrar(el, 250); else if (alvo) esconder();
   });
   document.addEventListener('focusin', (e) => {
-    const el = e.target.closest && e.target.closest('[data-dica]');
+    const el = e.target.closest && e.target.closest('[data-dica], [data-dica-rica]');
     if (el && e.target.matches(':focus-visible')) entrar(el, 0);
   });
   document.addEventListener('focusout', esconder);
@@ -780,3 +800,8 @@ const Dica = (() => {
   return { esconder };
 })();
 window.Dica = Dica;
+// (21/12/2026) a altura da barra do topo, para o que gruda logo abaixo dela (ex.: o aviso de versão nova)
+(() => {
+  const medir = () => { const tb = document.querySelector('.topbar'); if (tb) document.documentElement.style.setProperty('--topo-h', `${tb.offsetHeight}px`); };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(medir); const ligar = () => { const tb = document.querySelector('.topbar'); if (tb) ro.observe(tb); medir(); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar(); }
+})();

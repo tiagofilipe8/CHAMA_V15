@@ -193,7 +193,7 @@ const TicketModals = (() => {
           const s = sugestoes[c.key] || {};
           // sem sugestão: "seguiu as orientações" e "não foi mau uso" começam marcados (o normal é dar certo)
           const marcado = s.valor === null || s.valor === undefined ? ['orientacoes', 'sem_mau_uso'].includes(c.key) : s.valor;
-          return `<label class="ck-it ${marcado ? 'on' : ''}">
+          return `<label class="ck-it ${marcado ? 'on' : ''}" data-dica-rica>
             <input type="checkbox" data-k="${c.key}" ${marcado ? 'checked' : ''}>
             <span class="ck-tx"><b>${esc(c.label)}</b>${s.motivo ? `<small class="ck-auto ${s.valor ? 'sim' : 'nao'}"><i class="bi bi-magic"></i> ${esc(s.motivo)}</small>` : ''}</span>
             <i class="bi bi-info-circle ck-i"></i>

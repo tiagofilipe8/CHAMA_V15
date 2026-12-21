@@ -84,7 +84,7 @@ const OcorrenciaForm = (() => {
         </div>
       </div>
       <div class="modal-footer">
-        ${editar && mestre ? '<button type="button" class="btn btn-link text-danger me-auto" data-f="apagar"><i class="bi bi-trash3"></i> Apagar</button>' : ''}
+        ${editar && mestre ? '<button type="button" class="btn btn-outline-danger me-auto" data-f="apagar"><i class="bi bi-trash"></i> Excluir</button>' : ''}
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <button type="button" class="btn btn-ocorrencia" data-f="salvar"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> ${editar ? 'Salvar' : 'Registrar ocorrência'}</button>
       </div></div></div>`;

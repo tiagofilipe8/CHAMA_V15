@@ -36,7 +36,7 @@ Views.avisos = async function avisos(el) {
         Um de cada vez, depois do tutorial inicial e do aviso do teste do dia.</p>
       <div class="d-flex gap-2 flex-wrap">
         <a class="btn btn-outline-secondary" href="#/avisos/relatorio"><i class="bi bi-hand-thumbs-up"></i> Relatório de votos</a>
-        <button type="button" class="btn btn-primary" id="av-novo"><i class="bi bi-plus-lg"></i> Novo pop-up</button>
+        <button type="button" class="btn btn-primary btn-sm" id="av-novo"><i class="bi bi-plus-lg"></i> Novo pop-up</button>
       </div>
     </div>
     <div id="av-editor"></div>
@@ -64,7 +64,7 @@ Views.avisos = async function avisos(el) {
             ${a.status === 'publicado' ? '<button type="button" class="btn btn-sm btn-outline-warning" data-av="pausado"><i class="bi bi-pause"></i> Pausar</button>' : ''}
             ${['publicado', 'pausado'].includes(a.status) ? '<button type="button" class="btn btn-sm btn-outline-danger" data-av="encerrado"><i class="bi bi-stop-circle"></i> Encerrar</button>' : ''}
             <a class="btn btn-sm btn-outline-primary" href="#/avisos/relatorio?id=${a.id}"><i class="bi bi-bar-chart"></i> Relatório</a>
-            ${!a.viram ? '<button type="button" class="btn btn-sm btn-link text-danger" data-av="apagar" title="Apagar (só antes de alguém ver)"><i class="bi bi-trash"></i></button>' : ''}
+            ${!a.viram ? '<button type="button" class="btn btn-sm btn-outline-danger" data-av="apagar" title="Excluir (só antes de alguém ver)" aria-label="Excluir o pop-up (só antes de alguém ver)"><i class="bi bi-trash"></i></button>' : ''}
           </div>
         </div>
       </div>`;

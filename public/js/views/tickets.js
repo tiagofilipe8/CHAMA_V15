@@ -145,7 +145,7 @@ Views.tickets = async function tickets(el, opts = {}) {
         </div>
         <div class="tb-linha"><span class="tb-label">Urgência</span><div id="f-impacts" class="chip-row"></div></div>
         <div class="tb-linha" id="f-entities-row"><span class="tb-label">Empresa</span><div id="f-entities" class="chip-row"></div></div>
-        <div class="tb-linha" id="f-locations-row"><span class="tb-label">Localização</span><div id="f-locations" class="chip-row"></div></div>
+        <div class="tb-linha" id="f-locations-row"><span class="tb-label">Local</span><div id="f-locations" class="chip-row"></div></div>
       </div>
     </div>
 
@@ -253,7 +253,7 @@ Views.tickets = async function tickets(el, opts = {}) {
   // Filtros ativos em chips pequenos ao lado do botão Filtros (clicar no × tira)
   function pintarAtivos() {
     const nomeLv = (id) => { const l = levels.find((x) => String(x.id) === id); return l ? nomeUrg(l) : 'Urgência'; };
-    const nomeLoc = (id) => (id === 'none' ? 'Sem localização' : (locs.find((x) => String(x.id) === id) || {}).name || 'Localização');
+    const nomeLoc = (id) => (id === 'none' ? 'Sem local' : (locs.find((x) => String(x.id) === id) || {}).name || 'Local');
     const nomeEnt = (id) => ((all.find((t) => String(t.entity_id) === id) || {}).entity_name
       || (locs.find((l) => String(l.entity_id) === id) || {}).entity_name || 'Empresa');
     const ativos = [
@@ -647,7 +647,7 @@ Views.tickets = async function tickets(el, opts = {}) {
       <div class="card panel-card"><div class="table-responsive">
         <table class="table table-hover align-middle mb-0 ticket-table">
           <thead><tr>
-            <th>Chamado</th><th>Status</th><th>Urgência</th><th>Localização</th><th>Técnico</th><th>Solicitante</th><th>Aberto</th>
+            <th>Chamado</th><th>Situação</th><th>Urgência</th><th>Local</th><th>Técnico</th><th>Solicitante</th><th>Aberto</th>
           </tr></thead>
           <tbody>
             ${list.map((t) => `

@@ -70,7 +70,7 @@ Views.autoatendimento = async function autoatendimento(el) {
       </div>
       <div class="cz-fgrupo">
         <span class="cz-flabel"><i class="bi bi-geo-alt"></i> Posto</span>
-        <select class="form-select form-select-sm cz-sel" id="au-posto" aria-label="Posto"><option value="">Todos os postos</option></select>
+        <select class="form-select form-select-sm cz-sel" id="au-posto" aria-label="Local"><option value="">Todos os locais</option></select>
       </div>
       <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="au-pdf"><i class="bi bi-file-earmark-pdf"></i> Baixar em PDF</button>
     </div>
@@ -83,7 +83,7 @@ Views.autoatendimento = async function autoatendimento(el) {
   async function carregarPostos() {
     try {
       const locs = await API.get(`/locations?active=true${prefs.entity ? `&entity_id=${prefs.entity}` : ''}`);
-      selPosto.innerHTML = '<option value="">Todos os postos</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+      selPosto.innerHTML = '<option value="">Todos os locais</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
       if (prefs.posto && !locs.some((l) => String(l.id) === String(prefs.posto))) prefs.posto = '';
       selPosto.value = prefs.posto;
     } catch { /* sem postos */ }
@@ -144,7 +144,7 @@ Views.autoatendimento = async function autoatendimento(el) {
           <div class="au-2col">
             <div><h6>Por categoria</h6><div class="au-leg"><span><i class="au-r"></i>Resolveram sozinhos</span><span><i class="au-a"></i>Abriram chamado</span><span><i class="au-p"></i>Pularam</span></div>
               <div class="au-cats">${cats.map(pilha).join('')}</div></div>
-            <div><h6>Quem resolveu sozinho</h6>${tabela([['Pessoa'], ['Perfil'], ['Posto'], ['Resolveu', 'text-end'], ['Abriu', 'text-end'], ['Pulou', 'text-end']],
+            <div><h6>Quem resolveu sozinho</h6>${tabela([['Pessoa'], ['Perfil'], ['Local'], ['Resolveu', 'text-end'], ['Abriu', 'text-end'], ['Pulou', 'text-end']],
               pes.map((p) => [`${p.perfil === 'Gestor' ? '<b>' : ''}${esc(p.pessoa || '—')}${p.perfil === 'Gestor' ? '</b>' : ''}`, perfil(p.perfil), onde(p), `<b>${num(p.resolveu)}</b>`, num(p.abriu), num(p.pulou)]),
               'Ninguém resolveu sozinho no período.')}</div>
           </div>
@@ -165,11 +165,11 @@ Views.autoatendimento = async function autoatendimento(el) {
          <div><h6>Materiais, por categoria</h6>${barras(contarPor(mat, 'categoria'))}</div>
          <div><h6>Manutenção, por categoria</h6>${barras(contarPor(man, 'categoria'), '#2563eb')}</div>
        </div>
-       ${mat.length ? `<h6 class="mt-3">Materiais pedidos na abertura</h6>${tabela([['Chamado'], ['Categoria'], ['Posto'], ['Itens']],
+       ${mat.length ? `<h6 class="mt-3">Materiais pedidos na abertura</h6>${tabela([['Chamado'], ['Categoria'], ['Local'], ['Itens']],
          mat.map((t) => [`${chamado(t.id)} ${esc(t.title)}`, esc(t.categoria || '—'), onde(t), esc(t.lista || '—')]), '')}` : ''}
        ${man.length ? `<h6 class="mt-3">Manutenções incluídas</h6>${tabela([['Chamado'], ['Categoria'], ['Equipamento'], ['Etapa'], ['Reserva']],
          man.map((m) => [`${chamado(m.ticket_id)} ${esc(m.title)}`, esc(m.categoria || '—'), equip(m), esc(etapa(m.status)), m.precisa_reserva ? '<span class="mt-reserva">Sim</span>' : '—']), '')}` : ''}
-       ${add.length ? `<h6 class="mt-3">Itens que a TI adicionou depois</h6>${tabela([['Quando'], ['Chamado'], ['Posto'], ['Quem pediu'], ['Itens']],
+       ${add.length ? `<h6 class="mt-3">Itens que a TI adicionou depois</h6>${tabela([['Quando'], ['Chamado'], ['Local'], ['Quem pediu'], ['Itens']],
          add.map((x) => [quando(x.created_at), `${chamado(x.ticket_id)} ${esc(x.title)}`, onde(x), esc(x.tecnico || '—'), esc(x.itens || '—')]), '')}` : ''}`}`);
     // ---- Equipamento reserva ----
     const res = d.reserva || []; const rt = (d.reserva_total || [])[0] || {};
@@ -178,7 +178,7 @@ Views.autoatendimento = async function autoatendimento(el) {
       'Manutenções em que quem pediu precisava de um equipamento reserva enquanto o seu estava no conserto.',
       `<div class="au-kpis">${kpi(num(rt.com_reserva || 0), 'pediram reserva no período')}${kpi(pct(rt.com_reserva || 0, rt.total || 0), `das ${num(rt.total || 0)} manutenções pedidas`)}
         ${kpi(num(abertas.length), 'ainda no conserto', abertas.length ? 'medio' : '')}</div>
-       ${tabela([['Pedido em'], ['Chamado'], ['Equipamento'], ['Posto'], ['Etapa']], res.map((m) => [dia(m.created_at), chamado(m.ticket_id), equip(m), onde(m), esc(etapa(m.status))]),
+       ${tabela([['Pedido em'], ['Chamado'], ['Equipamento'], ['Local'], ['Etapa']], res.map((m) => [dia(m.created_at), chamado(m.ticket_id), equip(m), onde(m), esc(etapa(m.status))]),
          'Ninguém pediu equipamento reserva no período.')}`);
     // ---- Observadores ----
     const ot = (d.obs_total || [])[0] || {}; const op = d.obs_pessoas || [];

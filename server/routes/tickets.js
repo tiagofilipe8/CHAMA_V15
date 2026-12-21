@@ -1011,7 +1011,7 @@ async function criarChamado(req, res) {
       const equipe = await query(`SELECT id FROM users WHERE active AND role IN ('admin','moderator','technician') AND id <> $1`, [user.id]);
       for (const r of equipe.rows) {
         await notify.createInApp(r.id, `Pedido de manutenção: ${manutAsset.name}${manutAsset.asset_tag ? ` (${manutAsset.asset_tag})` : ''}${precisaReserva ? ' · precisa de reserva' : ''}`,
-          `${precisaReserva ? 'Precisa de um equipamento reserva enquanto este estiver no conserto. ' : ''}${problema.slice(0, 200)}`, ticketId, '#/manutencao').catch(() => {});
+          `${precisaReserva ? 'Precisa de um equipamento reserva enquanto este estiver no conserto. ' : ''}${problema.slice(0, 200)}`, ticketId, '#/inventario-teste/manutencao').catch(() => {});
       }
     }
     await addHistory(ticketId, user.id, 'created', null, impact.name);

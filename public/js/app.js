@@ -148,6 +148,8 @@ function currentUser() {
 
 function pageTitleFromPath(h) {
   const path = ((h || location.hash).replace(/^#/, '') || '/dashboard').split('?')[0];
+  // (21/12/2026) Meus pedidos e Pedidos de manutenção são itens separados do menu (a mesma tela, uma aba cada)
+  if (path === '/meus-pedidos' && /aba=manut/.test(h || location.hash)) return 'Pedidos de manutenção';
   const map = {
     '/dashboard': 'Painel de chamados',
     '/tickets': 'Chamados',
@@ -160,10 +162,10 @@ function pageTitleFromPath(h) {
     '/privacidade': 'Política de privacidade',
     '/avisos': 'Configurar pop-up de avisos',
     '/avisos/relatorio': 'Relatório de votos',
-    '/atendimento': 'Meu atendimento',
+    '/atendimento': 'Em atendimento',
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
-    '/autoatendimento': 'Autoatendimento e pedidos junto',
+    '/autoatendimento': 'Autoatendimento',
     '/urgencia': 'Score de urgência',
     '/ocorrencias': 'Ocorrências',
     '/rotas': 'Rotas',
@@ -180,10 +182,10 @@ function pageTitleFromPath(h) {
     '/inventario/relatorio': 'Relatório de inventário',
     '/inventario-teste': 'Inventário da empresa',
     '/inventario-teste/inventario': 'Inventário da empresa',
-    '/inventario-teste/pedidos': 'Pedidos (modo jogo)',
-    '/inventario-teste/orcim': 'Estoque da ORCIM (modo jogo)',
-    '/inventario-teste/manutencao': 'Manutenção (modo jogo)',
-    '/inventario-teste/relatorio': 'Relatório (modo jogo)',
+    '/inventario-teste/pedidos': 'Pedidos',
+    '/inventario-teste/orcim': 'Estoque da ORCIM',
+    '/inventario-teste/manutencao': 'Manutenção',
+    '/inventario-teste/relatorio': 'Relatório',
     '/admin/locations': 'Localizações',
     '/admin/materials': /ver=categorias/.test(location.hash) ? 'Categorias do inventário'
       : ({ consumivel: 'Consumíveis', equipamento: 'Equipamentos', periferico: 'Periféricos' })[(location.hash.match(/tipo=(\w+)/) || [])[1]] || 'Materiais',
@@ -210,6 +212,8 @@ function pageTitleFromPath(h) {
 function pageDescFromPath() {
   const u = currentUser();
   const path = (location.hash.replace(/^#/, '') || '/dashboard').split('?')[0];
+  // (21/12/2026) uma descrição para cada item do menu
+  if (path === '/meus-pedidos') return /aba=manut/.test(location.hash) ? 'Os equipamentos que você mandou consertar: a buscar, em conserto, voltando e devolvido.' : 'Os materiais que você pediu: pedido, comprado, na ORCIM, a caminho e entregue.';
   const listaTickets = Roles.can(u, 'ticket.view_all')
     ? 'Todos os chamados, para acompanhar, distribuir e atender.'
     : (Roles.can(u, 'ticket.view_company') && !Roles.isClient(u))
@@ -589,7 +593,7 @@ function montarAbas(items) {
   const aba = (a) => `<a class="tab" href="${a.href}" data-tab="${a.href}"><span class="tab-ico"><i class="bi ${a.icon}"></i><b class="tab-n d-none" ${ESPELHO[a.href] ? `data-espelho="${ESPELHO[a.href]}"` : ''}></b></span><span class="tab-tx">${esc(a.label)}</span></a>`;
   const novo = Roles.can(u, 'ticket.create') ? '<a class="tab tab-novo" href="#/new" data-tab="#/new" aria-label="Abrir chamado"><span class="tab-mais"><i class="bi bi-plus-lg"></i></span><span class="tab-tx">Abrir</span></a>' : '';
   const menu = '<button type="button" class="tab" id="tab-menu" aria-label="Abrir o menu" aria-controls="sidebar"><span class="tab-ico"><i class="bi bi-list"></i></span><span class="tab-tx">Menu</span></button>';
-  bar.innerHTML = [aba(abas[0] || { href: '#/perfil', label: 'Perfil', icon: 'bi-person' }), abas[1] ? aba(abas[1]) : '', novo, abas[2] ? aba(abas[2]) : '', menu].join('');
+  bar.innerHTML = [aba(abas[0] || { href: '#/perfil', label: 'Conta', icon: 'bi-person' }), abas[1] ? aba(abas[1]) : '', novo, abas[2] ? aba(abas[2]) : '', menu].join('');
   bar.style.setProperty('--abas', bar.children.length);
   document.body.classList.add('tem-abas');
   bar.querySelector('#tab-menu').onclick = (ev) => { ev.stopPropagation(); document.body.classList.toggle('sidebar-open'); };
@@ -1075,7 +1079,7 @@ async function loadBell() {
     countEl.textContent = data.unread > 99 ? '99+' : data.unread;
     // (16/12/2026) o sininho mostra só as notificações novas; clicar numa (ou no ×) tira ela da lista na hora.
     //   As já lidas ficam em "Ver as lidas", embaixo.
-    const hrefDe = (n) => (n.link && /^#\/[\w/?=&-]*$/.test(n.link) ? n.link : n.ticket_id ? `#/tickets/${n.ticket_id}` : (String(n.title).includes('Manutenção') ? '#/dashboard' : '#/inventory'));
+    const hrefDe = (n) => (n.link && /^#\/[\w/?=&-]*$/.test(n.link) ? n.link : n.ticket_id ? `#/tickets/${n.ticket_id}` : (String(n.title).includes('Manutenção') ? '#/dashboard' : '#/inventario-teste/inventario'));
     const item = (n, nova) => `<div class="notif-item ${nova ? 'unread' : 'lida'}" data-id="${n.id}" data-ticket="${n.ticket_id || ''}">
         <a class="notif-link" href="${hrefDe(n)}"><div class="notif-title">${esc(n.title)}</div><div class="notif-msg">${esc(n.message)}</div><small class="text-muted">${fmt.timeAgo(n.created_at)}</small></a>
         ${nova ? '<button type="button" class="notif-x" title="Dispensar" aria-label="Dispensar esta notificação"><i class="bi bi-x-lg" aria-hidden="true"></i></button>' : ''}</div>`;

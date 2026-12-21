@@ -103,7 +103,7 @@ router.post('/', async (req, res) => {
   const loc = a.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [a.location_id])).rows[0]?.name : null;
   for (const r of equipe.rows) {
     await notify.createInApp(r.id, `Pedido de manutenção: ${a.name}${a.asset_tag ? ` (${a.asset_tag})` : ''}`,
-      `${loc ? `${loc} · ` : ''}${problema.slice(0, 200)}`, ticketId, '#/manutencao').catch(() => {});
+      `${loc ? `${loc} · ` : ''}${problema.slice(0, 200)}`, ticketId, '#/inventario-teste/manutencao').catch(() => {});
   }
   res.status(201).json({ id: rows[0].id });
 });
@@ -165,7 +165,7 @@ router.patch('/:id(\\d+)', async (req, res) => {
     quem.delete(String(user.id));
     for (const uid of quem) {
       await notify.createInApp(uid, `Manutenção de ${m.name}: ${ETAPAS[novo].toLowerCase()}`,
-        `${m.name}${m.asset_tag ? ` (${m.asset_tag})` : ''} · ${ETAPAS[novo]}`, m.ticket_id, m.ticket_id ? '#/meus-pedidos' : '#/manutencao', 'manutencao').catch(() => {});
+        `${m.name}${m.asset_tag ? ` (${m.asset_tag})` : ''} · ${ETAPAS[novo]}`, m.ticket_id, m.ticket_id ? '#/meus-pedidos' : '#/inventario-teste/manutencao', 'manutencao').catch(() => {});
     }
   }
   res.json({ ok: true });

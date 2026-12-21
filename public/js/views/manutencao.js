@@ -112,7 +112,7 @@ Views.manutencao = async function manutencao(el) {
         <div class="modal-header"><h6 class="mb-0"><i class="bi bi-tools me-1"></i> ${tit}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body"><label class="form-label small fw-semibold">${st === 'cancelada' ? 'Por que cancelou? (opcional)' : 'O que foi feito? (fica no histórico do item)'}</label>
           <textarea class="form-control" rows="3" id="mt-sol" placeholder="${st === 'devolvida' ? 'Troquei a fonte e limpei o cooler' : st === 'sem_conserto' ? 'Placa-mãe queimada, não compensa consertar' : ''}"></textarea></div>
-        <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Voltar</button>
+        <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
           <button class="btn ${st === 'devolvida' ? 'btn-success' : 'btn-danger'} btn-sm" data-ok>Confirmar</button></div></div></div>`;
       document.body.appendChild(m);
       const bm = new bootstrap.Modal(m);
