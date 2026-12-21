@@ -21,6 +21,7 @@ const { perfilDaEmpresa } = require('./optionProfiles');
 const regrasArquivo = require('../uploadRules');
 const avaliacao = require('../services/avaliacao');
 const pausas = require('../services/pausas');
+const Ocorrencias = require('../services/ocorrencias'); // (21/12/2026) toda finalização registra a ocorrência do chamado
 
 // Quem abriu pode encerrar o próprio chamado ("resolvido" fica para o técnico avaliar e fechar)
 const MOTIVOS_USUARIO = {
@@ -314,7 +315,7 @@ async function readResolution(body = {}, perfil) {
   // A causa e sempre obrigatoria
   const causeId = body.resolution_cause_id;
   if (!causeId || !/^\d+$/.test(String(causeId))) return { error: 'Escolha a causa do problema.' };
-  const c = await query('SELECT id, name, profile_id, neutral FROM resolution_causes WHERE id = $1 AND active', [causeId]);
+  const c = await query('SELECT id, name, profile_id, neutral, envolve_pessoa FROM resolution_causes WHERE id = $1 AND active', [causeId]);
   if (!c.rows.length || !mesmoPerfil(c.rows[0], perfil)) return { error: 'Causa inválida.' };
   const cause = c.rows[0];
   let notes = String(body.resolution_notes || body.comment || '').trim();
@@ -329,13 +330,16 @@ async function readResolution(body = {}, perfil) {
   }
   const semNota = rating === undefined || rating === null || rating === '';
   const ratingComment = String(body.requester_rating_comment || '').trim() || null;
+  // (21/12/2026) a ocorrência do chamado: quem causou (obrigatório nas causas de pessoa) e se atrapalhou a operação
+  const ocorrencia = Ocorrencias.lerDoEncerramento(body, cause);
+  if (ocorrencia.error) return { error: ocorrencia.error, campo: ocorrencia.campo };
 
   // Causa neutra (aberto por engano, duplicado...): o resto e opcional
   if (cause.neutral) {
     if (!notes) notes = `Encerrado sem atendimento: ${cause.name}.`;
     if (!EQUIPMENT_ACTIONS[action]) action = 'no_equipment';
     if (!semNota && !/^[0-5]$/.test(String(rating))) return { error: 'A nota vai de 0 a 5 estrelas.' };
-    return { notes, cause, action, rating: semNota ? null : parseInt(rating, 10), ratingComment, criterios: semNota ? null : criterios };
+    return { notes, cause, action, rating: semNota ? null : parseInt(rating, 10), ratingComment, criterios: semNota ? null : criterios, ocorrencia };
   }
 
   if (notes.length < 5) return { error: 'Descreva o que aconteceu e o que foi feito.' };
@@ -343,7 +347,7 @@ async function readResolution(body = {}, perfil) {
   if (semNota || !/^[0-5]$/.test(String(rating))) {
     return { error: 'Dê uma nota de 0 a 5 estrelas para o usuário.' };
   }
-  return { notes, cause, action, rating: parseInt(rating, 10), ratingComment, criterios };
+  return { notes, cause, action, rating: parseInt(rating, 10), ratingComment, criterios, ocorrencia };
 }
 
 async function saveResolution(ticket, user, r) {
@@ -360,6 +364,9 @@ async function saveResolution(ticket, user, r) {
       [ticket.id, r.rating, r.ratingComment, r.criterios ? JSON.stringify(r.criterios) : null, user.id]);
   }
   await addHistory(ticket.id, user.id, 'resolution', null, `${r.cause.name} · ${EQUIPMENT_ACTIONS[r.action]}`);
+  // (21/12/2026) a ocorrência do chamado (a que já estava ligada é atualizada; senão, nasce uma)
+  const ocId = await Ocorrencias.registrarDoEncerramento(ticket, user, r);
+  await addHistory(ticket.id, user.id, 'ocorrencia_registrada', null, `OC-${ocId} · ${r.cause.name}${r.ocorrencia && r.ocorrencia.pessoa_nome ? ` · ${r.ocorrencia.pessoa_nome}` : ''}`);
   // registra no historico de manutencoes do equipamento vinculado
   if (ticket.asset_id && !['no_change', 'no_equipment'].includes(r.action)) {
     await query(
@@ -1119,6 +1126,7 @@ router.get('/:id', async (req, res) => {
     query(`SELECT h.*, u.name AS user_name FROM ticket_history h
            LEFT JOIN users u ON u.id = h.user_id
            WHERE h.ticket_id = $1 ${seesRating ? '' : "AND h.action <> 'resolution'"}
+             ${ehEquipeOrcim(req.user) ? '' : "AND h.action NOT IN ('ocorrencia_registrada', 'ocorrencia_ligada', 'ocorrencia_desligada', 'ocorrencia_apagada')"}
            ORDER BY h.created_at ASC, h.id ASC`, [id]),
     query(`SELECT w.user_id AS id, u.name, u.role, u.client_level, u.active, l.name AS location_name, w.created_at, w.added_by, ab.name AS added_by_name
            FROM ticket_watchers w JOIN users u ON u.id = w.user_id
@@ -1617,7 +1625,7 @@ router.post('/:id/status', async (req, res) => {
   let resolution = null;
   if (precisaFormulario) {
     resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id));
-    if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true });
+    if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true, campo: resolution.campo });
   }
 
   const closedAt = toStatus === 6 ? new Date() : null;
@@ -1818,7 +1826,7 @@ router.post('/:id/approval', async (req, res) => {
     });
   }
   const resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id));
-  if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true });
+  if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true, campo: resolution.campo });
   const solution = resolution.notes;
 
   await query(

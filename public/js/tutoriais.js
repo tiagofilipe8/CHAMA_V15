@@ -309,6 +309,17 @@
     ...(daEquipe() ? [{ alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Dá para montar a rota direto daqui, já pelos mais urgentes.' }] : []),
   ]);
 
+  // ---------- Ocorrências (21/12/2026) ----------
+  def('ocorrencias-registrar', [
+    { ir: '#/ocorrencias', alvo: ['#oc-novo', '#view'], titulo: 'Registrar ocorrência', texto: 'Abre a janela: onde e quando aconteceu, o que causou (as mesmas causas do fechamento do chamado), quem causou e o que aconteceu.' },
+    { alvo: ['.oc-item', '#oc-lista', '#view'], titulo: 'A lista', texto: 'A borda mostra se atrapalhou (amarelo) ou parou a operação (vermelho). Toda finalização de chamado também registra a sua ocorrência aqui.' },
+    { alvo: ['.oc-filtros', '#view'], titulo: 'Achar uma ocorrência', texto: 'Busque pelo nome de quem causou, pelo local, pelo que aconteceu ou pelo número (OC-12). <b>Só sem chamado</b> mostra as que ainda não estão ligadas a um chamado.' },
+  ]);
+  def('ocorrencias-chamado', [
+    { ir: '#/ocorrencias', alvo: ['.oc-editar', '#oc-novo', '#view'], titulo: 'Ligar a um chamado', texto: 'Em <b>Editar ou ligar</b>, escolha <b>Ligar a um chamado</b> e digite o número (19 ou 2026-00019). O sistema confere e mostra o chamado.' },
+    { alvo: ['#oc-novo', '#view'], titulo: 'Abrir um chamado agora', texto: 'Quando aconteceu algo sem chamado (ex.: o gerente desligou o nobreak do servidor), registre a ocorrência e escolha <b>Abrir um chamado agora</b>: o chamado abre no local, com a urgência pelo que aconteceu. Quem causou fica só para a ORCIM.' },
+  ]);
+
   // ---------- Rotas ----------
   def('rotas-montar', [
     { ir: '#/rotas', alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Começa aqui.' },

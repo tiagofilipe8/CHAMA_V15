@@ -97,7 +97,7 @@ const TicketModals = (() => {
           <button class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <div class="small text-muted mb-2">${esc(t.title || '')}</div>
-          <div class="rs-passos" data-f="passos"><span class="on" data-p="1"><b>1</b> Encerramento</span><i class="bi bi-chevron-right"></i><span data-p="2"><b>2</b> Avaliação do usuário</span></div>
+          <div class="rs-passos" data-f="passos"><span class="on" data-p="1"><b>1</b> Ocorrência</span><i class="bi bi-chevron-right"></i><span data-p="2"><b>2</b> Avaliação do usuário</span></div>
           <div data-f="passo1">
           ${precisaEmpresa ? `
           <div class="alert alert-warning mb-3" data-f="empresa-box">
@@ -116,17 +116,32 @@ const TicketModals = (() => {
               <button type="button" class="btn btn-primary btn-sm mt-2" data-f="salvar-empresa">Atribuir</button>
             </div>
           </div>` : ''}
-          <div class="mb-3"><label class="form-label">1. Qual foi a causa? <span class="text-danger">*</span></label>
+          <div class="rs-oc-intro"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+            <div><b>Registre a ocorrência do chamado</b><span>O que causou, quem causou e se atrapalhou a operação. Fica no menu Ocorrências.</span></div></div>
+          <div class="alert alert-secondary small py-2 d-none" data-f="oc-existente"></div>
+          <div class="mb-3"><label class="form-label">1. O que causou? <span class="text-danger">*</span></label>
             <select class="form-select" data-f="cause"><option value="">Carregando...</option></select>
             <div class="form-text" data-f="cause-help"></div>
             <div class="invalid-feedback" data-f="cause-err">Escolha a causa. Se não havia problema, use “Sem problema / aberto por engano”.</div></div>
+          <div class="mb-3 rs-oc-pessoa d-none" data-f="pessoa-box"><label class="form-label" for="rs-pessoa">Quem causou? <span class="text-danger">*</span></label>
+            <div class="row g-2">
+              <div class="col-sm-7"><input class="form-control" id="rs-pessoa" data-f="pessoa" maxlength="120" placeholder="Nome de quem fez"></div>
+              <div class="col-sm-5"><input class="form-control" data-f="cargo" maxlength="80" list="rs-cargos" placeholder="Cargo (opcional)" aria-label="Cargo de quem causou">
+                <datalist id="rs-cargos">${['Gerente', 'Subgerente', 'Supervisor', 'Caixa', 'Frentista', 'Atendente', 'Vendedor', 'Cozinha', 'Administrativo', 'Financeiro', 'Terceirizado', 'Cliente'].map((c) => `<option value="${c}"></option>`).join('')}</datalist></div>
+            </div>
+            <div class="rs-oc-atalhos" data-f="pessoa-atalhos"></div>
+            <div class="invalid-feedback d-block d-none" data-f="pessoa-err">Diga quem causou. Se não souber, escreva “não identificado”.</div>
+            <div class="form-text"><i class="bi bi-lock me-1"></i>Só a equipe da ORCIM vê quem causou.</div></div>
           <div class="alert alert-info small py-2 d-none" data-f="neutro-info"><i class="bi bi-info-circle me-1"></i>
             Chamado sem problema: só a causa é obrigatória. O resto é opcional.</div>
           <div class="mb-3"><label class="form-label">2. O que aconteceu e o que foi feito? <span class="text-danger" data-obrig>*</span></label>
             <textarea class="form-control" data-f="notes" rows="4" placeholder="Ex.: O cabo de rede estava solto atrás do computador. Reconectei e testei a internet."></textarea>
             <div class="invalid-feedback">Escreva pelo menos uma frase curta.</div>
             <div class="form-text">O solicitante vê este texto.</div></div>
-          <div class="mb-3"><label class="form-label">3. O que aconteceu com o equipamento? <span class="text-danger" data-obrig>*</span></label>
+          <div class="mb-3"><span class="form-label d-block">3. Atrapalhou a operação? <span class="text-danger">*</span></span>
+            <div class="oc-grav-op" role="radiogroup" aria-label="Atrapalhou a operação?">${[['nenhuma', 'Não atrapalhou', 'bi-emoji-neutral'], ['prejudicou', 'Atrapalhou o trabalho', 'bi-exclamation-circle'], ['parou', 'Parou a operação', 'bi-sign-stop']].map(([k, n, ic]) => `<label class="oc-grav-it g-${k}"><input type="radio" name="rs-grav-${t.id}" value="${k}" ${(Number(t.priority) >= 4 ? 'parou' : Number(t.priority) >= 2 ? 'prejudicou' : 'nenhuma') === k ? 'checked' : ''}><span><i class="bi ${ic}" aria-hidden="true"></i> ${n}</span></label>`).join('')}</div>
+            <div class="form-text">Já vem marcado pela urgência do chamado. Ajuste se foi diferente.</div></div>
+          <div class="mb-3"><label class="form-label">4. O que aconteceu com o equipamento? <span class="text-danger" data-obrig>*</span></label>
               <select class="form-select" data-f="action">
                 <option value="">— escolha —</option>
                 ${Object.entries(LABELS.equipmentAction).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}
@@ -187,13 +202,35 @@ const TicketModals = (() => {
       // causas do perfil de opções da empresa do chamado
       const carregarCausas = () => API.get(`/resolution-causes?entity_id=${encodeURIComponent(t.entity_id || '')}`).then((causes) => {
         causeSel.innerHTML = '<option value="">— escolha —</option>' +
-          causes.map((c) => `<option value="${c.id}" data-help="${esc(c.description || '')}" ${c.neutral ? 'data-neutral="1"' : ''}>${esc(c.name)}</option>`).join('');
-        f('cause-help').textContent = '';
+          causes.map((c) => `<option value="${c.id}" data-help="${esc(c.description || '')}" ${c.neutral ? 'data-neutral="1"' : ''} ${c.envolve_pessoa ? 'data-pessoa="1"' : ''}>${esc(c.name)}</option>`).join('');
+        if (causaDaOc) { causeSel.value = String(causaDaOc); f('cause-help').textContent = causeSel.selectedOptions[0]?.dataset.help || ''; }
+        if (!causaDaOc) f('cause-help').textContent = '';
         atualizarNeutro();
       }).catch(() => {});
       carregarCausas();
       const ehNeutra = () => causeSel.selectedOptions[0]?.dataset.neutral === '1';
+      const ehDePessoa = () => causeSel.selectedOptions[0]?.dataset.pessoa === '1';
+      // quem abriu o chamado (menos quando foi a própria pessoa da ORCIM que está fechando)
+      const atalhos = [...new Set([t.contato_nome, t.requester_name].filter((x) => x && String(x).trim() && String(x).trim() !== String((API.user || {}).name || '').trim()))];
+      f('pessoa-atalhos').innerHTML = [...atalhos.map((n) => ({ n, rot: `${n} (quem abriu)` })), { n: 'não identificado', rot: 'Não identificado' }]
+        .map((a) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-nome="${esc(a.n)}">${esc(a.rot)}</button>`).join('');
+      f('pessoa-atalhos').querySelectorAll('[data-nome]').forEach((b) => b.addEventListener('click', () => { f('pessoa').value = b.dataset.nome; f('pessoa').classList.remove('is-invalid'); f('pessoa-err').classList.add('d-none'); f('pessoa').focus(); }));
+      f('pessoa').addEventListener('input', () => { f('pessoa').classList.remove('is-invalid'); f('pessoa-err').classList.add('d-none'); });
+      const pintarPessoa = () => f('pessoa-box').classList.toggle('d-none', !ehDePessoa());
+      const gravidade = () => (m.querySelector(`input[name="rs-grav-${t.id}"]:checked`) || {}).value || null;
+      // a ocorrência que já está ligada ao chamado (registrada pelo menu): o fechamento atualiza essa
+      let causaDaOc = null;
+      API.get(`/ocorrencias?ticket_id=${encodeURIComponent(t.id)}`).then((os) => {
+        const o = os && os[0]; if (!o) return;
+        f('oc-existente').classList.remove('d-none');
+        f('oc-existente').innerHTML = `<i class="bi bi-link-45deg me-1"></i>Este chamado já tem a ocorrência <b>OC-${o.id}</b>${o.criado_por_nome ? ` (registrada por ${esc(o.criado_por_nome)})` : ''}. Ela vai ser atualizada com o que você preencher aqui.`;
+        if (o.pessoa_nome && !f('pessoa').value) f('pessoa').value = o.pessoa_nome;
+        if (o.pessoa_cargo && !f('cargo').value) f('cargo').value = o.pessoa_cargo;
+        const g = m.querySelector(`input[name="rs-grav-${t.id}"][value="${o.gravidade}"]`); if (g) g.checked = true;
+        if (o.causa_id && !causeSel.value) { causaDaOc = o.causa_id; if (causeSel.querySelector(`option[value="${o.causa_id}"]`)) { causeSel.value = String(o.causa_id); causeSel.dispatchEvent(new Event('change')); } }
+      }).catch(() => { /* sem ocorrência ligada (ou sem permissão): segue normal */ });
       function atualizarNeutro() {
+        pintarPessoa();
         const n = ehNeutra();
         f('neutro-info').classList.toggle('d-none', !n);
         m.querySelectorAll('[data-obrig]').forEach((x) => { x.textContent = n ? '(opcional)' : '*'; x.className = n ? 'text-muted small' : 'text-danger'; });
@@ -229,6 +266,7 @@ const TicketModals = (() => {
         if (!causeSel.value) { causeSel.classList.add('is-invalid'); erros.push(causeSel); }
         if (!neutra && f('notes').value.trim().length < 5) { f('notes').classList.add('is-invalid'); erros.push(f('notes')); }
         if (!neutra && !f('action').value) { f('action').classList.add('is-invalid'); erros.push(f('action')); }
+        if (ehDePessoa() && !f('pessoa').value.trim()) { f('pessoa').classList.add('is-invalid'); f('pessoa-err').classList.remove('d-none'); erros.splice(causeSel.value ? 0 : 1, 0, f('pessoa')); }
         if (erros.length) { erros[0].focus(); erros[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
         irPara(2);
       });
@@ -284,6 +322,8 @@ const TicketModals = (() => {
           resolution_cause_id: parseInt(causeSel.value, 10) || null,
           equipment_action: f('action').value,
           requester_rating_comment: f('rating-comment').value.trim(),
+          // (21/12/2026) a ocorrência do chamado
+          ocorrencia: { pessoa_nome: ehDePessoa() ? f('pessoa').value.trim() : '', pessoa_cargo: ehDePessoa() ? f('cargo').value.trim() : '', gravidade: gravidade() },
         };
         const ck = f('ck').querySelectorAll('input[data-k]');
         // causa neutra (sem problema): a nota é opcional, só vai se o técnico mexeu no checklist
@@ -296,6 +336,7 @@ const TicketModals = (() => {
         if (!body.resolution_cause_id) { causeSel.classList.add('is-invalid'); erros.push(causeSel); }
         if (!neutra && body.resolution_notes.length < 5) { f('notes').classList.add('is-invalid'); erros.push(f('notes')); }
         if (!neutra && !body.equipment_action) { f('action').classList.add('is-invalid'); erros.push(f('action')); }
+        if (ehDePessoa() && !body.ocorrencia.pessoa_nome) { f('pessoa').classList.add('is-invalid'); f('pessoa-err').classList.remove('d-none'); erros.push(f('pessoa')); }
         if (!neutra && !body.requester_rating_criteria) { toast('Espere o checklist da nota carregar.', 'warning'); return; }
         if (erros.length) { irPara(1); erros[0].focus(); erros[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
         try {
@@ -310,6 +351,7 @@ const TicketModals = (() => {
           }
           finish(true);
         } catch (e) {
+          if (e.data?.campo === 'pessoa_nome') { irPara(1); f('pessoa-box').classList.remove('d-none'); f('pessoa').classList.add('is-invalid'); f('pessoa-err').classList.remove('d-none'); f('pessoa').focus(); return; }
           showError(e);
           if (e.data?.entity_required) f('empresa-panel')?.classList.remove('d-none');
         }

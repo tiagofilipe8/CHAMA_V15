@@ -110,6 +110,7 @@ app.use('/api/relatorios', relatorioRoutes);
 app.use('/api/manutencoes', manutencaoRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/avisos', avisoRoutes);
+app.use('/api/ocorrencias', require('./routes/ocorrencias')); // (21/12/2026) Ocorrências: só a equipe da ORCIM
 app.use('/api/consulta', consultaRoutes);
 app.use('/api/ux', require('./routes/ux'));
 

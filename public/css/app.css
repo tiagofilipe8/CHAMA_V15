@@ -6672,3 +6672,93 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 }
 #rl-print .cp-tab th, #rl-print .cp-tab td { font-size: 11px; line-height: 1.35; }
 .cp-selo, .cp-esc { white-space: nowrap; display: inline-block; }
+
+/* (21/12/2026) Menu da esquerda com mais respiro e divisão clara entre as categorias:
+   uma linha fina e um espaço antes de cada categoria, o título com espaço embaixo, os itens um pouco mais altos
+   e com 2 px entre eles. "CONSULTA OPERACIONAL" cabe numa linha. */
+.sidebar-nav { padding: 4px 10px 10px; }
+.nav-linha + .nav-linha, .nav-linha + .nav-item, .nav-item + .nav-linha { margin-top: 2px; }
+.nav-sec-body > .nav-linha + .nav-linha { margin-top: 2px; }
+.nav-item { padding: 5px 10px; }
+.nav-sec { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .14); }
+.nav-sec > .nav-group { padding: 4px 9px 6px; margin-bottom: 1px; letter-spacing: .05em; }
+.nav-sec > .nav-group > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-sec.fechado { padding-bottom: 0; }
+.nav-sec.fechado > .nav-group { padding-bottom: 4px; }
+/* no celular (dedo): os itens já têm 44 px; só a divisão */
+@media (max-width: 991.98px) { .nav-sec { margin-top: 8px; padding-top: 6px; } }
+
+/* (21/12/2026) Ocorrências: o menu, a lista, a janela de registrar e o cartão do chamado */
+.oc-cor { color: #e0a100; }
+.oc-filtros { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.oc-filtros .iv-busca { flex: 1 1 260px; min-width: 220px; }
+.oc-filtros .form-select { width: auto; max-width: 240px; }
+.oc-sem { display: inline-flex; align-items: center; gap: 6px; }
+.oc-resumo { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 2px 12px; font-size: var(--fs-14); color: var(--muted); }
+.oc-resumo b { color: var(--ink); }
+.oc-resumo .oc-r-parou, .oc-resumo .oc-r-parou b { color: #dc2626; }
+.oc-lista { display: flex; flex-direction: column; gap: 10px; }
+.oc-item { display: grid; grid-template-columns: 112px 1fr auto; gap: 14px; align-items: start; padding: 14px 16px; border: 1px solid var(--border); border-left: 4px solid #94a3b8;
+  border-radius: 10px; background: var(--card); }
+.oc-item.g-prejudicou { border-left-color: #e0a100; }
+.oc-item.g-parou { border-left-color: #dc2626; }
+.oc-lado { display: flex; flex-direction: column; gap: 2px; }
+.oc-num { font-weight: 700; font-size: var(--fs-14); color: var(--ink); }
+.oc-lado small { font-size: var(--fs-12); color: var(--muted); }
+.oc-corpo { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.oc-l1 { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.oc-causa, .oc-grav, .oc-local { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; font-size: var(--fs-12); font-weight: 600;
+  background: rgba(127, 127, 127, .1); color: var(--ink); }
+.oc-causa.pessoa { background: rgba(224, 161, 0, .16); color: #8a5a00; }
+.oc-grav.g-nenhuma { color: var(--muted); }
+.oc-grav.g-prejudicou { background: rgba(224, 161, 0, .14); color: #8a5a00; }
+.oc-grav.g-parou { background: rgba(220, 38, 38, .12); color: #b91c1c; }
+.oc-local { font-weight: 500; color: var(--muted); }
+.oc-quem { font-size: var(--fs-14); }
+.oc-quem span { color: var(--muted); }
+.oc-desc { font-size: var(--fs-14); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.oc-prov { font-size: var(--fs-14); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.oc-meta { font-size: var(--fs-12); color: var(--muted); }
+.oc-acoes { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 220px; }
+.oc-cham { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-decoration: none; text-align: right; }
+.oc-cham small { font-size: var(--fs-12); color: var(--muted); max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oc-cham:hover small { text-decoration: underline; }
+.oc-sem-ch { font-size: var(--fs-12); color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+[data-bs-theme="dark"] .oc-causa.pessoa, [data-bs-theme="dark"] .oc-grav.g-prejudicou { color: #f5c451; }
+[data-bs-theme="dark"] .oc-grav.g-parou { color: #fca5a5; }
+[data-bs-theme="dark"] .oc-resumo .oc-r-parou, [data-bs-theme="dark"] .oc-resumo .oc-r-parou b { color: #fca5a5; }
+@media (max-width: 767.98px) {
+  .oc-item { grid-template-columns: 1fr; gap: 8px; }
+  .oc-lado { flex-direction: row; gap: 8px; align-items: baseline; }
+  .oc-acoes { flex-direction: row; align-items: center; justify-content: space-between; max-width: none; }
+  .oc-cham { align-items: flex-start; text-align: left; }
+}
+/* janela de registrar: gravidade e chamado como botões grandes de escolher */
+.oc-grav-op, .oc-cham-op { display: flex; flex-wrap: wrap; gap: 8px; }
+.oc-grav-it, .oc-cham-it { position: relative; margin: 0; cursor: pointer; }
+.oc-grav-it input, .oc-cham-it input { position: absolute; opacity: 0; pointer-events: none; }
+.oc-grav-it > span, .oc-cham-it > span { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: var(--fs-14); background: var(--card); transition: border-color .15s, background .15s; }
+.oc-cham-it > span { flex-direction: column; align-items: flex-start; gap: 0; min-width: 170px; }
+.oc-cham-it small { font-size: var(--fs-12); color: var(--muted); }
+.oc-grav-it:hover > span, .oc-cham-it:hover > span { border-color: #94a3b8; }
+.oc-grav-it input:focus-visible + span, .oc-cham-it input:focus-visible + span { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+.oc-grav-it input:checked + span, .oc-cham-it input:checked + span { border-color: var(--bs-primary); background: rgba(13, 110, 253, .08); box-shadow: inset 0 0 0 1px var(--bs-primary); }
+.oc-grav-it.g-prejudicou input:checked + span { border-color: #e0a100; background: rgba(224, 161, 0, .12); box-shadow: inset 0 0 0 1px #e0a100; }
+.oc-grav-it.g-parou input:checked + span { border-color: #dc2626; background: rgba(220, 38, 38, .1); box-shadow: inset 0 0 0 1px #dc2626; }
+.oc-grav-it.g-nenhuma input:checked + span { border-color: #64748b; background: rgba(100, 116, 139, .1); box-shadow: inset 0 0 0 1px #64748b; }
+.oc-cham-extra.d-none { display: none !important; }
+/* fechamento do chamado: a faixa do que é a ocorrência e os atalhos de quem causou */
+.rs-oc-intro { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 14px; border-radius: 8px; background: rgba(224, 161, 0, .1); border: 1px solid rgba(224, 161, 0, .3); }
+.rs-oc-intro > i { color: #e0a100; font-size: 1.1rem; line-height: 1.2; }
+.rs-oc-intro b { display: block; font-size: var(--fs-14); }
+.rs-oc-intro span { font-size: var(--fs-12); color: var(--muted); }
+.rs-oc-pessoa { padding: 10px 12px; border-radius: 8px; background: rgba(127, 127, 127, .06); }
+.rs-oc-atalhos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rs-oc-atalhos .btn { padding: 1px 10px; font-size: var(--fs-12); border-radius: 999px; }
+/* cartão do chamado */
+.td-oc-item { border-left: 3px solid #94a3b8; font-size: var(--fs-14); }
+.td-oc-item.g-prejudicou { border-left-color: #e0a100; }
+.td-oc-item.g-parou { border-left-color: #dc2626; }
+.td-oc-quem { color: var(--muted); font-size: var(--fs-12); }
+.td-oc-desc { font-size: var(--fs-12); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

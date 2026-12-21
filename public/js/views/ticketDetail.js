@@ -179,7 +179,9 @@ Views.ticketDetail = function ticketDetail(id) {
     // quem pode fechar direto (o solicitante ainda reabre em até 3 dias) vê "Fechar chamado"
     const fechaDireto = !can.needs_approval;
     // quem abriu o chamado usa só o "Resolvi / não preciso mais" (sem o "Fechar chamado" ao lado, que seria repetido)
-    const mostraEncerrarUsuario = isRequester && can.cancel && [1, 2, 3, 4].includes(t.status);
+    //   (21/12/2026) a equipe da ORCIM que pode fechar vê sempre o "Fechar chamado" (com a ocorrência), mesmo no chamado que ela abriu
+    const mostraEncerrarUsuario = isRequester && can.cancel && [1, 2, 3, 4].includes(t.status)
+      && !(can.resolve && ['admin', 'moderator', 'technician'].includes(user.role));
     let principal = '';
     if (can.resolve && !mostraEncerrarUsuario && (![5, 6, 7].includes(t.status) || (t.status === 5 && t.awaiting_evaluation))) {
       principal = t.awaiting_evaluation
@@ -301,6 +303,15 @@ Views.ticketDetail = function ticketDetail(id) {
     const obsLista = t.watchers || [];
     const ehEu = (w) => String(w.id) === String(user.id);
     const podeTirarObs = (w) => ehEu(w) || can.watchers_remove || String(w.added_by || '') === String(user.id);
+    // (21/12/2026) Ocorrências do chamado: só a equipe da ORCIM; o conteúdo carrega depois (carregarOcorrencias)
+    const ocCard = daOrcim ? `
+      <div class="card panel-card mb-3 td-oc" id="td-oc">
+        <div class="card-header d-flex align-items-center gap-2">
+          <span class="flex-grow-1"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i> Ocorrências <span class="badge text-bg-secondary" id="td-oc-n">…</span></span>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="td-oc-add"><i class="bi bi-plus-lg" aria-hidden="true"></i> Registrar</button>
+        </div>
+        <div id="td-oc-lista" class="small text-muted px-3 py-2">Carregando…</div>
+      </div>` : '';
     const obsCard = `
       <div class="card panel-card mb-3 td-obs">
         <div class="card-header d-flex align-items-center gap-2">
@@ -693,6 +704,7 @@ Views.ticketDetail = function ticketDetail(id) {
           ${solicCard}
           ${tecCard}
           ${infoCard}
+          ${ocCard}
           ${slaCard}
           ${atividadeCard}
           ${obsCard}
@@ -735,6 +747,37 @@ Views.ticketDetail = function ticketDetail(id) {
     wireActions();
     wireModals();
     wireObservadores();
+    if (daOrcim) carregarOcorrencias();
+
+    // (21/12/2026) Ocorrências ligadas a este chamado; "Registrar" já vem com o chamado e o local preenchidos
+    async function carregarOcorrencias() {
+      const caixa = el.querySelector('#td-oc-lista'); if (!caixa) return;
+      let os = [];
+      try { os = await API.get(`/ocorrencias?ticket_id=${encodeURIComponent(t.id)}`); } catch (e) { caixa.textContent = e.message; return; }
+      el.querySelector('#td-oc-n').textContent = os.length;
+      const fechando = [1, 2, 3, 4].includes(Number(t.status));
+      caixa.className = os.length ? '' : 'small text-muted px-3 py-2';
+      caixa.innerHTML = os.length ? `<ul class="list-group list-group-flush">${os.map((o) => `
+        <li class="list-group-item td-oc-item g-${esc(o.gravidade)}">
+          <div class="d-flex align-items-start gap-2">
+            <div class="flex-grow-1 min-w-0">
+              <div><b>OC-${o.id}</b> · ${esc(o.causa_nome || 'Sem causa')}</div>
+              ${o.pessoa_nome ? `<div class="td-oc-quem"><i class="bi bi-person" aria-hidden="true"></i> ${esc(o.pessoa_nome)}${o.pessoa_cargo ? ` · ${esc(o.pessoa_cargo)}` : ''}</div>` : ''}
+              <div class="td-oc-desc">${esc(o.descricao)}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-link p-0 td-oc-edit" data-id="${o.id}" aria-label="Editar OC-${o.id}" title="Editar"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+          </div>
+        </li>`).join('')}</ul>`
+        : (fechando ? 'Nenhuma ainda. Ela é registrada no fechamento do chamado, ou agora pelo “Registrar”.' : 'Nenhuma ocorrência ligada.');
+      caixa.querySelectorAll('.td-oc-edit').forEach((b) => b.addEventListener('click', () => {
+        const o = os.find((x) => String(x.id) === b.dataset.id);
+        OcorrenciaForm.abrir({ oc: o, onSalvo: () => carregarOcorrencias() });
+      }));
+    }
+    el.querySelector('#td-oc-add')?.addEventListener('click', () => OcorrenciaForm.abrir({
+      inicio: { ticket_id: t.id, ticket_number: t.number, location_id: t.location_id || '', descricao: '' },
+      onSalvo: () => carregarOcorrencias(),
+    }));
     el.querySelectorAll('.td-add-item').forEach((b) => b.addEventListener('click', () => adicionarItens()));
 
     // links antigos (?resolve=1 / ?assign=1): abre a janela certa

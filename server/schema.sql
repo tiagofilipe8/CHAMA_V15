@@ -2045,3 +2045,42 @@ CREATE INDEX IF NOT EXISTS idx_ticket_materials_updated ON ticket_materials(upda
 -- leitura por data das manutenções, movimentações e histórico (o sistema de T.I. busca só o que é novo)
 CREATE INDEX IF NOT EXISTS idx_asset_history_created ON asset_history(created_at, id);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements(created_at, id);
+
+-- =====================================================================
+-- Ocorrências (21/12/2026): o registro do que deu errado num local — onde, quando, a causa (as mesmas causas do
+--   encerramento do chamado), quem causou (nome e cargo; obrigatório nas causas de pessoa: erro do usuário, acidente,
+--   mau uso), o que aconteceu, o que foi feito e se atrapalhou a operação. Pode ficar ligada a um chamado.
+--   Toda finalização do chamado pelo técnico registra (ou atualiza) a ocorrência do chamado (origem 'fechamento');
+--   a equipe da ORCIM também registra pelo menu Ocorrências (origem 'manual'), com ou sem chamado.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS ocorrencias (
+    id            BIGSERIAL PRIMARY KEY,
+    ticket_id     BIGINT REFERENCES tickets(id) ON DELETE SET NULL,
+    entity_id     BIGINT REFERENCES entities(id) ON DELETE SET NULL,
+    location_id   BIGINT REFERENCES locations(id) ON DELETE SET NULL,
+    ocorrido_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    causa_id      BIGINT REFERENCES resolution_causes(id) ON DELETE SET NULL,
+    pessoa_nome   TEXT,
+    pessoa_cargo  TEXT,
+    descricao     TEXT NOT NULL,
+    providencia   TEXT,
+    gravidade     TEXT NOT NULL DEFAULT 'prejudicou' CHECK (gravidade IN ('nenhuma', 'prejudicou', 'parou')),
+    origem        TEXT NOT NULL DEFAULT 'manual' CHECK (origem IN ('manual', 'fechamento')),
+    criado_por    BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    alterado_por  BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_ocorrencias_ticket ON ocorrencias(ticket_id);
+CREATE INDEX IF NOT EXISTS idx_ocorrencias_quando ON ocorrencias(ocorrido_em DESC, id DESC);
+DROP TRIGGER IF EXISTS trg_ocorrencias_touch ON ocorrencias;
+CREATE TRIGGER trg_ocorrencias_touch BEFORE UPDATE ON ocorrencias FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+-- as causas que envolvem uma pessoa pedem o nome de quem causou
+ALTER TABLE resolution_causes ADD COLUMN IF NOT EXISTS envolve_pessoa BOOLEAN NOT NULL DEFAULT FALSE;
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'causas_envolvem_pessoa') THEN
+    UPDATE resolution_causes SET envolve_pessoa = TRUE WHERE name IN ('Erro do usuário', 'Acidente', 'Mau uso / negligência');
+    INSERT INTO schema_marcos (nome) VALUES ('causas_envolvem_pessoa');
+  END IF;
+END $marco$;

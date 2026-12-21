@@ -62,6 +62,8 @@ function buildNav(u) {
   if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   if (can('dashboard.view')) atendimento.push({ href: '#/dashboard', icon: 'bi-speedometer2', label: 'Painel' });
   if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-fire', label: 'Score de urgência' });
+  // (21/12/2026) Ocorrências: o que deu errado nos locais (quem causou, o que aconteceu); só a equipe da ORCIM
+  if (['admin', 'moderator', 'technician'].includes(u.role)) atendimento.push({ href: '#/ocorrencias', icon: 'bi-exclamation-triangle', label: 'Ocorrências' });
   // Rotas: agenda (hoje e próximos dias), montar rota e a página de cada rota; o contador mostra as rotas de hoje
   if (can('dashboard.view')) atendimento.push({ rotas: true, href: '#/rotas', icon: 'bi-signpost-split', label: 'Rotas' });
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
@@ -164,6 +166,7 @@ function pageTitleFromPath(h) {
     '/relatorios': 'Relatórios em PDF',
     '/autoatendimento': 'Autoatendimento e pedidos junto',
     '/urgencia': 'Score de urgência',
+    '/ocorrencias': 'Ocorrências',
     '/rotas': 'Rotas',
     '/rotas/nova': /editar=/.test(location.hash) ? 'Editar rota' : 'Montar rota',
     '/visitas': 'Visitas da TI',
@@ -220,6 +223,7 @@ function pageDescFromPath() {
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
     '/autoatendimento': 'Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.',
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
+    '/ocorrencias': 'O que deu errado nos locais: quem causou, o que aconteceu e o que foi feito. Ligue a um chamado pelo número ou abra um na hora.',
     '/rotas': ['admin', 'moderator', 'technician'].includes(u.role)
       ? 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.'
       : 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Quem monta as rotas é a ORCIM.',
@@ -682,6 +686,7 @@ const routes = [
   { re: /^#\/relatorios$/, view: () => Views.relatorios },
   { re: /^#\/autoatendimento$/, view: () => Views.autoatendimento },
   { re: /^#\/urgencia$/, view: () => Views.urgencia },
+  { re: /^#\/ocorrencias$/, view: () => Views.ocorrencias },
   { re: /^#\/rotas(\?.*)?$/, view: () => Views.rotas },
   { re: /^#\/rotas\/nova(\?.*)?$/, view: () => Views.rotaNova },
   { re: /^#\/rotas\/(\d+)$/, view: (m) => (el) => Views.rota(m[1], el) },

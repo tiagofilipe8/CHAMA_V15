@@ -76,6 +76,10 @@ const Ajuda = (() => {
       ['urgencia-entender', 'Entender o score de urgência', 'O que soma pontos e por que um posto pega fogo.'],
       ['urgencia-parada', 'Achar as operações paradas', 'Ver primeiro os postos que estão sem conseguir trabalhar.'],
     ],
+    '#/ocorrencias': [
+      ['ocorrencias-registrar', 'Registrar uma ocorrência', 'O que deu errado, onde, quem causou e se parou a operação.', 'equipe'],
+      ['ocorrencias-chamado', 'Ligar a um chamado (ou abrir um)', 'Pelo número do chamado, ou abrir o chamado na hora já com a ocorrência.', 'equipe'],
+    ],
     '#/rotas': [
       ['rotas-montar', 'Montar uma rota', 'Dia e técnico, locais e ordem, o que levar e agendar.', 'equipe'],
       ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.', 'equipe'],
