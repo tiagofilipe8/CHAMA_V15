@@ -36,7 +36,8 @@ Views.autoatendimento = async function autoatendimento(el) {
   const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
   const somar = (rows, k) => (rows || []).reduce((s, r) => s + (Number(r[k]) || 0), 0);
   const quando = (s) => (s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
-  const dia = (s) => (s ? new Date(s).toLocaleDateString('pt-BR') : '—');
+  // (21/12/2026) data só com o dia: monta direto (lida como meia-noite UTC, aparecia com um dia a menos)
+  const dia = (d) => { if (!d) return '—'; const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }); };
   const chamado = (id) => (id ? `<a href="#/tickets/${id}">#${id}</a>` : '—');
   const onde = (r) => esc(r.posto || '—') + (r.empresa && !prefs.entity && !window.EMPRESA_UNICA ? ` <small class="text-muted">· ${esc(r.empresa)}</small>` : '');
   const perfil = (p) => (p === 'Gestor' ? '<span class="tg tg-violet">Gestor</span>' : p === 'ORCIM' ? '<span class="tg tg-teal">ORCIM</span>' : `<span class="tg tg-gray">${esc(p || '—')}</span>`);

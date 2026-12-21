@@ -3,7 +3,7 @@ const multer = require('multer');
 const regrasArquivo = require('../uploadRules');
 const config = require('../config');
 const { query } = require('../db');
-const { requireAuth, requireRoles } = require('../middleware/auth');
+const { requireAuth, requireRoles, entityIdsOf } = require('../middleware/auth');
 const { lerPerfil } = require('./optionProfiles');
 
 const router = express.Router();
@@ -28,7 +28,9 @@ const upload = multer({
 });
 
 // Lista entidades
+// (21/12/2026) quem não é da equipe vê só a(s) empresa(s) do seu cadastro (contatos e contagens das outras não saem)
 router.get('/', async (req, res) => {
+  const ids = entityIdsOf(req.user);
   const { rows } = await query(
     `SELECT e.*,
             (SELECT count(*) FROM tickets t WHERE t.entity_id = e.id AND t.status NOT IN (6,7)) AS open_tickets,
@@ -40,7 +42,8 @@ router.get('/', async (req, res) => {
             op.name AS option_profile_name
      FROM entities e
      LEFT JOIN option_profiles op ON op.id = e.option_profile_id AND op.deleted_at IS NULL
-     ORDER BY e.name`);
+     ${ids === null ? '' : 'WHERE e.id::text = ANY($1::text[])'}
+     ORDER BY e.name`, ids === null ? [] : [ids]);
   res.json(rows);
 });
 

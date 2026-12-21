@@ -19,7 +19,9 @@ router.use(requireAuth);
 const NO_ESTOQUE = ['STOCK', 'READY', 'ORDERED'];
 const PODE_PEGAR = ['STOCK', 'READY'];
 const veSegredos = (u) => has(u, 'inventory.secrets');
-const podeVer = (u) => has(u, 'stock.withdraw') || has(u, 'inventory.view');
+// (21/12/2026) o perfil Usuário (cliente que não é gestor) não vê o estoque: a mesma regra do menu e do inventário
+const semInventario = (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2;
+const podeVer = (u) => !semInventario(u) && (has(u, 'stock.withdraw') || has(u, 'inventory.view'));
 
 // localFixo (middleware/auth.js): o perfil Usuário vê e pega itens só do Estoque de T.I. do seu local
 
@@ -108,6 +110,9 @@ router.get('/:id/afetaveis', async (req, res) => {
   if (!item) return res.status(404).json({ error: 'Item não encontrado.' });
   if (!canAccessEntity(req.user, item.entity_id)) return res.status(403).json({ error: 'Acesso negado.' });
   const local = /^\d+$/.test(String(req.query.location_id || '')) ? req.query.location_id : item.location_id;
+  // (21/12/2026) quem atende só alguns locais olha só os itens desses locais
+  const locaisOk = locaisPermitidos(req.user);
+  if (locaisOk !== null && !locaisOk.map(Number).includes(Number(local))) return res.status(403).json({ error: 'Acesso negado.' });
   const { rows } = await query(
     `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.price, l.name AS location_name
      FROM assets a LEFT JOIN locations l ON l.id = a.location_id

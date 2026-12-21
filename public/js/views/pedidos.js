@@ -1108,6 +1108,8 @@ Views.meusPedidos = async function meusPedidos(el) {
   let aba = 'entregas';
   try { aba = localStorage.getItem('meus_pedidos_aba') || 'entregas'; } catch { /* padrão */ }
   if (/aba=manut/.test(location.hash)) aba = 'manutencoes'; else if (/aba=entrega/.test(location.hash)) aba = 'entregas';
+  // (21/12/2026) Meus pedidos e Pedidos de manutenção são itens separados no menu: o que veio no endereço manda
+  const abaNoEndereco = /aba=(manut|entrega)/.test(location.hash);
   el.innerHTML = `
     <div class="mp-abas" role="tablist" aria-label="Tipo de pedido">
       <button type="button" role="tab" data-aba="entregas"><i class="bi bi-box-seam"></i><span>Pedidos de entrega</span><span class="mp-aba-n" data-n="entregas"></span></button>
@@ -1219,7 +1221,12 @@ Views.meusPedidos = async function meusPedidos(el) {
       [lista, manuts] = await Promise.all([API.get('/pedidos/meus'), API.get('/manutencoes/minhas').then((r) => r.itens || []).catch(() => [])]);
     } catch (e) { el.querySelector('#mp-corpo').innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
     // na primeira vez: se só a manutenção teve novidade, já abre nela
-    if (!primeiraCarga) { primeiraCarga = true; if (manuts.some(novoManut) && !lista.some((p) => window.pedidoTemNovidade?.(p.id))) aba = 'manutencoes'; }
+    if (!primeiraCarga) {
+      primeiraCarga = true;
+      if (!abaNoEndereco && manuts.some(novoManut) && !lista.some((p) => window.pedidoTemNovidade?.(p.id))) aba = 'manutencoes';
+      // o endereço diz a aba aberta, para o item certo do menu ficar aceso
+      try { history.replaceState(null, '', `#/meus-pedidos?aba=${aba === 'manutencoes' ? 'manutencoes' : 'entrega'}`); if (typeof activeNav === 'function') activeNav(); } catch { /* sem histórico */ }
+    }
     desenhar();
   }
   let primeiraCarga = false;

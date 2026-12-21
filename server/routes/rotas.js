@@ -90,7 +90,19 @@ router.get('/', async (req, res) => {
     `SELECT ${CAMPOS}${equipe ? CONTAS : ''} ${JUNTA}
      WHERE p.data BETWEEN $1 AND $2 ${filtro}
      ORDER BY p.data, p.id`, params);
-  res.json({ de, ate, hoje, pode_agendar: podeAgendar(req.user), meu_id: req.user.id, meu_local: req.user.location_id || null, meus_locais: locaisPermitidos(req.user), rotas: rows });
+  // (21/12/2026) quem não é da equipe vê só as paradas (e as contas de setor) da sua empresa e, no perfil Usuário, dos seus locais
+  let rotas = rows;
+  if (!equipe) {
+    const ents = (entityIdsOf(req.user) || []).map(String);
+    const locais = locaisPermitidos(req.user);
+    const vale = (s) => ents.includes(String(s.entity_id)) && (locais === null || locais.map(Number).includes(Number(s.location_id)));
+    rotas = rows.map((r) => {
+      const paradas = (r.paradas || []).filter(vale);
+      const ids = new Set(paradas.map((s) => String(s.location_id)));
+      return { ...r, paradas, setores: (r.setores || []).filter((s) => ids.has(String(s.location_id))) };
+    }).filter((r) => r.paradas.length);
+  }
+  res.json({ de, ate, hoje, pode_agendar: podeAgendar(req.user), meu_id: req.user.id, meu_local: req.user.location_id || null, meus_locais: locaisPermitidos(req.user), rotas });
 });
 
 // Quantas rotas de hoje ainda não foram concluídas (contador do menu)

@@ -30,7 +30,8 @@ const SECOES = [
 
 const UN = "(CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)";
 const dataOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !Number.isNaN(Date.parse(s));
-const hojeISO = () => new Date().toISOString().slice(0, 10);
+// (21/12/2026) "hoje" no horário de Brasília: em UTC, o relatório aberto depois das 21h pegava o dia seguinte (vazio)
+const hojeISO = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 function lerPeriodo(q) {
   const ate = dataOk(q.ate) ? q.ate : hojeISO();

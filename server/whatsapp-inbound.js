@@ -385,7 +385,8 @@ async function abrirChamado({ user, descricao, assunto, telefone }) {
   }
   const primeira = (String(assunto || '').split(/\r?\n/)[0] || texto.split(/\r?\n/)[0] || '').trim();
   const title = (primeira.slice(0, 80) + (primeira.length > 80 ? '…' : '')) || 'Chamado por WhatsApp';
-  const hoje = new Date().toISOString().slice(0, 10);
+  // (21/12/2026) "hoje" no horário de Brasília (em UTC, depois das 21h já seria amanhã)
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
   const { rows } = await query(
     `INSERT INTO tickets (title, description, category_id, simple_category_id, entity_id,
@@ -408,7 +409,10 @@ async function abrirChamado({ user, descricao, assunto, telefone }) {
      VALUES ($1, $2, 'created', NULL, $3)`,
     [ticketId, user.id, impact ? impact.name : null]);
 
-  const { rows: full } = await query('SELECT * FROM tickets WHERE id = $1', [ticketId]);
+  // (21/12/2026) com o nome de quem pediu e da empresa: o aviso da equipe dizia "aberto por  ()"
+  const { rows: full } = await query(`SELECT t.*, ru.name AS requester_name, e.name AS entity_name
+     FROM tickets t LEFT JOIN users ru ON ru.id = t.requester_id LEFT JOIN entities e ON e.id = t.entity_id
+     WHERE t.id = $1`, [ticketId]);
   await notify.ticketCreated(full[0]).catch((e) =>
     console.log('[whatsapp-inbound] notify.ticketCreated falhou:', e.message));
   return full[0];

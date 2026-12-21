@@ -193,6 +193,14 @@ router.patch('/:id', async (req, res) => {
     name, email, phone, role, client_level, entity_id, active, password, location_id, extra_entity_ids,
     locais_alcance, extra_location_ids, conta_setor,
   } = req.body || {};
+  // (21/12/2026) ninguém muda o próprio perfil, nível, empresa ou se está ativo: só outra pessoa que gerencia os usuários
+  if (String(t.id) === String(actor.id) && !isMaster(actor)) {
+    const mexe = (role !== undefined && String(role) !== String(t.role))
+      || (client_level !== undefined && client_level !== null && Number(client_level) !== Number(t.client_level))
+      || (active !== undefined && !!active !== !!t.active)
+      || (entity_id != null && String(entity_id) !== String(t.entity_id));
+    if (mexe) return res.status(403).json({ error: 'Você não muda o próprio perfil, nível ou empresa. Peça a outra pessoa que cuida dos usuários.' });
+  }
   if (role !== undefined) {
     if (!ROLES.includes(String(role))) return res.status(422).json({ error: 'Perfil inválido.' });
     if (!rolesAllowedFor(actor).includes(String(role))) {
@@ -269,7 +277,12 @@ router.patch('/:id', async (req, res) => {
       }
     }
     const full = await query(`${USER_SELECT} WHERE u.id = $1`, [id]);
-    res.json({ user: publicUser(full.rows[0]) });
+    // (21/12/2026) desativado, ou com outro perfil, nível ou empresa: sai do tempo real na hora (volta com o cadastro novo)
+    const fu = full.rows[0];
+    if (fu && (!fu.active || fu.role !== t.role || Number(fu.client_level) !== Number(t.client_level) || String(fu.entity_id || '') !== String(t.entity_id || ''))) {
+      require('../services/realtime').desconectarUsuario(id);
+    }
+    res.json({ user: publicUser(fu) });
   } catch (err) {
     res.status(400).json({ error: 'Não foi possível atualizar.', details: err.message });
   }

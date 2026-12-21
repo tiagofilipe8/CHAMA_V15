@@ -166,6 +166,8 @@ function decorate(ticket, user) {
   const out = { ...ticket };
   // telefone de quem pediu pelo SGO: dado pessoal, só a equipe de TI vê
   if (!canInternal(user)) { delete out.solicitante_contato; delete out.requester_phone; }
+  // (21/12/2026) o motivo do "Fechamento solicitado" é nota interna: só a equipe da ORCIM vê (o selo com o nome continua)
+  if (!ehEquipeOrcim(user)) delete out.fechamento_motivo;
   if (!has(user, 'ticket.rating')) {
     // a nota dada ao usuario e a causa sao informacoes internas da equipe
     delete out.requester_rating;
@@ -384,7 +386,7 @@ async function saveResolution(ticket, user, r) {
   if (ticket.asset_id && !['no_change', 'no_equipment'].includes(r.action)) {
     await query(
       `INSERT INTO asset_maintenances (asset_id, description, created_by) VALUES ($1, $2, $3)`,
-      [ticket.asset_id, `${ticket.number}: ${EQUIPMENT_ACTIONS[r.action]}${r.notes ? ` — ${r.notes}` : ''}`, user.id]).catch(() => {});
+      [ticket.asset_id, `#${ticket.id}: ${EQUIPMENT_ACTIONS[r.action]}${r.notes ? ` — ${r.notes}` : ''}`, user.id]).catch(() => {});
   }
 }
 
@@ -1139,7 +1141,7 @@ router.get('/:id', async (req, res) => {
     query(`SELECT h.*, u.name AS user_name FROM ticket_history h
            LEFT JOIN users u ON u.id = h.user_id
            WHERE h.ticket_id = $1 ${seesRating ? '' : "AND h.action <> 'resolution'"}
-             ${ehEquipeOrcim(req.user) ? '' : "AND h.action NOT IN ('ocorrencia_registrada', 'ocorrencia_ligada', 'ocorrencia_desligada', 'ocorrencia_apagada')"}
+             ${ehEquipeOrcim(req.user) ? '' : "AND h.action NOT IN ('ocorrencia_registrada', 'ocorrencia_ligada', 'ocorrencia_desligada', 'ocorrencia_apagada', 'fechamento_solicitado', 'fechamento_retirado')"}
            ORDER BY h.created_at ASC, h.id ASC`, [id]),
     query(`SELECT w.user_id AS id, u.name, u.role, u.client_level, u.active, l.name AS location_name, w.created_at, w.added_by, ab.name AS added_by_name
            FROM ticket_watchers w JOIN users u ON u.id = w.user_id
@@ -1420,7 +1422,8 @@ router.patch('/:id', async (req, res) => {
   if (ticket.manut_pendente && asset_id) {
     const ea = (await query('SELECT id, name, asset_tag, status, entity_id, location_id FROM assets WHERE id = $1', [asset_id])).rows[0];
     const desc = (await query(`SELECT content FROM ticket_messages WHERE ticket_id = $1 AND kind = 'comment' ORDER BY id LIMIT 1`, [ticket.id])).rows[0];
-    const problema = String((desc && desc.content) || ticket.description || '').trim().slice(0, 2000) || 'Manutenção pedida pelo chamado';
+    // (21/12/2026) o problema é a descrição do chamado (desde 10/12 ela não é mais a 1ª mensagem); a 1ª mensagem só se não houver descrição
+    const problema = String(ticket.description || (desc && desc.content) || '').trim().slice(0, 2000) || 'Manutenção pedida pelo chamado';
     await query(
       `INSERT INTO manutencoes (asset_id, ticket_id, entity_id, location_id, problema, estado_antes, pedido_por, etapas, status_at, status_by, precisa_reserva)
        VALUES ($1, $2, $3, $4, $5, $6, $7, jsonb_build_object('pedida', now()), now(), $8, $9)`,
@@ -1679,7 +1682,7 @@ router.post('/:id/status', async (req, res) => {
     `INSERT INTO ticket_messages (ticket_id, user_id, kind, content, new_status)
      VALUES ($1, $2, $3, $4, $5)`,
     [req.params.id, user.id, (comment || resolution || pausa) ? 'comment' : 'system',
-     resolution ? `Chamado ${toStatus === 6 ? 'fechado' : 'resolvido'}.\n\nO que foi feito: ${resolution.notes}`
+     resolution ? `Chamado ${toStatus === 6 ? 'fechado' : 'resolvido'}.${String(resolution.notes || '').trim() ? `\n\nO que foi feito: ${resolution.notes}` : ''}`
        : pausa ? `Chamado em pausa: ${pausas.MOTIVOS_PAUSA[pausa.motivo]}. Volta para a fila em ${pausa.ate.split('-').reverse().join('/')}.${comment ? `\n\n${comment}` : ''}`
          : reopened && comment ? `Chamado reaberto. O que não ficou resolvido: ${comment}`
            : toStatus === 7 && comment ? `Chamado cancelado. Motivo: ${comment}`

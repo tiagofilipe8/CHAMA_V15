@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
-const { currentContext } = require('../db');
+const { currentContext, query } = require('../db');
 
 // Na Visualizacao de cargos os avisos em tempo real ficam isolados: so os
 // navegadores conectados com o token daquela previa recebem (salas com prefixo).
@@ -20,7 +20,7 @@ function initSocket(server) {
     cors: { origin: '*', methods: ['GET', 'POST'] },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token;
       if (!token) return next(new Error('unauthorized'));
@@ -33,6 +33,12 @@ function initSocket(server) {
         name: payload.name,
         preview: payload.preview || null,
       };
+      // (21/12/2026) como no resto do sistema: confere o cadastro de agora (desativado não entra; perfil, nível e empresa atuais)
+      if (!payload.preview) {
+        const { rows: [u] } = await query('SELECT id, role, entity_id, client_level, name, active FROM users WHERE id = $1', [payload.sub]);
+        if (!u || !u.active) return next(new Error('unauthorized'));
+        Object.assign(socket.user, { role: u.role, entity_id: u.entity_id, client_level: u.client_level, name: u.name });
+      }
       next();
     } catch {
       next(new Error('unauthorized'));
@@ -73,6 +79,12 @@ function initSocket(server) {
 
 function getIO() {
   return io;
+}
+
+// (21/12/2026) quem foi desativado ou mudou de perfil sai do tempo real na hora (ao voltar, entra com o cadastro novo)
+function desconectarUsuario(userId) {
+  if (!io) return;
+  try { io.in(`user:${userId}`).disconnectSockets(true); } catch { /* sem conexões */ }
 }
 
 function emitToUsers(userIds, event, payload) {
@@ -145,5 +157,4 @@ module.exports = {
   emitToEntities,
   emitToManagers,
   emitBroadcastRoles,
-  emitTicket,
-};
+  emitTicket, desconectarUsuario };

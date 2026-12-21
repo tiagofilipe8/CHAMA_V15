@@ -199,10 +199,10 @@ async function deliver({ ticket, event, recipients, title, subject, message, tic
 
     if (emailOn && !isPreview() && r.email) {
       const html = `<div style="font-family:Arial,sans-serif;line-height:1.6">
-        <h3>${ttl}</h3>
-        <p>${msgText.replace(/\n/g, '<br>')}</p>
-        <p>Chamado <b>${s.number}</b> — ${escHtml(s.title)}</p>
-        <p><a href="${openUrl}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">Abrir chamado</a></p>
+        <h3>${escHtml(ttl)}</h3>
+        <p>${escHtml(msgText).replace(/\n/g, '<br>')}</p>
+        <p>Chamado <b>${escHtml(s.number)}</b> — ${escHtml(s.title)}</p>
+        <p><a href="${openUrl}" style="background:#015f92;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;display:inline-block">Abrir chamado</a></p>
         <hr><small>Central de Atendimento</small></div>`;
       try {
         await mailer.sendMail({ to: r.email, subject: subj, html });
@@ -227,7 +227,7 @@ async function deliver({ ticket, event, recipients, title, subject, message, tic
 // Best effort: se o WhatsApp estiver offline, registra o erro e nao derruba a
 // mudanca de status. Nao depende do aviso generico de "status alterado".
 async function solutionToWhatsApp(ticket, solution) {
-  if (!ticket || !ticket.via_whatsapp || !solution || isPreview()) return;
+  if (!ticket || !ticket.via_whatsapp || isPreview()) return;
   let phone = null;
   try {
     const found = await query(
@@ -243,9 +243,11 @@ async function solutionToWhatsApp(ticket, solution) {
   }
   if (!phone) return;
 
-  const texto = `Seu chamado ${ticket.number} foi resolvido!\n\n` +
+  // (21/12/2026) o número que a pessoa vê no sistema (#16) e, sem texto da solução (é opcional), a mensagem sai do mesmo jeito
+  const sol = String(solution || '').trim();
+  const texto = `Seu chamado #${ticket.id} foi resolvido!\n\n` +
     `Assunto: ${ticket.title}\n\n` +
-    `Solução:\n${String(solution).slice(0, 3000)}\n\n` +
+    (sol ? `Solução:\n${sol.slice(0, 3000)}\n\n` : '') +
     (config.publicUrl ? `Acesse o sistema para avaliar: ${config.publicUrl}` : 'Obrigado pelo contato!');
 
   try {

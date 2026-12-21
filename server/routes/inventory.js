@@ -7,7 +7,7 @@ const regrasArquivo = require('../uploadRules');
 const config = require('../config');
 const { query, withTransaction } = require('../db');
 const {
-  requireAuth, scopeConditions, canAccessEntity, isStaff, isMaster, entityIdsOf, has, localFixo, locaisPermitidos,
+  requireAuth, scopeConditions, canAccessEntity, isStaff, isMaster, entityIdsOf, has, localFixo, locaisPermitidos, ehEquipeOrcim,
 } = require('../middleware/auth');
 
 // Inventario: ver exige "Ver o inventario"; criar/editar/excluir exige "Cadastrar e editar equipamentos"
@@ -35,6 +35,10 @@ const ESTADOS = ['OPERATING', 'REPAIR', 'BROKEN', 'ORDERED', 'READY', 'STOCK', '
 // categorias: cadastradas em Cadastros > Materiais > Categorias (services/invCategorias.js)
 const InvCat = require('../services/invCategorias');
 const veSegredos = (u) => has(u, 'inventory.secrets');
+// (21/12/2026) endereços de rede (IP, MAC) do equipamento: só a equipe da ORCIM
+const veRede = (u) => ehEquipeOrcim(u);
+const CAMPOS_REDE = ['ip_address', 'mac_address', 'ip', 'mac'];
+const semRede = (o, user) => (o && !veRede(user) ? { ...o, ip: undefined, mac: undefined, ip_address: undefined, mac_address: undefined } : o);
 
 // Nunca manda as senhas (nem criptografadas). Preço só para quem pode ver.
 function limpar(a, user) {
@@ -43,6 +47,8 @@ function limpar(a, user) {
   out.tem_acesso_mestre = !!(a.master_user_enc || a.master_password_enc);
   delete out.anydesk_password_enc; delete out.master_user_enc; delete out.master_password_enc;
   if (!veSegredos(user)) delete out.price;
+  // (21/12/2026) IP e MAC só para a equipe da ORCIM, nunca para o pessoal da empresa
+  if (!veRede(user)) { delete out.ip_address; delete out.mac_address; }
   return out;
 }
 
@@ -297,7 +303,7 @@ router.get('/assets/:id', requireInv, async (req, res) => {
     query('SELECT ap.*, u.name AS uploaded_by_name FROM asset_photos ap LEFT JOIN users u ON u.id=ap.uploaded_by WHERE ap.asset_id=$1 ORDER BY ap.is_primary DESC, ap.created_at ASC', [asset.id]),
     query('SELECT h.*, u.name AS user_name FROM asset_history h LEFT JOIN users u ON u.id=h.user_id WHERE h.asset_id=$1 ORDER BY h.created_at DESC LIMIT 100', [asset.id]),
     query('SELECT * FROM agents WHERE asset_id=$1', [asset.id]),
-    query(`SELECT t.id, ('#' || t.id) AS number, t.title, t.status, t.priority FROM tickets t WHERE t.asset_id=$1 ORDER BY t.updated_at DESC LIMIT 20`, [asset.id]),
+    (() => { const sc = scopeConditions(req.user, 2); return query(`SELECT t.id, ('#' || t.id) AS number, t.title, t.status, t.priority FROM tickets t WHERE t.asset_id=$1${sc.sql ? ` AND ${sc.sql}` : ''} ORDER BY t.updated_at DESC LIMIT 20`, [asset.id, ...sc.params]); })(),
     query(`SELECT m.*, u.name AS created_by_name
            FROM asset_maintenances m
            LEFT JOIN users u ON u.id=m.created_by
@@ -311,12 +317,12 @@ router.get('/assets/:id', requireInv, async (req, res) => {
     memory: mem.rows,
     storage: storage.rows,
     gpu: gpu.rows,
-    network: net.rows,
+    network: net.rows.map((n) => semRede(n, req.user)),
     software: software.rows,
     photos: photos.rows,
     history: mascararHistorico(history.rows, req.user),
     movements: movs.map((m) => (veSegredos(req.user) ? m : { ...m, price: undefined })),
-    agent: agent.rows[0] || null,
+    agent: semRede(agent.rows[0], req.user) || null,
     tickets: tickets.rows,
     maintenances: maints.rows,
   });
@@ -337,8 +343,10 @@ async function movimentacoes(assetId) {
 
 // Preço no histórico: só para quem pode ver
 function mascararHistorico(rows, user) {
-  if (veSegredos(user)) return rows;
-  return rows.map((h) => (h.field === 'price' ? { ...h, old_value: h.old_value ? '•••' : '', new_value: h.new_value ? '•••' : '' } : h));
+  const segredo = veSegredos(user); const rede = veRede(user);
+  if (segredo && rede) return rows;
+  const tapa = (h) => ({ ...h, old_value: h.old_value ? '•••' : '', new_value: h.new_value ? '•••' : '' });
+  return rows.map((h) => ((h.field === 'price' && !segredo) || (CAMPOS_REDE.includes(h.field) && !rede) ? tapa(h) : h));
 }
 
 // Criar ativo
@@ -681,7 +689,7 @@ router.get('/assets/:id/photos', requireInv, async (req, res) => {
 });
 
 router.delete('/assets/:assetId/photos/:photoId', requireInv, async (req, res) => {
-  const { rows } = await query('SELECT a.* FROM assets a JOIN asset_photos ap ON ap.asset_id=a.id WHERE ap.id=$1', [req.params.photoId]);
+  const { rows } = await query('SELECT a.* FROM assets a JOIN asset_photos ap ON ap.asset_id=a.id WHERE ap.id=$1 AND ap.asset_id=$2', [req.params.photoId, req.params.assetId]);
   if (!rows.length) return res.status(404).json({ error: 'Foto não encontrada' });
   if (!canAccessEntity(req.user, rows[0].entity_id)) return res.status(403).json({ error: 'Acesso negado' });
   const { rows: p } = await query('SELECT * FROM asset_photos WHERE id=$1', [req.params.photoId]);
@@ -693,7 +701,7 @@ router.delete('/assets/:assetId/photos/:photoId', requireInv, async (req, res) =
 });
 
 router.post('/assets/:assetId/photos/:photoId/primary', requireInv, async (req, res) => {
-  const { rows } = await query('SELECT a.* FROM assets a JOIN asset_photos ap ON ap.asset_id=a.id WHERE ap.id=$1', [req.params.photoId]);
+  const { rows } = await query('SELECT a.* FROM assets a JOIN asset_photos ap ON ap.asset_id=a.id WHERE ap.id=$1 AND ap.asset_id=$2', [req.params.photoId, req.params.assetId]);
   if (!rows.length) return res.status(404).json({ error: 'Foto não encontrada' });
   if (!canAccessEntity(req.user, rows[0].entity_id)) return res.status(403).json({ error: 'Acesso negado' });
   await query('UPDATE asset_photos SET is_primary=false WHERE asset_id=$1', [req.params.assetId]);
@@ -709,9 +717,13 @@ router.get('/assets/:assetId/photos/:photoId/file', async (req, res, next) => {
   }
   return requireAuth(req, res, async () => {
     try {
-      const { rows } = await query('SELECT a.entity_id, ap.storage_path, ap.mime_type FROM asset_photos ap JOIN assets a ON a.id=ap.asset_id WHERE ap.id=$1 AND ap.asset_id=$2', [req.params.photoId, req.params.assetId]);
+      const { rows } = await query('SELECT a.entity_id, a.location_id, a.responsible_user_id, ap.storage_path, ap.mime_type FROM asset_photos ap JOIN assets a ON a.id=ap.asset_id WHERE ap.id=$1 AND ap.asset_id=$2', [req.params.photoId, req.params.assetId]);
       if (!rows.length) return res.status(404).json({ error: 'Foto não encontrada' });
       if (!canAccessEntity(req.user, rows[0].entity_id)) return res.status(403).json({ error: 'Acesso negado' });
+      // (21/12/2026) a mesma regra do inventário: quem vê o inventário (ou escolhe o equipamento ao abrir chamado) e, no perfil Usuário, só do seu local
+      if (!has(req.user, 'inventory.view') && !has(req.user, 'ticket.create')) return res.status(403).json({ error: 'Acesso negado' });
+      const locais = locaisPermitidos(req.user);
+      if (locais !== null && !locais.includes(Number(rows[0].location_id)) && String(rows[0].responsible_user_id || '') !== String(req.user.id)) return res.status(403).json({ error: 'Acesso negado' });
       const filePath = path.join(config.uploadsDir, 'assets', String(req.params.assetId), path.basename(rows[0].storage_path));
       if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Arquivo não encontrado' });
       res.type(rows[0].mime_type).sendFile(path.resolve(filePath));
@@ -733,7 +745,9 @@ router.post('/agents/provision', requireInv, async (req, res) => {
   const token = `${entId}-${crypto.randomBytes(3).toString('hex').toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const hash = crypto.createHash('sha256').update(token).digest('hex');
   const expires = new Date(Date.now() + 24*3600*1000);
-  await query(`INSERT INTO agent_credentials (entity_id, provision_token_hash, provision_expires_at) VALUES ($1,$2,$3)`, [entId, hash, expires]);
+  // (21/12/2026) token_hash é obrigatório na tabela: nasce com um valor aleatório que ninguém conhece (o registro do agente troca por um de verdade)
+  const reserva = crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex');
+  await query(`INSERT INTO agent_credentials (entity_id, token_hash, provision_token_hash, provision_expires_at) VALUES ($1,$2,$3,$4)`, [entId, reserva, hash, expires]);
   res.json({ token, entity_id: entId, expires_at: expires });
 });
 
@@ -749,6 +763,9 @@ router.get('/agents', requireInv, async (req, res) => {
     cond.push(`ag.entity_id = $${params.length+1}`);
     params.push(req.query.entity_id);
   }
+  // (21/12/2026) perfil Usuário: só os agentes dos equipamentos do seu local
+  const locais = locaisPermitidos(user);
+  if (locais !== null) { cond.push(`a.location_id = ANY($${params.length+1}::bigint[])`); params.push(locais); }
   const where = cond.length ? 'WHERE ' + cond.join(' AND ') : '';
   const { rows } = await query(
     `SELECT ag.*, a.name AS asset_name, a.asset_tag, e.name AS entity_name
@@ -757,7 +774,7 @@ router.get('/agents', requireInv, async (req, res) => {
      LEFT JOIN entities e ON e.id=ag.entity_id
      ${where}
      ORDER BY ag.last_seen_at DESC NULLS LAST`, params);
-  res.json(rows);
+  res.json(rows.map((r) => semRede(r, user)));
 });
 
 // Agent auth middleware
@@ -1007,7 +1024,10 @@ router.post('/assets/:id/transfer', requireInv, async (req, res) => {
   const { new_entity_id, reason } = req.body || {};
   if (!new_entity_id) return res.status(422).json({ error: 'Nova entidade é obrigatória' });
   if (String(new_entity_id) === String(rows[0].entity_id)) return res.status(422).json({ error: 'Ativo já está nesta entidade' });
-  await query('UPDATE assets SET entity_id=$1 WHERE id=$2', [new_entity_id, req.params.id]);
+  // (21/12/2026) as mesmas regras da edição: só a equipe que transfere, para uma empresa que a pessoa atende, e o local antigo sai
+  if (!has(req.user, 'stock.transfer')) return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre empresas.' });
+  if (!canAccessEntity(req.user, new_entity_id)) return res.status(403).json({ error: 'Acesso negado à empresa de destino' });
+  await query('UPDATE assets SET entity_id=$1, location_id=NULL WHERE id=$2', [new_entity_id, req.params.id]);
   await query('INSERT INTO asset_customer_history (asset_id, old_entity_id, new_entity_id, user_id, reason) VALUES ($1,$2,$3,$4,$5)', [req.params.id, rows[0].entity_id, new_entity_id, req.user.id, reason||null]);
   await query(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetTransferred','entity_id',$3,$4)`, [req.params.id, req.user.id, rows[0].entity_id, new_entity_id]);
   // atualiza agente

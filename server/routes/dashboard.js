@@ -47,7 +47,7 @@ router.get('/', async (req, res) => {
       : q2.rows.length,
     tickets: q2.rows.map((r) => ({
       id: r.id,
-      number: r.number,
+      number: `#${r.id}`, // (21/12/2026) o número que todo o sistema mostra
       title: r.title,
       status: r.status,
       status_label: notify.STATUS_LABELS[r.status],
@@ -177,8 +177,9 @@ router.get('/noc', async (req, res) => {
     const qAnalystStatus = await query(
       `SELECT u.id, u.name, count(t.id) FILTER (WHERE t.status NOT IN (6,7))::int AS open_count, max(t.updated_at) AS last_activity
        FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
+         AND ($1::text[] IS NULL OR t.entity_id::text = ANY($1::text[]))  -- (21/12/2026) só os chamados das empresas de quem olha
        WHERE u.role IN ('technician','moderator') AND u.active=true
-       GROUP BY u.id ORDER BY open_count DESC`, []);
+       GROUP BY u.id ORDER BY open_count DESC`, [entityIdsOf(user)]);
     // Equipe: quem atende (técnicos, moderadores e Administrador Mestre com chamados), quantos chamados de cada
     // urgência tem em aberto, o que está atendendo agora e o mais urgente da fila dele.
     const qEquipe = await query(
@@ -190,9 +191,11 @@ router.get('/noc', async (req, res) => {
               count(t.id) FILTER (WHERE t.priority = 1)::int AS p1,
               count(t.id) FILTER (WHERE t.due_at IS NOT NULL AND t.due_at < now())::int AS atrasados,
               (SELECT json_build_object('id', w.id, 'number', '#' || w.id, 'title', w.title, 'priority', w.priority)
-                 FROM tickets w WHERE w.id = u.working_ticket_id AND w.status NOT IN (5,6,7)) AS atendendo,
+                 FROM tickets w WHERE w.id = u.working_ticket_id AND w.status NOT IN (5,6,7)
+                   AND ($${baseParams.length + 1}::text[] IS NULL OR w.entity_id::text = ANY($${baseParams.length + 1}::text[]))) AS atendendo,
               (SELECT json_build_object('id', p.id, 'number', '#' || p.id, 'title', p.title, 'priority', p.priority)
                  FROM tickets p WHERE p.assigned_user_id = u.id AND p.status NOT IN (5,6,7)
+                   AND ($${baseParams.length + 1}::text[] IS NULL OR p.entity_id::text = ANY($${baseParams.length + 1}::text[]))
                  ORDER BY p.priority DESC, p.needed_by NULLS LAST, p.created_at LIMIT 1) AS prioritario
        FROM users u
        LEFT JOIN tickets t ON t.assigned_user_id = u.id AND t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
@@ -200,7 +203,7 @@ router.get('/noc', async (req, res) => {
              OR (u.role = 'admin' AND EXISTS (SELECT 1 FROM tickets x WHERE x.assigned_user_id = u.id AND x.status NOT IN (5,6,7))))
        GROUP BY u.id
        ORDER BY (u.working_ticket_id IS NOT NULL) DESC, count(t.id) FILTER (WHERE t.priority = 4) DESC, count(t.id) DESC, u.name`,
-      baseParams);
+      [...baseParams, entityIdsOf(user)]); // (21/12/2026) o que cada técnico atende: só chamados das empresas de quem olha
     // Chamados novos ainda sem técnico (com o que precisa para decidir quem pega)
     const qNovos = await query(
       `SELECT t.id, ('#' || t.id) AS number, t.title, t.priority, t.status, t.created_at, t.needed_by,

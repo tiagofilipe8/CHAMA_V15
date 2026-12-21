@@ -553,7 +553,8 @@ router.post('/chamados/:idExterno/avaliacao', seguro(async (req, res) => {
     [t.id, nota, comentario || null, autor || o.nome || null, nota < cfg.notaMinima]);
   if (nota >= cfg.notaMinima) {
     await query(`UPDATE tickets SET avaliacao_nota = $2, avaliacao_comentario = $3, avaliado_em = now(),
-                   status = 6, closed_at = COALESCE(closed_at, now()), updated_at = now() WHERE id = $1`, [t.id, nota, comentario || null]);
+                   status = 6, closed_at = COALESCE(closed_at, now()), updated_at = now(),
+                   reopen_until = NULL, awaiting_evaluation = FALSE, closed_by_requester = TRUE WHERE id = $1`, [t.id, nota, comentario || null]); // (21/12/2026) como o fechamento normal
     if (t.status !== 6) await query('INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id) VALUES ($1, $2, 6, $3)', [t.id, t.status, t.requester_id]);
     await query(`INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value) VALUES ($1, $2, 'avaliacao_sgo', NULL, $3)`, [t.id, t.requester_id, texto]);
     await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [t.id, t.requester_id, `${texto}. Chamado encerrado.`]);
@@ -562,7 +563,7 @@ router.post('/chamados/:idExterno/avaliacao', seguro(async (req, res) => {
   // nota baixa: o chamado volta para a fila da TI; a nota e o comentário ficam no histórico
   const novo = t.assigned_user_id ? 2 : 1;
   await query(`UPDATE tickets SET status = $2, resolved_at = NULL, closed_at = NULL, avaliacao_nota = NULL, avaliacao_comentario = NULL,
-                 avaliado_em = NULL, updated_at = now() WHERE id = $1`, [t.id, novo]);
+                 avaliado_em = NULL, updated_at = now(), reopen_until = NULL, awaiting_evaluation = FALSE, closed_by_requester = FALSE WHERE id = $1`, [t.id, novo]); // (21/12/2026) como a reabertura normal
   await query('INSERT INTO ticket_status_history (ticket_id, old_status, new_status, user_id) VALUES ($1, $2, $3, $4)', [t.id, t.status, novo, t.requester_id]);
   await query(`INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value) VALUES ($1, $2, 'reaberto_sgo', $3, $4)`, [t.id, t.requester_id, String(nota), texto]);
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)",

@@ -115,7 +115,12 @@ app.use('/api/consulta', consultaRoutes);
 app.use('/api/ux', require('./routes/ux'));
 
 // Garante que handlers assincronos lancados virem resposta 500 (nao crash)
-const wrapAsync = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const wrapAsync = (fn) => {
+  if (fn.__protegido) return fn;
+  const w = (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+  w.__protegido = true;
+  return w;
+};
 function wrapRouter(r) {
   (r.stack || []).forEach((layer) => {
     if (layer.route && Array.isArray(layer.route.stack)) {
@@ -127,10 +132,11 @@ function wrapRouter(r) {
     }
   });
 }
-[authRoutes, userRoutes, entityRoutes, categoryRoutes, ticketRoutes,
- dashboardRoutes, settingRoutes, notificationRoutes, backupRoutes, whatsappRoutes, inventoryRoutes,
- locationRoutes, impactLevelRoutes, resolutionCauseRoutes, permissionRoutes, materialRoutes,
- optionProfileRoutes, invCategoriaRoutes].forEach(wrapRouter);
+// (21/12/2026) todas as rotas montadas em /api (antes só 18 de 31: um erro no chat, estoque, pedidos, rotas,
+//   relatórios, manutenções, avisos, feedback, consulta, UX ou integração deixava a tela esperando para sempre)
+(app._router && app._router.stack ? app._router.stack : []).forEach((layer) => {
+  if (layer.name === 'router' && layer.handle) wrapRouter(layer.handle);
+});
 
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err?.message || err);
@@ -168,6 +174,13 @@ app.use((err, req, res, next) => {
   console.error('[error]', err.message, err.stack);
   if (err instanceof multer?.MulterError) {
     return res.status(400).json({ error: err.message });
+  }
+  // (21/12/2026) erro do banco ou do código: uma mensagem em português, sem o texto técnico (que fica só no registro acima)
+  const doBanco = typeof err.code === 'string' && /^[0-9A-Z]{5}$/.test(err.code);
+  if (doBanco && ['22P02', '22003', '22007', '22008'].includes(err.code)) return res.status(400).json({ error: 'Algum dado enviado está num formato inválido.' });
+  if (doBanco && err.code === '23505') return res.status(409).json({ error: 'Já existe um cadastro com esses dados.' });
+  if (doBanco || err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError) {
+    return res.status(500).json({ error: 'Não foi possível concluir agora. Tente de novo.' });
   }
   res.status(err.status || 500).json({ error: err.message || 'Erro interno do servidor.' });
 });

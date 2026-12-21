@@ -67,7 +67,7 @@ const ConferirDados = (() => {
               <input type="email" class="form-control" id="md-email" maxlength="160" autocomplete="email" placeholder="nome@empresa.com.br" value="${esc(u.email || '')}"></div>
             <div class="mb-1"><label class="form-label small mb-1" for="md-zap">WhatsApp com DDD</label>
               <input type="tel" class="form-control" id="md-zap" inputmode="numeric" maxlength="16" autocomplete="tel-national" placeholder="(31) 98765-4321" value="${esc(u.phone || '')}"></div>
-            <div class="form-text">Dá para mudar depois em Minha conta (no seu nome, no alto da tela).</div>
+            <div class="form-text">Dá para mudar depois em Minha conta (clique no seu nome, no pé do menu).</div>
             <div class="text-danger small mt-2 d-none" id="md-erro" role="alert"></div>
           </div>
           <div class="modal-footer">

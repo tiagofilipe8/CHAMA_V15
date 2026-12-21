@@ -16,7 +16,8 @@ const Estoque = (() => {
   };
   const u = () => API.user || {};
   const can = (p) => Roles.can(u(), p);
-  const dataCurta = (d) => (d ? new Date(d).toLocaleDateString('pt-BR') : '');
+  // (21/12/2026) data só com o dia: monta direto (lida como meia-noite UTC, aparecia com um dia a menos)
+  const dataCurta = (d) => { if (!d) return ''; const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }); };
   const tipoNome = (t) => (typeof INV_TYPES !== 'undefined' && INV_TYPES[t]) || t;
 
   function modal(titulo, corpo, botao, perigo = false) {

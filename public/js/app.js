@@ -39,15 +39,12 @@ function buildNav(u) {
   // Para o cliente a lista "Chamados" ja e a dele: o atalho aponta para ela e ela sai do grupo.
   const listaJaEMinha = client || (!can('ticket.view_all') && !can('ticket.view_company'));
   items.push({ top: true, href: listaJaEMinha ? '#/tickets' : '#/mine', icon: 'bi-ticket-detailed', label: 'Meus chamados' });
-  // (10/12/2026) logo abaixo, ligados por um "L": as abas de Meus chamados (como em Meus pedidos)
-  items.push({ href: listaJaEMinha ? '#/tickets?aba=abertos' : '#/mine?aba=abertos', icon: 'bi-person', label: 'Abertos por mim', sub: true, g: 'g-solto' });
-  items.push({ href: '#/watching', icon: 'bi-eye', label: 'Como observador', sub: true, g: 'g-solto' });
+  // (21/12/2026) as abas de Meus chamados (Abertos por mim, Como observador) ficam só no alto da tela, não no menu
   // Meus pedidos: os pedidos de material que eu fiz, com sininho quando mudam (a caminho, chegou, entregue...)
   if (can('ticket.create')) {
-    items.push({ pedidos: true, href: '#/meus-pedidos', icon: 'bi-bag-check', label: 'Meus pedidos' });
-    // (09/12/2026) logo abaixo, ligados por um "L": as duas abas da tela (entregas de material e manutenções)
-    items.push({ href: '#/meus-pedidos?aba=entrega', icon: 'bi-box-seam', label: 'Entrega', sub: true, g: 'g-solto' });
-    items.push({ href: '#/meus-pedidos?aba=manutencoes', icon: 'bi-tools', label: 'Manutenção', sub: true, g: 'g-solto' });
+    // (21/12/2026) dois itens separados no menu: os pedidos de entrega (Meus pedidos) e os pedidos de manutenção
+    items.push({ pedidos: true, href: '#/meus-pedidos?aba=entrega', icon: 'bi-bag-check', label: 'Meus pedidos' });
+    items.push({ topo: true, id: 'nav-manut', href: '#/meus-pedidos?aba=manutencoes', icon: 'bi-tools', label: 'Pedidos de manutenção' });
   }
   // Em atendimento (quem atende chamados): o chamado que a pessoa está atendendo agora
   if (Atendimento.pode(u)) items.push({ atend: true, href: '#/atendimento', icon: 'bi-play-circle', label: 'Em atendimento' });
@@ -392,6 +389,8 @@ function renderNav() {
     } else if (it.pedidos) {
       html += `<a class="nav-item nav-top" id="nav-pedidos" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
         + '<span class="nav-bell d-none" title="Seus pedidos tiveram novidade"><i class="bi bi-bell-fill"></i><b></b></span></a>';
+    } else if (it.topo) {
+      html += `<a class="nav-item nav-top"${it.id ? ` id="${it.id}"` : ''} href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
     } else if (it.rotas) {
       html += `<a class="nav-item" id="nav-rotas" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span>`
         + '<span class="nav-rotas-n d-none" title="Rotas de hoje ainda não concluídas"></span></a>';
@@ -636,6 +635,8 @@ function activeNav() {
   });
   const cta = document.querySelector('#side-nav .nav-cta');
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
+  // (21/12/2026) sem as subcategorias no menu: a aba "Como observador" acende o Meus chamados
+  if (/^\/watching($|\?)/.test(path)) document.querySelector('#nav-mine')?.classList.add('active');
   MenuAcordeao.abrirDaAtiva();
   // (16/12/2026) na tela do chamado, o título e o subtítulo da página somem (o cabeçalho do chamado já faz esse papel)
   document.body.classList.toggle('tela-chamado', /^\/tickets\/\d+/.test(path));
@@ -736,6 +737,8 @@ const routes = [
 
 async function router() {
   if (!API.token) { location.href = '/'; return; }
+  // (21/12/2026) "#/" (Ir para o início, fim do tutorial) vai para a tela inicial de quem entrou
+  if (location.hash === '#/' || location.hash === '#') { location.replace(Roles.can(currentUser(), 'dashboard.view') ? '#/dashboard' : '#/tickets'); return; }
   renderNav();
   activeNav();
   const hash = location.hash || '#/dashboard';

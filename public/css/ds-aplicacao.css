@@ -199,3 +199,8 @@
   .rs-causa-it.ver .rs-causa-tip { position: static; margin-top: 4px; }
   .rs-causa-it.ver .rs-causa-tip::before { display: none; }
 }
+
+/* (21/12/2026) o nome no pé do menu abre Minha conta: parece texto, mas acende ao passar o mouse e tem foco */
+a.user-mini-info { text-decoration: none; border-radius: var(--ds-raio-p); padding: 2px 4px; margin: -2px -4px; }
+a.user-mini-info:hover, a.user-mini-info:focus-visible { background: rgba(255, 255, 255, .08); }
+a.user-mini-info:hover strong { text-decoration: underline; text-underline-offset: 2px; }
