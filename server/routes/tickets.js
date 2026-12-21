@@ -119,7 +119,8 @@ const TICKET_SELECT = `
          (SELECT mt.status FROM manutencoes mt WHERE mt.ticket_id = t.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')
             ORDER BY mt.id DESC LIMIT 1) AS manut_chamado,
          -- (21/12/2026) pedido de manutenção (pela categoria ou por ter manutenção): o fechamento pergunta do equipamento
-         (COALESCE(sc.is_manutencao, FALSE) OR EXISTS (SELECT 1 FROM manutencoes mt2 WHERE mt2.ticket_id = t.id)) AS pede_equipamento
+         (COALESCE(sc.is_manutencao, FALSE) OR EXISTS (SELECT 1 FROM manutencoes mt2 WHERE mt2.ticket_id = t.id)) AS pede_equipamento,
+         COALESCE(sc.is_material, FALSE) AS categoria_material
   FROM tickets t
   JOIN entities e ON e.id = t.entity_id
   LEFT JOIN users u_req ON u_req.id = t.requester_id
@@ -324,7 +325,7 @@ async function readResolution(body = {}, perfil, opts = {}) {
   // A causa e sempre obrigatoria
   const causeId = body.resolution_cause_id;
   if (!causeId || !/^\d+$/.test(String(causeId))) return { error: 'Escolha a causa do problema.' };
-  const c = await query('SELECT id, name, profile_id, neutral, envolve_pessoa FROM resolution_causes WHERE id = $1 AND active', [causeId]);
+  const c = await query('SELECT id, name, profile_id, neutral, envolve_pessoa, grupo FROM resolution_causes WHERE id = $1 AND active', [causeId]);
   if (!c.rows.length || !mesmoPerfil(c.rows[0], perfil)) return { error: 'Causa inválida.' };
   const cause = c.rows[0];
   let notes = String(body.resolution_notes || body.comment || '').trim();

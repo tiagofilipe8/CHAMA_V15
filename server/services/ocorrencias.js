@@ -22,7 +22,7 @@ function lerDoEncerramento(body, causa) {
 async function registrarDoEncerramento(ticket, user, r) {
   const o = r.ocorrencia || {};
   // sem problema (aberto por engano...): não atrapalhou, a menos que o técnico diga outra coisa
-  const gravidade = o.gravidade || (r.cause && r.cause.neutral ? 'nenhuma' : gravidadeDoChamado(ticket));
+  const gravidade = o.gravidade || (r.cause && (r.cause.neutral || r.cause.grupo === 'pedido') ? 'nenhuma' : gravidadeDoChamado(ticket));
   const pessoa = r.cause && r.cause.envolve_pessoa ? o.pessoa_nome : (o.pessoa_nome || null);
   const texto = r.notes || `${r.cause.name}.`;
   const atual = (await query('SELECT id FROM ocorrencias WHERE ticket_id = $1 ORDER BY id DESC LIMIT 1', [ticket.id])).rows[0];

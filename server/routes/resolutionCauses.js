@@ -30,8 +30,11 @@ function readBody(b = {}) {
     description: b.description !== undefined ? (String(b.description).trim() || null) : undefined,
     sort_order: b.sort_order !== undefined ? (parseInt(b.sort_order, 10) || 0) : undefined,
     active: b.active !== undefined ? !!b.active : undefined,
+    // (21/12/2026) o grupo da causa; sem problema = só a causa é obrigatória, pessoa = pede quem causou
+    grupo: GRUPOS.includes(b.grupo) ? b.grupo : undefined,
   };
 }
+const GRUPOS = ['sem_problema', 'pedido', 'pessoa', 'falha', 'outro'];
 
 router.post('/', requireRoles('admin'), async (req, res) => {
   const b = readBody(req.body);
@@ -41,9 +44,9 @@ router.post('/', requireRoles('admin'), async (req, res) => {
   if (!p.id) return res.status(403).json({ error: PADRAO_TRAVADO });
   try {
     const { rows } = await query(
-      `INSERT INTO resolution_causes (name, description, sort_order, active, profile_id)
-       VALUES ($1, $2, COALESCE($3, 0), COALESCE($4, TRUE), $5) RETURNING *`,
-      [b.name, b.description || null, b.sort_order, b.active, p.id]);
+      `INSERT INTO resolution_causes (name, description, sort_order, active, profile_id, grupo, neutral, envolve_pessoa)
+       VALUES ($1, $2, COALESCE($3, 0), COALESCE($4, TRUE), $5, $6, $6 = 'sem_problema', $6 = 'pessoa') RETURNING *`,
+      [b.name, b.description || null, b.sort_order, b.active, p.id, b.grupo || 'outro']);
     res.status(201).json(rows[0]);
   } catch (err) {
     res.status(400).json({ error: 'Não foi possível criar (o nome já existe neste perfil?).', details: err.message });
@@ -56,6 +59,7 @@ router.patch('/:id', requireRoles('admin'), async (req, res) => {
   const b = readBody(req.body);
   const fields = [];
   const params = [req.params.id];
+  if (b.grupo !== undefined) { params.push(b.grupo); fields.push(`grupo = $${params.length}`, `neutral = ($${params.length} = 'sem_problema')`, `envolve_pessoa = ($${params.length} = 'pessoa')`); }
   for (const k of ['name', 'description', 'sort_order', 'active']) {
     if (b[k] !== undefined) { params.push(b[k]); fields.push(`${k} = $${params.length}`); }
   }

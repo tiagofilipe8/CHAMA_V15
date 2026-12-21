@@ -2105,3 +2105,36 @@ END $marco$;
 
 -- (21/12/2026) Ocorrência: a hora de quando aconteceu é opcional (sem hora, guarda o meio-dia do dia e mostra só a data)
 ALTER TABLE ocorrencias ADD COLUMN IF NOT EXISTS hora_informada BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- (21/12/2026) Causas em grupos: sem_problema (não havia problema), pedido (pedido ou serviço, sem falha), pessoa (causado por
+--   uma pessoa), falha (falha técnica) e outro. "Solicitação / serviço planejado" vira "Pedido de material ou equipamento" e
+--   nascem "Instalação ou configuração", "Manutenção preventiva" e "Dúvida ou orientação". O grupo decide as regras: sem
+--   problema = só a causa é obrigatória; pessoa = aparece "Quem causou?". Uma vez só.
+ALTER TABLE resolution_causes ADD COLUMN IF NOT EXISTS grupo TEXT;
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'causas_em_grupos') THEN
+    UPDATE resolution_causes rc SET name = 'Pedido de material ou equipamento',
+           description = 'Peça, periférico, equipamento novo ou reposição. Não houve falha.'
+     WHERE rc.name = 'Solicitação / serviço planejado'
+       AND NOT EXISTS (SELECT 1 FROM resolution_causes x WHERE x.name = 'Pedido de material ou equipamento' AND COALESCE(x.profile_id, 0) = COALESCE(rc.profile_id, 0));
+    INSERT INTO resolution_causes (name, description, sort_order, active, neutral, envolve_pessoa, profile_id, grupo)
+    SELECT v.nome, v.descr, 0, TRUE, FALSE, FALSE, p.profile_id, 'pedido'
+      FROM (VALUES
+        ('Instalação ou configuração', 'Instalar programa, criar acesso ou conta, configurar impressora, mudar equipamento de lugar. Não houve falha.'),
+        ('Manutenção preventiva', 'Limpeza, troca ou revisão planejada, antes de dar problema.'),
+        ('Dúvida ou orientação', 'A pessoa precisava de ajuda para usar um programa ou equipamento. Não houve falha.')) v(nome, descr)
+      CROSS JOIN (SELECT DISTINCT profile_id FROM resolution_causes) p
+     WHERE NOT EXISTS (SELECT 1 FROM resolution_causes x WHERE x.name = v.nome AND COALESCE(x.profile_id, 0) = COALESCE(p.profile_id, 0));
+    UPDATE resolution_causes rc SET grupo = o.grupo, sort_order = o.ordem
+      FROM (VALUES ('Sem problema', 'sem_problema', 0), ('Aberto por engano', 'sem_problema', 1),
+                   ('Pedido de material ou equipamento', 'pedido', 2), ('Instalação ou configuração', 'pedido', 3),
+                   ('Manutenção preventiva', 'pedido', 4), ('Dúvida ou orientação', 'pedido', 5),
+                   ('Erro do usuário', 'pessoa', 6), ('Acidente', 'pessoa', 7), ('Mau uso / negligência', 'pessoa', 8),
+                   ('Falha do equipamento', 'falha', 9), ('Falha de software / sistema', 'falha', 10), ('Problema de rede / internet', 'falha', 11),
+                   ('Problema elétrico', 'falha', 12), ('Fornecedor externo', 'falha', 13), ('Causa não identificada', 'outro', 14)) o(nome, grupo, ordem)
+     WHERE rc.name = o.nome;
+    UPDATE resolution_causes SET grupo = CASE WHEN neutral THEN 'sem_problema' WHEN envolve_pessoa THEN 'pessoa' ELSE 'outro' END WHERE grupo IS NULL;
+    INSERT INTO schema_marcos (nome) VALUES ('causas_em_grupos');
+  END IF;
+END $marco$;

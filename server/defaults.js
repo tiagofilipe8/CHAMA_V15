@@ -16,20 +16,24 @@ const IMPACT_LEVELS = [
     examples: 'PDV parado; pagamento impossível; nota fiscal bloqueada; sem internet', priority: 4, sort_order: 4 },
 ];
 
+// (21/12/2026) em grupos: sem_problema (só a causa é obrigatória), pedido (sem falha), pessoa (pede quem causou), falha, outro
 const RESOLUTION_CAUSES = [
-  { name: 'Sem problema', description: 'Não havia nada para consertar: o problema já tinha sumido ou estava tudo funcionando.', neutral: true },
-  { name: 'Aberto por engano', description: 'Chamado aberto sem querer, repetido (duplicado) ou que não era com a T.I.', neutral: true },
-  { name: 'Erro do usuário', description: 'Uso incorreto, configuração alterada ou passo esquecido pelo usuário.', envolve_pessoa: true },
-  { name: 'Acidente', description: 'Dano físico sem intenção: queda, líquido derramado, cabo puxado.', envolve_pessoa: true },
-  { name: 'Mau uso / negligência', description: 'Uso indevido ou descuido repetido com o equipamento.', envolve_pessoa: true },
-  { name: 'Falha do equipamento', description: 'Defeito, desgaste ou peça queimada (hardware).' },
-  { name: 'Falha de software / sistema', description: 'Erro de programa, atualização, vírus ou sistema fora do ar.' },
-  { name: 'Problema de rede / internet', description: 'Rede interna, Wi-Fi ou operadora de internet.' },
-  { name: 'Problema elétrico', description: 'Queda de energia, nobreak, tomada ou surto elétrico.' },
-  { name: 'Fornecedor externo', description: 'Causa em sistema, serviço ou equipamento de terceiros.' },
-  { name: 'Solicitação / serviço planejado', description: 'Não houve falha: instalação, configuração, troca preventiva ou pedido.' },
-  { name: 'Causa não identificada', description: 'Resolvido, mas não foi possível descobrir a causa.' },
-].map((c, i) => ({ neutral: false, envolve_pessoa: false, ...c, sort_order: i }));
+  { name: 'Sem problema', description: 'Não havia nada para consertar: o problema já tinha sumido ou estava tudo funcionando.', grupo: 'sem_problema' },
+  { name: 'Aberto por engano', description: 'Chamado aberto sem querer, repetido (duplicado) ou que não era com a T.I.', grupo: 'sem_problema' },
+  { name: 'Pedido de material ou equipamento', description: 'Peça, periférico, equipamento novo ou reposição. Não houve falha.', grupo: 'pedido' },
+  { name: 'Instalação ou configuração', description: 'Instalar programa, criar acesso ou conta, configurar impressora, mudar equipamento de lugar. Não houve falha.', grupo: 'pedido' },
+  { name: 'Manutenção preventiva', description: 'Limpeza, troca ou revisão planejada, antes de dar problema.', grupo: 'pedido' },
+  { name: 'Dúvida ou orientação', description: 'A pessoa precisava de ajuda para usar um programa ou equipamento. Não houve falha.', grupo: 'pedido' },
+  { name: 'Erro do usuário', description: 'Uso incorreto, configuração alterada ou passo esquecido pelo usuário.', grupo: 'pessoa' },
+  { name: 'Acidente', description: 'Dano físico sem intenção: queda, líquido derramado, cabo puxado.', grupo: 'pessoa' },
+  { name: 'Mau uso / negligência', description: 'Uso indevido ou descuido repetido com o equipamento.', grupo: 'pessoa' },
+  { name: 'Falha do equipamento', description: 'Defeito, desgaste ou peça queimada (hardware).', grupo: 'falha' },
+  { name: 'Falha de software / sistema', description: 'Erro de programa, atualização, vírus ou sistema fora do ar.', grupo: 'falha' },
+  { name: 'Problema de rede / internet', description: 'Rede interna, Wi-Fi ou operadora de internet.', grupo: 'falha' },
+  { name: 'Problema elétrico', description: 'Queda de energia, nobreak, tomada ou surto elétrico.', grupo: 'falha' },
+  { name: 'Fornecedor externo', description: 'Causa em sistema, serviço ou equipamento de terceiros.', grupo: 'falha' },
+  { name: 'Causa não identificada', description: 'Resolvido, mas não foi possível descobrir a causa.', grupo: 'outro' },
+].map((c, i) => ({ ...c, neutral: c.grupo === 'sem_problema', envolve_pessoa: c.grupo === 'pessoa', sort_order: i }));
 
 // Arvore de categorias complexas padrao (caminhos)
 const COMPLEX_PATHS = [
@@ -103,10 +107,10 @@ async function restoreResolutionCauses(q) {
   const keep = [];
   for (const c of RESOLUTION_CAUSES) {
     const { rows } = await q(
-      `INSERT INTO resolution_causes (name, description, sort_order, active, neutral, envolve_pessoa) VALUES ($1, $2, $3, TRUE, $4, $5)
+      `INSERT INTO resolution_causes (name, description, sort_order, active, neutral, envolve_pessoa, grupo) VALUES ($1, $2, $3, TRUE, $4, $5, $6)
        ON CONFLICT ((COALESCE(profile_id, 0)), name) DO UPDATE SET description = EXCLUDED.description,
-         sort_order = EXCLUDED.sort_order, active = TRUE, neutral = EXCLUDED.neutral, envolve_pessoa = EXCLUDED.envolve_pessoa
-       RETURNING id`, [c.name, c.description, c.sort_order, c.neutral, c.envolve_pessoa]);
+         sort_order = EXCLUDED.sort_order, active = TRUE, neutral = EXCLUDED.neutral, envolve_pessoa = EXCLUDED.envolve_pessoa, grupo = EXCLUDED.grupo
+       RETURNING id`, [c.name, c.description, c.sort_order, c.neutral, c.envolve_pessoa, c.grupo]);
     keep.push(String(rows[0].id));
   }
   const off = await q(`UPDATE resolution_causes SET active = FALSE WHERE active AND profile_id IS NULL AND NOT (id = ANY($1::bigint[]))`, [keep]);

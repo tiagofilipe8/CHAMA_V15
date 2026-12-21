@@ -19,7 +19,7 @@ router.use(requireAuth);
 router.use((req, res, next) => (ehEquipeOrcim(req.user) ? next() : res.status(403).json({ error: 'Só a equipe da ORCIM vê e registra ocorrências.' })));
 
 const SELECT = `
-  SELECT o.*, rc.name AS causa_nome, rc.envolve_pessoa AS causa_pessoa, l.name AS location_name, e.name AS entity_name,
+  SELECT o.*, rc.name AS causa_nome, rc.envolve_pessoa AS causa_pessoa, rc.grupo AS causa_grupo, l.name AS location_name, e.name AS entity_name,
          ('#' || t.id) AS ticket_number, t.title AS ticket_title, t.status AS ticket_status, -- (21/12/2026) o número que o sistema mostra (#3)
          uc.name AS criado_por_nome, ua.name AS alterado_por_nome
     FROM ocorrencias o

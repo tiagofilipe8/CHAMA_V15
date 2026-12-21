@@ -1279,11 +1279,12 @@ Views.adminCategories = async function adminCategories(el) {
         <button class="btn btn-primary btn-sm" id="btn-new-cause"><i class="bi bi-plus-lg"></i> Nova causa</button>
       </div>
       <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Ordem</th><th>Causa</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Ordem</th><th>Causa</th><th>Grupo</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
         <tbody>${causes.map((c) => `
           <tr>
             <td class="text-muted">${c.sort_order}</td>
-            <td><strong>${esc(c.name)}</strong><br><small class="text-muted">${esc(c.description || '')}</small></td>
+            <td><i class="bi ${iconeCausa(c.name)} rs-causa-ico me-1" style="--cz: ${corCausa(c.name)}" aria-hidden="true"></i><strong>${esc(c.name)}</strong><br><small class="text-muted">${esc(c.description || '')}</small></td>
+            <td class="small">${esc((GRUPOS_CAUSA.find((g) => g.k === grupoDaCausa(c)) || {}).nome || '')}</td>
             <td>${c.active ? '<span class="tg tg-green">Ativa</span>' : '<span class="tg tg-gray">Inativa</span>'}</td>
             <td class="text-end">
               <button class="btn btn-sm btn-outline-primary cause-edit" data-id="${c.id}"><i class="bi bi-pencil"></i></button>
@@ -1299,6 +1300,8 @@ Views.adminCategories = async function adminCategories(el) {
         <div class="modal-body">
           <div class="mb-2"><label class="form-label small">Nome *</label><input class="form-control" id="rc-name" value="${esc((c && c.name) || '')}"></div>
           <div class="mb-2"><label class="form-label small">Explicação</label><input class="form-control" id="rc-desc" value="${esc((c && c.description) || '')}"></div>
+          <div class="mb-2"><label class="form-label small" for="rc-grupo">Grupo</label><select class="form-select" id="rc-grupo">${GRUPOS_CAUSA.map((g) => `<option value="${g.k}" ${(c ? grupoDaCausa(c) : 'outro') === g.k ? 'selected' : ''}>${g.nome}</option>`).join('')}</select>
+            <div class="form-text">Não havia problema: só a causa é obrigatória ao fechar. Causado por uma pessoa: aparece “Quem causou?”.</div></div>
           <div class="mb-2"><label class="form-label small">Ordem</label><input class="form-control" id="rc-order" type="number" value="${esc(String((c && c.sort_order) || 0))}"></div>
           <div class="form-check"><input class="form-check-input" type="checkbox" id="rc-active" ${!c || c.active ? 'checked' : ''}><label class="form-check-label small">Ativa</label></div>
         </div>
@@ -1313,6 +1316,7 @@ Views.adminCategories = async function adminCategories(el) {
           description: m.querySelector('#rc-desc').value.trim(),
           sort_order: parseInt(m.querySelector('#rc-order').value, 10) || 0,
           active: m.querySelector('#rc-active').checked,
+          grupo: m.querySelector('#rc-grupo').value,
         };
         if (!b.name) { toast('Informe o nome.', 'warning'); return; }
         try {

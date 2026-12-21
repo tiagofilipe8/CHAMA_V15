@@ -211,13 +211,30 @@ const TicketModals = (() => {
       const causeSel = f('cause');
       causeSel.addEventListener('change', () => CausasChips.pintar(f('cause-chips'), causeSel));
       ligarTermometroGravidade(f('grav-box').querySelector('.grav-termo'));
+      // (21/12/2026) a gravidade acompanha a causa enquanto o técnico não mexer no termômetro:
+      //   sem problema e pedido = não atrapalhou; as outras = pela urgência do chamado
+      let gravTocada = false;
+      ['pointerdown', 'keydown'].forEach((ev) => f('grav-box').addEventListener(ev, () => { gravTocada = true; }));
+      const gravPadrao = Number(t.priority) >= 4 ? 'parou' : Number(t.priority) >= 2 ? 'prejudicou' : 'nenhuma';
+      causeSel.addEventListener('change', () => {
+        if (gravTocada) return;
+        const g = causeSel.selectedOptions[0]?.dataset.grupo;
+        const alvo = ['sem_problema', 'pedido'].includes(g) ? 'nenhuma' : gravPadrao;
+        const r = m.querySelector(`input[name="rs-grav-${t.id}"][value="${alvo}"]`);
+        if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+      });
       // causas do perfil de opções da empresa do chamado
       const carregarCausas = () => API.get(`/resolution-causes?entity_id=${encodeURIComponent(t.entity_id || '')}`).then((causes) => {
         causeSel.innerHTML = '<option value="">— escolha —</option>' +
-          causes.map((c) => `<option value="${c.id}" data-help="${esc(c.description || '')}" ${c.neutral ? 'data-neutral="1"' : ''} ${c.envolve_pessoa ? 'data-pessoa="1"' : ''}>${esc(c.name)}</option>`).join('');
+          causes.map((c) => `<option value="${c.id}" data-help="${esc(c.description || '')}" ${c.neutral ? 'data-neutral="1"' : ''} ${c.envolve_pessoa ? 'data-pessoa="1"' : ''} data-grupo="${grupoDaCausa(c)}">${esc(c.name)}</option>`).join('');
         if (causaDaOc) { causeSel.value = String(causaDaOc); f('cause-help').textContent = causeSel.selectedOptions[0]?.dataset.help || ''; }
         if (!causaDaOc) f('cause-help').textContent = '';
         CausasChips.desenhar(f('cause-chips'), causeSel, causes);
+        // (21/12/2026) pedido de materiais: já vem marcado "Pedido de material ou equipamento" (dá para trocar)
+        if (!causeSel.value && t.categoria_material) {
+          const p = causes.find((c) => grupoDaCausa(c) === 'pedido' && /pedido|material/i.test(c.name));
+          if (p) { causeSel.value = String(p.id); causeSel.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
         atualizarNeutro();
       }).catch(() => {});
       carregarCausas();
@@ -239,7 +256,7 @@ const TicketModals = (() => {
         f('oc-existente').innerHTML = `<i class="bi bi-link-45deg me-1"></i>Este chamado já tem a ocorrência <b>OC-${o.id}</b>${o.criado_por_nome ? ` (registrada por ${esc(o.criado_por_nome)})` : ''}. Ela vai ser atualizada com o que você preencher aqui.`;
         if (o.pessoa_nome && !f('pessoa').value) f('pessoa').value = o.pessoa_nome;
         if (o.pessoa_cargo && !f('cargo').value) f('cargo').value = o.pessoa_cargo;
-        const g = m.querySelector(`input[name="rs-grav-${t.id}"][value="${o.gravidade}"]`); if (g) { g.checked = true; g.dispatchEvent(new Event('change', { bubbles: true })); }
+        const g = m.querySelector(`input[name="rs-grav-${t.id}"][value="${o.gravidade}"]`); if (g) { gravTocada = true; g.checked = true; g.dispatchEvent(new Event('change', { bubbles: true })); }
         if (o.causa_id && !causeSel.value) { causaDaOc = o.causa_id; if (causeSel.querySelector(`option[value="${o.causa_id}"]`)) { causeSel.value = String(o.causa_id); causeSel.dispatchEvent(new Event('change')); } }
       }).catch(() => { /* sem ocorrência ligada (ou sem permissão): segue normal */ });
       function atualizarNeutro() {
