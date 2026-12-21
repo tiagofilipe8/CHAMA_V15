@@ -86,7 +86,7 @@ const OcorrenciaForm = (() => {
       <div class="modal-footer">
         ${editar && mestre ? '<button type="button" class="btn btn-link text-danger me-auto" data-f="apagar"><i class="bi bi-trash3"></i> Apagar</button>' : ''}
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-        <button type="button" class="btn btn-primary" data-f="salvar"><i class="bi bi-check2"></i> ${editar ? 'Salvar' : 'Registrar ocorrência'}</button>
+        <button type="button" class="btn btn-ocorrencia" data-f="salvar"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> ${editar ? 'Salvar' : 'Registrar ocorrência'}</button>
       </div></div></div>`;
     document.body.appendChild(md);
     const bm = new bootstrap.Modal(md); md.addEventListener('hidden.bs.modal', () => md.remove());
@@ -204,7 +204,7 @@ Views.ocorrencias = async function ocorrencias(el) {
       <select class="form-select form-select-sm" id="oc-local" aria-label="Local"><option value="">Todos os locais</option>${locais.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((l) => `<option value="${l.id}" ${String(l.id) === String(st.local) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
       <select class="form-select form-select-sm" id="oc-periodo" aria-label="Período">${[['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['365', 'Último ano'], ['tudo', 'Tudo']].map(([k, n]) => `<option value="${k}" ${st.periodo === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label class="form-check form-switch mb-0 oc-sem"><input class="form-check-input" type="checkbox" role="switch" id="oc-sem" ${st.sem ? 'checked' : ''}><span class="form-check-label small">Só sem chamado</span></label>
-      <button type="button" class="btn btn-primary btn-sm ms-auto" id="oc-novo"><i class="bi bi-plus-lg" aria-hidden="true"></i> Registrar ocorrência</button>
+      <button type="button" class="btn btn-ocorrencia btn-sm ms-auto" id="oc-novo"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Registrar ocorrência</button>
     </div></div>
     <div class="oc-resumo" id="oc-resumo"></div>
     <div id="oc-lista">${spinner()}</div>`;
@@ -232,7 +232,7 @@ Views.ocorrencias = async function ocorrencias(el) {
       lista.innerHTML = emptyState(st.q || st.causa || st.local || st.sem ? 'Nenhuma ocorrência com esse filtro' : 'Nenhuma ocorrência registrada',
         'Registre o que deu errado num local (quem causou, o que aconteceu e o que foi feito). Toda finalização de chamado também registra a sua.', 'bi-exclamation-triangle');
       const vazio = lista.querySelector('.empty-state');
-      if (vazio) { vazio.insertAdjacentHTML('beforeend', '<div class="empty-state-acao"><button type="button" class="btn btn-primary btn-sm" data-novo><i class="bi bi-plus-lg" aria-hidden="true"></i> Registrar ocorrência</button></div>'); vazio.querySelector('[data-novo]').addEventListener('click', () => novo()); }
+      if (vazio) { vazio.insertAdjacentHTML('beforeend', '<div class="empty-state-acao"><button type="button" class="btn btn-ocorrencia btn-sm" data-novo><i class="bi bi-plus-lg" aria-hidden="true"></i> Registrar ocorrência</button></div>'); vazio.querySelector('[data-novo]').addEventListener('click', () => novo()); }
       return;
     }
     const G = Object.fromEntries(OC_GRAV.map(([k, n, ic]) => [k, { n, ic }]));

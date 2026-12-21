@@ -611,33 +611,34 @@ const GRUPOS_CAUSA = [
 ];
 const grupoDaCausa = (c) => (GRUPOS_CAUSA.some((g) => g.k === c.grupo) ? c.grupo : c.neutral ? 'sem_problema' : c.envolve_pessoa ? 'pessoa' : 'outro');
 
-// as causas como botões com ícone, em grupos (sincronizados com um <select> escondido, que continua sendo o valor do formulário)
-//   cada uma tem um "?" que mostra a descrição; a marcada mostra a descrição logo embaixo dela
+// as causas como botões com ícone, numa lista só, na ordem dos grupos (sincronizados com um <select> escondido, que continua
+//   sendo o valor do formulário). A descrição aparece ao passar o mouse (ou no foco do teclado); no celular, tocar no "?" mostra.
 const CausasChips = {
   desenhar(caixa, select, causas) {
     caixa._causas = causas;
+    const ordem = (c) => GRUPOS_CAUSA.findIndex((g) => g.k === grupoDaCausa(c));
+    const lista = causas.slice().sort((a, b) => ordem(a) - ordem(b) || (a.sort_order || 0) - (b.sort_order || 0) || Number(a.id) - Number(b.id));
     const it = (c) => `<div class="rs-causa-it" data-id="${c.id}">
-      <button type="button" class="rs-causa ${c.envolve_pessoa ? 'pessoa' : ''}" role="radio" aria-checked="false" data-id="${c.id}">
+      <button type="button" class="rs-causa ${c.envolve_pessoa ? 'pessoa' : ''}" style="--cz: ${corCausa(c.name)}" role="radio" aria-checked="false" data-id="${c.id}" ${c.description ? `aria-describedby="rs-dica-${c.id}"` : ''}>
         <i class="bi ${iconeCausa(c.name)} rs-causa-ico" style="--cz: ${corCausa(c.name)}" aria-hidden="true"></i><span>${esc(c.name)}</span>${c.envolve_pessoa ? '<i class="bi bi-person-fill rs-causa-p" aria-hidden="true"></i>' : ''}</button>
-      ${c.description ? `<button type="button" class="rs-causa-q" data-id="${c.id}" aria-label="O que é: ${esc(c.name)}" title="O que é"><i class="bi bi-question-circle" aria-hidden="true"></i></button>` : ''}
+      ${c.description ? `<button type="button" class="rs-causa-q" data-id="${c.id}" aria-label="O que é: ${esc(c.name)}" aria-expanded="false"><i class="bi bi-question-circle" aria-hidden="true"></i></button>
+      <span class="rs-causa-tip" id="rs-dica-${c.id}" role="tooltip">${esc(c.description)}</span>` : ''}
     </div>`;
-    caixa.innerHTML = GRUPOS_CAUSA.map((g) => {
-      const cs = causas.filter((c) => grupoDaCausa(c) === g.k);
-      if (!cs.length) return '';
-      const legenda = g.k === 'pessoa' ? '<span class="rs-leg"><i class="bi bi-person-fill" aria-hidden="true"></i> = aparece “Quem causou?” (opcional)</span>' : (g.dica ? `<span class="rs-leg">${g.dica}</span>` : '');
-      return `<div class="rs-causas-grupo g-${g.k}"><small><b>${g.nome}</b>${legenda}</small><div class="rs-causas-grade">${cs.map(it).join('')}</div></div>`;
-    }).join('');
+    const temPessoa = lista.some((c) => c.envolve_pessoa);
+    caixa.innerHTML = `<div class="rs-causas-grade">${lista.map(it).join('')}</div>`
+      + (temPessoa ? '<div class="rs-leg"><i class="bi bi-person-fill" aria-hidden="true"></i> = causado por uma pessoa: aparece “Quem causou?” (opcional) · passe o mouse numa causa para ver o que ela é</div>' : '');
     caixa.querySelectorAll('.rs-causa').forEach((b) => b.addEventListener('click', () => {
       caixa._ver = null;
       select.value = b.dataset.id; select.dispatchEvent(new Event('change', { bubbles: true }));
     }));
-    // "?": mostra (ou esconde) a descrição daquela causa logo embaixo dela, sem marcar
+    // "?": mostra (ou esconde) a descrição daquela causa (para o celular, que não tem "passar o mouse")
     caixa.querySelectorAll('.rs-causa-q').forEach((q) => q.addEventListener('click', () => {
       caixa._ver = caixa._ver === q.dataset.id ? null : q.dataset.id;
       CausasChips.pintar(caixa, select);
     }));
     // setas do teclado andam entre as causas
     caixa.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && caixa._ver) { caixa._ver = null; CausasChips.pintar(caixa, select); e.stopPropagation(); return; }
       const bs = [...caixa.querySelectorAll('.rs-causa')]; const i = bs.indexOf(document.activeElement); if (i < 0) return;
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
       e.preventDefault(); bs[(i + d + bs.length) % bs.length].focus();
@@ -649,17 +650,10 @@ const CausasChips = {
   },
   pintar(caixa, select) {
     caixa.querySelectorAll('.rs-causa').forEach((b) => { const on = b.dataset.id === String(select.value); b.classList.toggle('sel', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
-    caixa.querySelectorAll('.rs-causa-q').forEach((q) => { const on = q.dataset.id === caixa._ver; q.classList.toggle('on', on); q.setAttribute('aria-expanded', on ? 'true' : 'false'); });
-    // a descrição: a do "?" aberto ou a da causa marcada, numa linha inteira logo abaixo da linha dela
-    caixa.querySelectorAll('.rs-causa-desc').forEach((d) => d.remove());
-    const id = caixa._ver || String(select.value || '');
-    const c = (caixa._causas || []).find((x) => String(x.id) === id);
-    const it = id && caixa.querySelector(`.rs-causa-it[data-id="${id}"]`);
-    if (!c || !it || !c.description) return;
-    const grade = it.parentElement; const itens = [...grade.children].filter((x) => x.classList.contains('rs-causa-it'));
-    const cols = getComputedStyle(grade).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
-    const i = itens.indexOf(it); const fimDaLinha = itens[Math.min(itens.length - 1, Math.floor(i / cols) * cols + cols - 1)];
-    fimDaLinha.insertAdjacentHTML('afterend', `<div class="rs-causa-desc ${caixa._ver ? 'ver' : ''}" role="note"><i class="bi ${iconeCausa(c.name)}" style="color: ${corCausa(c.name)}" aria-hidden="true"></i><span><b>${esc(c.name)}:</b> ${esc(c.description)}</span></div>`);
+    caixa.querySelectorAll('.rs-causa-it').forEach((w) => {
+      const on = w.dataset.id === caixa._ver; w.classList.toggle('ver', on);
+      const q = w.querySelector('.rs-causa-q'); if (q) q.setAttribute('aria-expanded', on ? 'true' : 'false');
+    });
   },
 };
 

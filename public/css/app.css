@@ -6780,9 +6780,6 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .rs-opc { margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-12); font-weight: 500; color: var(--muted); background: var(--surface-2); }
 .rs-sec .form-text { margin-top: 6px; }
 /* causas */
-.rs-causas-grupo + .rs-causas-grupo { margin-top: 10px; }
-.rs-causas-grupo > small { display: block; margin-bottom: 5px; font-size: var(--fs-12); font-weight: 600; color: var(--muted); }
-.rs-causas-grupo > small:empty { display: none; }
 .rs-causas-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .rs-causa { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--card); color: var(--ink); font-size: var(--fs-14); text-align: left; line-height: 1.25; cursor: pointer; transition: border-color .15s, background .15s; }
@@ -6793,8 +6790,6 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .rs-causa:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .rs-causa.sel { border-color: var(--primary); background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary); font-weight: 600; }
 .rs-causa.sel > i:first-child { color: var(--primary); }
-.rs-causas-grupo.neutro .rs-causa { border-style: dashed; }
-.rs-causas-grupo.neutro .rs-causa.sel { border-style: solid; }
 .rs-causa-sel.is-invalid ~ .rs-causas .rs-causa, .rs-causas:has(~ .rs-causa-sel.is-invalid) .rs-causa { border-color: var(--bs-danger); }
 [data-bs-theme="dark"] .rs-causa-p { color: #f5c451; }
 .rs-oc-pessoa { margin-top: 10px; }
@@ -6818,26 +6813,36 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 .rs-causa > i.rs-causa-ico, .rs-causa.sel > i.rs-causa-ico, .oc-causa > i.rs-causa-ico { color: var(--cz, var(--muted)); }
 .rs-causa > i.rs-causa-ico { font-size: 1.05rem; }
 [data-bs-theme="dark"] .rs-causa > i.rs-causa-ico, [data-bs-theme="dark"] .oc-causa > i.rs-causa-ico { color: color-mix(in srgb, var(--cz, #94a3b8) 65%, #fff); }
-/* (21/12/2026) Causas em grupos: o título do grupo com a dica (ou a legenda do bonequinho), o "?" de cada causa e a
-   descrição logo embaixo da linha da causa marcada (ou do "?" aberto) */
-.rs-causas-grupo > small { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.rs-causas-grupo > small b { color: var(--ink); font-weight: 700; }
-.rs-leg { font-weight: 500; color: var(--muted); }
+/* (21/12/2026) Causas numa lista só (na ordem dos grupos): o "?" de cada causa e a descrição num balãozinho que aparece
+   ao passar o mouse (ou no foco do teclado; no celular, ao tocar no "?"). A legenda do bonequinho fica embaixo da lista. */
+.rs-causas .rs-leg { margin-top: 8px; font-size: var(--fs-12); color: var(--muted); }
 .rs-leg .bi-person-fill { color: #b7791f; }
 [data-bs-theme="dark"] .rs-leg .bi-person-fill { color: #f5c451; }
-.rs-causas-grupo.g-sem_problema .rs-causa { border-style: dashed; }
-.rs-causas-grupo.g-sem_problema .rs-causa.sel { border-style: solid; }
 .rs-causa-it { position: relative; min-width: 0; }
 .rs-causa-it > .rs-causa { padding-right: 34px; height: 100%; }
 .rs-causa-q { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
   background: transparent; color: var(--muted); display: grid; place-items: center; font-size: .9rem; cursor: pointer; }
 .rs-causa-it > .rs-causa.pessoa { padding-right: 52px; }
 .rs-causa-it > .rs-causa .rs-causa-p { position: absolute; right: 32px; top: 50%; transform: translateY(-50%); }
-.rs-causa-q:hover, .rs-causa-q.on { color: var(--primary); background: var(--primary-soft); }
+.rs-causa-q:hover, .rs-causa-it.ver .rs-causa-q { color: var(--primary); background: var(--primary-soft); }
 .rs-causa-q:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.rs-causa-desc { grid-column: 1 / -1; display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border-radius: 8px;
-  background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-12); color: var(--text); line-height: 1.4; }
-.rs-causa-desc.ver { border-style: dashed; }
-.rs-causa-desc > i { font-size: .95rem; line-height: 1.2; }
+.rs-causa-tip { position: absolute; left: 6px; right: 6px; top: calc(100% + 5px); z-index: 6; padding: 6px 10px; border-radius: 7px;
+  background: #1f2937; color: #f8fafc; font-size: var(--fs-12); line-height: 1.4; box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  opacity: 0; visibility: hidden; transform: translateY(-3px); transition: opacity .12s, transform .12s, visibility .12s; pointer-events: none; }
+.rs-causa-tip::before { content: ''; position: absolute; left: 16px; top: -5px; border: 5px solid transparent; border-top: 0; border-bottom-color: #1f2937; }
+.rs-causa-it:hover .rs-causa-tip, .rs-causa-it:has(.rs-causa:focus-visible) .rs-causa-tip, .rs-causa-it.ver .rs-causa-tip { opacity: 1; visibility: visible; transform: none; }
+[data-bs-theme="dark"] .rs-causa-tip { background: #e2e8f0; color: #0f172a; }
+[data-bs-theme="dark"] .rs-causa-tip::before { border-bottom-color: #e2e8f0; }
+@media (hover: none) { .rs-causa-it:hover .rs-causa-tip { opacity: 0; visibility: hidden; } .rs-causa-it.ver .rs-causa-tip { opacity: 1; visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { .rs-causa-tip { transition: none; } }
 /* a ajuda solta embaixo da lista sai (a descrição agora fica junto da causa) */
 .rs-causas + [data-f="cause-help"], .rs-causa-sel + [data-f="causa-ajuda"] { display: none; }
+/* (21/12/2026) cores com sentido: a causa marcada fica na cor dela (laranja no acidente, vermelho no mau uso...), não no verde
+   de "tudo certo"; e registrar ocorrência é um botão âmbar (alerta), não verde */
+.rs-causa.sel { border-color: var(--cz, var(--primary)); background: color-mix(in srgb, var(--cz, var(--primary)) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--cz, var(--primary)); color: var(--ink); }
+.rs-causa.sel > i.rs-causa-ico { color: var(--cz, var(--primary)); }
+[data-bs-theme="dark"] .rs-causa.sel { background: color-mix(in srgb, var(--cz, var(--primary)) 18%, var(--card)); border-color: color-mix(in srgb, var(--cz, var(--primary)) 70%, #fff); }
+.btn-ocorrencia { --bs-btn-color: #fff; --bs-btn-bg: #b45309; --bs-btn-border-color: #b45309; --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #92400e;
+  --bs-btn-hover-border-color: #92400e; --bs-btn-active-color: #fff; --bs-btn-active-bg: #78350f; --bs-btn-active-border-color: #78350f;
+  --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: #b45309; --bs-btn-disabled-border-color: #b45309; --bs-btn-focus-shadow-rgb: 180, 83, 9; }
