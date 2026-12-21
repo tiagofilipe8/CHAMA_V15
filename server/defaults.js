@@ -17,10 +17,11 @@ const IMPACT_LEVELS = [
 ];
 
 const RESOLUTION_CAUSES = [
-  { name: 'Sem problema / aberto por engano', description: 'Não havia nada para consertar: chamado aberto por engano, duplicado ou o problema já tinha sumido.', neutral: true },
-  { name: 'Erro do usuário', description: 'Uso incorreto, configuração alterada ou passo esquecido pelo usuário.' },
-  { name: 'Acidente', description: 'Dano físico sem intenção: queda, líquido derramado, cabo puxado.' },
-  { name: 'Mau uso / negligência', description: 'Uso indevido ou descuido repetido com o equipamento.' },
+  { name: 'Sem problema', description: 'Não havia nada para consertar: o problema já tinha sumido ou estava tudo funcionando.', neutral: true },
+  { name: 'Aberto por engano', description: 'Chamado aberto sem querer, repetido (duplicado) ou que não era com a T.I.', neutral: true },
+  { name: 'Erro do usuário', description: 'Uso incorreto, configuração alterada ou passo esquecido pelo usuário.', envolve_pessoa: true },
+  { name: 'Acidente', description: 'Dano físico sem intenção: queda, líquido derramado, cabo puxado.', envolve_pessoa: true },
+  { name: 'Mau uso / negligência', description: 'Uso indevido ou descuido repetido com o equipamento.', envolve_pessoa: true },
   { name: 'Falha do equipamento', description: 'Defeito, desgaste ou peça queimada (hardware).' },
   { name: 'Falha de software / sistema', description: 'Erro de programa, atualização, vírus ou sistema fora do ar.' },
   { name: 'Problema de rede / internet', description: 'Rede interna, Wi-Fi ou operadora de internet.' },
@@ -28,7 +29,7 @@ const RESOLUTION_CAUSES = [
   { name: 'Fornecedor externo', description: 'Causa em sistema, serviço ou equipamento de terceiros.' },
   { name: 'Solicitação / serviço planejado', description: 'Não houve falha: instalação, configuração, troca preventiva ou pedido.' },
   { name: 'Causa não identificada', description: 'Resolvido, mas não foi possível descobrir a causa.' },
-].map((c, i) => ({ neutral: false, ...c, sort_order: i }));
+].map((c, i) => ({ neutral: false, envolve_pessoa: false, ...c, sort_order: i }));
 
 // Arvore de categorias complexas padrao (caminhos)
 const COMPLEX_PATHS = [
@@ -102,10 +103,10 @@ async function restoreResolutionCauses(q) {
   const keep = [];
   for (const c of RESOLUTION_CAUSES) {
     const { rows } = await q(
-      `INSERT INTO resolution_causes (name, description, sort_order, active, neutral) VALUES ($1, $2, $3, TRUE, $4)
+      `INSERT INTO resolution_causes (name, description, sort_order, active, neutral, envolve_pessoa) VALUES ($1, $2, $3, TRUE, $4, $5)
        ON CONFLICT ((COALESCE(profile_id, 0)), name) DO UPDATE SET description = EXCLUDED.description,
-         sort_order = EXCLUDED.sort_order, active = TRUE, neutral = EXCLUDED.neutral
-       RETURNING id`, [c.name, c.description, c.sort_order, c.neutral]);
+         sort_order = EXCLUDED.sort_order, active = TRUE, neutral = EXCLUDED.neutral, envolve_pessoa = EXCLUDED.envolve_pessoa
+       RETURNING id`, [c.name, c.description, c.sort_order, c.neutral, c.envolve_pessoa]);
     keep.push(String(rows[0].id));
   }
   const off = await q(`UPDATE resolution_causes SET active = FALSE WHERE active AND profile_id IS NULL AND NOT (id = ANY($1::bigint[]))`, [keep]);

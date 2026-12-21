@@ -117,7 +117,9 @@ const TICKET_SELECT = `
          -- ícones da lista de chamados: itens do pedido que ainda não chegaram ao local (a caixinha) e a manutenção aberta (a chave)
          (SELECT count(*)::int FROM ticket_materials tm WHERE tm.ticket_id = t.id AND tm.status IN ('solicitado','comprado','chegou','rota')) AS entregas_pendentes,
          (SELECT mt.status FROM manutencoes mt WHERE mt.ticket_id = t.id AND mt.status NOT IN ('devolvida','sem_conserto','cancelada')
-            ORDER BY mt.id DESC LIMIT 1) AS manut_chamado
+            ORDER BY mt.id DESC LIMIT 1) AS manut_chamado,
+         -- (21/12/2026) pedido de manutenção (pela categoria ou por ter manutenção): o fechamento pergunta do equipamento
+         (COALESCE(sc.is_manutencao, FALSE) OR EXISTS (SELECT 1 FROM manutencoes mt2 WHERE mt2.ticket_id = t.id)) AS pede_equipamento
   FROM tickets t
   JOIN entities e ON e.id = t.entity_id
   LEFT JOIN users u_req ON u_req.id = t.requester_id
@@ -311,7 +313,14 @@ const EQUIPMENT_ACTIONS = {
 };
 
 // Formulario de encerramento: o que aconteceu, causa, acao no equipamento e nota do usuario
-async function readResolution(body = {}, perfil) {
+// (21/12/2026) o fechamento só pergunta do equipamento no pedido de manutenção
+async function pedeEquipamento(ticket) {
+  const { rows } = await query(`SELECT (COALESCE(sc.is_manutencao, FALSE) OR EXISTS (SELECT 1 FROM manutencoes mt WHERE mt.ticket_id = t.id)) AS sim
+      FROM tickets t LEFT JOIN categories sc ON sc.id = COALESCE(t.simple_category_id, chama_simple_for(t.category_id)) WHERE t.id = $1`, [ticket.id]);
+  return !!(rows[0] && rows[0].sim);
+}
+
+async function readResolution(body = {}, perfil, opts = {}) {
   // A causa e sempre obrigatoria
   const causeId = body.resolution_cause_id;
   if (!causeId || !/^\d+$/.test(String(causeId))) return { error: 'Escolha a causa do problema.' };
@@ -342,8 +351,11 @@ async function readResolution(body = {}, perfil) {
     return { notes, cause, action, rating: semNota ? null : parseInt(rating, 10), ratingComment, criterios: semNota ? null : criterios, ocorrencia };
   }
 
-  if (notes.length < 5) return { error: 'Descreva o que aconteceu e o que foi feito.' };
-  if (!EQUIPMENT_ACTIONS[action]) return { error: 'Informe o que aconteceu com o equipamento.' };
+  // (21/12/2026) o que aconteceu e o que foi feito é opcional; o equipamento só é obrigatório no pedido de manutenção
+  if (!EQUIPMENT_ACTIONS[action]) {
+    if (opts.equipamento) return { error: 'Informe o que aconteceu com o equipamento.', campo: 'equipment_action' };
+    action = 'no_equipment';
+  }
   if (semNota || !/^[0-5]$/.test(String(rating))) {
     return { error: 'Dê uma nota de 0 a 5 estrelas para o usuário.' };
   }
@@ -356,7 +368,7 @@ async function saveResolution(ticket, user, r) {
             requester_rating = $5, requester_rating_comment = $6, resolved_by_id = $7,
             requester_rating_criteria = $8, awaiting_evaluation = FALSE
      WHERE id = $1`,
-    [ticket.id, r.notes, r.cause.id, r.action, r.rating, r.ratingComment, user.id, r.criterios ? JSON.stringify(r.criterios) : null]);
+    [ticket.id, r.notes || null, r.cause.id, r.action, r.rating, r.ratingComment, user.id, r.criterios ? JSON.stringify(r.criterios) : null]);
   // (14/12/2026) cada resolução guarda a sua avaliação (reaberto e resolvido de novo = 2ª avaliação; as duas contam)
   if (r.rating !== null && r.rating !== undefined) {
     await query(`INSERT INTO ticket_avaliacoes (ticket_id, tipo, ciclo, nota, comentario, criterios, por)
@@ -371,7 +383,7 @@ async function saveResolution(ticket, user, r) {
   if (ticket.asset_id && !['no_change', 'no_equipment'].includes(r.action)) {
     await query(
       `INSERT INTO asset_maintenances (asset_id, description, created_by) VALUES ($1, $2, $3)`,
-      [ticket.asset_id, `${ticket.number}: ${EQUIPMENT_ACTIONS[r.action]} — ${r.notes}`, user.id]).catch(() => {});
+      [ticket.asset_id, `${ticket.number}: ${EQUIPMENT_ACTIONS[r.action]}${r.notes ? ` — ${r.notes}` : ''}`, user.id]).catch(() => {});
   }
 }
 
@@ -1624,7 +1636,7 @@ router.post('/:id/status', async (req, res) => {
   }
   let resolution = null;
   if (precisaFormulario) {
-    resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id));
+    resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id), { equipamento: await pedeEquipamento(ticket) });
     if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true, campo: resolution.campo });
   }
 
@@ -1825,9 +1837,9 @@ router.post('/:id/approval', async (req, res) => {
       entity_required: true,
     });
   }
-  const resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id));
+  const resolution = await readResolution(req.body, await perfilDaEmpresa(ticket.entity_id), { equipamento: await pedeEquipamento(ticket) });
   if (resolution.error) return res.status(422).json({ error: resolution.error, resolution_form: true, campo: resolution.campo });
-  const solution = resolution.notes;
+  const solution = resolution.notes || 'Chamado resolvido.';
 
   await query(
     `UPDATE tickets SET approval_status = 'pending', approval_requested_by_id = $1,

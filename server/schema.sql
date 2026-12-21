@@ -2084,3 +2084,21 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('causas_envolvem_pessoa');
   END IF;
 END $marco$;
+
+-- (21/12/2026) "Sem problema / aberto por engano" vira duas causas: "Sem problema" e "Aberto por engano" (as duas sem problema
+--   para consertar: só a causa é obrigatória). Os chamados que já usaram a antiga ficam em "Sem problema". Uma vez só.
+DO $marco$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'causa_neutra_separada') THEN
+    UPDATE resolution_causes rc SET name = 'Sem problema',
+           description = 'Não havia nada para consertar: o problema já tinha sumido ou estava tudo funcionando.'
+     WHERE rc.name = 'Sem problema / aberto por engano'
+       AND NOT EXISTS (SELECT 1 FROM resolution_causes x WHERE x.name = 'Sem problema' AND COALESCE(x.profile_id, 0) = COALESCE(rc.profile_id, 0));
+    INSERT INTO resolution_causes (name, description, sort_order, active, neutral, profile_id)
+    SELECT 'Aberto por engano', 'Chamado aberto sem querer, repetido (duplicado) ou que não era com a T.I.', rc.sort_order, rc.active, TRUE, rc.profile_id
+      FROM resolution_causes rc
+     WHERE rc.name = 'Sem problema' AND rc.neutral
+       AND NOT EXISTS (SELECT 1 FROM resolution_causes x WHERE x.name = 'Aberto por engano' AND COALESCE(x.profile_id, 0) = COALESCE(rc.profile_id, 0));
+    INSERT INTO schema_marcos (nome) VALUES ('causa_neutra_separada');
+  END IF;
+END $marco$;

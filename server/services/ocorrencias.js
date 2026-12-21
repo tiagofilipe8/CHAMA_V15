@@ -24,17 +24,18 @@ async function registrarDoEncerramento(ticket, user, r) {
   // sem problema (aberto por engano...): não atrapalhou, a menos que o técnico diga outra coisa
   const gravidade = o.gravidade || (r.cause && r.cause.neutral ? 'nenhuma' : gravidadeDoChamado(ticket));
   const pessoa = r.cause && r.cause.envolve_pessoa ? o.pessoa_nome : (o.pessoa_nome || null);
+  const texto = r.notes || `${r.cause.name}.`;
   const atual = (await query('SELECT id FROM ocorrencias WHERE ticket_id = $1 ORDER BY id DESC LIMIT 1', [ticket.id])).rows[0];
   if (atual) {
     // a que já existia (registrada pelo menu): o que aconteceu continua o dela; o fechamento entra como o que foi feito
-    await query(`UPDATE ocorrencias SET causa_id = $2, pessoa_nome = COALESCE($3, pessoa_nome), pessoa_cargo = COALESCE($4, pessoa_cargo), providencia = $5, gravidade = $6, alterado_por = $7,
+    await query(`UPDATE ocorrencias SET causa_id = $2, pessoa_nome = COALESCE($3, pessoa_nome), pessoa_cargo = COALESCE($4, pessoa_cargo), providencia = COALESCE($5, providencia), gravidade = $6, alterado_por = $7,
                    entity_id = COALESCE(entity_id, $8), location_id = COALESCE(location_id, $9) WHERE id = $1`,
-    [atual.id, r.cause.id, pessoa, o.pessoa_cargo || null, r.notes, gravidade, user.id, ticket.entity_id || null, ticket.location_id || null]);
+    [atual.id, r.cause.id, pessoa, o.pessoa_cargo || null, r.notes || null, gravidade, user.id, ticket.entity_id || null, ticket.location_id || null]);
     return atual.id;
   }
   const { rows } = await query(`INSERT INTO ocorrencias (ticket_id, entity_id, location_id, ocorrido_em, causa_id, pessoa_nome, pessoa_cargo, descricao, gravidade, origem, criado_por, alterado_por)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'fechamento', $10, $10) RETURNING id`,
-  [ticket.id, ticket.entity_id || null, ticket.location_id || null, ticket.created_at || new Date(), r.cause.id, pessoa, o.pessoa_cargo || null, r.notes, gravidade, user.id]);
+  [ticket.id, ticket.entity_id || null, ticket.location_id || null, ticket.created_at || new Date(), r.cause.id, pessoa, o.pessoa_cargo || null, texto, gravidade, user.id]);
   return rows[0].id;
 }
 

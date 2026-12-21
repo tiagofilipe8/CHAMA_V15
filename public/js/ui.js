@@ -583,3 +583,89 @@ const IngressoDica = (() => {
   return { esconder, esquecer: (id) => cache.delete(String(id)) };
 })();
 window.IngressoDica = IngressoDica;
+
+// ---------------------------------------------------------------
+// (21/12/2026) Ocorrência: o ícone de cada causa e o termômetro "Atrapalhou a operação?" (no estilo da urgência).
+//   Usados no fechamento do chamado e na janela de registrar ocorrência.
+// ---------------------------------------------------------------
+const ICONES_CAUSA = [
+  [/sem problema/i, 'bi-check2-circle'], [/engano|duplicad/i, 'bi-arrow-counterclockwise'], [/erro do usu/i, 'bi-person-exclamation'],
+  [/acidente/i, 'bi-cone-striped'], [/mau uso|neglig/i, 'bi-hand-thumbs-down'], [/equipamento|hardware/i, 'bi-pc-display'],
+  [/software|sistema/i, 'bi-bug'], [/rede|internet/i, 'bi-wifi-off'], [/el[eé]tric|energia/i, 'bi-lightning-charge'],
+  [/fornecedor|terceir/i, 'bi-truck'], [/solicita|planejad/i, 'bi-clipboard-check'], [/n[aã]o identificad/i, 'bi-question-circle'],
+];
+function iconeCausa(nome) { const a = ICONES_CAUSA.find(([re]) => re.test(String(nome || ''))); return a ? a[1] : 'bi-tag'; }
+
+// as causas como botões com ícone (sincronizados com um <select> escondido, que continua sendo o valor do formulário)
+//   causas sem problema (neutras) vêm primeiro, separadas das outras
+const CausasChips = {
+  desenhar(caixa, select, causas) {
+    const neutras = causas.filter((c) => c.neutral); const outras = causas.filter((c) => !c.neutral);
+    const bt = (c) => `<button type="button" class="rs-causa ${c.neutral ? 'neutra' : ''} ${c.envolve_pessoa ? 'pessoa' : ''}" role="radio" aria-checked="false" data-id="${c.id}" title="${esc(c.description || '')}">
+      <i class="bi ${iconeCausa(c.name)}" aria-hidden="true"></i><span>${esc(c.name)}</span>${c.envolve_pessoa ? '<i class="bi bi-person-fill rs-causa-p" aria-label="causada por uma pessoa"></i>' : ''}</button>`;
+    caixa.innerHTML = (neutras.length ? `<div class="rs-causas-grupo neutro"><small>Não havia problema</small><div class="rs-causas-grade">${neutras.map(bt).join('')}</div></div>` : '')
+      + `<div class="rs-causas-grupo"><small>${neutras.length ? 'Havia um problema' : ''}</small><div class="rs-causas-grade">${outras.map(bt).join('')}</div></div>`;
+    caixa.querySelectorAll('.rs-causa').forEach((b) => b.addEventListener('click', () => {
+      select.value = b.dataset.id; select.dispatchEvent(new Event('change', { bubbles: true }));
+    }));
+    // setas do teclado andam entre as causas
+    caixa.addEventListener('keydown', (e) => {
+      const bs = [...caixa.querySelectorAll('.rs-causa')]; const i = bs.indexOf(document.activeElement); if (i < 0) return;
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
+      e.preventDefault(); bs[(i + d + bs.length) % bs.length].focus();
+    });
+    CausasChips.pintar(caixa, select);
+    // o erro e o foco do <select> escondido vão para os botões
+    select.focus = () => (caixa.querySelector('.rs-causa') || caixa).focus();
+    select.scrollIntoView = (o) => caixa.scrollIntoView(o);
+  },
+  pintar(caixa, select) {
+    caixa.querySelectorAll('.rs-causa').forEach((b) => { const on = b.dataset.id === String(select.value); b.classList.toggle('sel', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+  },
+};
+
+const GRAVIDADES_UI = [
+  { k: 'nenhuma', nome: 'Não atrapalhou', desc: 'Deu para trabalhar normalmente.', tom: 'u-req', ico: 'bi-emoji-smile' },
+  { k: 'prejudicou', nome: 'Atrapalhou o trabalho', desc: 'Deu para trabalhar, mas com dificuldade.', tom: 'u-slow', ico: 'bi-hourglass-split' },
+  { k: 'parou', nome: 'Parou a operação', desc: 'Não deu para trabalhar ou vender.', tom: 'u-stop', ico: 'bi-sign-stop-fill' },
+];
+function termometroGravidadeHtml(nome, valor) {
+  const n = GRAVIDADES_UI.length;
+  const grad = GRAVIDADES_UI.map((g, i) => `var(--${g.tom}) ${(((i + 0.5) / n) * 100).toFixed(1)}%`).join(', ');
+  return `<div class="nt-urg grav-termo" style="--n:${n}">
+    <div class="nt-termo" aria-hidden="true" title="Clique ou arraste até o nível">
+      <div class="nt-termo-trilho"></div><div class="nt-termo-cor" style="background: linear-gradient(90deg, ${grad})"></div>
+      <span class="nt-termo-fogo"><span class="ur-fogo"></span></span>
+      <span class="nt-termo-bulbo"><i class="bi bi-thermometer-half"></i></span>
+      ${GRAVIDADES_UI.map((g, i) => `<span class="nt-termo-pt ${g.tom}" style="--i:${i}"></span>`).join('')}
+    </div>
+    <div class="nt-urg-cards" role="radiogroup" aria-label="Atrapalhou a operação?">
+      ${GRAVIDADES_UI.map((g) => `<label class="choice-card urg-card ${g.tom}">
+        <input class="visually-hidden" type="radio" name="${esc(nome)}" value="${g.k}" ${valor === g.k ? 'checked' : ''}>
+        <span class="urg-top"><i class="bi ${g.ico} urg-ico" aria-hidden="true"></i><b class="urg-nome">${g.nome}</b><i class="bi bi-check-circle-fill urg-ok" aria-hidden="true"></i></span>
+        <div class="small urg-desc">${g.desc}</div></label>`).join('')}
+    </div></div>`;
+}
+// liga o termômetro: clicar no cartão, ou clicar / arrastar na barra, escolhe o nível; a barra enche até ele (e pega fogo no "parou")
+function ligarTermometroGravidade(box) {
+  if (!box) return null;
+  const radios = [...box.querySelectorAll('input[type="radio"]')]; const cards = [...box.querySelectorAll('.urg-card')]; const pts = [...box.querySelectorAll('.nt-termo-pt')];
+  const pintar = () => {
+    const i = radios.findIndex((r) => r.checked);
+    if (i < 0) { box.style.removeProperty('--nivel'); box.style.removeProperty('--sel'); } else { box.style.setProperty('--nivel', i + 1); box.style.setProperty('--sel', `var(--${GRAVIDADES_UI[i].tom})`); }
+    pts.forEach((p, j) => { p.classList.toggle('on', i >= 0 && j <= i); p.classList.toggle('atual', j === i); });
+    cards.forEach((c, j) => c.classList.toggle('sel', j === i));
+    box.classList.toggle('parada', i >= 0 && GRAVIDADES_UI[i].k === 'parou');
+  };
+  const escolher = (i) => { const r = radios[i]; if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } };
+  radios.forEach((r) => r.addEventListener('change', pintar));
+  const termo = box.querySelector('.nt-termo');
+  const maisPerto = (x) => { let m = 0; let d = Infinity; pts.forEach((p, i) => { const b = p.getBoundingClientRect(); const dd = Math.abs(b.left + b.width / 2 - x); if (dd < d) { d = dd; m = i; } }); return m; };
+  let arrastando = false;
+  termo.addEventListener('pointerdown', (e) => { arrastando = true; try { termo.setPointerCapture(e.pointerId); } catch { /* sem captura */ } escolher(maisPerto(e.clientX)); });
+  termo.addEventListener('pointermove', (e) => { if (arrastando) escolher(maisPerto(e.clientX)); });
+  const soltar = () => { arrastando = false; };
+  termo.addEventListener('pointerup', soltar); termo.addEventListener('pointercancel', soltar);
+  pintar();
+  return { pintar };
+}

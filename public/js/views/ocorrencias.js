@@ -44,8 +44,9 @@ const OcorrenciaForm = (() => {
             <select class="form-select" id="oc-f-local" data-f="local"><option value="">— escolha o local —</option>${opLocais}</select></div>
           <div class="col-md-5"><label class="form-label" for="oc-f-quando">Quando? <span class="text-danger">*</span></label>
             <input type="datetime-local" class="form-control" id="oc-f-quando" data-f="quando" value="${esc(ocParaCampo(v.ocorrido_em))}" max="${esc(ocParaCampo())}"></div>
-          <div class="col-12"><label class="form-label" for="oc-f-causa">O que causou? <span class="text-danger">*</span></label>
-            <select class="form-select" id="oc-f-causa" data-f="causa"><option value="">— escolha a causa —</option>${opCausas}</select>
+          <div class="col-12"><span class="form-label d-block">O que causou? <span class="text-danger">*</span></span>
+            <div class="rs-causas" data-f="causa-chips" role="radiogroup" aria-label="O que causou?"></div>
+            <select class="visually-hidden rs-causa-sel" id="oc-f-causa" data-f="causa" tabindex="-1" aria-hidden="true"><option value="">— escolha a causa —</option>${opCausas}</select>
             <div class="form-text" data-f="causa-ajuda"></div></div>
           <div class="col-md-7"><label class="form-label" for="oc-f-pessoa">Quem causou? <span data-f="pessoa-obrig" class="text-muted small">(se foi alguém)</span></label>
             <input class="form-control" id="oc-f-pessoa" data-f="pessoa" maxlength="120" value="${esc(v.pessoa_nome || '')}" placeholder="Nome de quem fez"></div>
@@ -57,7 +58,7 @@ const OcorrenciaForm = (() => {
           <div class="col-12"><label class="form-label" for="oc-f-prov">O que foi feito? <span class="text-muted small">(opcional)</span></label>
             <textarea class="form-control" id="oc-f-prov" data-f="prov" rows="2" maxlength="4000" placeholder="Ex.: Religuei o nobreak e o servidor, conferi o sistema e orientei o gerente.">${esc(v.providencia || '')}</textarea></div>
           <div class="col-12"><span class="form-label d-block">Atrapalhou a operação? <span class="text-danger">*</span></span>
-            <div class="oc-grav-op" role="radiogroup" aria-label="Atrapalhou a operação?">${OC_GRAV.map(([k, n, ic]) => `<label class="oc-grav-it g-${k}"><input type="radio" name="oc-grav" value="${k}" ${(v.gravidade || 'prejudicou') === k ? 'checked' : ''}><span><i class="bi ${ic}" aria-hidden="true"></i> ${n}</span></label>`).join('')}</div></div>
+            ${termometroGravidadeHtml('oc-grav', v.gravidade || 'prejudicou')}</div>
           <div class="col-12"><span class="form-label d-block">Chamado</span>
             <div class="oc-cham-op" role="radiogroup" aria-label="Chamado">
               <label class="oc-cham-it"><input type="radio" name="oc-cham" value="sem" ${modoChamado === 'sem' ? 'checked' : ''}><span><b>Sem chamado</b><small>só a ocorrência</small></span></label>
@@ -91,7 +92,10 @@ const OcorrenciaForm = (() => {
       f('pessoa-obrig').className = pessoa ? 'text-danger' : 'text-muted small';
       f('pessoa-obrig').textContent = pessoa ? '*' : '(se foi alguém)';
     };
+    CausasChips.desenhar(f('causa-chips'), f('causa'), d.causas.filter((c) => c.active !== false));
+    f('causa').addEventListener('change', () => CausasChips.pintar(f('causa-chips'), f('causa')));
     f('causa').addEventListener('change', pintarCausa); pintarCausa();
+    ligarTermometroGravidade(md.querySelector('.grav-termo'));
     // chamado: ligar (confere o número) ou abrir agora (escolhe a categoria)
     const modo = () => md.querySelector('input[name="oc-cham"]:checked').value;
     const pintarModo = () => { f('ligar-box').classList.toggle('d-none', modo() !== 'ligar'); f('abrir-box').classList.toggle('d-none', modo() !== 'abrir'); if (modo() === 'abrir') carregarCategorias(); };
@@ -232,7 +236,7 @@ Views.ocorrencias = async function ocorrencias(el) {
       <article class="oc-item g-${esc(o.gravidade)}" data-id="${o.id}">
         <div class="oc-lado"><span class="oc-num">${ocNome(o.id)}</span><small>${esc(ocQuando(o.ocorrido_em))}</small></div>
         <div class="oc-corpo">
-          <div class="oc-l1"><span class="oc-causa ${o.causa_pessoa ? 'pessoa' : ''}"><i class="bi ${o.causa_pessoa ? 'bi-person-exclamation' : 'bi-tag'}" aria-hidden="true"></i> ${esc(o.causa_nome || 'Sem causa')}</span>
+          <div class="oc-l1"><span class="oc-causa ${o.causa_pessoa ? 'pessoa' : ''}"><i class="bi ${iconeCausa(o.causa_nome)}" aria-hidden="true"></i> ${esc(o.causa_nome || 'Sem causa')}</span>
             <span class="oc-grav g-${esc(o.gravidade)}"><i class="bi ${G[o.gravidade] ? G[o.gravidade].ic : 'bi-dot'}" aria-hidden="true"></i> ${esc(G[o.gravidade] ? G[o.gravidade].n : '')}</span>
             ${o.location_name ? `<span class="oc-local"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(o.location_name)}</span>` : ''}</div>
           ${o.pessoa_nome ? `<div class="oc-quem"><i class="bi bi-person" aria-hidden="true"></i> <b>${esc(o.pessoa_nome)}</b>${o.pessoa_cargo ? ` <span>· ${esc(o.pessoa_cargo)}</span>` : ''}</div>` : ''}
