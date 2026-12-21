@@ -702,3 +702,35 @@ function ligarTermometroGravidade(box) {
   pintar();
   return { pintar };
 }
+
+// ---------------------------------------------------------------
+// (21/12/2026) Design system: no celular, as tabelas viram uma lista de cartões ("rótulo: valor").
+//   Marca as tabelas .table com cabeçalho e 3 colunas ou mais (sem colspan) e põe em cada célula o nome da coluna.
+//   O visual fica em ds-aplicacao.css (.ds-pilha). Ficam de fora as que já têm o próprio jeito no celular e as folhas impressas.
+// ---------------------------------------------------------------
+const TabelaPilha = (() => {
+  const FORA = '.rl-doc, #rl-print, .ci-tab, .perm-table, .info-table, .ds-sem-pilha';
+  const marcar = (raiz) => {
+    (raiz || document).querySelectorAll('table.table').forEach((t) => {
+      if (t.matches(FORA) || t.closest(FORA)) return;
+      const ths = [...t.querySelectorAll(':scope > thead > tr:last-child > th')];
+      const linhas = [...t.querySelectorAll(':scope > tbody > tr')];
+      if (ths.length < 3 || !linhas.length) return;
+      if (linhas.some((tr) => tr.children.length !== ths.length || [...tr.children].some((td) => td.colSpan > 1 || td.rowSpan > 1))) { t.classList.remove('ds-pilha'); return; }
+      t.classList.add('ds-pilha');
+      linhas.forEach((tr) => [...tr.children].forEach((td, i) => {
+        const rot = (ths[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (rot) td.setAttribute('data-rotulo', rot); else td.removeAttribute('data-rotulo');
+      }));
+    });
+  };
+  let espera = null;
+  const observar = () => {
+    if (!document.body) return;
+    new MutationObserver(() => { clearTimeout(espera); espera = setTimeout(() => marcar(document), 120); }).observe(document.body, { childList: true, subtree: true });
+    marcar(document);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observar); else observar();
+  return { marcar };
+})();
+window.TabelaPilha = TabelaPilha;

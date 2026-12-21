@@ -113,4 +113,39 @@
 .ic-equipe { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.3em; flex: none; background-color: currentColor;
   -webkit-mask: url(../img/so-equipe.svg) center / contain no-repeat; mask: url(../img/so-equipe.svg) center / contain no-repeat; }
 .ic-equipe::before { content: none !important; }
-.empty-state .ic-equipe { width: 48px; height: 48px; vertical-align: 0; }
+.empty-state .ic-equipe { width: 40px; height: 40px; vertical-align: 0; }
+
+/* ---------- Janelas: três larguras (pequena 480, média 640, grande 880) ----------
+   padrão = pequena; .modal-md / .rs-dialog = média; .modal-lg = grande. A galeria de fotos (.modal-xl) fica como está. */
+@media (min-width: 576px) {
+  .modal { --bs-modal-width: var(--ds-janela-p); }
+  .modal-dialog.modal-md, .modal-dialog.rs-dialog { --bs-modal-width: var(--ds-janela-m); max-width: var(--ds-janela-m); }
+}
+@media (min-width: 992px) { .modal-dialog.modal-lg { --bs-modal-width: var(--ds-janela-g); } }
+/* celular: a janela cabe na tela e só o meio rola; título e botões (rodapé) ficam sempre à vista */
+@media (max-width: 575.98px) {
+  .modal-dialog:not(.modal-xl):not(.modal-fullscreen) { height: calc(100% - var(--bs-modal-margin) * 2); }
+  .modal-dialog:not(.modal-xl):not(.modal-fullscreen) > .modal-content { max-height: 100%; overflow: hidden; }
+  .modal-dialog:not(.modal-xl):not(.modal-fullscreen) > .modal-content > .modal-body { overflow-y: auto; }
+  .modal-footer { flex-wrap: nowrap; }
+  .modal-footer > .btn { flex: 1 1 auto; min-height: var(--ds-alvo-toque); }
+}
+
+/* ---------- Tabelas no celular: cada linha vira um cartão com "rótulo: valor" ----------
+   (as tabelas com 3 colunas ou mais e cabeçalho recebem .ds-pilha e os rótulos pelo TabelaPilha, em ui.js) */
+@media (max-width: 575.98px) {
+  table.ds-pilha, table.ds-pilha > tbody { display: block; width: 100%; }
+  table.ds-pilha > thead { display: none; }
+  table.ds-pilha > tbody > tr { display: block; margin-bottom: var(--ds-esp-2); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--ds-raio); background: var(--card); }
+  /* rótulo à esquerda (38%) e o valor à direita, do jeito que ele é (pode ter várias linhas) */
+  table.ds-pilha > tbody > tr > td { display: block; position: relative; padding: 5px 0 5px calc(38% + 10px) !important; min-height: 1.9em;
+    border: 0 !important; text-align: left; background: transparent !important; min-width: 0; overflow-wrap: anywhere; }
+  table.ds-pilha > tbody > tr > td[data-rotulo]::before { content: attr(data-rotulo); position: absolute; left: 0; top: 6px; width: 38%;
+    font-size: var(--fs-12); font-weight: 600; color: var(--muted); line-height: 1.35; }
+  /* sem rótulo (coluna de ações): os botões à direita */
+  table.ds-pilha > tbody > tr > td:not([data-rotulo]) { padding-left: 0 !important; text-align: right; }
+  /* a primeira coluna (o que é a linha) ocupa a largura toda, sem rótulo, como título do cartão */
+  table.ds-pilha > tbody > tr > td:first-child { padding: 6px 0 8px 12px !important; margin-bottom: 2px; border-bottom: 1px solid var(--border) !important; font-weight: 600; color: var(--ink); }
+  table.ds-pilha > tbody > tr > td:first-child::before { content: none !important; }
+  .table-responsive:has(> table.ds-pilha) { overflow: visible; }
+}
