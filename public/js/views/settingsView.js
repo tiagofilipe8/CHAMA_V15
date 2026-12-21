@@ -38,7 +38,7 @@ Views.adminUsers = async function adminUsers(el) {
   }
   el.innerHTML = `
     <div class="card panel-card mb-3">
-      <div class="card-body py-3 d-flex flex-wrap gap-2 align-items-center">
+      <div class="card-body py-3 ds-filtros">
         <input class="form-control form-control-sm" id="u-q" style="max-width:260px" placeholder="Buscar usuário...">
         <select class="form-select form-select-sm" id="u-role" style="max-width:170px">
           <option value="">Todos os perfis</option>
@@ -1407,7 +1407,7 @@ Views.adminLocations = async function adminLocations(el) {
   const ents = (await API.get('/entities').catch(() => [])).filter((e) => Roles.isMaster(u) || String(e.id) === String(u.entity_id));
 
   el.innerHTML = `
-    <div class="card panel-card mb-3"><div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+    <div class="card panel-card mb-3"><div class="card-body py-2 ds-filtros">
       <select class="form-select form-select-sm multi-empresa" id="l-entity" style="max-width:280px" ${!Roles.isMaster(u) ? 'disabled' : ''}>
         ${Roles.isMaster(u) ? '<option value="">Todas as empresas</option>' : ''}
         ${ents.map((e) => `<option value="${e.id}" ${String(e.id) === entityFilter ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}

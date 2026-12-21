@@ -144,10 +144,8 @@ function showError(e) {
   toast(msg, 'danger');
 }
 
-function spinner() {
-  return `<div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div>
-    <div class="text-muted mt-2">Carregando...</div></div>`;
-}
+// (21/12/2026) design system: o "carregando" das telas e listas é o esqueleto (3 linhas), não a bolinha girando
+function spinner() { return esqueleto('mini'); }
 
 // (16/12/2026) tela vazia sempre com a próxima ação: acao = { href, label, icon } (um link) ou nada.
 //   Erro de carregar ("Não foi possível...") ganha sozinho o "Tentar de novo".
@@ -168,7 +166,9 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-vazio-ac
 // (16/12/2026) esqueleto da tela enquanto carrega (no lugar do "Carregando..."): 'lista' (linhas) ou 'tela' (cartões)
 function esqueleto(tipo = 'tela') {
   const l = (w, h = 12) => `<span class="esq" style="width:${w};height:${h}px"></span>`;
-  const corpo = tipo === 'lista'
+  const corpo = tipo === 'mini'
+    ? [1, 2, 3].map(() => `<div class="esq-linha">${l('34px', 34)}<div class="esq-col">${l('55%', 14)}${l('32%', 10)}</div></div>`).join('')
+    : tipo === 'lista'
     ? `<div class="esq-barra">${l('38%', 34)}</div>${[1, 2, 3, 4, 5, 6].map(() => `<div class="esq-linha">${l('34px', 34)}<div class="esq-col">${l('55%', 14)}${l('32%', 10)}</div>${l('70px', 22)}</div>`).join('')}`
     : `<div class="esq-grade">${[1, 2, 3, 4].map(() => `<div class="esq-card">${l('45%', 10)}${l('65%', 26)}</div>`).join('')}</div>
        <div class="esq-card esq-alto">${l('28%', 14)}${l('92%')}${l('84%')}${l('88%')}${l('60%')}</div>`;
@@ -618,7 +618,7 @@ const CausasChips = {
     caixa._causas = causas;
     const ordem = (c) => GRUPOS_CAUSA.findIndex((g) => g.k === grupoDaCausa(c));
     const lista = causas.slice().sort((a, b) => ordem(a) - ordem(b) || (a.sort_order || 0) - (b.sort_order || 0) || Number(a.id) - Number(b.id));
-    const it = (c) => `<div class="rs-causa-it" data-id="${c.id}">
+    const it = (c) => `<div class="rs-causa-it" data-id="${c.id}"${c.description ? ` data-dica="${esc(c.description)}"` : ''}>
       <button type="button" class="rs-causa ${c.envolve_pessoa ? 'pessoa' : ''}" style="--cz: ${corCausa(c.name)}" role="radio" aria-checked="false" data-id="${c.id}" ${c.description ? `aria-describedby="rs-dica-${c.id}"` : ''}>
         <i class="bi ${iconeCausa(c.name)} rs-causa-ico" style="--cz: ${corCausa(c.name)}" aria-hidden="true"></i><span>${esc(c.name)}</span>${c.envolve_pessoa ? '<i class="bi bi-person-fill rs-causa-p" aria-hidden="true"></i>' : ''}</button>
       ${c.description ? `<button type="button" class="rs-causa-q" data-id="${c.id}" aria-label="O que é: ${esc(c.name)}" aria-expanded="false"><i class="bi bi-question-circle" aria-hidden="true"></i></button>
@@ -734,3 +734,49 @@ const TabelaPilha = (() => {
   return { marcar };
 })();
 window.TabelaPilha = TabelaPilha;
+
+// ---------------------------------------------------------------
+// (21/12/2026) Dica do design system: o balão que aparece ao passar o mouse (ou no foco do teclado) em
+//   qualquer elemento com data-dica="texto". É um balão só, preso ao <body>: fica por cima de tudo
+//   (cartões, janelas, cabeçalhos) e sempre dentro da tela — em cima do elemento, ou embaixo se não couber.
+//   No celular (sem mouse) não aparece: lá o texto vai no aria-label ou num "?" de tocar.
+// ---------------------------------------------------------------
+const Dica = (() => {
+  let caixa = null; let alvo = null; let timer = null;
+  const comMouse = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const esconder = () => { clearTimeout(timer); alvo = null; if (caixa) caixa.classList.remove('on'); };
+  const mostrar = (el) => {
+    const tx = el.getAttribute('data-dica');
+    if (!tx || !el.isConnected) return;
+    if (!caixa) { caixa = document.createElement('div'); caixa.id = 'ds-dica'; caixa.setAttribute('role', 'tooltip'); document.body.appendChild(caixa); }
+    caixa.textContent = tx; caixa.classList.remove('baixo');
+    const r = el.getBoundingClientRect(); const w = caixa.offsetWidth; const h = caixa.offsetHeight;
+    const x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+    let y = r.top - h - 8;
+    if (y < 8) { y = Math.min(r.bottom + 8, innerHeight - h - 8); caixa.classList.add('baixo'); }
+    caixa.style.left = `${Math.round(x)}px`; caixa.style.top = `${Math.round(y)}px`;
+    caixa.style.setProperty('--seta', `${Math.round(Math.max(10, Math.min(r.left + r.width / 2 - x, w - 10)))}px`);
+    caixa.classList.add('on');
+  };
+  const entrar = (el, demora) => {
+    if (el === alvo) return;
+    esconder(); alvo = el;
+    timer = setTimeout(() => { if (alvo === el) mostrar(el); }, demora);
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (!comMouse() || !e.target.closest) return;
+    const el = e.target.closest('[data-dica]');
+    if (el) entrar(el, 250); else if (alvo) esconder();
+  });
+  document.addEventListener('focusin', (e) => {
+    const el = e.target.closest && e.target.closest('[data-dica]');
+    if (el && e.target.matches(':focus-visible')) entrar(el, 0);
+  });
+  document.addEventListener('focusout', esconder);
+  document.addEventListener('mousedown', esconder);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && alvo) esconder(); });
+  window.addEventListener('scroll', esconder, true);
+  window.addEventListener('hashchange', esconder);
+  return { esconder };
+})();
+window.Dica = Dica;

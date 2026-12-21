@@ -244,7 +244,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
           const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !prefs.q;
           return `<button type="button" class="ig-loc ${sel ? 'sel' : ''} ${selOrcim() && String(prefs.destino || '') === String(l.id) ? 'ig-destino' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}">
             <i class="bi bi-geo-alt-fill"></i><span class="ig-loc-nome">${esc(l.name)}</span>
-            <span class="ig-loc-n">${c.ativo ? `<span data-legenda="Em uso" aria-label="${c.ativo} em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque && veEstoque ? `<span data-legenda="No estoque" aria-label="${c.estoque} no estoque"><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
+            <span class="ig-loc-n">${c.ativo ? `<span data-dica="Em uso" aria-label="${c.ativo} em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque && veEstoque ? `<span data-dica="No estoque" aria-label="${c.estoque} no estoque"><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
         }).join('')}</div></div>`;
     }).join('');
     box.innerHTML = html || '<div class="ig-vazio-tx">Nada encontrado.</div>';
@@ -289,7 +289,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
           const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && (p.uid ? String(prefs.sel.uid) === p.uid : !prefs.sel.uid && prefs.sel.nome === p.nome);
           return `<button type="button" class="ig-pessoa ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" ${p.uid ? `data-uid="${p.uid}"` : `data-nome="${esc(p.nome)}"`} data-ent="${eid}">
             <i class="bi ${p.uid ? 'bi-person-fill' : 'bi-person'}"></i><span class="ig-loc-nome">${esc(p.nome)}<small>${esc(p.sub)}</small></span>
-            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-legenda="Itens com ela" aria-label="${p.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
+            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-dica="Itens com ela" aria-label="${p.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
         }).join('') : '<div class="ig-vazio-tx">Ninguém cadastrado.</div>';
       }
       return `<div class="ig-emp ${aberta ? '' : 'fechada'}" data-emp-pes="${eid}">
@@ -327,12 +327,12 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
           const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid && !prefs.sel.pessoa;
           return `<button type="button" class="ig-pessoa ig-setor ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" data-uid="${p.uid}" data-ent="${eid}">
             <i class="bi bi-diagram-3-fill"></i><span class="ig-loc-nome">${esc(p.nome)}<small><i class="bi bi-geo-alt"></i> ${esc(p.sub)}${p.pessoas.length ? ` · ${p.pessoas.length} ${p.pessoas.length === 1 ? 'pessoa' : 'pessoas'}` : ''}</small></span>
-            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-legenda="Itens com o setor" aria-label="${p.n} item(ns) com esse setor"><i class="bi bi-backpack"></i>${p.n}</span></span></button>
+            <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-dica="Itens com o setor" aria-label="${p.n} item(ns) com esse setor"><i class="bi bi-backpack"></i>${p.n}</span></span></button>
             ${p.pessoas.map((x) => {
               const selP = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid && String(prefs.sel.pessoa || '').toLowerCase() === x.nome.toLowerCase();
               return `<button type="button" class="ig-pessoa ig-setor-pessoa ${selP ? 'sel' : ''} ${x.n ? '' : 'sem'}" data-uid="${p.uid}" data-pessoa="${esc(x.nome)}" data-mostra="${esc(`${x.nome} · ${p.nome}`)}" data-ent="${eid}">
                 <i class="bi bi-person"></i><span class="ig-loc-nome">${esc(x.nome)}<small>${esc(p.nome)}</small></span>
-                <span class="ig-loc-n"><span class="${x.n ? '' : 'zero'}" data-legenda="Itens com a pessoa" aria-label="${x.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${x.n}</span></span></button>`;
+                <span class="ig-loc-n"><span class="${x.n ? '' : 'zero'}" data-dica="Itens com a pessoa" aria-label="${x.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${x.n}</span></span></button>`;
             }).join('')}`;
         }).join('') : '<div class="ig-vazio-tx">Nenhuma conta de setor nesta empresa.</div>';
       }

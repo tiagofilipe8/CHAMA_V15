@@ -811,7 +811,7 @@ Views.pedidos = async function pedidos(el) {
   const guardarAbertos = () => { try { sessionStorage.setItem('pd_abertos', JSON.stringify([...abertos])); } catch { /* sem armazenamento */ } };
   el.innerHTML = `
     ${typeof Jogo !== 'undefined' ? `<div class="pd-modos mb-3">${Jogo.abas('pedidos')}</div>` : ''}
-    <div class="card panel-card mb-3"><div class="card-body py-2 iv-filtros">
+    <div class="card panel-card mb-3"><div class="card-body py-2 iv-filtros ds-filtros">
       <div class="seg" role="group">
         <button type="button" data-sit="pendentes">Falta entregar</button>
         <button type="button" data-sit="todos">Todos</button>

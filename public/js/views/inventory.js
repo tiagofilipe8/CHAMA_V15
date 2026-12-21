@@ -451,7 +451,7 @@ Views.inventory = async function inventory(el) {
   el.innerHTML = `
     ${Roles.presoAoLocal(user) ? `<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>${user.location_name ? `Inventário de <b>${esc(user.location_name)}</b>. Você vê só os itens do seu local; para pedir conserto de um item, abra a ficha dele e clique em <b>Pedir manutenção</b>.` : 'Seu usuário não está ligado a um local. Peça ao gestor para escolher o local no seu cadastro.'}</span></div>` : ''}
     <div class="card panel-card mb-3">
-      <div class="card-body py-2 iv-filtros">
+      <div class="card-body py-2 iv-filtros ds-filtros">
         <div class="iv-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="inv-q" placeholder="Buscar etiqueta, nome, serial, AnyDesk..."></div>
         <select class="form-select form-select-sm ${Roles.presoAoLocal(user) ? 'd-none' : ''}" id="inv-entity"><option value="">Todas as empresas</option></select>
         <select class="form-select form-select-sm ${Roles.presoAoLocal(user) ? 'd-none' : ''}" id="inv-loc"><option value="">Todos os locais</option></select>

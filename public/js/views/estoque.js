@@ -195,7 +195,7 @@ const Estoque = (() => {
       ${typeof Jogo !== 'undefined' ? `<div class="pd-modos mb-3">${Jogo.abas('estoque')}</div>` : ''}
       ${preso ? `<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>${u().location_name ? `Estoque de T.I. de <b>${esc(u().location_name)}</b>. Você vê e pega itens só do seu local.` : 'Seu usuário não está ligado a um local. Peça ao gestor para escolher o local no seu cadastro.'}</span></div>`
         : varios ? '<div class="es-meu-local mb-2"><i class="bi bi-geo-alt-fill"></i><span>Estoque de T.I. dos locais que você atende. Você vê e pega itens só deles.</span></div>' : ''}
-      <div class="card panel-card mb-3"><div class="card-body py-2 es-filtros">
+      <div class="card panel-card mb-3"><div class="card-body py-2 es-filtros ds-filtros">
         <select class="form-select form-select-sm ${preso || varios ? 'd-none' : ''}" id="es-f-ent"><option value="">Todas as empresas</option>${ents.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select>
         <select class="form-select form-select-sm ${preso ? 'd-none' : ''}" id="es-f-loc"><option value="">Todos os postos</option></select>
         <select class="form-select form-select-sm" id="es-f-st"><option value="">Todos os estados</option>${Object.entries(NO_ESTOQUE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
@@ -334,7 +334,7 @@ const Estoque = (() => {
     let ents = [];
     try { ents = (await API.get('/entities')).filter((e) => e.active); } catch { /* sem filtro */ }
     el.innerHTML = `
-      <div class="card panel-card mb-3"><div class="card-body py-2 es-filtros">
+      <div class="card panel-card mb-3"><div class="card-body py-2 es-filtros ds-filtros">
         <select class="form-select form-select-sm" id="er-dias">
           <option value="30">Últimos 30 dias</option><option value="90" selected>Últimos 90 dias</option>
           <option value="365">Último ano</option><option value="3650">Tudo</option></select>

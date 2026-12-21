@@ -198,7 +198,7 @@ Views.ocorrencias = async function ocorrencias(el) {
   let causas = []; let locais = [];
   try { [causas, locais] = await Promise.all([API.get('/resolution-causes'), API.get('/locations?active=true').catch(() => [])]); } catch (e) { el.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
   el.innerHTML = `
-    <div class="card panel-card mb-3"><div class="card-body oc-filtros">
+    <div class="card panel-card mb-3"><div class="card-body oc-filtros ds-filtros">
       <div class="iv-busca"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control form-control-sm" id="oc-q" placeholder="Buscar: nome, local, o que aconteceu, OC-12, chamado" value="${esc(st.q)}" aria-label="Buscar ocorrência"></div>
       <select class="form-select form-select-sm" id="oc-causa" aria-label="Causa"><option value="">Todas as causas</option>${causas.map((c) => `<option value="${c.id}" ${String(c.id) === String(st.causa) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
       <select class="form-select form-select-sm" id="oc-local" aria-label="Local"><option value="">Todos os locais</option>${locais.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((l) => `<option value="${l.id}" ${String(l.id) === String(st.local) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>

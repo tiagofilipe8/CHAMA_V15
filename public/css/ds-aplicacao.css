@@ -66,8 +66,7 @@
 .form-control:focus, .form-select:focus, .form-check-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
 .form-label { font-weight: 600; color: var(--ink); }
 .form-text { font-size: var(--fs-12); color: var(--muted); }
-.form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
-[data-bs-theme="dark"] .form-check-input:checked { background-color: var(--primary-fill); border-color: var(--primary-fill); }
+.form-check-input:checked { background-color: var(--ds-marca-fundo); border-color: var(--ds-marca-fundo); }
 .input-group-text { border-radius: var(--ds-raio); }
 
 /* ---------- Cartões ---------- */
@@ -87,14 +86,12 @@
 [data-bs-theme="dark"] .dropdown-menu { --bs-dropdown-link-active-bg: var(--primary-fill); }
 .popover { --bs-popover-border-radius: 10px; --bs-popover-box-shadow: var(--ds-sombra-2); --bs-popover-border-color: var(--border); }
 .toast { --bs-toast-border-radius: 10px; box-shadow: var(--ds-sombra-2); }
-.toast.text-bg-primary { background-color: var(--primary) !important; }
-[data-bs-theme="dark"] .toast.text-bg-primary { background-color: var(--primary-fill) !important; }
+.toast.text-bg-primary { background-color: var(--ds-marca-fundo) !important; }
 .alert { --bs-alert-border-radius: 10px; }
 
 /* ---------- Etiquetas e contadores ---------- */
 .badge { --bs-badge-font-weight: 600; }
-.text-bg-primary:not(.toast) { background-color: var(--primary) !important; }
-[data-bs-theme="dark"] .text-bg-primary:not(.toast) { background-color: var(--primary-fill) !important; }
+.text-bg-primary:not(.toast) { background-color: var(--ds-marca-fundo) !important; }
 
 /* ---------- Tabelas: cabeçalho discreto ---------- */
 .table > thead > tr > th { font-weight: 600; color: var(--muted); }
@@ -148,4 +145,57 @@
   table.ds-pilha > tbody > tr > td:first-child { padding: 6px 0 8px 12px !important; margin-bottom: 2px; border-bottom: 1px solid var(--border) !important; font-weight: 600; color: var(--ink); }
   table.ds-pilha > tbody > tr > td:first-child::before { content: none !important; }
   .table-responsive:has(> table.ds-pilha) { overflow: visible; }
+}
+
+/* ---------- Passar o mouse e marcado (21/12/2026): os tokens do design system em tabelas, menus e listas do Bootstrap ----------
+   (fundo --ds-hover / --ds-selecionado e a letra --ds-hover-texto: legível nos três temas) */
+[data-bs-theme] .table { --bs-table-hover-bg: var(--ds-hover); --bs-table-hover-color: var(--ds-hover-texto);
+  --bs-table-active-bg: var(--ds-selecionado); --bs-table-active-color: var(--ds-hover-texto); }
+.dropdown-menu { --bs-dropdown-link-hover-bg: var(--ds-hover); --bs-dropdown-link-hover-color: var(--ds-hover-texto); }
+.list-group { --bs-list-group-action-hover-bg: var(--ds-hover); --bs-list-group-action-hover-color: var(--ds-hover-texto);
+  --bs-list-group-action-active-bg: var(--ds-selecionado); --bs-list-group-action-active-color: var(--ds-hover-texto); }
+.ticket-table tr.ticket-row.atencao > td { background-color: var(--ds-atencao-linha); }
+
+/* ---------- Faixa de filtros (21/12/2026): uma peça só em todas as listas ----------
+   busca (com a lupa) primeiro, as listas de escolha, os interruptores e, à direita (ms-auto), as ações.
+   No celular: a busca na linha toda, as listas duas por linha e tudo com 44 px para o dedo.
+   (.iv-filtros, .es-filtros e .oc-filtros são nomes antigos da mesma peça) */
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-2); }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) > :is(.form-select, select) { width: auto; flex: 0 1 auto; min-width: 150px; max-width: 230px; font-size: var(--fs-14); }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) > input.form-control { flex: 1 1 220px; max-width: 320px; font-size: var(--fs-14); }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) .iv-busca { position: relative; flex: 1 1 240px; min-width: 200px; max-width: 360px; }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) .iv-busca i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: var(--fs-14); color: var(--muted); }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) .iv-busca input { padding-left: 32px; font-size: var(--fs-14); }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) :is(.form-control-sm, .form-select-sm, .btn-sm) { min-height: 34px; }
+:is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) .seg { flex: none; }
+@media (max-width: 575.98px) {
+  :is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) > * { flex: 1 1 100%; max-width: none !important; min-width: 0; }
+  :is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) > :is(.form-select, select) { flex: 1 1 calc(50% - var(--ds-esp-2)); }
+  :is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) .ms-auto { margin-left: 0 !important; }
+  :is(.ds-filtros, .iv-filtros, .es-filtros, .oc-filtros) :is(.form-control-sm, .form-select-sm, .btn-sm, .seg button) { min-height: var(--ds-alvo-toque); }
+}
+
+/* ---------- Carregando (21/12/2026): o esqueleto da tela, que só aparece se demorar mais que um instante (não pisca) ---------- */
+.esq-tela { animation: ds-aparece .2s ease .35s both; }
+@keyframes ds-aparece { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .esq-tela { animation-duration: .01s; } }
+
+/* ---------- Dica: o balão ao passar o mouse (21/12/2026) ----------
+   Um balão só, preso ao <body> (ui.js, Dica): por cima de cartões, janelas e cabeçalhos, nunca cortado,
+   sempre dentro da tela. Escuro no tema claro e claro nos temas escuros. Para usar: data-dica="texto". */
+#ds-dica { --dica-fundo: #232323; position: fixed; z-index: 1100; max-width: min(320px, calc(100vw - 16px));
+  padding: 5px 9px; border-radius: var(--ds-raio-p); background: var(--dica-fundo); color: #fff;
+  font-size: var(--fs-12); font-weight: 600; line-height: 1.35; box-shadow: var(--ds-sombra-2);
+  pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s; }
+#ds-dica.on { opacity: 1; transform: none; }
+#ds-dica::after { content: ''; position: absolute; left: var(--seta, 50%); top: 100%; margin-left: -5px;
+  border: 5px solid transparent; border-top-color: var(--dica-fundo); }
+#ds-dica.baixo::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--dica-fundo); }
+[data-bs-theme="dark"] #ds-dica { --dica-fundo: color-mix(in srgb, #f2f2f2 96%, var(--ds-tom)); color: #111; }
+@media (prefers-reduced-motion: reduce) { #ds-dica { transition: none; } }
+/* a descrição das causas: no computador vem pela Dica; o "?" abre o texto embaixo, que no toque entra no fluxo (não fica cortado) */
+@media (hover: none) {
+  .rs-causa-it:not(.ver) .rs-causa-tip { display: none; }
+  .rs-causa-it.ver .rs-causa-tip { position: static; margin-top: 4px; }
+  .rs-causa-it.ver .rs-causa-tip::before { display: none; }
 }

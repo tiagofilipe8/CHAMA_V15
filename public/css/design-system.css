@@ -16,6 +16,8 @@
   --ds-marca: var(--primary);          /* azul da ORCIM (#015f92; no escuro #5aa9d6): ação principal, links, item ativo */
   --ds-marca-forte: var(--primary-2);  /* ao passar o mouse / pressionado */
   --ds-marca-suave: var(--primary-soft); /* fundo de item marcado */
+  --ds-marca-fundo: var(--primary);        /* a marca como FUNDO de letra branca (no escuro, um azul mais fechado) */
+  --ds-marca-fundo-forte: var(--primary-2);
   --ds-escuro: #1a1a1a;         /* títulos e fundos escuros (login) */
   --ds-menu: var(--side);       /* menu lateral */
 
@@ -82,6 +84,17 @@
   /* ---------- Camadas ---------- */
   --ds-z-topo: 1000; --ds-z-janela: 1055; --ds-z-aviso: 1200; --ds-z-dica: 1300;
 
+  /* ---------- Passar o mouse, marcado e em atenção (seguem o tema; a letra continua legível) ---------- */
+  --ds-hover: color-mix(in srgb, var(--primary) 8%, var(--card));          /* fundo do que está sob o mouse (linha, item, cartão) */
+  --ds-hover-borda: color-mix(in srgb, var(--primary) 55%, var(--border));
+  --ds-hover-texto: var(--ink);                                              /* a letra sob o mouse: sempre a mais forte do tema */
+  --ds-selecionado: color-mix(in srgb, var(--primary) 14%, var(--card));    /* item marcado / ativo numa lista */
+  --ds-atencao-linha: #fffbeb;          /* linha ou cartão em atenção (sem técnico, com novidade) */
+  --ds-atencao-linha-forte: #fef3c7;    /* o mesmo, mais forte (o pico do piscar) */
+  --ds-atencao-linha-borda: #fcd34d;
+  --ds-atencao-anel: rgba(245, 158, 11, .28);
+  --ds-atencao-hover: color-mix(in srgb, #f59e0b 14%, var(--ds-hover));     /* em atenção e sob o mouse */
+
   /* ---------- Foco e tamanhos de toque ---------- */
   --ds-foco: 0 0 0 2px var(--card), 0 0 0 4px var(--primary);
   --ds-alvo-p: 32px;      /* botão pequeno */
@@ -97,7 +110,21 @@
 
 /* tema escuro: as sombras ficam mais fortes (fundo escuro precisa de mais contraste) e o foco usa a cor clara da marca */
 [data-bs-theme="dark"] {
+  /* o tom do tema escuro: o frio puxa para o azul; o quente (abaixo) para o café. Fundos e cinzas fixos do escuro recebem uma pitada dele */
+  --ds-tom: #4a7bb5;
+  --ds-marca-fundo: var(--primary-fill); --ds-marca-fundo-forte: var(--primary-fill-2);
+  /* no escuro o hover e o marcado precisam de um pouco mais de cor para aparecer */
+  --ds-hover: color-mix(in srgb, var(--primary) 16%, var(--card));
+  --ds-hover-borda: color-mix(in srgb, var(--primary) 70%, var(--border));
+  --ds-selecionado: color-mix(in srgb, var(--primary) 24%, var(--card));
+  /* em atenção no escuro: âmbar misturado ao cartão (cor cheia, não transparente) */
+  --ds-atencao-linha: color-mix(in srgb, #f59e0b 11%, var(--card));
+  --ds-atencao-linha-forte: color-mix(in srgb, #f59e0b 22%, var(--card));
+  --ds-atencao-linha-borda: rgba(245, 158, 11, .5);
+  --ds-atencao-anel: rgba(245, 158, 11, .38);
   --ds-sombra-1: 0 1px 2px rgba(0, 0, 0, .4);
   --ds-sombra-2: 0 8px 22px rgba(0, 0, 0, .45);
   --ds-sombra-3: 0 20px 56px rgba(0, 0, 0, .6);
 }
+
+[data-bs-theme="dark"][data-tema="quente"] { --ds-tom: #9a7246; }
