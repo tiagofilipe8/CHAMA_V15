@@ -8,8 +8,11 @@
 const OC_GRAV = [['nenhuma', 'Não atrapalhou', 'bi-emoji-neutral'], ['prejudicou', 'Atrapalhou o trabalho', 'bi-exclamation-circle'], ['parou', 'Parou a operação', 'bi-sign-stop']];
 const ocNome = (id) => `OC-${id}`;
 const ocQuando = (d) => (d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-// datetime-local no fuso de Brasília
-const ocParaCampo = (d) => { const x = new Date(d || Date.now()); const off = x.getTimezoneOffset(); return new Date(x.getTime() - off * 60000).toISOString().slice(0, 16); };
+// o dia (AAAA-MM-DD) e a hora (HH:MM) no horário de Brasília; sem hora informada, a lista mostra só o dia
+const ocDiaCampo = (d) => new Date(d || Date.now()).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const ocHoraCampo = (d) => new Date(d || Date.now()).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+const ocDia = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const ocQuandoDe = (o) => (o.hora_informada === false ? ocDia(o.ocorrido_em) : ocQuando(o.ocorrido_em));
 
 const OcorrenciaForm = (() => {
   let cache = null;
@@ -43,12 +46,16 @@ const OcorrenciaForm = (() => {
           <div class="col-md-7"><label class="form-label" for="oc-f-local">Onde aconteceu? <span class="text-danger">*</span></label>
             <select class="form-select" id="oc-f-local" data-f="local"><option value="">— escolha o local —</option>${opLocais}</select></div>
           <div class="col-md-5"><label class="form-label" for="oc-f-quando">Quando? <span class="text-danger">*</span></label>
-            <input type="datetime-local" class="form-control" id="oc-f-quando" data-f="quando" value="${esc(ocParaCampo(v.ocorrido_em))}" max="${esc(ocParaCampo())}"></div>
+            <div class="oc-quando">
+              <input type="date" class="form-control" id="oc-f-quando" data-f="quando" value="${esc(ocDiaCampo(v.ocorrido_em))}" max="${esc(ocDiaCampo())}" aria-label="Dia em que aconteceu">
+              <input type="time" class="form-control" id="oc-f-hora" data-f="hora" value="${editar && oc.hora_informada !== false ? esc(ocHoraCampo(oc.ocorrido_em)) : ''}" aria-label="Hora (opcional)" title="Hora (opcional)">
+            </div>
+            <div class="form-text">A hora é opcional.</div></div>
           <div class="col-12"><span class="form-label d-block">O que causou? <span class="text-danger">*</span></span>
             <div class="rs-causas" data-f="causa-chips" role="radiogroup" aria-label="O que causou?"></div>
             <select class="visually-hidden rs-causa-sel" id="oc-f-causa" data-f="causa" tabindex="-1" aria-hidden="true"><option value="">— escolha a causa —</option>${opCausas}</select>
             <div class="form-text" data-f="causa-ajuda"></div></div>
-          <div class="col-md-7"><label class="form-label" for="oc-f-pessoa">Quem causou? <span data-f="pessoa-obrig" class="text-muted small">(se foi alguém)</span></label>
+          <div class="col-md-7"><label class="form-label" for="oc-f-pessoa">Quem causou? <span data-f="pessoa-obrig" class="text-muted small">(opcional)</span></label>
             <input class="form-control" id="oc-f-pessoa" data-f="pessoa" maxlength="120" value="${esc(v.pessoa_nome || '')}" placeholder="Nome de quem fez"></div>
           <div class="col-md-5"><label class="form-label" for="oc-f-cargo">Cargo <span class="text-muted small">(opcional)</span></label>
             <input class="form-control" id="oc-f-cargo" data-f="cargo" maxlength="80" value="${esc(v.pessoa_cargo || '')}" list="oc-cargos" placeholder="Ex.: gerente">
@@ -67,7 +74,7 @@ const OcorrenciaForm = (() => {
             </div>
             <div class="oc-cham-extra mt-2" data-f="ligar-box">
               <div class="input-group" style="max-width:360px"><span class="input-group-text">Nº</span>
-                <input class="form-control" data-f="chamado" value="${esc(String(chamadoAtual || '').replace(/^#/, ''))}" placeholder="Ex.: 19 ou 2026-00019" inputmode="text" aria-label="Número do chamado"></div>
+                <input class="form-control" data-f="chamado" value="${esc(String(chamadoAtual || '').replace(/^#/, ''))}" placeholder="Ex.: 19" inputmode="text" aria-label="Número do chamado"></div>
               <div class="small mt-1" data-f="chamado-info"></div></div>
             <div class="oc-cham-extra mt-2" data-f="abrir-box">
               <label class="form-label small mb-1" for="oc-f-cat">Categoria do chamado</label>
@@ -88,9 +95,6 @@ const OcorrenciaForm = (() => {
     const pintarCausa = () => {
       const op = f('causa').selectedOptions[0];
       f('causa-ajuda').textContent = op && op.value ? (op.dataset.ajuda || '') : '';
-      const pessoa = op && op.dataset.pessoa === '1';
-      f('pessoa-obrig').className = pessoa ? 'text-danger' : 'text-muted small';
-      f('pessoa-obrig').textContent = pessoa ? '*' : '(se foi alguém)';
     };
     CausasChips.desenhar(f('causa-chips'), f('causa'), d.causas.filter((c) => c.active !== false));
     f('causa').addEventListener('change', () => CausasChips.pintar(f('causa-chips'), f('causa')));
@@ -129,19 +133,19 @@ const OcorrenciaForm = (() => {
     }
     f('local').addEventListener('change', () => { if (modo() === 'abrir') carregarCategorias(); });
     pintarModo();
-    ['local', 'quando', 'causa', 'pessoa', 'desc', 'chamado'].forEach((k) => f(k).addEventListener('input', () => { f(k).classList.remove('is-invalid'); }));
+    ['local', 'quando', 'hora', 'causa', 'pessoa', 'desc', 'chamado'].forEach((k) => f(k).addEventListener('input', () => { f(k).classList.remove('is-invalid'); }));
     // salvar
     const erro = (k, msg) => { const c = f(k); if (c) { erroCampo(c, msg); c.focus(); c.scrollIntoView({ block: 'center' }); } else toast(msg, 'warning'); };
     f('salvar').addEventListener('click', async (ev) => {
       const b = ev.currentTarget;
       const corpo = {
-        location_id: f('local').value, ocorrido_em: f('quando').value ? new Date(f('quando').value).toISOString() : null,
+        location_id: f('local').value, ocorrido_data: f('quando').value, ocorrido_hora: f('hora').value,
         causa_id: f('causa').value, pessoa_nome: f('pessoa').value, pessoa_cargo: f('cargo').value,
         descricao: f('desc').value, providencia: f('prov').value, gravidade: (md.querySelector('input[name="oc-grav"]:checked') || {}).value,
       };
       if (!corpo.location_id) return erro('local', 'Escolha o local onde aconteceu.');
+      if (!corpo.ocorrido_data) return erro('quando', 'Escolha o dia em que aconteceu.');
       if (!corpo.causa_id) return erro('causa', 'Escolha o que causou.');
-      if (f('causa').selectedOptions[0].dataset.pessoa === '1' && !corpo.pessoa_nome.trim()) return erro('pessoa', 'Diga quem causou. Se não souber, escreva "não identificado".');
       if (corpo.descricao.trim().length < 5) return erro('desc', 'Conte o que aconteceu (uma frase curta já serve).');
       const m = modo();
       if (m === 'ligar') {
@@ -170,8 +174,8 @@ const OcorrenciaForm = (() => {
         if (onSalvo) onSalvo(salvo, { abriuChamado: m === 'abrir' });
       } catch (e) {
         b.disabled = false;
-        if (e.data && e.data.campo && f({ location_id: 'local', causa_id: 'causa', pessoa_nome: 'pessoa', descricao: 'desc', chamado: 'chamado', ocorrido_em: 'quando' }[e.data.campo])) {
-          erro({ location_id: 'local', causa_id: 'causa', pessoa_nome: 'pessoa', descricao: 'desc', chamado: 'chamado', ocorrido_em: 'quando' }[e.data.campo], e.message);
+        if (e.data && e.data.campo && f({ location_id: 'local', causa_id: 'causa', pessoa_nome: 'pessoa', descricao: 'desc', chamado: 'chamado', ocorrido_em: 'quando', ocorrido_data: 'quando', ocorrido_hora: 'hora' }[e.data.campo])) {
+          erro({ location_id: 'local', causa_id: 'causa', pessoa_nome: 'pessoa', descricao: 'desc', chamado: 'chamado', ocorrido_em: 'quando', ocorrido_data: 'quando', ocorrido_hora: 'hora' }[e.data.campo], e.message);
         } else showError(e);
       }
     });
@@ -234,9 +238,9 @@ Views.ocorrencias = async function ocorrencias(el) {
     const G = Object.fromEntries(OC_GRAV.map(([k, n, ic]) => [k, { n, ic }]));
     lista.innerHTML = `<div class="oc-lista">${os.map((o) => `
       <article class="oc-item g-${esc(o.gravidade)}" data-id="${o.id}">
-        <div class="oc-lado"><span class="oc-num">${ocNome(o.id)}</span><small>${esc(ocQuando(o.ocorrido_em))}</small></div>
+        <div class="oc-lado"><span class="oc-num">${ocNome(o.id)}</span><small>${esc(ocQuandoDe(o))}</small></div>
         <div class="oc-corpo">
-          <div class="oc-l1"><span class="oc-causa ${o.causa_pessoa ? 'pessoa' : ''}"><i class="bi ${iconeCausa(o.causa_nome)}" aria-hidden="true"></i> ${esc(o.causa_nome || 'Sem causa')}</span>
+          <div class="oc-l1"><span class="oc-causa ${o.causa_pessoa ? 'pessoa' : ''}"><i class="bi ${iconeCausa(o.causa_nome)} rs-causa-ico" style="--cz: ${corCausa(o.causa_nome)}" aria-hidden="true"></i> ${esc(o.causa_nome || 'Sem causa')}</span>
             <span class="oc-grav g-${esc(o.gravidade)}"><i class="bi ${G[o.gravidade] ? G[o.gravidade].ic : 'bi-dot'}" aria-hidden="true"></i> ${esc(G[o.gravidade] ? G[o.gravidade].n : '')}</span>
             ${o.location_name ? `<span class="oc-local"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(o.location_name)}</span>` : ''}</div>
           ${o.pessoa_nome ? `<div class="oc-quem"><i class="bi bi-person" aria-hidden="true"></i> <b>${esc(o.pessoa_nome)}</b>${o.pessoa_cargo ? ` <span>· ${esc(o.pessoa_cargo)}</span>` : ''}</div>` : ''}

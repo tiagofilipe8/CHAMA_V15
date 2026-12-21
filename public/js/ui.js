@@ -588,13 +588,16 @@ window.IngressoDica = IngressoDica;
 // (21/12/2026) Ocorrência: o ícone de cada causa e o termômetro "Atrapalhou a operação?" (no estilo da urgência).
 //   Usados no fechamento do chamado e na janela de registrar ocorrência.
 // ---------------------------------------------------------------
+//   cada causa com o seu ícone e a sua cor (o ícone fica colorido; no tema escuro, um tom mais claro)
 const ICONES_CAUSA = [
-  [/sem problema/i, 'bi-check2-circle'], [/engano|duplicad/i, 'bi-arrow-counterclockwise'], [/erro do usu/i, 'bi-person-exclamation'],
-  [/acidente/i, 'bi-cone-striped'], [/mau uso|neglig/i, 'bi-hand-thumbs-down'], [/equipamento|hardware/i, 'bi-pc-display'],
-  [/software|sistema/i, 'bi-bug'], [/rede|internet/i, 'bi-wifi-off'], [/el[eé]tric|energia/i, 'bi-lightning-charge'],
-  [/fornecedor|terceir/i, 'bi-truck'], [/solicita|planejad/i, 'bi-clipboard-check'], [/n[aã]o identificad/i, 'bi-question-circle'],
+  [/sem problema/i, 'bi-check2-circle', '#16a34a'], [/engano|duplicad/i, 'bi-arrow-counterclockwise', '#64748b'], [/erro do usu/i, 'bi-person-exclamation', '#d97706'],
+  [/acidente/i, 'bi-cone-striped', '#ea580c'], [/mau uso|neglig/i, 'bi-hand-thumbs-down', '#dc2626'], [/equipamento|hardware/i, 'bi-pc-display', '#7c3aed'],
+  [/software|sistema/i, 'bi-bug', '#db2777'], [/rede|internet/i, 'bi-wifi-off', '#0284c7'], [/el[eé]tric|energia/i, 'bi-lightning-charge', '#ca8a04'],
+  [/fornecedor|terceir/i, 'bi-truck', '#0d9488'], [/solicita|planejad/i, 'bi-clipboard-check', '#2563eb'], [/n[aã]o identificad/i, 'bi-question-circle', '#6b7280'],
 ];
-function iconeCausa(nome) { const a = ICONES_CAUSA.find(([re]) => re.test(String(nome || ''))); return a ? a[1] : 'bi-tag'; }
+const causaDe = (nome) => ICONES_CAUSA.find(([re]) => re.test(String(nome || '')));
+function iconeCausa(nome) { const a = causaDe(nome); return a ? a[1] : 'bi-tag'; }
+function corCausa(nome) { const a = causaDe(nome); return a ? a[2] : '#64748b'; }
 
 // as causas como botões com ícone (sincronizados com um <select> escondido, que continua sendo o valor do formulário)
 //   causas sem problema (neutras) vêm primeiro, separadas das outras
@@ -602,7 +605,7 @@ const CausasChips = {
   desenhar(caixa, select, causas) {
     const neutras = causas.filter((c) => c.neutral); const outras = causas.filter((c) => !c.neutral);
     const bt = (c) => `<button type="button" class="rs-causa ${c.neutral ? 'neutra' : ''} ${c.envolve_pessoa ? 'pessoa' : ''}" role="radio" aria-checked="false" data-id="${c.id}" title="${esc(c.description || '')}">
-      <i class="bi ${iconeCausa(c.name)}" aria-hidden="true"></i><span>${esc(c.name)}</span>${c.envolve_pessoa ? '<i class="bi bi-person-fill rs-causa-p" aria-label="causada por uma pessoa"></i>' : ''}</button>`;
+      <i class="bi ${iconeCausa(c.name)} rs-causa-ico" style="--cz: ${corCausa(c.name)}" aria-hidden="true"></i><span>${esc(c.name)}</span>${c.envolve_pessoa ? '<i class="bi bi-person-fill rs-causa-p" aria-label="causada por uma pessoa"></i>' : ''}</button>`;
     caixa.innerHTML = (neutras.length ? `<div class="rs-causas-grupo neutro"><small>Não havia problema</small><div class="rs-causas-grade">${neutras.map(bt).join('')}</div></div>` : '')
       + `<div class="rs-causas-grupo"><small>${neutras.length ? 'Havia um problema' : ''}</small><div class="rs-causas-grade">${outras.map(bt).join('')}</div></div>`;
     caixa.querySelectorAll('.rs-causa').forEach((b) => b.addEventListener('click', () => {

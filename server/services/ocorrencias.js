@@ -13,7 +13,7 @@ const limpa = (v, n) => { const s = String(v === undefined || v === null ? '' : 
 function lerDoEncerramento(body, causa) {
   const o = (body && typeof body.ocorrencia === 'object' && body.ocorrencia) || {};
   const pessoaNome = limpa(o.pessoa_nome, 120);
-  if (causa && causa.envolve_pessoa && !pessoaNome) return { error: 'Diga quem causou (o nome de quem fez). Se não souber, escreva "não identificado".', campo: 'pessoa_nome' };
+  // (21/12/2026) quem causou é opcional (aparece nas causas de pessoa: erro do usuário, acidente, mau uso)
   const gravidade = GRAVIDADES[o.gravidade] ? o.gravidade : null;
   return { pessoa_nome: pessoaNome, pessoa_cargo: limpa(o.pessoa_cargo, 80), gravidade };
 }

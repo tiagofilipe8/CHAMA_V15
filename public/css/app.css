@@ -6809,3 +6809,12 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
   .grav-termo .urg-top { flex-direction: column; align-items: flex-start; gap: 2px; }
   .grav-termo .nt-urg-cards .urg-card { padding: 6px 8px; }
 }
+
+/* (21/12/2026) Ocorrência: o dia e a hora (opcional) lado a lado */
+.oc-quando { display: flex; gap: 6px; }
+.oc-quando input[type="date"] { flex: 1 1 auto; min-width: 0; }
+.oc-quando input[type="time"] { flex: 0 0 112px; }
+/* (21/12/2026) cada causa com o ícone na sua cor (no escuro, um tom mais claro); marcada, o ícone continua na cor dela */
+.rs-causa > i.rs-causa-ico, .rs-causa.sel > i.rs-causa-ico, .oc-causa > i.rs-causa-ico { color: var(--cz, var(--muted)); }
+.rs-causa > i.rs-causa-ico { font-size: 1.05rem; }
+[data-bs-theme="dark"] .rs-causa > i.rs-causa-ico, [data-bs-theme="dark"] .oc-causa > i.rs-causa-ico { color: color-mix(in srgb, var(--cz, #94a3b8) 65%, #fff); }

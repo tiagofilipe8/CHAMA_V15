@@ -20,7 +20,7 @@ router.use((req, res, next) => (ehEquipeOrcim(req.user) ? next() : res.status(40
 
 const SELECT = `
   SELECT o.*, rc.name AS causa_nome, rc.envolve_pessoa AS causa_pessoa, l.name AS location_name, e.name AS entity_name,
-         t.number AS ticket_number, t.title AS ticket_title, t.status AS ticket_status,
+         ('#' || t.id) AS ticket_number, t.title AS ticket_title, t.status AS ticket_status, -- (21/12/2026) o número que o sistema mostra (#3)
          uc.name AS criado_por_nome, ua.name AS alterado_por_nome
     FROM ocorrencias o
     LEFT JOIN resolution_causes rc ON rc.id = o.causa_id
@@ -34,7 +34,7 @@ const SELECT = `
 async function acharChamado(ref) {
   const s = String(ref === undefined || ref === null ? '' : ref).trim().replace(/^#/, '');
   if (!s) return null;
-  const { rows } = await query(`SELECT t.id, t.number, t.title, t.status, t.entity_id, t.location_id, l.name AS location_name
+  const { rows } = await query(`SELECT t.id, ('#' || t.id) AS number, t.title, t.status, t.entity_id, t.location_id, l.name AS location_name
       FROM tickets t LEFT JOIN locations l ON l.id = t.location_id
      WHERE ($1 ~ '^[0-9]+$' AND t.id = $1::bigint) OR t.number = $1 LIMIT 1`, [s]);
   return rows[0] || null;
@@ -57,7 +57,8 @@ router.get('/', seguro(async (req, res) => {
   if (q) {
     p.push(`%${q}%`);
     const i = p.length;
-    w.push(`(o.descricao ILIKE $${i} OR o.providencia ILIKE $${i} OR o.pessoa_nome ILIKE $${i} OR o.pessoa_cargo ILIKE $${i} OR l.name ILIKE $${i} OR t.title ILIKE $${i} OR t.number ILIKE $${i} OR ('OC-' || o.id) ILIKE $${i})`);
+    w.push(`(o.descricao ILIKE $${i} OR o.providencia ILIKE $${i} OR o.pessoa_nome ILIKE $${i} OR o.pessoa_cargo ILIKE $${i} OR l.name ILIKE $${i} OR t.title ILIKE $${i} OR t.number ILIKE $${i} OR ('#' || t.id) = $${i + 1} OR ('OC-' || o.id) ILIKE $${i})`);
+    p.push(q.replace(/^#?/, '#'));
   }
   const { rows } = await query(`${SELECT} ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY o.ocorrido_em DESC, o.id DESC LIMIT 500`, p);
   res.json(rows);
@@ -80,11 +81,21 @@ async function lerCorpo(b, atual = null) {
     if (!l) return { error: 'Local não encontrado.', campo: 'location_id' };
     o.location_id = l.id; o.entity_id = l.entity_id;
   }
-  if (tem('ocorrido_em') || !atual) {
-    const d = b.ocorrido_em ? new Date(b.ocorrido_em) : new Date();
-    if (Number.isNaN(d.getTime())) return { error: 'A data de quando aconteceu está inválida.', campo: 'ocorrido_em' };
-    if (d.getTime() > Date.now() + 5 * 60000) return { error: 'A data de quando aconteceu não pode ser no futuro.', campo: 'ocorrido_em' };
-    o.ocorrido_em = d.toISOString();
+  // quando: o dia (obrigatório) e a hora (opcional), no horário de Brasília; ou ocorrido_em (data e hora juntas)
+  if (tem('ocorrido_data') || tem('ocorrido_em') || !atual) {
+    let d; let comHora = true;
+    if (tem('ocorrido_data')) {
+      const dia = String(b.ocorrido_data || '').trim(); const h = String(b.ocorrido_hora || '').trim();
+      if (!/^\d{4}-\d\d-\d\d$/.test(dia)) return { error: 'Escolha o dia em que aconteceu.', campo: 'ocorrido_data' };
+      if (h && !/^\d\d:\d\d$/.test(h)) return { error: 'A hora está inválida.', campo: 'ocorrido_hora' };
+      comHora = !!h;
+      d = new Date(`${dia}T${h || '12:00'}:00-03:00`);
+      const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+      if (!comHora && dia > hoje) return { error: 'O dia de quando aconteceu não pode ser no futuro.', campo: 'ocorrido_data' };
+    } else d = b.ocorrido_em ? new Date(b.ocorrido_em) : new Date();
+    if (Number.isNaN(d.getTime())) return { error: 'A data de quando aconteceu está inválida.', campo: 'ocorrido_data' };
+    if (comHora && d.getTime() > Date.now() + 5 * 60000) return { error: 'A data de quando aconteceu não pode ser no futuro.', campo: 'ocorrido_data' };
+    o.ocorrido_em = d.toISOString(); o.hora_informada = comHora;
   }
   let causa = null;
   if (tem('causa_id') || !atual) {
@@ -95,8 +106,6 @@ async function lerCorpo(b, atual = null) {
   } else causa = (await query('SELECT id, name, envolve_pessoa FROM resolution_causes WHERE id = $1', [atual.causa_id])).rows[0] || null;
   if (tem('pessoa_nome')) o.pessoa_nome = limpa(b.pessoa_nome, 120);
   if (tem('pessoa_cargo')) o.pessoa_cargo = limpa(b.pessoa_cargo, 80);
-  const pessoaFinal = tem('pessoa_nome') ? o.pessoa_nome : atual && atual.pessoa_nome;
-  if (causa && causa.envolve_pessoa && !pessoaFinal) return { error: 'Diga quem causou (o nome de quem fez). Se não souber, escreva "não identificado".', campo: 'pessoa_nome' };
   if (tem('descricao') || !atual) {
     o.descricao = limpa(b.descricao, 4000);
     if (!o.descricao || o.descricao.length < 5) return { error: 'Conte o que aconteceu (uma frase curta já serve).', campo: 'descricao' };
@@ -122,9 +131,9 @@ router.post('/', seguro(async (req, res) => {
   const r = await lerCorpo(req.body || {});
   if (r.error) return res.status(422).json(r);
   const d = r.dados;
-  const { rows } = await query(`INSERT INTO ocorrencias (ticket_id, entity_id, location_id, ocorrido_em, causa_id, pessoa_nome, pessoa_cargo, descricao, providencia, gravidade, origem, criado_por, alterado_por)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'manual', $11, $11) RETURNING id`,
-  [d.ticket_id || null, d.entity_id, d.location_id, d.ocorrido_em, d.causa_id, d.pessoa_nome || null, d.pessoa_cargo || null, d.descricao, d.providencia || null, d.gravidade, req.user.id]);
+  const { rows } = await query(`INSERT INTO ocorrencias (ticket_id, entity_id, location_id, ocorrido_em, hora_informada, causa_id, pessoa_nome, pessoa_cargo, descricao, providencia, gravidade, origem, criado_por, alterado_por)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'manual', $12, $12) RETURNING id`,
+  [d.ticket_id || null, d.entity_id, d.location_id, d.ocorrido_em, d.hora_informada !== false, d.causa_id, d.pessoa_nome || null, d.pessoa_cargo || null, d.descricao, d.providencia || null, d.gravidade, req.user.id]);
   const id = rows[0].id;
   if (d.ticket_id) await historico(d.ticket_id, req.user.id, 'ocorrencia_ligada', null, `${nomeOc(id)} · ${r.causa.name}`);
   res.status(201).json((await query(`${SELECT} WHERE o.id = $1`, [id])).rows[0]);

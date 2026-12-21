@@ -127,7 +127,7 @@ const TicketModals = (() => {
             <div class="rs-causas" data-f="cause-chips" role="radiogroup" aria-label="O que causou?"><span class="text-muted small">Carregando...</span></div>
             <div class="form-text" data-f="cause-help"></div>
             <div class="invalid-feedback" data-f="cause-err">Escolha a causa. Se não havia problema, use “Sem problema” ou “Aberto por engano”.</div>
-            <div class="rs-oc-pessoa d-none" data-f="pessoa-box"><label class="form-label" for="rs-pessoa"><i class="bi bi-person-exclamation" aria-hidden="true"></i> Quem causou? <span class="text-danger">*</span></label>
+            <div class="rs-oc-pessoa d-none" data-f="pessoa-box"><label class="form-label" for="rs-pessoa"><i class="bi bi-person-exclamation" aria-hidden="true"></i> Quem causou? <span class="rs-opc">opcional</span></label>
               <div class="row g-2">
                 <div class="col-sm-7"><input class="form-control" id="rs-pessoa" data-f="pessoa" maxlength="120" placeholder="Nome de quem fez"></div>
                 <div class="col-sm-5"><input class="form-control" data-f="cargo" maxlength="80" list="rs-cargos" placeholder="Cargo (opcional)" aria-label="Cargo de quem causou">
@@ -278,7 +278,6 @@ const TicketModals = (() => {
         const neutra = ehNeutra(); const erros = [];
         if (!causeSel.value) { causeSel.classList.add('is-invalid'); erros.push(causeSel); }
         if (!neutra && !f('action').value) { f('action').classList.add('is-invalid'); erros.push(f('action')); }
-        if (ehDePessoa() && !f('pessoa').value.trim()) { f('pessoa').classList.add('is-invalid'); f('pessoa-err').classList.remove('d-none'); erros.splice(causeSel.value ? 0 : 1, 0, f('pessoa')); }
         if (erros.length) { erros[0].focus(); erros[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
         irPara(2);
       });
@@ -347,7 +346,6 @@ const TicketModals = (() => {
         const erros = [];
         if (!body.resolution_cause_id) { causeSel.classList.add('is-invalid'); erros.push(causeSel); }
         if (!neutra && !body.equipment_action) { f('action').classList.add('is-invalid'); erros.push(f('action')); }
-        if (ehDePessoa() && !body.ocorrencia.pessoa_nome) { f('pessoa').classList.add('is-invalid'); f('pessoa-err').classList.remove('d-none'); erros.push(f('pessoa')); }
         if (!neutra && !body.requester_rating_criteria) { toast('Espere o checklist da nota carregar.', 'warning'); return; }
         if (erros.length) { irPara(1); erros[0].focus(); erros[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
         try {

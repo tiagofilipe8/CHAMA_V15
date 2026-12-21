@@ -2102,3 +2102,6 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('causa_neutra_separada');
   END IF;
 END $marco$;
+
+-- (21/12/2026) Ocorrência: a hora de quando aconteceu é opcional (sem hora, guarda o meio-dia do dia e mostra só a data)
+ALTER TABLE ocorrencias ADD COLUMN IF NOT EXISTS hora_informada BOOLEAN NOT NULL DEFAULT TRUE;
