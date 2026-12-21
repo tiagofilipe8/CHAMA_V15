@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------
 
-// Equipamentos > Pedidos: chamados com pedido de material, ligados ao inventário
+// Atendimento > Pedidos: chamados com pedido de material, ligados ao inventário
 //   Em cada item: preço unitário, posto para onde vai, tipo do equipamento e a situação.
 //   Comprado -> cada unidade já entra no inventário ("Comprado - aguardando chegar") com o preço e o posto;
 //   Separado para rota -> o item está na ORCIM reservado para o pedido (separado do Estoque da ORCIM ou recebido da compra);

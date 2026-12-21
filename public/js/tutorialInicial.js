@@ -117,7 +117,7 @@ const TutorialInicial = (() => {
     else if (ach(`${NAV} a[href="#/visitas"]`)) doMenu({ alvo: `${NAV} a[href="#/visitas"]`, titulo: 'Visitas da TI', texto: 'Quando a TI vai passar no seu local e o que vai levar.' });
 
     const grupos = [
-      ['g-equip', 'Equipamentos', c.usuario ? '' : 'Inventário, estoque, pedidos e manutenção. As abas no topo da tela levam de um para o outro.'],
+      ['g-equip', 'Equipamentos', c.usuario ? '' : 'Inventário e estoque. As abas no topo da tela levam de um para o outro (os pedidos e a manutenção ficam em Atendimento).'],
       ['g-rel', 'Relatórios', ''],
     ];
     grupos.forEach(([g, titulo, intro]) => {

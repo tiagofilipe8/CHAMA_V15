@@ -64,6 +64,10 @@ function buildNav(u) {
   if (can('dashboard.view')) atendimento.push({ href: '#/urgencia', icon: 'bi-fire', label: 'Score de urgência' });
   // (21/12/2026) Ocorrências: o que deu errado nos locais (quem causou, o que aconteceu); só a equipe da ORCIM
   if (['admin', 'moderator', 'technician'].includes(u.role)) atendimento.push({ href: '#/ocorrencias', icon: 'bi-exclamation-triangle', label: 'Ocorrências' });
+  // (21/12/2026) Pedidos: os pedidos de material dos chamados (cotar, comprar, entregar) ficam em Atendimento, logo antes das Rotas que os levam
+  if (!Roles.semInventario(u) && can('inventory.view') && !Roles.restritoALocais(u)) atendimento.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos' });
+  // (21/12/2026) Manutenção (itens a buscar, em conserto, voltando): também em Atendimento, logo depois dos Pedidos
+  if (!Roles.semInventario(u) && (can('inventory.view') || can('stock.withdraw'))) atendimento.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção' });
   // Rotas: agenda (hoje e próximos dias), montar rota e a página de cada rota; o contador mostra as rotas de hoje
   if (can('dashboard.view')) atendimento.push({ rotas: true, href: '#/rotas', icon: 'bi-signpost-split', label: 'Rotas' });
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
@@ -72,8 +76,8 @@ function buildNav(u) {
   if (atendimento.length === 1) items.push({ ...atendimento[0], g: 'g-solto' });
   else grupo('Atendimento', 'g-atend', atendimento);
 
-  // Equipamentos: só o estilo jogo e as suas subcategorias (as mesmas abas do topo da tela: Inventário, Pedidos,
-  //   Manutenção, Estoque da ORCIM e Relatório). As telas antigas (Inventário da Empresa, Estoque de T.I., Pedidos,
+  // Equipamentos: só o estilo jogo e as suas subcategorias (as mesmas abas do topo da tela: Inventário,
+  //   Estoque da ORCIM e Relatório; os Pedidos e a Manutenção ficam em Atendimento desde 21/12/2026). As telas antigas (Inventário da Empresa, Estoque de T.I., Pedidos,
   //   Itens em manutenção, Estoque da ORCIM e Relatório de inventário) saíram do menu, mas continuam abrindo pelos links.
   const equip = [];
   // perfil Usuário: vê o inventário e as manutenções só do local do seu cadastro
@@ -84,8 +88,6 @@ function buildNav(u) {
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário da empresa' });
     // Estoque da ORCIM (o estoque da equipe da ORCIM): logo abaixo, na mesma ordem das abas do topo, com o ícone cor de papelão
     if (can('inventory.manage') && (master || can('ticket.view_all'))) equip.push({ cor: 'cor-orcim', href: '#/inventario-teste/orcim', icon: 'bi-boxes', label: 'Estoque da ORCIM', sub: true });
-    if (can('inventory.view') && !doLocal) equip.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos', sub: true });
-    equip.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção', sub: true });
     if (can('stock.report')) equip.push({ href: '#/inventario-teste/relatorio', icon: 'bi-bar-chart-line', label: 'Relatório', sub: true });
   }
   grupo('Equipamentos', 'g-equip', equip);
@@ -453,7 +455,8 @@ function renderNav() {
 // Selo do grupo ao lado do título (mesma cor do grupo no menu)
 function moduloAtual() {
   const p = location.hash.replace(/^#/, '') || '/dashboard';
-  if (p.startsWith('/inventory') || p.startsWith('/inventario') || p.startsWith('/estoque') || p.startsWith('/pedidos') || p.startsWith('/orcim') || p.startsWith('/manutencao')) return ['Equipamentos', 'tg-amber', 'bi-hdd-stack'];
+  if (p.startsWith('/inventario-teste/manutencao') || p.startsWith('/manutencao')) return ['Atendimento', 'tg-blue', 'bi-headset']; // (21/12/2026) Manutenção foi para Atendimento
+  if (p.startsWith('/inventory') || p.startsWith('/inventario') || p.startsWith('/estoque') || p.startsWith('/orcim')) return ['Equipamentos', 'tg-amber', 'bi-hdd-stack'];
   if (p.startsWith('/chat')) return ['Chat', 'tg-teal', 'bi-chat-dots'];
   if (p.startsWith('/consulta')) return ['Consulta Operacional', 'tg-cyan', 'bi-search'];
   if (p.startsWith('/admin/locations')) return ['Locais', 'tg-teal', 'bi-geo-alt'];
