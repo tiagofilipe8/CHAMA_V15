@@ -590,16 +590,16 @@ window.IngressoDica = IngressoDica;
 // ---------------------------------------------------------------
 //   cada causa com o seu ícone e a sua cor (o ícone fica colorido; no tema escuro, um tom mais claro)
 const ICONES_CAUSA = [
-  [/sem problema/i, 'bi-check2-circle', '#16a34a'], [/engano|duplicad/i, 'bi-arrow-counterclockwise', '#64748b'],
+  [/sem problema/i, 'bi-check2-circle', '#16a34a'], [/engano|duplicad/i, 'bi-arrow-counterclockwise', '#737373'],
   [/pedido|material|solicita/i, 'bi-box-seam', '#2563eb'], [/instala|configura/i, 'bi-gear', '#4f46e5'],
   [/preventiva|planejad/i, 'bi-calendar-check', '#65a30d'], [/d[uú]vida|orienta/i, 'bi-chat-left-dots', '#0891b2'],
   [/erro do usu/i, 'bi-person-exclamation', '#d97706'], [/acidente/i, 'bi-cone-striped', '#ea580c'], [/mau uso|neglig/i, 'bi-hand-thumbs-down', '#dc2626'],
   [/equipamento|hardware/i, 'bi-pc-display', '#7c3aed'], [/software|sistema/i, 'bi-bug', '#db2777'], [/rede|internet/i, 'bi-wifi-off', '#0284c7'],
-  [/el[eé]tric|energia/i, 'bi-lightning-charge', '#ca8a04'], [/fornecedor|terceir/i, 'bi-truck', '#0d9488'], [/n[aã]o identificad/i, 'bi-question-circle', '#6b7280'],
+  [/el[eé]tric|energia/i, 'bi-lightning-charge', '#ca8a04'], [/fornecedor|terceir/i, 'bi-truck', '#0d9488'], [/n[aã]o identificad/i, 'bi-question-circle', '#727272'],
 ];
 const causaDe = (nome) => ICONES_CAUSA.find(([re]) => re.test(String(nome || '')));
 function iconeCausa(nome) { const a = causaDe(nome); return a ? a[1] : 'bi-tag'; }
-function corCausa(nome) { const a = causaDe(nome); return a ? a[2] : '#64748b'; }
+function corCausa(nome) { const a = causaDe(nome); return a ? a[2] : '#737373'; }
 
 // os grupos das causas, na ordem em que aparecem
 const GRUPOS_CAUSA = [

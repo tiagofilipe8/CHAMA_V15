@@ -83,13 +83,13 @@ async function openAssetModal(asset, cb, padrao = {}) {
         <div class="inv-acesso-tit"><i class="bi bi-pc-display"></i> Acesso remoto (computador e notebook)</div>
         <div class="row">
           <div class="col-md-4 mb-2"><label class="form-label small">AnyDesk (ID)</label><input class="form-control" id="a-anydesk" value="${esc(up(a?.anydesk_id))}" placeholder="123 456 789"></div>
-          ${invVeSegredos() ? `<div class="col-md-4 mb-2"><label class="form-label small">Senha do AnyDesk <i class="bi bi-lock"></i></label>
+          ${invVeSegredos() ? `<div class="col-md-4 mb-2"><label class="form-label small">Senha do AnyDesk <i class="ic-equipe" title="Só a equipe vê"></i></label>
             <input class="form-control" id="a-anydesk-pw" type="password" autocomplete="new-password" placeholder="${a?.tem_senha_anydesk ? '•••••• (em branco = manter)' : ''}"></div>` : ''}
         </div>
         ${invVeSegredos() ? `<div class="row">
-          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre Orcim: usuário <i class="bi bi-lock"></i></label>
+          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre Orcim: usuário <i class="ic-equipe" title="Só a equipe vê"></i></label>
             <input class="form-control" id="a-master-user" autocomplete="off" placeholder="${a?.tem_acesso_mestre ? '•••••• (em branco = manter)' : ''}"></div>
-          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre Orcim: senha <i class="bi bi-lock"></i></label>
+          <div class="col-md-4 mb-2"><label class="form-label small">Acesso mestre Orcim: senha <i class="ic-equipe" title="Só a equipe vê"></i></label>
             <input class="form-control" id="a-master-pw" type="password" autocomplete="new-password" placeholder="${a?.tem_acesso_mestre ? '•••••• (em branco = manter)' : ''}"></div>
           ${isEdit && (a?.tem_senha_anydesk || a?.tem_acesso_mestre) ? `<div class="col-md-4 mb-2 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" id="a-apagar-senhas"><label class="form-check-label small" for="a-apagar-senhas">Apagar as senhas guardadas</label></div></div>` : ''}
         </div>

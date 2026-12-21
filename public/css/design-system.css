@@ -13,15 +13,15 @@
    ===================================================================== */
 :root, [data-bs-theme] {
   /* ---------- Marca ---------- */
-  --ds-marca: var(--primary);          /* verde-esmeralda (#0e7c66; no escuro #2bb894): ação principal, links, item ativo */
+  --ds-marca: var(--primary);          /* azul da ORCIM (#015f92; no escuro #5aa9d6): ação principal, links, item ativo */
   --ds-marca-forte: var(--primary-2);  /* ao passar o mouse / pressionado */
   --ds-marca-suave: var(--primary-soft); /* fundo de item marcado */
-  --ds-marinho: #13253a;        /* títulos e fundo escuro da marca */
-  --ds-menu: #26313d;           /* menu lateral */
+  --ds-escuro: #1a1a1a;         /* títulos e fundos escuros (login) */
+  --ds-menu: var(--side);       /* menu lateral */
 
   /* ---------- Neutros (do mais claro ao mais escuro) ---------- */
-  --ds-n-0: #ffffff; --ds-n-50: #f6f8fa; --ds-n-100: #edf1f4; --ds-n-200: #dce3e9; --ds-n-300: #c4cfd8;
-  --ds-n-400: #94a3b8; --ds-n-500: #5d6b7a; --ds-n-600: #475569; --ds-n-700: #2b3947; --ds-n-800: #1b2a3a; --ds-n-900: #13253a;
+  --ds-n-0: #ffffff; --ds-n-50: #f8f8f8; --ds-n-100: #f0f0f0; --ds-n-200: #e2e2e2; --ds-n-300: #cdcdcd;
+  --ds-n-400: #a2a2a2; --ds-n-500: #696969; --ds-n-600: #545454; --ds-n-700: #383838; --ds-n-800: #292929; --ds-n-900: #1a1a1a;
 
   /* ---------- Superfícies e texto (seguem o tema) ---------- */
   --ds-fundo: var(--bg);            /* fundo da página */
@@ -72,9 +72,9 @@
   --ds-raio-pilula: 999px;/* etiquetas, contadores */
 
   /* ---------- Sombras (três níveis) ---------- */
-  --ds-sombra-1: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 1px rgba(15, 23, 42, .04); /* cartão ao passar o mouse */
-  --ds-sombra-2: 0 6px 18px rgba(15, 23, 42, .12);                                 /* menus, balões, avisos */
-  --ds-sombra-3: 0 18px 48px rgba(15, 23, 42, .22);                                /* janelas */
+  --ds-sombra-1: 0 1px 2px rgba(23, 23, 23, .06), 0 1px 1px rgba(23, 23, 23, .04); /* cartão ao passar o mouse */
+  --ds-sombra-2: 0 6px 18px rgba(23, 23, 23, .12);                                 /* menus, balões, avisos */
+  --ds-sombra-3: 0 18px 48px rgba(23, 23, 23, .22);                                /* janelas */
 
   /* ---------- Movimento ---------- */
   --ds-rapido: 120ms; --ds-medio: 200ms; --ds-lento: 300ms; --ds-curva: cubic-bezier(.2, .8, .2, 1);

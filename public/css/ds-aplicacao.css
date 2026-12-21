@@ -1,0 +1,116 @@
+/* =====================================================================
+   ORCIM · Design System — aplicação nos componentes (21/12/2026)
+   ---------------------------------------------------------------------
+   Carregado DEPOIS do app.css: deixa as peças do site (botões, campos,
+   cartões, janelas, menus, avisos) iguais às do guia, usando os tokens
+   de design-system.css. Guia: docs/design-system/Design-System-ORCIM.pdf
+   ===================================================================== */
+
+/* ---------- Bootstrap com cinzas neutros (os dele são levemente azulados) ---------- */
+:root, [data-bs-theme="light"] {
+  --bs-gray-100: #f9f9f9; --bs-gray-200: #ececec; --bs-gray-300: #e1e1e1; --bs-gray-400: #d3d3d3; --bs-gray-500: #b4b4b4;
+  --bs-gray-600: #747474; --bs-gray-700: #4f4f4f; --bs-gray-800: #393939; --bs-gray-900: #242424; --bs-gray: #747474; --bs-gray-dark: #393939;
+  --bs-secondary: #747474; --bs-secondary-rgb: 116, 116, 116; --bs-dark: #242424; --bs-dark-rgb: 36, 36, 36; --bs-light: #f9f9f9; --bs-light-rgb: 249, 249, 249;
+  --bs-secondary-color: var(--muted); --bs-secondary-color-rgb: 105, 105, 105; --bs-tertiary-color: rgba(36, 36, 36, .5);
+  --bs-border-color: var(--border); --bs-tertiary-bg: var(--surface-2); --bs-secondary-bg: var(--surface-3);
+  --bs-emphasis-color: #121212; --bs-body-color: var(--text);
+  --bs-focus-ring-color: rgba(1, 95, 146, .25);
+}
+[data-bs-theme="dark"] { --bs-tertiary-color: rgba(236, 236, 236, .5); --bs-focus-ring-color: rgba(90, 169, 214, .3); }
+
+/* ---------- Botões: os 6 tipos do guia ---------- */
+.btn { --bs-btn-font-weight: 600; --bs-btn-border-radius: var(--ds-raio); --bs-btn-focus-box-shadow: var(--ds-foco); }
+.btn-sm { --bs-btn-border-radius: var(--ds-raio-p); }
+.btn:focus-visible { box-shadow: var(--ds-foco); outline: 0; }
+/* Principal: o verde "de sucesso" também era usado como ação principal: fica igual ao principal (azul da marca) */
+.btn-success {
+  --bs-btn-color: #fff; --bs-btn-bg: var(--primary); --bs-btn-border-color: var(--primary);
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--primary-2); --bs-btn-hover-border-color: var(--primary-2);
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--primary-2); --bs-btn-active-border-color: var(--primary-2);
+  --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--primary); --bs-btn-disabled-border-color: var(--primary);
+}
+[data-bs-theme="dark"] .btn-success {
+  --bs-btn-bg: var(--primary-fill); --bs-btn-border-color: var(--primary-fill); --bs-btn-hover-bg: var(--primary-fill-2); --bs-btn-hover-border-color: var(--primary-fill-2);
+  --bs-btn-active-bg: var(--primary-fill-2); --bs-btn-active-border-color: var(--primary-fill-2); --bs-btn-disabled-bg: var(--primary-fill); --bs-btn-disabled-border-color: var(--primary-fill);
+}
+/* Secundário: contorno neutro (o cinza cheio, o claro, o contorno azul e o contorno verde viram este) */
+:is(.btn-outline-secondary, .btn-secondary, .btn-light, .btn-outline-primary, .btn-outline-success, .btn-outline-light, .btn-dark):not(.toast *):not(.nt-simple):not(.login-body *) {
+  --bs-btn-color: var(--text); --bs-btn-bg: var(--card); --bs-btn-border-color: color-mix(in srgb, var(--text) 24%, var(--card));
+  --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--surface-2); --bs-btn-hover-border-color: color-mix(in srgb, var(--text) 40%, var(--card));
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--primary); --bs-btn-active-border-color: var(--primary);
+  --bs-btn-disabled-color: var(--muted); --bs-btn-disabled-bg: transparent; --bs-btn-disabled-border-color: var(--border);
+}
+[data-bs-theme="dark"] :is(.btn-outline-secondary, .btn-secondary, .btn-light, .btn-outline-primary, .btn-outline-success, .btn-outline-light, .btn-dark):not(.toast *):not(.nt-simple) {
+  --bs-btn-bg: transparent; --bs-btn-active-bg: var(--primary-fill); --bs-btn-active-border-color: var(--primary-fill);
+}
+/* Alerta: âmbar (registrar ocorrência, pausar, atenção) */
+.btn-warning, .btn-ocorrencia {
+  --bs-btn-color: #fff; --bs-btn-bg: var(--ds-alerta-botao); --bs-btn-border-color: var(--ds-alerta-botao);
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--ds-alerta-botao-forte); --bs-btn-hover-border-color: var(--ds-alerta-botao-forte);
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: #78350f; --bs-btn-active-border-color: #78350f;
+  --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--ds-alerta-botao); --bs-btn-disabled-border-color: var(--ds-alerta-botao);
+}
+.btn-outline-warning {
+  --bs-btn-color: var(--ds-atencao-texto); --bs-btn-border-color: color-mix(in srgb, var(--ds-alerta-botao) 55%, transparent);
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--ds-alerta-botao); --bs-btn-hover-border-color: var(--ds-alerta-botao);
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--ds-alerta-botao-forte); --bs-btn-active-border-color: var(--ds-alerta-botao-forte);
+}
+[data-bs-theme="dark"] .btn-outline-warning { --bs-btn-color: #fbbf24; --bs-btn-border-color: rgba(251, 191, 36, .5); }
+/* Texto: link na cor da marca, sem sublinhado até passar o mouse */
+.btn-link { --bs-btn-color: var(--bs-link-color); --bs-btn-hover-color: var(--bs-link-hover-color); --bs-btn-font-weight: 600; text-decoration: none; }
+.btn-link:hover { text-decoration: underline; }
+
+/* ---------- Campos ---------- */
+.form-control, .form-select { border-radius: var(--ds-raio); }
+.form-control-sm, .form-select-sm { border-radius: var(--ds-raio-p); }
+.form-control:focus, .form-select:focus, .form-check-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.form-label { font-weight: 600; color: var(--ink); }
+.form-text { font-size: var(--fs-12); color: var(--muted); }
+.form-check-input:checked { background-color: var(--primary); border-color: var(--primary); }
+[data-bs-theme="dark"] .form-check-input:checked { background-color: var(--primary-fill); border-color: var(--primary-fill); }
+.input-group-text { border-radius: var(--ds-raio); }
+
+/* ---------- Cartões ---------- */
+.card { --bs-card-border-radius: var(--ds-raio-cartao); --bs-card-inner-border-radius: calc(var(--ds-raio-cartao) - 1px); --bs-card-border-color: var(--border); }
+.card-header { font-weight: 700; }
+
+/* ---------- Janelas ---------- */
+.modal { --bs-modal-border-radius: var(--ds-raio-janela); --bs-modal-inner-border-radius: calc(var(--ds-raio-janela) - 1px); --bs-modal-box-shadow: var(--ds-sombra-3);
+  --bs-modal-border-color: var(--border); --bs-modal-header-padding: 14px 18px; --bs-modal-footer-gap: var(--ds-esp-2); }
+.modal-content { box-shadow: var(--ds-sombra-3); }
+.modal-header :is(.modal-title, h5, h6) { font-size: var(--fs-16); font-weight: 700; color: var(--ink); margin: 0; }
+.modal-backdrop { --bs-backdrop-opacity: .45; }
+
+/* ---------- Menus suspensos, balões e avisos ---------- */
+.dropdown-menu { --bs-dropdown-border-radius: 10px; --bs-dropdown-box-shadow: var(--ds-sombra-2); --bs-dropdown-border-color: var(--border);
+  --bs-dropdown-link-active-bg: var(--primary); box-shadow: var(--ds-sombra-2); }
+[data-bs-theme="dark"] .dropdown-menu { --bs-dropdown-link-active-bg: var(--primary-fill); }
+.popover { --bs-popover-border-radius: 10px; --bs-popover-box-shadow: var(--ds-sombra-2); --bs-popover-border-color: var(--border); }
+.toast { --bs-toast-border-radius: 10px; box-shadow: var(--ds-sombra-2); }
+.toast.text-bg-primary { background-color: var(--primary) !important; }
+[data-bs-theme="dark"] .toast.text-bg-primary { background-color: var(--primary-fill) !important; }
+.alert { --bs-alert-border-radius: 10px; }
+
+/* ---------- Etiquetas e contadores ---------- */
+.badge { --bs-badge-font-weight: 600; }
+.text-bg-primary:not(.toast) { background-color: var(--primary) !important; }
+[data-bs-theme="dark"] .text-bg-primary:not(.toast) { background-color: var(--primary-fill) !important; }
+
+/* ---------- Tabelas: cabeçalho discreto ---------- */
+.table > thead > tr > th { font-weight: 600; color: var(--muted); }
+
+/* ---------- Abas e paginação na cor da marca ---------- */
+.nav-tabs .nav-link.active, .nav-pills .nav-link.active { --bs-nav-pills-link-active-bg: var(--primary); }
+.pagination { --bs-pagination-active-bg: var(--primary); --bs-pagination-active-border-color: var(--primary); --bs-pagination-color: var(--primary); }
+.progress { --bs-progress-bar-bg: var(--primary); }
+
+/* ---------- Foco visível em tudo que é clicável ---------- */
+:where(a, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- Ícone "só a equipe vê" (21/12/2026): cadeado com um olho, dentro da nuvem da ORCIM ----------
+   Usado em tudo que só a equipe da ORCIM vê (nota interna, causa, nota do usuário, quem causou, senhas, telas da equipe).
+   O cadeado simples (bi-lock) fica para "travado / não dá para mudar". Pega a cor do texto ao lado. */
+.ic-equipe { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.3em; flex: none; background-color: currentColor;
+  -webkit-mask: url(../img/so-equipe.svg) center / contain no-repeat; mask: url(../img/so-equipe.svg) center / contain no-repeat; }
+.ic-equipe::before { content: none !important; }
+.empty-state .ic-equipe { width: 48px; height: 48px; vertical-align: 0; }

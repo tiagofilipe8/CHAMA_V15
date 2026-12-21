@@ -247,7 +247,7 @@ const Urgencia = (() => {
     'OWSSO.........',
     '.OOO..........',
   ];
-  const CORES_CHAVE = { O: '#26313b', W: '#eef2f6', M: '#a9b5c1', S: '#6b7987' };
+  const CORES_CHAVE = { O: '#303030', W: '#f1f1f1', M: '#b3b3b3', S: '#777777' };
   const chavePixel = (tam = 20) => {
     const r = CHAVE_PIX.flatMap((lin, y) => [...lin].map((c, x) => (CORES_CHAVE[c] ? `<rect x="${x}" y="${y}" width="1" height="1" fill="${CORES_CHAVE[c]}"/>` : ''))).join('');
     return `<svg class="caixa-pix chave-pix" width="${tam}" height="${tam}" viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;

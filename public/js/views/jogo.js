@@ -486,7 +486,7 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
   const n0 = (x) => Number(x || 0).toLocaleString('pt-BR');
   // barra em gomos (como a barra de vida dos jogos)
   const gomos = (v, max, cor) => { const n = max ? Math.max(v > 0 ? 1 : 0, Math.round((v / max) * 20)) : 0; return `<span class="jg-gomos" style="--c:${cor}">${'<i class="on"></i>'.repeat(n)}${'<i></i>'.repeat(20 - n)}</span>`; };
-  const MEDALHA = ['#f5c84c', '#c9d1d9', '#d18b47'];
+  const MEDALHA = ['#f5c84c', '#d0d0d0', '#d18b47'];
 
   async function carregar() {
     el.querySelectorAll('[data-dias]').forEach((b) => b.classList.toggle('on', Number(b.dataset.dias) === Number(prefs.dias)));

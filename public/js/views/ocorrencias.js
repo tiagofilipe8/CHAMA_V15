@@ -192,7 +192,7 @@ window.OcorrenciaForm = OcorrenciaForm;
 
 Views.ocorrencias = async function ocorrencias(el) {
   const user = API.user || {};
-  if (!['admin', 'moderator', 'technician'].includes(user.role)) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'As ocorrências são registradas e vistas pela equipe da ORCIM.', 'bi-lock'); return; }
+  if (!['admin', 'moderator', 'technician'].includes(user.role)) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'As ocorrências são registradas e vistas pela equipe da ORCIM.', 'ic-equipe'); return; }
   const st = { q: '', causa: '', local: '', periodo: '90', sem: false };
   try { Object.assign(st, JSON.parse(sessionStorage.getItem('oc_filtros') || '{}')); } catch { /* padrão */ }
   let causas = []; let locais = [];

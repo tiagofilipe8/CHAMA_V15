@@ -135,7 +135,7 @@ const TicketModals = (() => {
               </div>
               <div class="rs-oc-atalhos" data-f="pessoa-atalhos"></div>
               <div class="invalid-feedback d-block d-none" data-f="pessoa-err">Diga quem causou. Se não souber, escreva “não identificado”.</div>
-              <div class="form-text"><i class="bi bi-lock me-1"></i>Só a equipe da ORCIM vê quem causou.</div></div>
+              <div class="form-text"><i class="ic-equipe me-1" aria-hidden="true"></i>Só a equipe da ORCIM vê quem causou.</div></div>
             <div class="alert alert-info small py-2 mt-2 mb-0 d-none" data-f="neutro-info"><i class="bi bi-info-circle me-1"></i>
               Chamado sem problema: só a causa é obrigatória. O resto é opcional.</div>
           </section>
@@ -167,7 +167,7 @@ const TicketModals = (() => {
             <div class="ck-lista" data-f="ck"><div class="text-muted small">Carregando...</div></div>
             <div class="ck-total" data-f="ck-total"></div>
             <input class="form-control form-control-sm mt-2" data-f="rating-comment" maxlength="300" placeholder="Comentário sobre o usuário (opcional)">
-            <div class="form-text"><i class="bi bi-lock me-1"></i>A causa e a nota só são vistas pela equipe — o usuário não vê.</div>
+            <div class="form-text"><i class="ic-equipe me-1" aria-hidden="true"></i>A causa e a nota só são vistas pela equipe — o usuário não vê.</div>
           </div>
           </div>
         </div>

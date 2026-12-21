@@ -12,7 +12,7 @@
   if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.appendChild(link); }
   link.type = 'image/svg+xml';
   let avisos = 0; let acesaAgora = false;
-  const pintar = () => { link.href = acesaAgora ? desenhar('#5aa2dc', '#e6f1fb', avisos) : desenhar('#2f6591', '#ffffff', avisos); };
+  const pintar = () => { link.href = acesaAgora ? desenhar('#4fa3d1', '#e6f0f7', avisos) : desenhar('#015f92', '#ffffff', avisos); };
   // o número do sininho (#notif-count): escondido = nenhum aviso
   const sino = document.getElementById('notif-count');
   const lerSino = () => {

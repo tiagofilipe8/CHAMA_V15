@@ -245,7 +245,7 @@ Views.consultaInternet = async function consultaInternet(el) {
 //   histórico do Teste de internet como "pedido pela TI".
 Views.consultaOnline = async function consultaOnline(el) {
   const user = API.user || {};
-  if (!['admin', 'moderator', 'technician'].includes(user.role)) { el.innerHTML = emptyState('Só a equipe da ORCIM vê esta tela', '', 'bi-lock'); return; }
+  if (!['admin', 'moderator', 'technician'].includes(user.role)) { el.innerHTML = emptyState('Só a equipe da ORCIM vê esta tela', '', 'ic-equipe'); return; }
   const ROT = { admin: 'ORCIM', moderator: 'ORCIM · Moderador', technician: 'ORCIM · Técnico' };
   const papel = (p) => ROT[p.role] || (p.conta_setor ? 'Setor' : Roles.ehUsuarioDoLocal({ ...p, location_id: p.location_name ? 1 : null }) ? 'Local' : (p.role === 'admin_local' || Number(p.client_level) >= 2) ? 'Gestor' : 'Usuário');
   const desde = (d) => { const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 60000)); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)} h ${m % 60} min`; };

@@ -25,7 +25,7 @@ function avQuando(a) {
 }
 
 Views.avisos = async function avisos(el) {
-  if (!avEquipe()) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'Os pop-ups de avisos são cadastrados pela equipe da ORCIM.', 'bi-lock'); return; }
+  if (!avEquipe()) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'Os pop-ups de avisos são cadastrados pela equipe da ORCIM.', 'ic-equipe'); return; }
   el.innerHTML = spinner();
   let d;
   try { d = await API.get('/avisos'); } catch (e) { el.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
@@ -242,7 +242,7 @@ Views.avisos = async function avisos(el) {
 // Relatório de votos: a lista dos pop-ups com os números e, ao abrir um (?id=), tudo o que cada pessoa fez
 // ---------------------------------------------------------------
 Views.avisosRelatorio = async function avisosRelatorio(el) {
-  if (!avEquipe()) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'O relatório dos pop-ups é da equipe da ORCIM.', 'bi-lock'); return; }
+  if (!avEquipe()) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'O relatório dos pop-ups é da equipe da ORCIM.', 'ic-equipe'); return; }
   const id = new URLSearchParams((location.hash.split('?')[1] || '')).get('id');
   el.innerHTML = spinner();
   const ACOES = { exibido: ['Viu', 'bi-eye', 'tg-blue'], fechado: ['Fechou', 'bi-x-circle', 'tg-gray'], voto_cima: ['Joinha para cima', 'bi-hand-thumbs-up-fill', 'tg-green'],

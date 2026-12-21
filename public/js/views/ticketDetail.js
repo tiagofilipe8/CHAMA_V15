@@ -530,7 +530,7 @@ Views.ticketDetail = function ticketDetail(id) {
       const lado = m.kind === 'internal' || ehOrcim(m.author_role) ? 'chat-dir' : 'chat-esq';
       const tom = m.kind === 'internal' ? 'chat-interna' : m.kind === 'note' ? 'chat-instrucao' : m.kind === 'approval' ? 'chat-aprovacao' : '';
       const rotulo = { note: '<span class="chat-tipo"><i class="bi bi-chat-square-quote"></i> Instrução</span>', approval: '<span class="chat-tipo"><i class="bi bi-check2-square"></i> Aprovação</span>',
-        internal: '<span class="chat-tipo"><i class="bi bi-lock-fill"></i> nota interna</span>' }[m.kind] || '';
+        internal: '<span class="chat-tipo"><i class="ic-equipe" aria-hidden="true"></i> nota interna</span>' }[m.kind] || '';
       return `${separador}<li class="chat-msg ${lado} ${tom} ${nova ? 'tl-nova' : ''} ${esconde}">
         <div class="chat-cab"><strong>${esc(m.author_name)}</strong>${tagOnde({ role: m.author_role, level: m.author_level, entity: m.author_entity, local: m.author_local })}${rotulo}${nova ? '<span class="tl-novo"><i class="bi bi-bell-fill"></i> nova</span>' : ''}
           <span class="chat-hora" title="${esc(fmt.dateTime(m.created_at))}">${esc(hora(m.created_at))}</span></div>
@@ -676,7 +676,7 @@ Views.ticketDetail = function ticketDetail(id) {
               ${can.internal_notes ? `
               <div class="form-check mt-2">
                 <input class="form-check-input" type="checkbox" id="msg-internal">
-                <label class="form-check-label small" for="msg-internal"><i class="bi bi-lock me-1"></i>Nota interna (só a equipe vê; o cliente não vê)</label>
+                <label class="form-check-label small" for="msg-internal"><i class="ic-equipe me-1" aria-hidden="true"></i>Nota interna (só a equipe vê; o cliente não vê)</label>
               </div>` : ''}
               </div>
             </div>
@@ -723,9 +723,9 @@ Views.ticketDetail = function ticketDetail(id) {
                   <tr><th>Aprovação</th><td>${esc(LABELS.approval[t.approval_status] || '—')}</td></tr>
                   ${t.resolution_notes ? `<tr class="table-success"><th>O que foi feito</th><td>${esc(t.resolution_notes).replace(/\n/g, '<br>')}${t.resolved_by_name ? `<br><small class="text-muted">por ${esc(t.resolved_by_name)}</small>` : ''}</td></tr>` : ''}
                   ${t.equipment_action_label ? `<tr><th>Com o equipamento</th><td>${esc(t.equipment_action_label)}</td></tr>` : ''}
-                  ${t.resolution_cause_name ? `<tr><th>Causa <i class="bi bi-lock" title="Só a equipe vê"></i></th><td>${esc(t.resolution_cause_name)}</td></tr>` : ''}
-                  ${t.requester_rating !== undefined && t.requester_rating !== null ? `<tr><th>Nota do usuário <i class="bi bi-lock" title="Só a equipe vê"></i></th><td>${starsHtml(t.requester_rating)} ${t.requester_rating}/5${t.requester_rating_criteria ? `<ul class="ck-resumo">${Object.entries(CHECKLIST_NOTA).map(([k, v]) => `<li class="${t.requester_rating_criteria[k] ? 'sim' : 'nao'}"><i class="bi ${t.requester_rating_criteria[k] ? 'bi-check-lg' : 'bi-x-lg'}"></i>${esc(v)}</li>`).join('')}</ul>` : ''}${t.requester_rating_comment ? `<small class="text-muted">${esc(t.requester_rating_comment)}</small>` : ''}</td></tr>` : ''}
-                  ${(t.avaliacoes || []).length > 1 ? `<tr><th>Avaliações <i class="bi bi-lock" title="Todas contam nos relatórios"></i></th><td><ol class="td-avaliacoes">${t.avaliacoes.map((a) => `<li>
+                  ${t.resolution_cause_name ? `<tr><th>Causa <i class="ic-equipe" title="Só a equipe vê"></i></th><td>${esc(t.resolution_cause_name)}</td></tr>` : ''}
+                  ${t.requester_rating !== undefined && t.requester_rating !== null ? `<tr><th>Nota do usuário <i class="ic-equipe" title="Só a equipe vê"></i></th><td>${starsHtml(t.requester_rating)} ${t.requester_rating}/5${t.requester_rating_criteria ? `<ul class="ck-resumo">${Object.entries(CHECKLIST_NOTA).map(([k, v]) => `<li class="${t.requester_rating_criteria[k] ? 'sim' : 'nao'}"><i class="bi ${t.requester_rating_criteria[k] ? 'bi-check-lg' : 'bi-x-lg'}"></i>${esc(v)}</li>`).join('')}</ul>` : ''}${t.requester_rating_comment ? `<small class="text-muted">${esc(t.requester_rating_comment)}</small>` : ''}</td></tr>` : ''}
+                  ${(t.avaliacoes || []).length > 1 ? `<tr><th>Avaliações <i class="ic-equipe" title="Só a equipe vê · todas contam nos relatórios"></i></th><td><ol class="td-avaliacoes">${t.avaliacoes.map((a) => `<li>
                     <b>${a.ciclo}ª ${a.tipo === 'sgo' ? 'do gerente (SGO)' : 'da TI'}</b> · ${a.nota != null ? `${starsHtml(a.nota)} ${a.nota}/5` : 'sem nota'}${a.reabriu ? ' <span class="tg tg-amber">reabriu</span>' : ''}
                     <small class="text-muted">${esc(fmt.dateTime(a.em))}${a.por_nome ? ` · ${esc(a.por_nome)}` : ''}</small>${a.comentario ? `<div class="small">“${esc(a.comentario)}”</div>` : ''}</li>`).join('')}</ol>
                     <small class="text-muted">O chamado foi reaberto: todas as avaliações contam nos relatórios.</small></td></tr>` : ''}

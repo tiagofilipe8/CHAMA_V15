@@ -574,8 +574,8 @@ const TesteInternet = (() => {
     let a = document.getElementById('ti-remoto-aviso');
     if (!a) {
       a = document.createElement('div'); a.id = 'ti-remoto-aviso'; a.setAttribute('role', 'status');
-      a.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;max-width:340px;background:var(--card,#fff);border:1px solid var(--border,#d7dee6);'
-        + 'border-left:4px solid #0e7490;border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(19,37,58,.18);font-size:.875rem;display:flex;gap:9px;align-items:flex-start';
+      a.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2000;max-width:340px;background:var(--card,#fff);border:1px solid var(--border,#dddddd);'
+        + 'border-left:4px solid #0e7490;border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(36, 36, 36, .18);font-size:.875rem;display:flex;gap:9px;align-items:flex-start';
       document.body.appendChild(a);
     }
     a.innerHTML = html;
