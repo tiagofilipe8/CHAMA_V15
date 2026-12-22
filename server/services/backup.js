@@ -6,11 +6,19 @@ const config = require('../config');
 const settingsStore = require('./settingsStore');
 
 const readline = require('readline');
+const { pipeline } = require('stream/promises');
 
 const execFileP = promisify(execFile);
 const backupsDir = config.backupsDir;
 
-const NAME_RE = /^backup-\d{8}(-\d{6})?\.sql$/;
+const { query } = require('../db');
+const banco = require('../bancoVersao');
+const versao = require('../versao');
+const inventario = require('./inventario');
+
+// backup-AAAAMMDD-HHMMSS-v1.1.0-banco1.sql (os de antes de 22/12/2026 não têm a versão no nome)
+const NAME_RE = /^backup-\d{8}(-\d{6})?(-v\d+\.\d+\.\d+)?(-banco\d+)?\.sql$/;
+const MARCA = '-- Anotação: ';
 
 function ensureDir() {
   if (!fs.existsSync(backupsDir)) fs.mkdirSync(backupsDir, { recursive: true });
@@ -64,15 +72,25 @@ function filePath(name) {
   return path.join(backupsDir, name);
 }
 
-async function createBackup() {
+// { motivo, nota, por }: vão na anotação do começo do arquivo
+async function createBackup(op = {}) {
   ensureDir();
-  let name = `backup-${stamp()}.sql`;
-  // dois backups no mesmo segundo nao podem se sobrescrever
-  while (fs.existsSync(filePath(name))) {
-    await new Promise((ok) => setTimeout(ok, 1000));
-    name = `backup-${stamp()}.sql`;
+  const anotacao = await anotar(op);
+  let name = nomeNovo();
+  // dois backups no mesmo segundo nao podem se sobrescrever: o ".parcial" guarda o lugar enquanto o pg_dump trabalha
+  for (;;) {
+    try {
+      if (fs.existsSync(filePath(name))) throw Object.assign(new Error('existe'), { code: 'EEXIST' });
+      fs.closeSync(fs.openSync(`${filePath(name)}.parcial`, 'wx'));
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      await new Promise((ok) => setTimeout(ok, 1000));
+      name = nomeNovo();
+    }
   }
   const file = filePath(name);
+  const cru = `${file}.parcial`; // só vira backup depois de completo e anotado
   const args = [
     '-h', config.db.host,
     '-p', String(config.db.port),
@@ -84,14 +102,77 @@ async function createBackup() {
     '--no-privileges',
     '--clean',
     '--if-exists',
-    '-f', file,
+    '-f', cru,
   ];
-  await execFileP(pgDumpPath(), args, {
-    env: { ...process.env, PGPASSWORD: config.db.password },
-    timeout: 600000,
-  });
+  try {
+    await execFileP(pgDumpPath(), args, {
+      env: { ...process.env, PGPASSWORD: config.db.password },
+      timeout: 600000,
+    });
+    fs.writeFileSync(file, cabecalho(anotacao));
+    await pipeline(fs.createReadStream(cru), fs.createWriteStream(file, { flags: 'a' }));
+  } catch (e) {
+    try { fs.unlinkSync(file); } catch { /* nem começou */ }
+    throw e;
+  } finally {
+    try { fs.unlinkSync(cru); } catch { /* o pg_dump não chegou a criar */ }
+  }
   const st = fs.statSync(file);
-  return { name, size: st.size, created_at: st.mtime.toISOString() };
+  return { name, size: st.size, created_at: st.mtime.toISOString(), anotacao, situacao: situacaoDe(anotacao) };
+}
+
+// ---------------- A anotação (22/12/2026) ----------------
+//   Vai em comentários no começo do próprio .sql: a versão do sistema e a do banco, quando, por quem, por quê e a nota.
+//   Fica no arquivo mesmo depois de baixado ou levado para outro computador, e a importação confere antes de trocar o banco.
+const MOTIVOS = { manual: 'Gerado em Configurações', automatico: 'Automático do dia', antes_de_importar: 'Antes de importar outro banco', atualizacao: 'Antes de atualizar o servidor' };
+async function anotar({ motivo = 'manual', nota = '', por = null } = {}) {
+  const [v, n] = await Promise.all([
+    banco.doBanco(query),
+    query(`SELECT (SELECT count(*) FROM tickets)::int AS chamados, (SELECT count(*) FROM users)::int AS usuarios,
+                  (SELECT count(*) FROM assets)::int AS itens_inventario`).then((r) => r.rows[0]),
+  ]);
+  return {
+    sistema: versao.versao, commit: versao.commit || null, banco: v ? v.numero : null, impressao: v ? v.impressao : null,
+    em: new Date().toISOString(), motivo: MOTIVOS[motivo] ? motivo : 'manual', por: por || null,
+    nota: String(nota || '').trim().replace(/\s+/g, ' ').slice(0, 300) || null, ...n, inventario_ligado: await inventario.ligado(),
+  };
+}
+const conta = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
+function cabecalho(a) {
+  const quando = new Date(a.em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+  return [
+    '-- Backup da Central de Serviços',
+    `-- Sistema ${a.sistema}${a.commit ? ` (${a.commit})` : ''} · Banco ${a.banco ?? 'sem número'} · ${quando}${a.por ? ` · ${a.por}` : ''}`,
+    `-- ${MOTIVOS[a.motivo]}${a.nota ? `: ${a.nota}` : ''}`,
+    `-- ${conta(a.chamados, 'chamado', 'chamados')}, ${conta(a.usuarios, 'usuário', 'usuários')}, ${conta(a.itens_inventario, 'item', 'itens')} no inventário (${a.inventario_ligado ? 'ligado' : 'desligado'})`,
+    `${MARCA}${JSON.stringify(a)}`, '', '',
+  ].join('\n');
+}
+function lerAnotacao(arquivo) {
+  let fd;
+  try {
+    fd = fs.openSync(arquivo, 'r');
+    const b = Buffer.alloc(8192);
+    const linha = b.toString('utf8', 0, fs.readSync(fd, b, 0, b.length, 0)).split(/\r?\n/).find((l) => l.startsWith(MARCA));
+    const a = linha ? JSON.parse(linha.slice(MARCA.length)) : null;
+    return a && typeof a === 'object' ? a : null;
+  } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+// o banco do backup diante do que este sistema usa: 'igual', 'antigo' (é atualizado ao voltar), 'novo' (precisa de um sistema mais novo) ou 'sem'
+function situacaoDe(a) {
+  if (!a || !Number.isInteger(a.banco)) return 'sem';
+  const n = banco.atual().numero;
+  return a.banco === n ? 'igual' : a.banco < n ? 'antigo' : 'novo';
+}
+const nomeNovo = () => `backup-${stamp()}-${versao.versao}-banco${banco.atual().numero}.sql`;
+
+// a versão do sistema e a do banco lado a lado, com as versões por que este banco passou
+async function versoes() {
+  const v = banco.atual();
+  const h = await query('SELECT numero, sistema, nota, aplicada_em FROM banco_versoes ORDER BY id DESC LIMIT 30').then((r) => r.rows).catch(() => []);
+  const doBanco = await banco.doBanco(query);
+  return { sistema: versao.versao, commit: versao.commit || null, data: versao.data, banco: v.numero, banco_nota: v.nota,
+    aplicada: doBanco, confere: !!doBanco && doBanco.numero === v.numero && doBanco.impressao === v.impressao, historico: h };
 }
 
 function listBackups() {
@@ -100,7 +181,8 @@ function listBackups() {
     .filter((n) => n.endsWith('.sql'))
     .map((n) => {
       const st = fs.statSync(filePath(n));
-      return { name: n, size: st.size, created_at: st.mtime.toISOString() };
+      const anotacao = lerAnotacao(filePath(n));
+      return { name: n, size: st.size, created_at: st.mtime.toISOString(), anotacao, situacao: situacaoDe(anotacao) };
     })
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
@@ -175,14 +257,18 @@ async function prepararImportacao(origem, destino) {
 }
 
 let importando = false;
-async function importBackup(origem) {
+async function importBackup(origem, { por = null } = {}) {
   if (importando) throw Object.assign(new Error('Já tem uma importação em andamento.'), { publico: true });
   importando = true;
   ensureDir();
   const limpo = path.join(backupsDir, `_importar-${stamp()}.sql`);
   try {
+    const a = lerAnotacao(origem);
+    if (situacaoDe(a) === 'novo') {
+      throw Object.assign(new Error(`Este backup é do banco ${a.banco} (sistema ${a.sistema}) e esta Central usa o banco ${banco.atual().numero} (sistema ${versao.versao}). Atualize a Central antes de importar.`), { publico: true });
+    }
     await prepararImportacao(origem, limpo);
-    const seguranca = await createBackup(); // copia do banco atual antes de trocar
+    const seguranca = await createBackup({ motivo: 'antes_de_importar', por }); // copia do banco atual antes de trocar
     try {
       await execFileP(psqlPath(), [
         '-X', '-q', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
@@ -231,7 +317,7 @@ async function maybeAutoBackup() {
     const day = now.toISOString().slice(0, 10);
     if (lastRunDay === day) return;
     lastRunDay = day;
-    const info = await createBackup();
+    const info = await createBackup({ motivo: 'automatico' });
     console.log(`[backup] backup automático criado: ${info.name} (${info.size} bytes)`);
   } catch (err) {
     console.error('[backup] erro no backup automático:', err.message);
@@ -246,6 +332,9 @@ function startScheduler() {
 
 module.exports = {
   createBackup,
+  versoes,
+  lerAnotacao,
+  situacaoDe,
   listBackups,
   deleteBackup,
   importBackup,

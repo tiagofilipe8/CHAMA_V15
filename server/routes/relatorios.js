@@ -1,6 +1,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireAuth, scopeConditions, has, entityIdsOf } = require('../middleware/auth');
+const inventario = require('../services/inventario');
 
 // ---------------------------------------------------------------------
 // Relatórios para exportar em PDF (Atendimento > Relatórios em PDF)
@@ -52,7 +53,8 @@ router.get('/', async (req, res) => {
   const querSecao = (s) => !pedidas.length || pedidas.includes(s);
   const veNota = has(user, 'ticket.rating');
   const veValor = has(user, 'inventory.secrets');
-  const veInv = has(user, 'stock.report');
+  const comInv = await inventario.ligado(); // (22/12/2026) desligado: sem inventário, estoque, reserva e manutenção
+  const veInv = comInv && has(user, 'stock.report');
   const entityId = /^\d+$/.test(String(req.query.entity_id || '')) ? req.query.entity_id : null;
   const locationId = /^\d+$/.test(String(req.query.location_id || '')) ? req.query.location_id : null;
 
@@ -85,6 +87,7 @@ router.get('/', async (req, res) => {
   if (locationId) { pA.push(locationId); fA += ` AND a.location_id = $${pA.length}`; }
 
   const tarefas = {};
+  const vazio = (...nomes) => nomes.forEach((n) => { tarefas[n] = []; });
   const q = (nome, sql, params) => { tarefas[nome] = query(sql, params).then((r) => r.rows); };
 
   // ===================== Chamados =====================
@@ -267,12 +270,13 @@ router.get('/', async (req, res) => {
       FROM ticket_materials m ${JOIN_M}
       WHERE m.price IS NOT NULL AND m.etapas ? 'comprado' AND ${noPeriodo(`(m.etapas->>'comprado')::timestamptz`)} ${fT}
       GROUP BY 1, 2`, pT);
-    q('custo_retiradas', `
+    if (!comInv) vazio('custo_retiradas', 'custo_perdas');
+    else q('custo_retiradas', `
       SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, COALESCE(sum(m.price), 0)::float AS valor, sum(m.quantity)::int AS n
       FROM stock_movements m LEFT JOIN locations l ON l.id = m.to_location_id LEFT JOIN entities e ON e.id = m.to_entity_id
       WHERE m.kind = 'withdraw' AND m.created_at >= $1::date AND m.created_at < ($2::date + 1) ${fM}
       GROUP BY 1, 2`, pM);
-    q('custo_perdas', `
+    if (comInv) q('custo_perdas', `
       SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, a.name AS item, a.status,
              COALESCE(a.price * ${UN}, 0)::float AS valor, ${UN}::int AS n
       FROM assets a JOIN entities e ON e.id = a.entity_id LEFT JOIN locations l ON l.id = a.location_id
@@ -369,7 +373,8 @@ router.get('/', async (req, res) => {
       WHERE t.status <> 7 AND ${noPeriodo('t.created_at')} ${fT} AND NOT COALESCE(sc.is_material, c.is_material, FALSE)
         AND position(E'\\n\\nRequisição de materiais:' IN COALESCE(t.description, '')) > 0
       ORDER BY t.created_at DESC LIMIT 300`, pT);
-    q('inc_manut', `SELECT m.id, t.id AS ticket_id, t.title, m.created_at, m.status, m.precisa_reserva, e.name AS empresa, ${POSTO_T} AS posto,
+    if (!comInv) vazio('inc_manut');
+    else q('inc_manut', `SELECT m.id, t.id AS ticket_id, t.title, m.created_at, m.status, m.precisa_reserva, e.name AS empresa, ${POSTO_T} AS posto,
         COALESCE(sc.name, c.name) AS categoria, a.name AS equipamento, a.asset_tag
       FROM manutencoes m JOIN tickets t ON t.id = m.ticket_id ${JOIN_T} ${CAT_T} JOIN assets a ON a.id = m.asset_id
       WHERE ${noPeriodo('m.created_at')} ${fT} AND NOT COALESCE(sc.is_manutencao, c.is_manutencao, FALSE)
@@ -379,7 +384,7 @@ router.get('/', async (req, res) => {
       WHERE h.action = 'materials_added' AND ${noPeriodo('h.created_at')} ${fT}
       ORDER BY h.created_at DESC LIMIT 300`, pT);
   }
-  if (querSecao('reserva')) {
+  if (querSecao('reserva') && comInv) {
     q('reserva', `SELECT m.id, m.ticket_id, m.created_at, m.status, e.name AS empresa, ${POSTO_T} AS posto, a.name AS equipamento, a.asset_tag
       FROM manutencoes m JOIN tickets t ON t.id = m.ticket_id ${JOIN_T} JOIN assets a ON a.id = m.asset_id
       WHERE m.precisa_reserva AND (${noPeriodo('m.created_at')} OR m.status NOT IN ('devolvida','sem_conserto','cancelada')) ${fT}

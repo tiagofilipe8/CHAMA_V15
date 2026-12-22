@@ -157,13 +157,13 @@ Views.autoatendimento = async function autoatendimento(el) {
     // ---- Pedidos incluídos ----
     const mat = d.inc_materiais || []; const man = d.inc_manut || []; const add = d.inc_adicionados || [];
     const incluidos = card('au-incluidos', 'bi-bag-plus', 'tom-azul', 'Pedidos incluídos em outros chamados',
-      'Materiais e manutenções pedidos dentro de um chamado comum (as chaves "Pode incluir no chamado") e os itens que a TI pediu depois, pelo Adicionar item.',
+      `Materiais${Inv.ligado() ? ' e manutenções' : ''} pedidos dentro de um chamado comum (as chaves "Pode incluir no chamado") e os itens que a TI pediu depois, pelo Adicionar item.`,
       `<div class="au-kpis">${kpi(num(mat.length), 'chamados com materiais na abertura')}${kpi(num(somar(mat, 'itens')), 'itens pedidos assim')}
-        ${kpi(num(man.length), 'manutenções incluídas')}${kpi(num(add.length), 'vezes que a TI adicionou itens')}</div>
+        ${Inv.ligado() ? kpi(num(man.length), 'manutenções incluídas') : ''}${kpi(num(add.length), 'vezes que a TI adicionou itens')}</div>
        ${!mat.length && !man.length && !add.length ? '<p class="au-vazio">Nada no período.</p>' : `
        <div class="au-2col">
          <div><h6>Materiais, por categoria</h6>${barras(contarPor(mat, 'categoria'))}</div>
-         <div><h6>Manutenção, por categoria</h6>${barras(contarPor(man, 'categoria'), '#2563eb')}</div>
+         ${Inv.ligado() ? `<div><h6>Manutenção, por categoria</h6>${barras(contarPor(man, 'categoria'), '#2563eb')}</div>` : ''}
        </div>
        ${mat.length ? `<h6 class="mt-3">Materiais pedidos na abertura</h6>${tabela([['Chamado'], ['Categoria'], ['Local'], ['Itens']],
          mat.map((t) => [`${chamado(t.id)} ${esc(t.title)}`, esc(t.categoria || '—'), onde(t), esc(t.lista || '—')]), '')}` : ''}
@@ -192,7 +192,7 @@ Views.autoatendimento = async function autoatendimento(el) {
     return `<div class="au-per text-muted small mb-2"><i class="bi bi-calendar3"></i> ${periodoTxt}</div>
       ${antes}
       ${incluidos}
-      <div class="au-2col au-2card">${reserva}${observadores}</div>`;
+      ${Inv.ligado() ? `<div class="au-2col au-2card">${reserva}${observadores}</div>` : observadores}`;
   }
 
   await carregarPostos();

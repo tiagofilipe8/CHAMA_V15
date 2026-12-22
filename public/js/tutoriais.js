@@ -10,7 +10,10 @@
 // ---------------------------------------------------------------
 (() => {
   //   passos pode ser uma função: monta na hora, conforme o perfil de quem vê
-  const def = (id, passos) => Ajuda.registrar(id, (nome) => Tutorial.rodar(nome, typeof passos === 'function' ? passos() : passos));
+  // (22/12/2026) inventário desligado: o passo com semInv: false sai; com semInv: 'texto', a frase muda (titSemInv muda o título)
+  const doInventario = (ps) => (Inv.ligado() ? ps : ps.filter((p) => p.semInv !== false)
+    .map((p) => (p.semInv ? { ...p, texto: p.semInv, titulo: p.titSemInv || p.titulo } : p)));
+  const def = (id, passos) => Ajuda.registrar(id, (nome) => Tutorial.rodar(nome, doInventario(typeof passos === 'function' ? passos() : passos)));
   const daEquipe = () => ['admin', 'moderator', 'technician'].includes((API.user || {}).role);
   // telas de exemplo (exemplo.js): a lista vazia ganha um registro de mentira enquanto o tutorial está aberto
   //   tipo: 'item' (inventário), 'orcim', 'pedido', 'manut', 'feedback', 'aviso'
@@ -108,8 +111,10 @@
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
     { alvo: '#nt-contato', titulo: 'Seu nome, cargo e WhatsApp', texto: 'Os três são opcionais e ficam salvos neste aparelho. Com o WhatsApp com DDD, o técnico fala com você direto; o cargo (gerente, caixa, frentista...) ajuda ele a saber com quem está falando.' },
     { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
-    { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).' },
-    { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.' },
+    { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).',
+      semInv: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo (mouse, cabo, toner): <b>Requisição de materiais</b>.' },
+    { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.',
+      semInv: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, um botão para <b>incluir um pedido de materiais</b> no mesmo chamado.' },
     { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
     { alvo: ['#nt-pick-photo', '#nt-pick-files'], titulo: 'Foto ajuda muito', texto: 'Uma foto da tela com erro ou do equipamento já adianta o atendimento.' },
     { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b> (não dá para trabalhar ou vender). A TI atende primeiro o que está parado: use Operação parada só quando for mesmo.' },
@@ -209,7 +214,7 @@
     { alvo: '[data-f="todos"]', titulo: 'Em andamento ou todos', texto: 'Os já entregues ficam em <b>Todos</b>.' },
   ]);
   def('pedidos-recebi', [
-    { ir: telaEx('pedido', '#/meus-pedidos'), antes: clicar('[data-aba="entregas"]'), alvo: ['.mp-recebi', '#mp-corpo'], titulo: 'Recebi', texto: 'Quando o item está <b>A caminho do local</b>, aparece <b>Recebi</b>. Clique quando ele chegar: a TI é avisada e o item entra no inventário do seu local.', falta: 'O botão aparece quando um item seu está a caminho.' },
+    { ir: telaEx('pedido', '#/meus-pedidos'), antes: clicar('[data-aba="entregas"]'), alvo: ['.mp-recebi', '#mp-corpo'], titulo: 'Recebi', texto: 'Quando o item está <b>A caminho do local</b>, aparece <b>Recebi</b>. Clique quando ele chegar: a TI é avisada e o item entra no inventário do seu local.', semInv: 'Quando o item está <b>A caminho do local</b>, aparece <b>Recebi</b>. Clique quando ele chegar: a TI é avisada.', falta: 'O botão aparece quando um item seu está a caminho.' },
   ]);
   def('pedidos-manutencoes', [
     { ir: telaEx('manut', '#/meus-pedidos'), alvo: '[data-aba="manutencoes"]', titulo: 'Pedidos de manutenção', texto: 'Os equipamentos que você mandou para conserto.' },
@@ -239,10 +244,10 @@
   def('tickets-assumir', [
     { ir: listaEx('#/tickets'), alvo: ['#nav-chamados .nav-novos', '#tickets-body'], titulo: 'Os novos', texto: 'O número no menu (<b>N novos</b>) mostra os chamados que ainda não têm técnico. Eles aparecem sozinhos na lista quando alguém abre.' },
     { ir: chamadoEx((t) => Number(t.status) === 1 && !t.assigned_user_id, 'novo'), alvo: ['#act-take', '#act-assign', '.td-info'], titulo: 'Assumir ou passar', texto: '<b>Assumir</b> fica com você; <b>Escolher</b> passa para outro técnico, que é avisado.', falta: 'Os botões aparecem para quem pode pegar ou distribuir chamados.' },
-    { alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem', texto: 'Antes de começar, confira a categoria, a urgência, o local e o equipamento em <b>Triagem / editar</b>.' },
+    { alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem', texto: 'Antes de começar, confira a categoria, a urgência, o local e o equipamento em <b>Triagem / editar</b>.', semInv: 'Antes de começar, confira a categoria, a urgência e o local em <b>Triagem / editar</b>.' },
   ]);
   def('tickets-triagem', [
-    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem / editar', texto: 'Corrija o que veio errado: categoria, urgência, local, previsão, equipamento, título e descrição.', falta: 'O botão aparece para quem faz a triagem.' },
+    { ir: chamadoEx((t) => aberto(t), 'novo'), alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem / editar', texto: 'Corrija o que veio errado: categoria, urgência, local, previsão, equipamento, título e descrição.', semInv: 'Corrija o que veio errado: categoria, urgência, local, previsão, título e descrição.', falta: 'O botão aparece para quem faz a triagem.' },
     { alvo: '.td-info', titulo: 'A urgência manda na fila', texto: 'Operação parada passa na frente de tudo e acende o fogo do Score de urgência. Requisição vai por último.' },
     { alvo: ['.td-abas', '.conversa-card'], titulo: 'Fica registrado', texto: 'Toda mudança entra em <b>Alterações</b>, com quem mudou e quando. Pedido do SGO avisa o SGO do que mudou.' },
   ]);
@@ -268,7 +273,7 @@
   ]);
   def('tickets-item', [
     { ir: chamadoEx((t) => aberto(t), 'comigo'), alvo: ['.td-add-item', '.td-info'], titulo: 'Adicionar item', texto: 'Viu que o problema precisa de uma peça? <b>Adicionar item</b> abre o catálogo (3 abas): escolha os itens e a quantidade.' },
-    { alvo: ['.td-add-item', '.td-info'], titulo: 'Segue pelo pedido', texto: 'O item entra no pedido deste chamado (Pedidos, rota e entrega) e quem abriu é avisado em Meus pedidos. Serve também para mandar o <b>equipamento reserva</b> de uma manutenção.' },
+    { alvo: ['.td-add-item', '.td-info'], titulo: 'Segue pelo pedido', texto: 'O item entra no pedido deste chamado (Pedidos, rota e entrega) e quem abriu é avisado em Meus pedidos. Serve também para mandar o <b>equipamento reserva</b> de uma manutenção.', semInv: 'O item entra no pedido deste chamado (Pedidos, rota e entrega) e quem abriu é avisado em Meus pedidos.' },
   ]);
   def('tickets-vistas', [
     { ir: listaEx('#/tickets'), alvo: '[data-view="list"]', titulo: 'Lista', texto: 'Uma linha por chamado, para achar rápido.' },
@@ -283,7 +288,7 @@
   ]);
   def('tickets-calendario', [
     { ir: '#/tickets', antes: clicar('[data-view="calendar"]'), alvo: '#tickets-body', titulo: 'Calendário', texto: 'Cada dia com as bolinhas da urgência dos chamados.' },
-    { alvo: ['#tickets-body select', '#tickets-body'], titulo: 'Por posto', texto: 'Escolha o posto na lista da direita: aparecem a chave (manutenção), a caixinha (entregas), os chamados abertos e o fogo do score.' },
+    { alvo: ['#tickets-body select', '#tickets-body'], titulo: 'Por posto', texto: 'Escolha o posto na lista da direita: aparecem a chave (manutenção), a caixinha (entregas), os chamados abertos e o fogo do score.', semInv: 'Escolha o posto na lista da direita: aparecem a caixinha (entregas), os chamados abertos e o fogo do score.' },
     { alvo: ['.tcal-semdata', '#tickets-body'], titulo: 'Sem data', texto: 'Ao lado do calendário, os chamados sem a data escolhida (ex.: sem "Precisa até"), do mais urgente para o menos. Clique para abrir.', falta: 'A coluna aparece quando tem chamado sem a data escolhida.' },
   ]);
   def('equipe-ver', [
@@ -292,7 +297,7 @@
 
   // ---------- Painel e score ----------
   def('painel-ler', [
-    { ir: '#/dashboard', alvo: ['.dp-ind', '#view'], titulo: 'Os números do dia', texto: 'Abertos, vencidos, urgências e o que precisa ficar pronto.' },
+    { ir: '#/dashboard', alvo: ['.dp-ind', '#view'], titulo: 'Os números do dia', texto: 'Os abertos agora, por urgência, os seus, os fechados hoje e os prazos vencidos. Mudam sozinhos, na hora.' },
     { alvo: ['.dp-tec', '#view'], titulo: 'A equipe', texto: 'O que cada técnico está atendendo agora e o mais urgente da fila de cada um.' },
     { alvo: '#btn-refresh', titulo: 'Atualizar', texto: 'O painel se atualiza sozinho; este botão atualiza na hora.' },
   ]);
@@ -341,12 +346,12 @@
   def('rotas-levar', [
     { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
     { ir: rotaEx, alvo: ['.ro-levar-parada', '.ro-parada'], titulo: 'O que levar', texto: 'Em cada parada, o que vai: só o que está <b>Separado para rota</b> e é de um chamado marcado. Desmarque o que fica para outra rota.', falta: 'Abra uma rota para ver o que levar.' },
-    { alvo: ['.ro-separar', '.ro-lv-item.indisp', '.ro-levar-parada'], titulo: 'Separar ali mesmo', texto: 'Item ainda como Pedido que tem no Estoque da ORCIM mostra <b>Separar</b>: ele sai da ORCIM e já entra na rota.' },
+    { alvo: ['.ro-separar', '.ro-lv-item.indisp', '.ro-levar-parada'], titulo: 'Separar ali mesmo', texto: 'Item ainda como Pedido que tem no Estoque da ORCIM mostra <b>Separar</b>: ele sai da ORCIM e já entra na rota.', titSemInv: 'O que falta separar', semInv: 'O que ainda não foi separado aparece desmarcado: marque se vai levar mesmo assim.' },
   ]);
   def('rotas-concluir', [
     { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
     { ir: rotaEx, alvo: ['#ro-comecar', '.ro-cab'], titulo: 'Iniciar rota', texto: 'No dia, ao sair: os itens separados e marcados ficam <b>A caminho do local</b> e quem pediu é avisado. O gestor de cada local fica sabendo o que não vai hoje (inclusive os chamados desmarcados).', falta: 'Abra uma rota para ver o botão.' },
-    { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregue</b> (em uso ou no Estoque de T.I.) ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.' },
+    { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregue</b> (em uso ou no Estoque de T.I.) ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.', semInv: '<b>Entregue</b> ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.' },
     { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha como <b>não concluída</b> e dá para reagendar.' },
   ]);
   def('rotas-reagendar', [
@@ -401,11 +406,13 @@
     { alvo: '#pd-resumo', titulo: 'Filtros', texto: 'Clique numa etapa, num tipo ou em <b>Sem preço</b> para ver só aquilo.' },
   ]);
   def('pedidos-atender', [
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="cotar"]', '.pd-prox', '#pd-lista'], titulo: 'Cotar ou Temos em estoque', texto: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado. Se já tem no Estoque da ORCIM, use <b>Temos em estoque</b>.' },
-    { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Três caminhos', texto: '<b>Tem no estoque do local</b> (dá baixa e quem pediu pega lá), <b>Separar para a rota</b> (sai do Estoque da ORCIM na hora) ou <b>Comprar</b> (entra no inventário com o preço).' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="cotar"]', '.pd-prox', '#pd-lista'], titulo: 'Cotar ou Temos em estoque', texto: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado. Se já tem no Estoque da ORCIM, use <b>Temos em estoque</b>.',
+      titSemInv: 'Cotar', semInv: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado.' },
+    { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Três caminhos', texto: '<b>Tem no estoque do local</b> (dá baixa e quem pediu pega lá), <b>Separar para a rota</b> (sai do Estoque da ORCIM na hora) ou <b>Comprar</b> (entra no inventário com o preço).',
+      titSemInv: 'Atalhos', semInv: 'Já comprou ou já entregou e só falta registrar? Os ícones ao lado marcam <b>Já comprado</b> ou <b>Já entregue</b> sem cotação e sem preço.' },
   ]);
   def('pedidos-receber', [
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Recebido', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', falta: 'O botão aparece nos itens comprados.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Recebido', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', semInv: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota.', falta: 'O botão aparece nos itens comprados.' },
     { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Depois', texto: 'O item fica <b>Separado para rota</b> e vai na próxima rota do local.' },
   ]);
   def('pedidos-entregar', [
@@ -464,15 +471,15 @@
     { ir: '#/autoatendimento', alvo: '.au-filtros', titulo: 'Período, empresa e posto', texto: 'Escolha o período (30 dias, 90 dias, este mês...) e, se quiser, uma empresa ou um posto. A tela lembra a escolha.' },
     { alvo: ['#au-antes', '#au-corpo'], titulo: 'Resolvidos sem abrir chamado', texto: 'O checklist <b>Antes de abrir</b>: quantos resolveram sozinhos, por categoria (verde: resolveu; amarelo: abriu; vermelho: pulou) e por pessoa, com os <b>gestores</b> destacados.' },
     { alvo: ['#au-antes', '#au-corpo'], titulo: 'Onde o checklist falha', texto: 'Os passos que mais deram <b>Não consegui</b> (vale reescrever ou pôr uma foto) e por que pularam.' },
-    { alvo: ['#au-incluidos', '#au-corpo'], titulo: 'Pedidos incluídos', texto: 'Materiais e manutenção pedidos dentro de um chamado comum e o que a TI adicionou depois. O número do chamado abre ele.' },
-    { alvo: ['#au-reserva', '#au-corpo'], titulo: 'Reserva e observadores', texto: 'Quem precisou de equipamento reserva e quem foi marcado para acompanhar os chamados.' },
+    { alvo: ['#au-incluidos', '#au-corpo'], titulo: 'Pedidos incluídos', texto: 'Materiais e manutenção pedidos dentro de um chamado comum e o que a TI adicionou depois. O número do chamado abre ele.', semInv: 'Materiais pedidos dentro de um chamado comum e o que a TI adicionou depois. O número do chamado abre ele.' },
+    { alvo: ['#au-reserva', '#au-observadores', '#au-corpo'], titulo: 'Reserva e observadores', texto: 'Quem precisou de equipamento reserva e quem foi marcado para acompanhar os chamados.', titSemInv: 'Observadores', semInv: 'Quem foi marcado para acompanhar os chamados.' },
     { alvo: '#au-pdf', titulo: 'Em PDF', texto: '<b>Baixar em PDF</b> abre os Relatórios em PDF já com estas seções e o mesmo período.' },
   ]);
   // (07/12/2026) o grupo "Autoatendimento e pedidos junto" do relatório
   def('rel-autoatendimento', [
     { ir: '#/relatorios', alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Autoatendimento e pedidos junto', texto: 'Marque este grupo para o relatório trazer as funções novas.' },
     { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Resolvidos sem abrir chamado', texto: 'Quantas vezes o checklist <b>Antes de abrir</b> resolveu sozinho, por categoria e por pessoa (gestores destacados), os passos que mais deram "Não consegui" e por que pularam.' },
-    { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'E os outros', texto: 'Os pedidos incluídos em outros chamados (materiais, manutenção e o que a TI adicionou depois), as manutenções com <b>equipamento reserva</b> e os <b>observadores</b>.' },
+    { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'E os outros', texto: 'Os pedidos incluídos em outros chamados (materiais, manutenção e o que a TI adicionou depois), as manutenções com <b>equipamento reserva</b> e os <b>observadores</b>.', semInv: 'Os pedidos incluídos em outros chamados (materiais e o que a TI adicionou depois) e os <b>observadores</b>.' },
     { alvo: '#rl-ver', titulo: 'Prévia', texto: 'Veja na tela e baixe o PDF.' },
   ]);
   def('chat-conversar', [
@@ -522,7 +529,7 @@
   ]);
   def('usu-locais', [
     { ir: '#/admin/users', alvo: ['.u-edit', '#u-body'], titulo: 'Abrir o cadastro', texto: 'No lápis de quem roda vários postos (perfil <b>Usuário</b>), veja <b>Locais que atende</b>, logo abaixo do local.' },
-    { alvo: '#u-body', titulo: 'As três opções', texto: '<b>Só o local do cadastro</b> (o padrão), <b>Alguns locais</b> (marque quais) ou <b>Todos os locais</b> da empresa. Vale para o pedido de itens, o inventário, o estoque e a manutenção; o perfil continua o mesmo.' },
+    { alvo: '#u-body', titulo: 'As três opções', texto: '<b>Só o local do cadastro</b> (o padrão), <b>Alguns locais</b> (marque quais) ou <b>Todos os locais</b> da empresa. Vale para o pedido de itens, o inventário, o estoque e a manutenção; o perfil continua o mesmo.', semInv: '<b>Só o local do cadastro</b> (o padrão), <b>Alguns locais</b> (marque quais) ou <b>Todos os locais</b> da empresa. Vale para o pedido de itens; o perfil continua o mesmo.' },
     { alvo: '#u-body', titulo: 'Na lista', texto: 'Quem atende mais de um local aparece com a etiqueta <b>+N locais</b> ou <b>todos os locais</b> na coluna do local.' },
   ]);
   def('usu-perfil', [
@@ -533,11 +540,11 @@
   const irExato = (h) => () => { if (location.hash !== h) location.hash = h; return h; };
   def('mat-cadastrar', [
     { ir: irExato('#/admin/materials'), alvo: '[data-ir]', titulo: 'Os tipos', texto: 'Equipamentos, periféricos e consumíveis.' },
-    { alvo: '#btn-new-mat', titulo: 'Novo material', texto: 'Nome, tipo, a categoria no inventário e uma foto ou um ícone da lista: é o que aparece em Requisição de materiais.' },
+    { alvo: '#btn-new-mat', titulo: 'Novo material', texto: 'Nome, tipo, a categoria e uma foto ou um ícone da lista: é o que aparece em Requisição de materiais.' },
     { alvo: '#mat-body', titulo: 'Sugestões', texto: 'O que alguém sugeriu ao pedir aparece para você cadastrar.' },
   ]);
   def('mat-ordem', [
-    { ir: irExato('#/admin/materials'), alvo: '#mat-ordem', titulo: 'Ordenar por', texto: 'Categoria no inventário, ícone ou ordem alfabética. A tabela mostra como fica, com a ordem nova ao lado da antiga.' },
+    { ir: irExato('#/admin/materials'), alvo: '#mat-ordem', titulo: 'Ordenar por', texto: 'Categoria, ícone ou ordem alfabética. A tabela mostra como fica, com a ordem nova ao lado da antiga.' },
     { alvo: ['#mat-ordem-salvar:not(.d-none)', '#mat-ordem-barra'], titulo: 'Usar esta ordem', texto: 'Grava a ordem: a Requisição de materiais passa a mostrar os itens assim, dentro de cada tipo.' },
   ]);
   def('mat-categorias', [
@@ -552,7 +559,7 @@
     { alvo: ['#cat-tabs', '#cat-tab-body'], titulo: 'Categorias e opções', texto: 'As categorias e as opções de cada uma. No perfil Padrão a lista não muda; as chaves "Pode incluir no chamado" e o checklist "Antes de abrir" funcionam em qualquer perfil.' },
   ]);
   def('cat-incluir', [
-    { ir: '#/admin/categories', alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Pode incluir no chamado', texto: 'Duas chaves por categoria: <b>Pedido de materiais</b> e <b>Manutenção</b>. Ligadas, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.' },
+    { ir: '#/admin/categories', alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Pode incluir no chamado', texto: 'Duas chaves por categoria: <b>Pedido de materiais</b> e <b>Manutenção</b>. Ligadas, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.', semInv: 'Uma chave por categoria: <b>Pedido de materiais</b>. Ligada, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.' },
     { alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Quando ligar', texto: 'Ligue onde quem abre já sabe do que precisa (o toner da impressora, o kit do funcionário novo, o nobreak para o conserto). Onde só a TI decide depois de olhar, deixe desligado: o técnico usa <b>Adicionar item</b> no chamado.' },
   ]);
   def('cat-prazo', [
@@ -574,6 +581,17 @@
     { alvo: '#s-chat', titulo: 'Chat interno', texto: 'Liga e desliga o chat entre as pessoas do sistema.' },
     { alvo: '#s-feedback', titulo: 'Menu de feedback', texto: 'Liga e desliga o menu das semanas de teste. Desligado, os feedbacks continuam guardados para o administrador mestre.' },
     { alvo: '#btn-save-settings', titulo: 'Salvar', texto: 'Grava as configurações. O menu muda na hora.' },
+  ]);
+  // (22/12/2026) a chave do inventário e o backup com a versão anotada
+  def('config-inventario', [
+    { ir: '#/admin/settings', alvo: '#cfg-inventario', titulo: 'Inventário', texto: 'Uma chave só. Desligado, some das telas de todos: o grupo Equipamentos, a Manutenção, o tipo Solicitar manutenção e a escolha do equipamento. <b>Nada é apagado.</b>' },
+    { alvo: '.cfg-inv-pe', titulo: 'O que está guardado', texto: 'Quantos itens e manutenções existem, e quem ligou ou desligou por último.' },
+    { alvo: '#s-inventario', titulo: 'Ligar de novo', texto: 'Vale na hora, para todos, e volta tudo como estava. Enquanto está desligado, os Pedidos continuam andando, mas não entram no inventário: o que foi entregue assim aparece numa lista aqui.' },
+  ]);
+  def('config-backup', [
+    { ir: '#/admin/settings', alvo: ['.bk-versao', '#bk-versao'], titulo: 'As duas versões', texto: 'A do sistema e a do banco. O número do meio da versão do sistema é o do banco: o sistema v1.4.0 usa o banco 4. Se não baterem, falta atualizar o banco no servidor.' },
+    { alvo: '#btn-backup-now', titulo: 'Gerar backup', texto: 'Dá para escrever uma anotação ("antes da troca do servidor"). A versão, a data e quem fez vão junto, dentro do arquivo.' },
+    { alvo: '#backup-list', titulo: 'A lista', texto: 'Cada backup diz se o banco dele bate com este sistema, se é mais antigo (é atualizado ao voltar) ou se precisa de um sistema mais novo.' },
   ]);
   def('sgo-locais', [
     { ir: '#/admin/integracao', alvo: ['#ig-url', '#view'], titulo: 'Os locais do SGO', texto: 'Quantos locais têm CNPJ cadastrado: o pedido do SGO cai no local pelo CNPJ.' },

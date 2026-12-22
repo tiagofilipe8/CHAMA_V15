@@ -1,6 +1,7 @@
 const { query } = require('../db');
 const notify = require('./notify');
 const settingsStore = require('./settingsStore');
+const inventario = require('./inventario');
 
 // Manutenção programada (preventiva) que chegou no dia.
 //   (22/12/2026) A Central abre o chamado de manutenção sozinha, no local do equipamento: vai para o técnico responsável
@@ -57,6 +58,7 @@ async function checkMaintenanceAlerts({ aQualquerHora = false } = {}) {
   running = true;
   const feito = { abertos: 0, avisos: 0 };
   try {
+    if (!(await inventario.ligado())) return feito; // (22/12/2026) inventário desligado: a data fica guardada e vale quando ele voltar
     const { rows } = await query(
       `SELECT a.id, a.name, a.asset_tag, a.next_maintenance_notes, a.location, a.department, a.entity_id,
               to_char(a.next_maintenance_date, 'DD/MM/YYYY') AS data_br, a.next_maintenance_date::text AS data_iso,

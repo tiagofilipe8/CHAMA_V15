@@ -380,7 +380,7 @@ const CalendarUI = (() => {
             ${ps.length > 6 ? `<input class="form-control form-control-sm cg-posto-busca" data-posto-busca placeholder="Buscar posto..." value="${esc(lp.busca)}" aria-label="Buscar posto">` : ''}
             <button type="button" role="option" class="cgp-linha cgp-todos ${!filtro.local ? 'on' : ''}" data-posto-v="" aria-selected="${!filtro.local}" data-busca="todos os postos"><span class="cgp-nome">Todos os locais</span></button>
             ${ps.map(linhaPosto).join('')}
-            ${Object.keys(info).length ? '<div class="cgp-leg"><span>chave: a buscar para manutenção</span><span>caixa: entregas</span><span><i class="bi bi-ticket-detailed"></i> chamados em aberto</span><span>score de urgência</span></div>' : ''}
+            ${Object.keys(info).length ? `<div class="cgp-leg">${Inv.ligado() ? '<span>chave: a buscar para manutenção</span>' : ''}<span>caixa: entregas</span><span><i class="bi bi-ticket-detailed"></i> chamados em aberto</span><span>score de urgência</span></div>` : ''}
           </div>
         </div>`;
       $('.cg-lado').innerHTML = `${filtroPosto}<h3>${esc(tituloDia(diaSel))}${diaSel === hoje ? ' <span class="tg tg-teal">hoje</span>' : ''}</h3>

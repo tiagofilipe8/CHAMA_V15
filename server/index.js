@@ -80,6 +80,11 @@ const loginLimiter = rateLimit({
 });
 app.use('/api/auth/login', loginLimiter);
 
+// (22/12/2026) inventário ligado ou desligado em Configurações: as rotas dele só respondem com ele ligado
+const inventario = require('./services/inventario');
+app.use('/api', inventario.acompanhar);
+app.use(['/api/inventory', '/api/stock', '/api/stock-reasons', '/api/orcim', '/api/manutencoes'], inventario.exigir);
+
 // Rotas da API
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -198,6 +203,10 @@ require('./services/sefaz').startScheduler(); // SEFAZ MG no ar? a cada 5 min (C
 maintenanceAlerts.startScheduler();
 
 server.listen(config.port, () => {
+  // (22/12/2026) o banco está na versão que este sistema usa? (depois de atualizar o código sem rodar o npm run init, não está)
+  backupService.versoes().then((v) => {
+    if (!v.confere) console.warn(`[banco] o banco está na versão ${v.aplicada ? v.aplicada.numero : 'sem número'} e o sistema ${v.sistema} usa a ${v.banco}: rode npm run init.`);
+  }).catch(() => {});
   console.log('==============================================================');
   console.log(` Central de Serviços - rodando em ${config.publicUrl}`);
   console.log(` Modo: ${config.env}  |  Banco: ${config.db.name}@${config.db.host}`);

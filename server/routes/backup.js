@@ -14,9 +14,12 @@ router.get('/', requireRoles('admin'), async (req, res) => {
   res.json(list);
 });
 
+// (22/12/2026) a versão do sistema, a do banco e se as duas batem
+router.get('/versoes', requireRoles('admin'), async (req, res) => res.json(await backup.versoes()));
+
 router.post('/create', requireRoles('admin'), async (req, res) => {
   try {
-    const info = await backup.createBackup();
+    const info = await backup.createBackup({ motivo: 'manual', nota: (req.body || {}).nota, por: req.user.name });
     res.status(201).json(info);
   } catch (err) {
     res.status(500).json({
@@ -41,9 +44,9 @@ const recebe = multer({
   limits: { fileSize: 1024 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, cb) => (/\.sql$/i.test(file.originalname) ? cb(null, true) : cb(new Error('Envie o arquivo .sql do backup.'))),
 });
-async function responderImportacao(res, origem) {
+async function responderImportacao(req, res, origem) {
   try {
-    const r = await backup.importBackup(origem);
+    const r = await backup.importBackup(origem, { por: req.user.name });
     res.json(r);
   } catch (err) {
     console.error('[backup] importação:', err.message);
@@ -67,7 +70,7 @@ router.post('/import', requireRoles('admin'), (req, res) => {
       fs.unlink(req.file.path, () => {});
       return res.status(422).json({ error: 'Digite IMPORTAR para confirmar.' });
     }
-    try { await responderImportacao(res, req.file.path); } finally { fs.unlink(req.file.path, () => {}); }
+    try { await responderImportacao(req, res, req.file.path); } finally { fs.unlink(req.file.path, () => {}); }
   });
 });
 
@@ -78,7 +81,7 @@ router.post('/restore/:name', requireRoles('admin'), async (req, res) => {
   if (String(req.body?.confirmacao || '').trim().toUpperCase() !== 'IMPORTAR') return res.status(422).json({ error: 'Digite IMPORTAR para confirmar.' });
   const file = backup.filePath(name);
   if (!fs.existsSync(file)) return res.status(404).json({ error: 'Backup não encontrado.' });
-  await responderImportacao(res, file);
+  await responderImportacao(req, res, file);
 });
 
 router.delete('/:name', requireRoles('admin'), async (req, res) => {

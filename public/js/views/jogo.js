@@ -13,6 +13,7 @@ const Jogo = (() => {
 
   // abas do modo jogo (cada uma só para quem pode ver a tela antiga correspondente)
   function abas(atual) {
+    if (!Inv.ligado()) return ''; // (22/12/2026) inventário desligado: sem as abas dele no alto dos Pedidos
     const preso = Roles.restritoALocais(u());
     const lista = [
       ['inventario', '#/inventario-teste/inventario', 'bi-controller', 'Inventário da empresa', can('inventory.view') || can('stock.withdraw')],

@@ -346,7 +346,7 @@ const Rotas = (() => {
     .flatMap((c) => (c.materiais || []).filter((m) => m.status !== 'cancelado')
     .map((m) => ({ ...m, ticket_id: c.id, ticket_number: c.number })));
   async function procurarOrcim(itens) {
-    if (!veOrcim()) return {};
+    if (!veOrcim() || !Inv.ligado()) return {};
     const lista = itens.filter((m) => !['entregue', 'cancelado'].includes(m.status) && !m.comprado).map((m) => ({ id: m.id, name: m.name }));
     if (!lista.length) return {};
     try { return await API.post('/orcim/procurar', { materiais: lista }); } catch { return {}; }
@@ -359,6 +359,7 @@ const Rotas = (() => {
   // (10/12/2026) a ORCIM ainda não controla o estoque pelo sistema: o pedido não separado também pode ir (desmarcado
   //   por padrão; marcado fica em "dentro" e, ao iniciar a rota, vai "a caminho do local" sem passar pelo estoque)
   const semSeparar = (m) => ['solicitado', 'comprado'].includes(m.status);
+  const VAI_SEM = () => (Inv.ligado() ? 'vai sem passar pelo estoque' : 'vai mesmo sem estar separado');
   // modo: 'planejar' (caixinha marcada = vai nesta rota) | 'entregar' (rota em andamento) | 'ver' (só olhar)
   function itemLevar(m, { modo, fora, dentro, naOrcim, podeMexer, separar }) {
     const nome = Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL' }, { link: false, estado: false, local: false, etapa: false, etiqueta: false });
@@ -369,9 +370,9 @@ const Rotas = (() => {
       ? `<span class="pd-tag lv-orcim ${usaOrcim(m, naOrcim) ? '' : 'pouco'}" title="${esc(o.itens.map((a) => `${a.asset_tag ? `${a.asset_tag} · ` : ''}${a.name}`).join('\n'))}"><i class="bi bi-boxes"></i>${usaOrcim(m, naOrcim) ? 'tem na ORCIM' : `a ORCIM tem só ${o.disponivel}`}</span>` : '';
     if (modo === 'planejar' && !disponivel(m, naOrcim) && podeMexer && dentro && semSeparar(m)) {
       const vai = dentro.has(String(m.id));
-      return `<label class="ro-lv-item sem-estoque ${vai ? 'marcado' : 'fora'}" title="Ainda não passou pelo Estoque da ORCIM: marque se vai levar mesmo assim">
+      return `<label class="ro-lv-item sem-estoque ${vai ? 'marcado' : 'fora'}" title="Ainda não foi separado: marque se vai levar mesmo assim">
         <input type="checkbox" class="form-check-input" data-levar-sem="${m.id}" ${vai ? 'checked' : ''}>
-        ${meio}<span class="ro-lv-st">${tagOrcim}${pedidoTag(m.status)}<small class="text-muted ro-lv-sem-tx">${vai ? 'vai sem passar pelo estoque' : `${MOTIVO[m.status]}: marque se vai levar`}</small></span>
+        ${meio}<span class="ro-lv-st">${tagOrcim}${pedidoTag(m.status)}<small class="text-muted ro-lv-sem-tx">${vai ? VAI_SEM() : `${MOTIVO[m.status]}: marque se vai levar`}</small></span>
         ${separar && m.status === 'solicitado' && usaOrcim(m, naOrcim) ? `<button type="button" class="btn btn-sm btn-outline-success ro-separar" data-separar="${m.id}" data-t="${m.ticket_id}" title="Tira do Estoque da ORCIM e já entra na rota"><i class="bi bi-box-arrow-right"></i> Separar</button>` : ''}</label>`;
     }
     if (modo === 'planejar' && !disponivel(m, naOrcim)) {
@@ -387,16 +388,17 @@ const Rotas = (() => {
         ${meio}<span class="ro-lv-st">${tagOrcim}${pedidoTag(m.status)}</span></label>`;
     }
     if (m.status === 'entregue' || modo === 'ver' || !podeMexer) {
-      return `<div class="ro-lv-item ${m.status === 'entregue' ? 'feito' : ''}">${meio}<span class="ro-lv-st">${pedidoTag(m.status)}${m.status === 'entregue' && m.destino && m.destino !== 'nenhum' ? ` <small class="text-muted">${m.destino === 'estoque' ? 'no Estoque de T.I.' : 'no Inventário da Empresa'}</small>` : ''}</span></div>`;
+      return `<div class="ro-lv-item ${m.status === 'entregue' ? 'feito' : ''}">${meio}<span class="ro-lv-st">${pedidoTag(m.status)}${m.status === 'entregue' && m.destino && m.destino !== 'nenhum' && Inv.ligado() ? ` <small class="text-muted">${m.destino === 'estoque' ? 'no Estoque de T.I.' : 'no Inventário da Empresa'}</small>` : ''}</span></div>`;
     }
     const dest = m.destino === 'nenhum' ? { ...DESTINOS, nenhum: 'Consumível (só entregar)' } : DESTINOS;
     return `<div class="ro-lv-item" data-m="${m.id}" data-t="${m.ticket_id}">${meio}
       <span class="ro-lv-st">${pedidoTag(m.status)}</span>
-      <span class="ro-lv-acao"><select class="form-select form-select-sm" data-dest aria-label="Para onde vai">${Object.entries(dest).map(([k, v]) => `<option value="${k}" ${k === (m.destino || 'inventario') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <span class="ro-lv-acao"><select class="form-select form-select-sm ${Inv.ligado() ? '' : 'd-none'}" data-dest aria-label="Para onde vai">${Object.entries(dest).map(([k, v]) => `<option value="${k}" ${k === (m.destino || 'inventario') ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <button type="button" class="btn btn-sm btn-success" data-entregue><i class="bi bi-check2-circle"></i> Entregue</button>
         <button type="button" class="btn btn-sm btn-outline-warning" data-nao-entregue title="Volta para separado e vai na próxima rota"><i class="bi bi-arrow-counterclockwise"></i> Não entregue</button></span></div>`;
   }
   // ---- manutenção na parada: buscar (pedida) ou devolver (pronto / a caminho); em conserto só aparece como aviso ----
+  const manutsAbertas = () => (Inv.ligado() ? API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }));
   const tipoManut = (o) => (o.status === 'pedida' ? 'buscar' : ['pronta', 'rota'].includes(o.status) ? 'devolver' : 'conserto');
   function manutLevar(o, { modo, foraM, podeMexer }) {
     const tipo = tipoManut(o);
@@ -429,7 +431,7 @@ const Rotas = (() => {
   const ligarCaixas = (raiz, fora, depois, foraM = new Set(), dentro = null) => raiz.querySelectorAll('[data-levar], [data-manut], [data-levar-sem]').forEach((c) => c.addEventListener('change', () => {
     if (c.dataset.levarSem) { // (10/12/2026) sem passar pelo estoque: marcado = vai
       if (dentro) { if (c.checked) dentro.add(c.dataset.levarSem); else dentro.delete(c.dataset.levarSem); }
-      const tx = c.closest('.ro-lv-item').querySelector('.ro-lv-sem-tx'); if (tx) tx.textContent = c.checked ? 'vai sem passar pelo estoque' : 'ainda não foi separado: marque se vai levar';
+      const tx = c.closest('.ro-lv-item').querySelector('.ro-lv-sem-tx'); if (tx) tx.textContent = c.checked ? VAI_SEM() : 'ainda não foi separado: marque se vai levar';
     } else {
       const conj = c.dataset.manut ? foraM : fora; const idc = c.dataset.manut || c.dataset.levar;
       if (c.checked) conj.delete(idc); else conj.add(idc);
@@ -662,7 +664,7 @@ const Rotas = (() => {
       [urg, todos, tecnicos, futuras, plano, manuts, baseOrcim, setoresLista] = await Promise.all([
         API.get('/dashboard/urgencia'), API.get('/locations?active=true').catch(() => []), API.get('/rotas/tecnicos').catch(() => []),
         API.get(`/rotas?de=${h}&ate=${somaDias(h, 60)}`).catch(() => ({ rotas: [] })), editarId ? API.get(`/rotas/${editarId}`) : null,
-        API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })), API.get('/settings/base-orcim').catch(() => null), API.get('/rotas/setores').catch(() => [])]);
+        manutsAbertas(), API.get('/settings/base-orcim').catch(() => null), API.get('/rotas/setores').catch(() => [])]);
     } catch (e) { el.innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
     // Base da ORCIM (Dados da empresa): a rota sugere sair dela
     const temBase = !!(baseOrcim && Number.isFinite(Number(baseOrcim.latitude)) && Number.isFinite(Number(baseOrcim.longitude)));
@@ -1132,7 +1134,7 @@ const Rotas = (() => {
         <div class="ro-levar-box">
           <div class="ro-levar-cab">${U.caixaPixel(24)}<span><b>O que levar</b><small id="ro-lv-conta"></small></span>
             ${contarLevar(itens, fora, naOrcim, manutsRota, foraM, dentro).total ? '<button type="button" class="btn btn-sm btn-link ms-auto" id="ro-lv-todos"></button>' : ''}</div>
-          ${blocos || '<div class="ro-sem-ch">Nenhum material pedido nem item de manutenção nessas paradas.</div>'}
+          ${blocos || `<div class="ro-sem-ch">Nenhum material pedido${Inv.ligado() ? ' nem item de manutenção' : ''} nessas paradas.</div>`}
         </div>
         <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="2"><i class="bi bi-arrow-left"></i> Locais e ordem</button>
           <span class="d-flex gap-2 flex-wrap ms-auto">
@@ -1143,7 +1145,7 @@ const Rotas = (() => {
       resumoPelasRuas(tela, ordem, pontoInicio(), url); // km e tempo pelas ruas, quando o traçado chegar
       const conta = () => {
         const c = contarLevar(itens, fora, naOrcim, manutsRota, foraM, dentro);
-        const txt = $('#ro-lv-conta'); if (txt) txt.textContent = c.total ? `${c.marcados} de ${c.total} marcados para esta rota · marque o que vai. O que ainda não foi separado pode ir sem passar pelo estoque; o que ficar desmarcado, o gestor é avisado quando a rota começar.` : 'Nada para levar ou buscar nessas paradas.';
+        const txt = $('#ro-lv-conta'); if (txt) txt.textContent = c.total ? `${c.marcados} de ${c.total} marcados para esta rota · marque o que vai. O que ainda não foi separado ${Inv.ligado() ? 'pode ir sem passar pelo estoque' : 'também pode ir'}; o que ficar desmarcado, o gestor é avisado quando a rota começar.` : 'Nada para levar ou buscar nessas paradas.';
         const bt = $('#ro-lv-todos'); if (bt) bt.textContent = c.marcados === c.total ? 'Desmarcar todos' : 'Marcar todos';
       };
       ligarCaixas(tela, fora, conta, foraM, dentro);
@@ -1202,7 +1204,7 @@ const Rotas = (() => {
     el.innerHTML = spinner();
     let r; let urg; let manuts; let baseOrcim = null;
     try {
-      [r, urg, manuts, baseOrcim] = await Promise.all([API.get(`/rotas/${id}`), API.get('/dashboard/urgencia'), API.get('/manutencoes?situacao=abertas').catch(() => ({ itens: [] })),
+      [r, urg, manuts, baseOrcim] = await Promise.all([API.get(`/rotas/${id}`), API.get('/dashboard/urgencia'), manutsAbertas(),
         API.get('/settings/base-orcim').catch(() => null)]);
     } catch (e) { el.innerHTML = emptyState('Não foi possível abrir a rota', e.message, 'bi-exclamation-triangle'); return; }
     if (window.migalhaDetalhe) window.migalhaDetalhe(`Rota ${codRota(r)} · ${nomeDia(r.data)}`);
@@ -1366,7 +1368,7 @@ const Rotas = (() => {
       b.disabled = true;
       try {
         await API.post(`/tickets/${lin.dataset.t}/materials/${lin.dataset.m}/confirmar`, { destino: lin.querySelector('[data-dest]').value, orcim: !!(m && m.origem_orcim) });
-        toast('Entrega confirmada e registrada no inventário.', 'success'); recarregar();
+        toast(`Entrega confirmada${Inv.ligado() ? ' e registrada no inventário' : ''}.`, 'success'); recarregar();
       } catch (e) { b.disabled = false; showError(e); }
     }));
     // não entregue na parada: volta para separado e vai na próxima rota

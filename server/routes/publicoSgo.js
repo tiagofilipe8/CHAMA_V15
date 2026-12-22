@@ -30,6 +30,7 @@ const { query } = require('../db');
 const { USER_SELECT } = require('../middleware/auth');
 const { perfilDaEmpresa } = require('./optionProfiles');
 const settings = require('../services/settingsStore');
+const inventario = require('../services/inventario');
 const { lerFotos, ErroFoto, MAX_FOTOS, MAX_BYTES } = require('../services/sgoFotos');
 const tickets = require('./tickets');
 const cnpjUtil = require('../services/cnpj');
@@ -189,9 +190,12 @@ async function acharEquipamento(entityId, etiqueta, locId, de = '') {
 
 async function montarPayload(d, loc, cfg) {
   const avisos = [];
+  const comInventario = await inventario.ligado();
   const perfil = await perfilDaEmpresa(loc.entity_id);
   const cats = await categoriasDoPerfil(perfil);
-  const cod = d.ti.categoria;
+  let cod = d.ti.categoria;
+  // (22/12/2026) inventário desligado na Central: a manutenção entra como problema de computador e a etiqueta vai escrita
+  if (cod === 'manutencao' && !comInventario) { cod = 'computador'; avisos.push('Os pedidos de manutenção estão desligados na Central: entrou como Computador com problema.'); }
   const cat = acharCategoria(cats, cod);
   if (!cat) return { status: 422, erro: `A categoria "${cod}" não existe no sistema de TI. Avise a TI.` };
   const corpo = { entity_id: loc.entity_id, location_id: loc.id, description: d.descricao };
@@ -204,13 +208,14 @@ async function montarPayload(d, loc, cfg) {
   corpo.impact_id = nivel.id;
   if (d.ti.precisaAte) corpo.needed_by = d.ti.precisaAte;
   // equipamento pela etiqueta (da ORCIM ou da empresa)
-  const eq = d.ti.etiqueta ? await acharEquipamento(loc.entity_id, d.ti.etiqueta, loc.id, d.ti.etiquetaDe) : null;
+  if (!comInventario && d.ti.etiqueta) corpo.description = `${d.descricao}\n\nEtiqueta do equipamento: ${d.ti.etiqueta}`;
+  const eq = comInventario && d.ti.etiqueta ? await acharEquipamento(loc.entity_id, d.ti.etiqueta, loc.id, d.ti.etiquetaDe) : null;
   if (cod === 'manutencao') {
     if (!eq) return { status: 422, erro: `Equipamento ${d.ti.etiqueta} não encontrado ${loc.name ? `no ${loc.name}` : 'na empresa'}. Confira a etiqueta ou peça como Computador com problema.` };
     corpo.asset_id = eq.id;
   } else if (eq) {
     corpo.asset_id = eq.id;
-  } else {
+  } else if (comInventario) {
     if (d.ti.etiqueta) avisos.push(`Etiqueta ${d.ti.etiqueta} não encontrada: a TI confere na visita.`);
     else if (PEDE_EQUIP.includes(cod) && !d.ti.semEtiqueta && !d.ti.naoEncontrei) avisos.push('Equipamento não informado: a TI confere na visita.');
     corpo.asset_escolha = d.ti.semEtiqueta ? 'nao_aplica' : 'nao_encontrei';
@@ -232,6 +237,7 @@ async function montarPayload(d, loc, cfg) {
       if (it.metros) linha.metragem = it.metros;
       if (it.impressora) {
         if (/^nao[_ ]?sei$/i.test(it.impressora)) linha.para_asset_id = 'nao_sei';
+        else if (!comInventario) linha.para_texto = String(it.impressora);
         else {
           const imp = await acharEquipamento(loc.entity_id, it.impressora, loc.id);
           if (imp) linha.para_asset_id = String(imp.id);
@@ -574,10 +580,11 @@ const NOME_TELA = {
 const PEDE_TEXTO = { outro: 'obrigatorio', sozinho: 'recomendado' };
 router.get('/catalogo', seguro(async (req, res) => {
   const cats = await categoriasDoPerfil(null);
-  const categorias = CATEGORIAS.map((cod) => {
+  const comInventario = await inventario.ligado();
+  const categorias = CATEGORIAS.filter((cod) => comInventario || cod !== 'manutencao').map((cod) => {
     // a categoria desligada não aparece no catálogo (mesmo que o código ainda seja aceito)
     const c = cod === 'periferico' && !cats.some((x) => normal(x.name).startsWith(NOME_CATEGORIA.periferico)) ? null : acharCategoria(cats, cod);
-    return c ? { codigo: cod, nome: cod === 'outro' ? NOME_TELA.outro : c.name, pedeEquipamento: cod === 'manutencao' ? 'obrigatorio' : PEDE_EQUIP.includes(cod) ? 'sim' : 'nao' } : null;
+    return c ? { codigo: cod, nome: cod === 'outro' ? NOME_TELA.outro : c.name, pedeEquipamento: !comInventario ? 'nao' : cod === 'manutencao' ? 'obrigatorio' : PEDE_EQUIP.includes(cod) ? 'sim' : 'nao' } : null;
   }).filter(Boolean);
   const cfg = await lerConfig();
   const niveis = (await query('SELECT name, description, priority FROM impact_levels WHERE active AND profile_id IS NULL ORDER BY priority')).rows;
@@ -603,11 +610,12 @@ router.get('/locais', seguro(async (req, res) => {
 }));
 
 router.get('/locais/:cnpj/equipamentos', seguro(async (req, res) => {
+  const comInventario = await inventario.ligado(); // desligado: a lista vem vazia (o gerente segue sem escolher o equipamento)
   const c = cnpjUtil.normalizar(req.params.cnpj);
   if (!cnpjUtil.valido(c)) return erro(res, 400, 'cnpj inválido: confira os 14 caracteres.');
   const loc = (await query('SELECT id, name FROM locations WHERE active AND cnpj = $1', [c])).rows[0];
   if (!loc) return erro(res, 404, `CNPJ ${cnpjUtil.formatar(c)} não está cadastrado na Central de Serviços. Avise a TI.`);
-  const { rows } = await query(
+  const { rows } = !comInventario ? { rows: [] } : await query(
     `SELECT name, type, asset_tag, etiqueta_empresa FROM assets
       WHERE location_id = $1 AND status NOT IN ('DISPOSED','LOST','STOCK','READY','ORDERED')
         AND (asset_tag IS NOT NULL OR etiqueta_empresa IS NOT NULL)

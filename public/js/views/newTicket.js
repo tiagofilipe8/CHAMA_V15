@@ -179,7 +179,7 @@ Views.newTicket = async function newTicket(el) {
                 <div class="form-text">Quem você marcar vira <b>observador</b>: recebe os avisos deste chamado (mensagens, técnico, situação) e consegue abri-lo.</div>
               </div>`)}
 
-              ${step(2, `Do que você precisa? ${OBRIG}`, 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
+              ${step(2, `Do que você precisa? ${OBRIG}`, Inv.ligado() ? 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.' : 'Um problema para a TI resolver ou um pedido de materiais.',
                 `<div id="nt-cat-box">${esqueleto('mini')}</div><div id="nt-parecidos" aria-live="polite"></div>`)}
 
               ${step(3, `<span id="nt-step2-tit">Descreva o que você precisa</span> ${OBRIG}`, '',
@@ -261,11 +261,11 @@ Views.newTicket = async function newTicket(el) {
               </div>
 
               <details class="mb-4" id="nt-more">
-                <summary class="small text-primary" style="cursor:pointer">Mais detalhes (opcional): título e equipamento</summary>
+                <summary class="small text-primary" style="cursor:pointer">Mais detalhes (opcional): título${Inv.ligado() ? ' e equipamento' : ''}</summary>
                 <div class="row g-2 mt-1">
                   <div class="col-12"><label class="form-label small mb-0">Título</label>
                     <input class="form-control" id="nt-title" maxlength="200" placeholder="Se deixar em branco, criamos um automaticamente"></div>
-                  <div class="col-12"><label class="form-label small mb-0">Equipamento envolvido</label>
+                  <div class="col-12 ${Inv.ligado() ? '' : 'd-none'}"><label class="form-label small mb-0">Equipamento envolvido</label>
                     <select class="form-select" id="nt-asset"><option value="">— nenhum / não sei —</option></select></div>
                 </div>
               </details>
@@ -610,7 +610,7 @@ Views.newTicket = async function newTicket(el) {
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
       <div class="modal-body">
         <div class="nt-det-item"><span class="nt-det-ico"><i class="bi ${iconeMat(m)}"></i></span><span><b>${esc(m.name)}</b>
-          <small>${tipo === 'impressora' ? 'Escolha a impressora que vai receber. Cada impressora usa o seu modelo.' : 'Escolha o tamanho. Dá para pedir cabos de tamanhos diferentes.'}</small></span></div>
+          <small>${tipo === 'impressora' ? (Inv.ligado() ? 'Escolha a impressora que vai receber. Cada impressora usa o seu modelo.' : 'Escreva qual impressora vai receber. Cada impressora usa o seu modelo.') : 'Escolha o tamanho. Dá para pedir cabos de tamanhos diferentes.'}</small></span></div>
         <div id="nt-det-corpo"></div>
       </div>
       <div class="modal-footer"><span class="me-auto small text-muted" id="nt-det-total"></span><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Pronto</button></div>
@@ -636,6 +636,26 @@ Views.newTicket = async function newTicket(el) {
           if (!(v > 0 && v <= 300)) { erroCampo(corpo.querySelector('#nt-det-m'), 'Escolha de 0,5 a 300 metros.'); return; }
           mudarLinha(m, { k: `m${v}`, metragem: v, rotulo: fmtM(v) }, 1); pintar(); pintarMateriais();
         });
+      } else if (!Inv.ligado()) {
+        // (22/12/2026) sem o inventário não há lista de impressoras: a pessoa escreve qual é (modelo ou onde fica)
+        const escritas = (detalhes[m.id] || []).filter((l) => l.para_texto);
+        escritas.forEach((l) => { linhas[l.k] = l; });
+        linhas.nao_sei = { k: 'nao_sei', para_asset_id: 'nao_sei', rotulo: 'impressora: não sei qual' };
+        corpo.innerHTML = `${escritas.map((l) => `<div class="nt-det-linha on"><span class="nt-det-foto"><i class="bi bi-printer"></i></span>
+              <span class="nt-det-rot"><b>${esc(l.para_texto)}</b></span>${contador(l.k)}</div>`).join('')}
+          <div class="nt-det-outra nt-det-imp"><label for="nt-det-i">${escritas.length ? 'Outra impressora' : 'Qual impressora'}</label>
+            <input type="text" class="form-control form-control-sm" id="nt-det-i" maxlength="80" placeholder="Modelo ou onde fica, ex.: Brother do caixa">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="nt-det-add"><i class="bi bi-plus-lg"></i> Pôr no pedido</button></div>
+          <div class="nt-det-linha nao ${qtdLinha('nao_sei') ? 'on' : ''}"><span class="nt-det-foto"><i class="bi bi-question-lg"></i></span>
+            <span class="nt-det-rot"><b>Não sei qual</b><small>A TI confere qual é a impressora.</small></span>${contador('nao_sei')}</div>`;
+        const imp = corpo.querySelector('#nt-det-i');
+        const por = () => {
+          const v = imp.value.trim().replace(/\s+/g, ' ');
+          if (v.length < 2) { erroCampo(imp, 'Escreva o modelo ou onde a impressora fica.'); return; }
+          mudarLinha(m, { k: `t${v.toLowerCase()}`, para_texto: v, rotulo: `impressora: ${v}` }, 1); pintar(); pintarMateriais();
+        };
+        corpo.querySelector('#nt-det-add').addEventListener('click', por);
+        imp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); por(); } });
       } else {
         const aqui = impressoras.filter((a) => loc && String(a.location_id || '') === String(loc));
         const outras = impressoras.filter((a) => !aqui.includes(a));
@@ -1302,6 +1322,7 @@ Views.newTicket = async function newTicket(el) {
     if (!entityId) { box.innerHTML = '<div class="text-muted small">Escolha a empresa.</div>'; return; }
     try {
       const data = await API.get('/categories/for-entity/' + entityId);
+      data.categories = Inv.tipos(data.categories); // (22/12/2026) inventário desligado: sem manutenção nem "qual equipamento"
       catMode = data.mode;
       if (data.mode === 'simple') {
         catsData = data.categories;
@@ -1386,7 +1407,7 @@ Views.newTicket = async function newTicket(el) {
     const box = document.getElementById('nt-equip-box');
     const pede = categoriaPedeEquipamento();
     box.classList.toggle('d-none', !pede);
-    document.getElementById('nt-asset').closest('.col-12').classList.toggle('d-none', pede || ehManut);
+    document.getElementById('nt-asset').closest('.col-12').classList.toggle('d-none', pede || ehManut || !Inv.ligado());
     if (!pede) return;
     const sel = document.getElementById('nt-equip');
     const atual = sel.value;
@@ -1410,7 +1431,7 @@ Views.newTicket = async function newTicket(el) {
 
   async function loadAssets(entityId) {
     const sel = document.getElementById('nt-asset');
-    if (!entityId) { sel.innerHTML = '<option value="">— nenhum / não sei —</option>'; ativosCache = []; return; }
+    if (!entityId || !Inv.ligado()) { sel.innerHTML = '<option value="">— nenhum / não sei —</option>'; ativosCache = []; return; }
     try {
       const assets = await API.get('/inventory/assets?entity_id=' + entityId);
       ativosCache = assets.filter((a) => !['DISPOSED', 'LOST'].includes(a.status));
@@ -1551,7 +1572,7 @@ Views.newTicket = async function newTicket(el) {
     if (catMode === 'simple' ? !pickedSimple : !(catSel && catSel.value)) { erroNo(document.getElementById('nt-step-2'), 'Escolha o que você precisa.'); return; }
     const itens = Object.entries(qtds).filter(([, q]) => q > 0).map(([id, q]) => ({ material_id: Number(id), quantity: q }))
       .concat(Object.entries(detalhes).flatMap(([id, ls]) => ls.filter((l) => l.quantity > 0).map((l) => ({ material_id: Number(id), quantity: l.quantity,
-        ...(l.metragem ? { metragem: l.metragem } : {}), ...(l.para_asset_id ? { para_asset_id: l.para_asset_id } : {}) }))));
+        ...(l.metragem ? { metragem: l.metragem } : {}), ...(l.para_asset_id ? { para_asset_id: l.para_asset_id } : {}), ...(l.para_texto ? { para_texto: l.para_texto } : {}) }))));
     if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-3'), 'Escolha pelo menos um material (ou sugira um item).'); return; }
     if (ehMaterial && paraQuem.tipo === 'outro_local' && !paraQuem.location_id) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Escolha para qual local vai o pedido.'); return; }
     if (ehMaterial && paraQuem.tipo === 'pessoa' && !paraQuem.user_id && !String(paraQuem.nome || '').trim()) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Diga para quem é o pedido.'); return; }

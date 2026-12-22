@@ -22,6 +22,8 @@ const ALLOWED_KEYS = {
   'privacidade': 'json', // Política de privacidade (LGPD): { controlador, encarregado, contato, atualizada_em } (03/12/2026)
   'ux.coleta_desligada': 'boolean', // Painel de UX (16/12/2026): a coleta de cliques começa ligada; o admin mestre desliga no painel
   'manutencao.abrir_chamado': 'boolean', // preventiva que venceu abre o chamado sozinha (22/12/2026): começa ligado
+  'inventario.enabled': 'boolean', // inventário (22/12/2026): começa desligado; só o admin mestre liga (rota própria, services/inventario.js)
+  'inventario.mudou': 'json', // { por, em, ligado }: a última vez que alguém ligou ou desligou
   'orcim.base': 'json', // Base da ORCIM: { nome, telefone, endereco, cidade, latitude, longitude } (de onde saem as rotas)
 };
 

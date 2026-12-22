@@ -190,7 +190,8 @@ Views.causas = async function causas(el) {
   ];
   function cardMateriais(lista) {
     const v = visao.mat;
-    const modo = MAT_MODOS.find((m) => m[0] === v.modo) || MAT_MODOS[0];
+    const modos = Inv.ligado() ? MAT_MODOS : MAT_MODOS.filter((m) => m[0] === 'compras'); // (22/12/2026) desligado: só o que foi comprado
+    const modo = modos.find((m) => m[0] === v.modo) || modos[0];
     const val = (x) => (modo[0] === 'total' ? x.compras + x.retiradas + x.perdas : x[modo[0]]);
     const qtd = (x) => (modo[0] === 'total' ? x.compras_n + x.retiradas_n + x.perdas_n : x[`${modo[0]}_n`]);
     const postos = lista.filter((x) => val(x) > 0).sort((a, b) => val(b) - val(a));
@@ -199,7 +200,7 @@ Views.causas = async function causas(el) {
     return `<div class="card panel-card cz-card">
       <div class="cz-card-cab">
         <div class="cz-card-tit"><span class="cz-card-ico vermelho"><i class="bi bi-cash-stack"></i></span><div><b>Custo de material por posto</b><small>${esc(modo[3])}</small></div></div>
-        <div class="cz-card-ctl"><select class="form-select form-select-sm cz-mini" data-card="mat" data-campo="modo">${MAT_MODOS.map((m) => `<option value="${m[0]}" ${m[0] === modo[0] ? 'selected' : ''}>${m[1]}</option>`).join('')}</select></div>
+        <div class="cz-card-ctl"><select class="form-select form-select-sm cz-mini ${modos.length > 1 ? '' : 'd-none'}" data-card="mat" data-campo="modo">${modos.map((m) => `<option value="${m[0]}" ${m[0] === modo[0] ? 'selected' : ''}>${m[1]}</option>`).join('')}</select></div>
       </div>
       <div class="cz-card-corpo">${postos.length ? `<div class="cz-mat-soma"><i class="bi ${modo[2]}"></i> ${esc(modo[1])}: <b>${moeda(soma)}</b> em ${postos.length} posto(s)</div>
         <div class="cz-rank">${postos.map((p, i) => `<div class="cz-rank-item">

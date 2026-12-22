@@ -53,7 +53,7 @@ const TutorialInicial = (() => {
     '#/admin/materials': () => 'o que pode ser pedido no chamado de material',
     '#/admin/categories': () => 'os assuntos da tela de abrir chamado',
     '#/admin/roles': () => 'o que cada perfil pode fazer, e ver o sistema como outro perfil',
-    '#/admin/settings': () => 'e-mail, WhatsApp, backup e o menu de feedback',
+    '#/admin/settings': () => 'e-mail, WhatsApp, inventário, backup e o menu de feedback',
     '#/admin/integracao': () => 'a ligação com o SGO (pedidos que vêm das unidades)',
     '#/avisos': () => 'os pop-ups que aparecem na tela de todos: na hora, todo dia, toda semana ou todo mês',
     '#/avisos/relatorio': () => 'quem viu, votou e baixou cada pop-up',
@@ -91,13 +91,14 @@ const TutorialInicial = (() => {
       antes: fecharMenu,
     });
 
+    const comManut = Inv.ligado() ? ' e manutenção' : ''; // (22/12/2026)
     if (ach(`${NAV} .nav-cta`)) {
       doMenu({ alvo: `${NAV} .nav-cta`, titulo: 'Abrir chamado',
-        texto: c.orcim ? 'Para registrar um chamado: seu ou de alguém que ligou pedindo ajuda. Também pede material e manutenção.'
-          : 'Precisa da TI? Comece aqui: escolha o assunto, descreva o que você precisa e envie. Também é por aqui que se pede material e manutenção.' });
+        texto: c.orcim ? `Para registrar um chamado: seu ou de alguém que ligou pedindo ajuda. Também pede material${comManut}.`
+          : `Precisa da TI? Comece aqui: escolha o assunto, descreva o que você precisa e envie. Também é por aqui que se pede material${comManut}.` });
     }
     if (ach('#nav-mine')) {
-      const pedidos = ach('#nav-pedidos') ? ' Logo abaixo, <b>Meus pedidos</b>: os <b>pedidos de entrega</b> (o material que você pediu, de separado a entregue) e os <b>pedidos de manutenção</b> (o equipamento que a TI busca, conserta e devolve).' : '';
+      const pedidos = !ach('#nav-pedidos') ? '' : !Inv.ligado() ? ' Logo abaixo, <b>Meus pedidos</b>: o material que você pediu, de separado a entregue.' : ' Logo abaixo, <b>Meus pedidos</b>: os <b>pedidos de entrega</b> (o material que você pediu, de separado a entregue) e os <b>pedidos de manutenção</b> (o equipamento que a TI busca, conserta e devolve).';
       doMenu({ alvo: '#nav-mine', titulo: 'Meus chamados',
         texto: `${c.orcim ? 'Os chamados que você abriu e os que estão com você.' : 'Os chamados que você abriu, com a etapa de cada um.'} O sininho ao lado avisa quando algo muda.${pedidos}` });
     }

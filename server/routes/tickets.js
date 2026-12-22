@@ -35,6 +35,7 @@ const MOTIVOS_USUARIO = {
 const fechamento = require('../services/fechamento'); // (22/12/2026) resolvido vira fechado sozinho
 const { DIAS_PARA_REABRIR } = fechamento;
 const prazo = require('../services/prazo'); // (22/12/2026) o prazo sai da urgência
+const inventario = require('../services/inventario'); // (22/12/2026) inventário ligado ou desligado (Configurações)
 const { atribuirResponsavel } = require('../services/responsavel'); // (22/12/2026) técnico responsável por local
 
 // A opção (categoria, urgência ou causa) é do perfil de opções da empresa?
@@ -167,6 +168,11 @@ function decorate(ticket, user) {
   const simpleView = !(seesAll(user) || has(user, 'ticket.triage'))
     && ticket.category_mode === 'simple' && ticket.simple_category_name;
   const out = { ...ticket };
+  // (22/12/2026) inventário desligado: o chamado não mostra equipamento nem manutenção (os dados continuam no banco)
+  if (!inventario.ligadoAgora()) {
+    ['asset_id', 'asset_name', 'asset_tag', 'asset_type', 'asset_status', 'asset_location_id', 'asset_location_name', 'manut_chamado'].forEach((k) => { if (k in out) out[k] = null; });
+    ['asset_pendente', 'asset_nao_aplica', 'manut_pendente', 'pede_equipamento'].forEach((k) => { if (k in out) out[k] = false; });
+  }
   // telefone de quem pediu pelo SGO: dado pessoal, só a equipe de TI vê
   if (!canInternal(user)) { delete out.solicitante_contato; delete out.requester_phone; }
   // (21/12/2026) o motivo do "Fechamento solicitado" é nota interna: só a equipe da ORCIM vê (o selo com o nome continua)
@@ -322,6 +328,7 @@ const EQUIPMENT_ACTIONS = {
 // Formulario de encerramento: o que aconteceu, causa, acao no equipamento e nota do usuario
 // (21/12/2026) o fechamento só pergunta do equipamento no pedido de manutenção
 async function pedeEquipamento(ticket) {
+  if (!(await inventario.ligado())) return false;
   const { rows } = await query(`SELECT (COALESCE(sc.is_manutencao, FALSE) OR EXISTS (SELECT 1 FROM manutencoes mt WHERE mt.ticket_id = t.id)) AS sim
       FROM tickets t LEFT JOIN categories sc ON sc.id = COALESCE(t.simple_category_id, chama_simple_for(t.category_id)) WHERE t.id = $1`, [ticket.id]);
   return !!(rows[0] && rows[0].sim);
@@ -686,9 +693,12 @@ function zapDigitos(v) {
 
 async function criarChamado(req, res) {
   const {
-    title, category_id, simple_category_id, priority, entity_id, due_at, asset_id,
+    title, category_id, simple_category_id, priority, entity_id, due_at,
     impact_id, needed_by, location_id, materials,
   } = req.body || {};
+  // (22/12/2026) inventário desligado: o chamado abre sem equipamento e sem manutenção
+  const comInventario = await inventario.ligado();
+  const asset_id = comInventario ? (req.body || {}).asset_id : null;
   // Pedido de material: itens da lista (o texto vira opcional)
   //   cada linha pode trazer a metragem (cabos) e a impressora (toner / cilindro); o mesmo material pode vir
   //   em mais de uma linha (ex.: 2 cabos de 3 m e 1 de 10 m)
@@ -698,7 +708,9 @@ async function criarChamado(req, res) {
       const imp = String(m.para_asset_id ?? '');
       return { id: parseInt(m.material_id, 10), qtd: parseInt(m.quantity, 10),
         metragem: Number.isFinite(met) && met > 0 && met <= 300 ? Math.round(met * 10) / 10 : null,
-        para_asset_id: /^\d+$/.test(imp) ? imp : null, impNaoSei: imp === 'nao_sei' };
+        para_asset_id: comInventario && /^\d+$/.test(imp) ? imp : null, impNaoSei: imp === 'nao_sei',
+        // sem o inventário, a impressora do toner vai escrita (modelo ou onde fica)
+        impTexto: String(m.para_texto ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) || null };
     }).filter((m) => m.id > 0 && m.qtd > 0 && m.qtd <= 999).slice(0, 60)
     : [];
   let description = req.body?.description;
@@ -708,12 +720,12 @@ async function criarChamado(req, res) {
       [itensPedidos.map((m) => m.id)]);
     const mapa = new Map(rows.map((r) => [r.id, r]));
     materiaisOk = itensPedidos.filter((m) => mapa.has(String(m.id)) || mapa.has(m.id))
-      .map((m) => ({ ...(mapa.get(String(m.id)) || mapa.get(m.id)), qtd: m.qtd, metragem: m.metragem, para_asset_id: m.para_asset_id, impNaoSei: m.impNaoSei }));
+      .map((m) => ({ ...(mapa.get(String(m.id)) || mapa.get(m.id)), qtd: m.qtd, metragem: m.metragem, para_asset_id: m.para_asset_id, impNaoSei: m.impNaoSei, impTexto: m.impTexto }));
   }
   // o texto do detalhe (a impressora entra depois de conferir que é da empresa do chamado)
   const detalheDe = (m, imp) => [m.metragem ? `${String(m.metragem).replace('.', ',')} m` : '',
     imp ? `impressora ${imp.asset_tag ? `${imp.asset_tag} · ` : ''}${imp.name}${imp.model && !String(imp.name).includes(imp.model) ? ` ${imp.model}` : ''}`
-      : m.impNaoSei ? 'impressora: não sei qual (a TI confere)' : ''].filter(Boolean).join(' · ') || null;
+      : m.impTexto ? `impressora: ${m.impTexto}` : m.impNaoSei ? 'impressora: não sei qual (a TI confere)' : ''].filter(Boolean).join(' · ') || null;
   materiaisOk.forEach((m) => { m.detalhe = detalheDe(m, null); });
   // itens que a pessoa não achou na lista e sugeriu (a ORCIM cadastra o material e ele entra no pedido)
   const TIPOS_MAT = ['consumivel', 'periferico', 'equipamento'];
@@ -794,6 +806,11 @@ async function criarChamado(req, res) {
   if (cat.error) return res.status(422).json({ error: cat.error });
   if (!cat.category_id) return res.status(422).json({ error: 'Escolha a categoria do chamado.' });
   const catFlags = (await query('SELECT is_material, requires_asset, is_manutencao, extras FROM categories WHERE id = $1', [cat.simple_category_id || cat.category_id])).rows[0] || {};
+  if (!comInventario) {
+    if (catFlags.is_manutencao) return res.status(422).json({ error: 'Os pedidos de manutenção estão desligados junto com o inventário. Escolha o tipo do problema (ex.: Computador com problema).' });
+    catFlags.requires_asset = false;
+    if (catFlags.extras) catFlags.extras = { ...catFlags.extras, manutencao: false };
+  }
   // (07/12/2026) Materiais junto: categoria comum com a chave "Pedido de materiais" ligada (ex.: funcionário novo + o que ele vai usar).
   //   O texto da pessoa continua sendo a descrição e a lista dos itens vai embaixo; sem a opção, os itens são ignorados.
   const materiaisJunto = !catFlags.is_material && !catFlags.is_manutencao && (materiaisOk.length > 0 || sugestoes.length > 0);
@@ -1206,7 +1223,7 @@ router.get('/:id', async (req, res) => {
     watchers: watchers.rows.map((w) => ({ id: w.id, name: w.name, location_name: w.location_name, papel: papelObservador(w),
       active: w.active, created_at: w.created_at, added_by: w.added_by, added_by_name: w.added_by_name })),
     materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
-    manutencoes: manuts,
+    manutencoes: inventario.ligadoAgora() ? manuts : [],
     antes_de_abrir: antesDeAbrir,
     attachments: atts.rows,
     can: ticketAbilities(req.user, ticket),
@@ -1237,10 +1254,11 @@ router.patch('/:id', async (req, res) => {
   const support = triage || isAssignedTech; // pode mexer em previsao e prazo (SLA)
 
   const {
-    title, description, priority, category_id, simple_category_id, due_at, asset_id,
+    title, description, priority, category_id, simple_category_id, due_at,
     impact_id, location_id, needed_by, estimated_at, entity_id,
     contato_nome, contato_cargo, contato_whatsapp, novo_colab_nome, novo_colab_whatsapp,
   } = req.body || {};
+  const asset_id = (await inventario.ligado()) ? (req.body || {}).asset_id : undefined; // (22/12/2026) desligado: o equipamento do chamado não muda
   const fields = [];
   const params = [req.params.id];
   const changes = []; // [acao, antes, depois]
@@ -2086,6 +2104,9 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   let vivos = ids.length ? (await q('SELECT id, status, controle, name, quantity, price, preco_proprio FROM assets WHERE id = ANY($1::bigint[]) AND entity_id IS NOT NULL', [ids])).rows : [];
   const apagar = async (lista) => { if (lista.length) await q('DELETE FROM assets WHERE id = ANY($1::bigint[])', [lista.map((a) => a.id)]); };
   if (situacao === 'cancelado') { await devolverParaOrcim(q, ticket, vivos, user); return []; }
+  // (22/12/2026) inventário desligado: o pedido anda sem criar nada lá. O que este pedido já tinha posto no inventário
+  //   (antes de desligar) continua acompanhando a etapa, para os dados não ficarem errados quando ele voltar
+  if (!vivos.length && !(await inventario.ligado())) return [];
   // separado do Estoque da ORCIM: são os itens de verdade (com etiqueta, série, quantidade). Não viram outro registro:
   //   só acompanham a etapa; voltar para "Pedido" devolve para a ORCIM; consumível entregue sai do inventário (usado)
   if (m.origem_orcim && vivos.length) return seguirItensDaOrcim(q, ticket, m, vivos, situacao, user);
@@ -2178,6 +2199,8 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
   return atuais;
 }
 
+const semPermissaoItens = async () => ((await inventario.ligado()) ? 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' : 'Seu perfil não muda a etapa dos pedidos. Peça a quem cuida das compras.');
+
 // Muda o item: { status?, price?, location_id?, destino?, asset_type? } — o que vier é gravado e o inventário acompanha
 async function atualizarItemPedido(req, res, forcar = {}) {
   const ticket = await loadTicket(req.params.id);
@@ -2194,7 +2217,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     // entregue = o item já vive no inventário (pode ter sido retirado, transferido, somado ao estoque do posto):
     //   voltar a etapa aqui duplicaria ou apagaria itens de lá
     if (atual.status === 'entregue' && b.status !== 'entregue') {
-      return res.status(422).json({ error: 'Este item já foi entregue e está no inventário. Para mudar, ajuste o item no Inventário (devolver, transferir ou dar baixa).' });
+      return res.status(422).json({ error: (await inventario.ligado()) ? 'Este item já foi entregue e está no inventário. Para mudar, ajuste o item no Inventário (devolver, transferir ou dar baixa).' : 'Este item já foi entregue: a etapa não muda mais.' });
     }
     novo.status = b.status;
   }
@@ -2290,7 +2313,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   if (novo.status === 'entregue' && !novo.destino) novo.destino = 'inventario';
   // entregue pela tela de pedidos = o técnico confirmou a entrega
   if (novo.status === 'entregue' && atual.status !== 'entregue') {
-    if (!podeEntregarPedido(user, ticket) && novo.destino !== 'nenhum') return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
+    if (!podeEntregarPedido(user, ticket) && novo.destino !== 'nenhum') return res.status(403).json({ error: await semPermissaoItens() });
     await query('UPDATE ticket_materials SET price = $2, location_id = $3, asset_type = $4, previsao = $5, cotacoes = $6::jsonb WHERE id = $1',
       [atual.id, novo.price, novo.location_id, novo.asset_type || null, novo.previsao || null, JSON.stringify(novo.cotacoes || [])]);
     try {
@@ -2298,7 +2321,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
       if (nomeRapido) {
         if (r2.ids.length) await query('UPDATE assets SET name = $2 WHERE id = ANY($1::bigint[])', [r2.ids, nomeRapido]);
         await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`,
-          `já entregue, sem passar pelas etapas e sem preço · ${r2.ids.length ? `no inventário como ${nomeRapido}` : novo.destino === 'nenhum' ? 'só entrega (não entra no inventário)' : 'somado ao estoque do local'}`);
+          `já entregue, sem passar pelas etapas e sem preço${!r2.comInventario ? '' : r2.ids.length ? ` · no inventário como ${nomeRapido}` : novo.destino === 'nenhum' ? ' · só entrega (não entra no inventário)' : ' · somado ao estoque do local'}`);
       }
       return res.json({ ok: true, asset_ids: r2.ids });
     }
@@ -2306,7 +2329,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   }
   const mexeInventario = ['comprado', 'chegou', 'rota'].includes(novo.status) || (novo.status === 'entregue' && novo.destino !== 'nenhum');
   if (mexeInventario && !has(user, 'inventory.manage')) {
-    return res.status(403).json({ error: 'Seu perfil não cadastra itens no inventário. Peça a quem cuida do inventário.' });
+    return res.status(403).json({ error: await semPermissaoItens() });
   }
   const mudouSituacao = novo.status !== atual.status;
   let ids = atual.asset_ids || [];
@@ -2347,7 +2370,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`, 'comprado direto para o local (a loja entrega lá; quem pediu confirma quando chegar)');
   }
   if (nomeRapido && mudouSituacao) {
-    await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`, `comprado sem cotação e sem preço · no inventário como ${nomeRapido}`);
+    await addHistory(ticket.id, user.id, 'material_campos', `${atual.quantity} ${atual.unit || 'un'} · ${atual.name}`, `comprado sem cotação e sem preço${ids.length ? ` · no inventário como ${nomeRapido}` : ''}`);
   }
   // compra: fornecedor e nota fiscal da linha (preenchidos ao receber na ORCIM)
   const txtCompra = (v) => String(v ?? '').trim().slice(0, 120) || null;
@@ -2652,7 +2675,7 @@ router.post('/:id/materials/:mid/status', (req, res) => atualizarItemPedido(req,
 router.post('/:id/materials/:mid/voltar', async (req, res) => {
   const { rows: [m] } = await query('SELECT status, origem_orcim, origem_local, etapas FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, req.params.id]);
   if (!m) return res.status(404).json({ error: 'Item não encontrado.' });
-  if (m.status === 'entregue') return res.status(422).json({ error: 'O item já foi entregue e está no inventário do local: não volta de etapa. Ajuste pelo Inventário (devolver, transferir ou dar baixa).' });
+  if (m.status === 'entregue') return res.status(422).json({ error: (await inventario.ligado()) ? 'O item já foi entregue e está no inventário do local: não volta de etapa. Ajuste pelo Inventário (devolver, transferir ou dar baixa).' : 'O item já foi entregue: não volta de etapa.' });
   if (m.status === 'cancelado') return res.status(422).json({ error: 'O item foi cancelado.' });
   const ANTERIOR = m.origem_orcim ? { chegou: 'solicitado', rota: 'chegou' }
     : (m.etapas || {}).direto ? { rota: 'solicitado' } // comprado direto para o local: volta para Pedido (desfaz a compra)
@@ -2723,6 +2746,10 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
   let ids = []; let unit = null; let daOrcim = false; let faltouNaOrcim = false;
   // item já comprado é entregue ele mesmo (não tira do Estoque da ORCIM)
   if ((m.asset_ids || []).length) orcim = false;
+  // (22/12/2026) inventário desligado: a entrega fica registrada no pedido e marcada, para saber o que não entrou no inventário
+  const comInventario = await inventario.ligado();
+  if (!comInventario) orcim = false;
+  let fora = false;
   // pedido para uma pessoa: fica em uso com ela (não vai para o estoque do posto); consumível continua só entregue
   const paraPessoa = !!(m.para_user_id || m.para_nome);
   if (paraPessoa && destino !== 'nenhum') destino = 'inventario';
@@ -2743,15 +2770,16 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
       await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
         [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
     }
-    await q(`UPDATE ticket_materials SET status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
+    fora = !comInventario && destino !== 'nenhum' && !ids.length;
+    await q(`UPDATE ticket_materials SET fora_inventario = $8, status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
                     status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
                     etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
-      [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim]);
+      [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim, fora]);
   });
   const posto = m.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [m.location_id])).rows[0]?.name : ticket.location_name;
   const onde = destino === 'estoque' ? 'Estoque de T.I.' : destino === 'inventario' ? 'Inventário da Empresa' : 'consumível';
   const quem = porQuemPediu ? `${user.name} (quem pediu)` : user.name;
-  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Entregue${posto ? ` em ${posto}` : ''} (${onde})${daOrcim ? ' · saiu do Estoque da ORCIM' : ''}${faltouNaOrcim ? ' · o Estoque da ORCIM não tinha esse item no sistema: confira lá' : ''} · confirmado por ${quem}`;
+  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Entregue${posto ? ` em ${posto}` : ''}${comInventario ? ` (${onde})` : ''}${daOrcim ? ' · saiu do Estoque da ORCIM' : ''}${faltouNaOrcim ? ' · o Estoque da ORCIM não tinha esse item no sistema: confira lá' : ''} · confirmado por ${quem}`;
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
   if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
     await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
@@ -2760,7 +2788,7 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
   if ((porQuemPediu || faltouNaOrcim) && m.status_by && String(m.status_by) !== String(user.id)) {
     await notify.createInApp(m.status_by, `Entrega confirmada · #${ticket.id}`, texto, ticket.id).catch(() => {});
   }
-  return { ids, daOrcim };
+  return { ids, daOrcim, comInventario };
 }
 
 const podeEntregarPedido = (user, ticket) => podeMexerPedido(user, ticket) && has(user, 'inventory.manage');
@@ -2775,7 +2803,7 @@ router.post('/:id/materials/:mid/rota', (req, res) => {
 // Separar do Estoque da ORCIM: o item sai de lá agora e fica "Separado para rota", reservado para este pedido
 //   (aparece em Separado p/ chamados e no "a caminho" do posto). Na entrega, é ele mesmo que vai para o posto.
 //   Só a equipe da ORCIM. { asset_ids? } itens da ORCIM escolhidos (senão, os que combinam com o nome)
-router.post('/:id/materials/:mid/separar', async (req, res) => {
+router.post('/:id/materials/:mid/separar', inventario.exigir, async (req, res) => {
   const user = req.user;
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
@@ -2877,7 +2905,7 @@ router.post('/:id/materials/:mid/entregar', (req, res) => {
 // Tem no Estoque de T.I. do local do pedido: usa de lá. Dá baixa no estoque (motivo "Pedido de material #N"),
 //   o pedido fica Entregue e quem pediu é avisado para pegar o item no estoque do local.
 //   { asset_ids: [...] } itens do Estoque de T.I. do posto de destino do pedido (o gestor pode pedir para qualquer posto)
-router.post('/:id/materials/:mid/do-local', async (req, res) => {
+router.post('/:id/materials/:mid/do-local', inventario.exigir, async (req, res) => {
   const user = req.user;
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });

@@ -115,7 +115,7 @@ const TicketModals = (() => {
             <div class="mt-2 d-none" data-f="empresa-panel">
               <label class="form-label small">Empresa existente <span class="text-danger">*</span></label>
               <select class="form-select form-select-sm" data-f="empresa"><option value="">Carregando...</option></select>
-              <div class="form-text">Localização e equipamento só permanecem se também pertencerem à empresa escolhida.</div>
+              <div class="form-text">${Inv.ligado() ? 'Localização e equipamento só permanecem se também pertencerem' : 'A localização só permanece se também pertencer'} à empresa escolhida.</div>
               <button type="button" class="btn btn-primary btn-sm mt-2" data-f="salvar-empresa">Atribuir</button>
             </div>
           </div>` : ''}

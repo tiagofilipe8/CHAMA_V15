@@ -271,6 +271,31 @@ const Roles = {
   },
 };
 
+// (22/12/2026) Inventário ligado ou desligado em Configurações (só o Administrador Mestre). Desligado, some das telas de todo
+//   mundo: menus, botões, campos e textos perguntam aqui. Os dados ficam no banco e voltam quando ele for ligado.
+const Inv = {
+  ligado: () => window.INVENTARIO_LIGADO !== false,
+  // endereços que são só do inventário (um link antigo ou um aviso guardado ainda pode levar a eles)
+  tela: (h) => /^#\/(inventario-teste(?!\/pedidos)|inventario|inventory|estoque|manutencao|orcim)(\/|\?|$)/.test(h)
+    || /^#\/meus-pedidos\?.*aba=manut/.test(h) || /^#\/admin\/materials\?.*ver=categorias/.test(h) || /^#\/new\?.*manutencao=1/.test(h),
+  // os tipos do Abrir chamado sem o que depende do inventário (Solicitar manutenção, qual equipamento, incluir manutenção)
+  tipos: (lista) => (Inv.ligado() ? lista : (lista || []).filter((c) => !c.is_manutencao)
+    .map((c) => ({ ...c, requires_asset: false, extras: { ...(c.extras || {}), manutencao: false } }))),
+  // mudou agora (alguém ligou ou desligou, ou uma resposta do servidor avisou): o menu e a tela aberta acompanham
+  mudou(ligado) {
+    if (Inv.ligado() === !!ligado) return;
+    window.INVENTARIO_LIGADO = !!ligado;
+    if (typeof renderNav !== 'function' || !document.getElementById('side-nav')) return;
+    renderNav(); activeNav();
+    if (Inv.tela(location.hash) && typeof router === 'function') router();
+  },
+  vazio(u) {
+    return emptyState('O inventário está desligado', 'Os itens, o estoque e as manutenções estão guardados e voltam quando ele for ligado.', 'bi-pc-display',
+      Roles.isMaster(u) ? { href: '#/admin/settings?ver=inventario', label: 'Abrir Configurações', icon: 'bi-gear' } : { href: '#/', label: 'Ir para o início', icon: 'bi-house-door' });
+  },
+};
+window.Inv = Inv;
+
 // O que um perfil faz, em frases curtas, a partir das permissões marcadas (03/12/2026).
 //   perms: lista de chaves. Devolve { pode: [...], nao: [...] }. Usado na prévia de cada perfil em "Perfis e permissões"
 //   e na faixa da Visualização de cargos, para bater sempre com o que está salvo (e não com um texto fixo).
@@ -295,11 +320,17 @@ function resumoPerfil(perms) {
   linha(tem('ticket.manager_note'), 'escreve instruções de gestor');
   linha(tem('ticket.rating'), 'vê causa e nota do encerramento');
   linha(tem('dashboard.view'), 'painel, score de urgência, rotas e relatórios', 'ver o painel e as rotas');
-  linha(tem('inventory.view'), 'vê o inventário', 'ver o inventário');
-  linha(tem('inventory.manage'), 'cadastra e edita equipamentos', tem('inventory.view') ? 'mexer nos equipamentos' : '');
-  linha(tem('inventory.secrets'), 'vê preço e senhas', tem('inventory.view') ? 'ver preço e senhas' : '');
-  linha(tem('stock.withdraw'), 'dá baixa no estoque');
-  linha(tem('stock.transfer'), 'transfere itens entre locais');
+  if (Inv.ligado()) {
+    linha(tem('inventory.view'), 'vê o inventário', 'ver o inventário');
+    linha(tem('inventory.manage'), 'cadastra e edita equipamentos', tem('inventory.view') ? 'mexer nos equipamentos' : '');
+    linha(tem('inventory.secrets'), 'vê preço e senhas', tem('inventory.view') ? 'ver preço e senhas' : '');
+    linha(tem('stock.withdraw'), 'dá baixa no estoque');
+    linha(tem('stock.transfer'), 'transfere itens entre locais');
+  } else { // (22/12/2026) desligado: estas permissões só valem para os pedidos e os preços
+    linha(tem('inventory.view'), 'vê os pedidos', 'ver os pedidos');
+    linha(tem('inventory.manage'), 'cota, compra e entrega os pedidos');
+    linha(tem('inventory.secrets'), 'vê os preços', tem('inventory.view') ? 'ver os preços' : '');
+  }
   linha(tem('stock.report'), 'vê o relatório de custos');
   const cad = [['users.manage', 'usuários'], ['locations.manage', 'localizações'], ['materials.manage', 'materiais']].filter(([k]) => tem(k)).map(([, n]) => n);
   if (cad.length) pode.push(`cadastra ${cad.join(', ').replace(/, ([^,]*)$/, ' e $1')}`);

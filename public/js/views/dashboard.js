@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------
 // Views.dashboard — Painel
-//   1. Resumo (4 cartões): Abertos · Por urgência · Comigo e fechados · Radar de prazo
+//   1. Resumo (4 cartões): Abertos agora · Por urgência · Comigo e fechados hoje · Radar de prazo
+//      (22/12/2026) os abertos são os deste momento e os fechados são só os de hoje, pelo dia em que foram resolvidos
 //   2. Novos sem técnico (esquerda) + Equipe e o atalho do calendário (direita)
 //      (o calendário de necessidade fica em Chamados › Calendário, que tem o filtro por posto)
 //   3. Prazos (SLA) numa faixa só · manutenção vencida · distribuição · tabela de abertos
@@ -46,15 +47,15 @@ Views.dashboard = async function dashboard(el, opts = {}) {
   // pessoa bate o olho; os números ficam logo em cima, sem empurrar ele para baixo.
   const resumo = `
     <div class="dp-faixa">
-      <a class="dp-ind" href="#/tickets" title="Chamados ainda não resolvidos">
-        <b>${totalAbertos}</b><span>abertos<small>${num(v.open_today ?? c.open_today)} hoje · ${num(team.unassigned)} sem técnico</small></span></a>
+      <a class="dp-ind" id="dp-abertos" href="#/tickets" title="Em aberto neste momento: muda na hora em que um chamado chega ou é resolvido">
+        <b>${totalAbertos}</b><span>abertos agora<small>${num(v.open_today ?? c.open_today)} de hoje · ${num(team.unassigned)} sem técnico</small></span></a>
       <div class="dp-ind dp-ind-urg" title="Abertos por urgência">
         ${[1, 2, 3, 4].map((p) => `<span class="dp-pill ${TOM[p]}" title="${URG[p]}">${num(porPrio[p])}</span>`).join('')}
         <span>por urgência</span></div>
       <a class="dp-ind" href="${isClient ? '#/team-tickets' : '#/mine'}" title="${isClient ? 'Chamados em aberto da sua empresa' : 'Chamados atribuídos a você'}">
         <b class="dp-tx-azul">${num(data.my_open)}</b><span>${isClient ? 'da empresa' : 'comigo'}</span></a>
-      <div class="dp-ind" title="Resolvidos e fechados">
-        <b class="dp-tx-verde">${num(v.closed_total)}</b><span>fechados<small>${num(v.closed_today)} hoje</small></span></div>
+      <div class="dp-ind" id="dp-fechados" title="Resolvidos hoje. Recomeça do zero à meia-noite. Desde o começo: ${num(v.closed_total)}">
+        <b class="dp-tx-verde">${num(v.closed_today)}</b><span>${num(v.closed_today) === 1 ? 'fechado hoje' : 'fechados hoje'}<small>zera à meia-noite</small></span></div>
       <div class="dp-ind dp-radar ${vencidos.length ? 'alerta' : ''}" id="dp-radar" tabindex="0" title="Passe o mouse para ver os chamados">
         <i class="bi bi-radar"></i>
         <span class="dp-rad" data-grupo="vencidos"><b class="dp-tx-vermelho">${vencidos.length}</b> vencidos</span>
@@ -62,7 +63,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
         <span class="dp-rad" data-grupo="hoje24"><b class="dp-tx-amarelo">${hoje24.length}</b> em 24h</span>
       </div>
       <div class="dp-ind dp-ind-tempo">
-        <span class="dp-vivo" title="O painel se atualiza sozinho a cada 30 segundos"><i class="bi bi-circle-fill blink-dot"></i><span id="dash-clock"></span></span>
+        <span class="dp-vivo" title="Ao vivo: muda na hora em que um chamado chega ou é resolvido, e confere tudo a cada 30 segundos"><i class="bi bi-circle-fill blink-dot"></i><span id="dash-clock"></span></span>
         <button class="btn btn-sm btn-outline-secondary" id="btn-refresh" title="Atualizar agora"><i class="bi bi-arrow-clockwise"></i></button>
       </div>
     </div>`;

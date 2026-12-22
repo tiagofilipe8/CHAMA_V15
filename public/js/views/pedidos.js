@@ -47,8 +47,15 @@ const EtapasPedido = {
 window.EtapasPedido = EtapasPedido;
 
 const PedidoUI = (() => {
+  // (22/12/2026) inventário desligado: os textos não falam dele (o pedido anda igual, sem criar nada lá)
+  const comInv = () => Inv.ligado();
   // pergunta para onde vai quando é entregue
-  function perguntarDestino(item) {
+  async function perguntarDestino(item) {
+    if (!comInv()) { // sem o inventário não há "para onde vai": só confirma a entrega
+      const ok = await confirmDialog({ title: 'Marcar como entregue?', confirmText: 'Entregue',
+        body: `<b>${esc(item.name)}</b>${item.detalhe ? ` (${esc(item.detalhe)})` : ''} foi entregue em <b>${esc(item.location_name || 'seu local')}</b>? Quem pediu recebe o aviso.` });
+      return ok ? item.padrao || 'inventario' : null;
+    }
     return new Promise((resolve) => {
       const m = document.createElement('div');
       m.className = 'modal fade';
@@ -89,7 +96,7 @@ const PedidoUI = (() => {
   const PROXIMA = {
     // (14/12/2026) Cotar abre as cotações (loja, modelo, preço, link); "Temos em estoque" fica ao lado
     solicitado: { nome: 'Cotar', ic: 'bi-cash-coin', cls: 'btn-primary', acao: 'cotar', dica: 'Abrir as cotações: loja, modelo, preço e link de cada orçamento; depois marque qual foi comprado' },
-    comprado: { nome: 'Recebido', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', dica: 'Chegou na ORCIM: confira o preço de cada unidade e, se for equipamento, a série e a etiqueta. Entra no inventário da ORCIM' },
+    comprado: { nome: 'Recebido', ic: 'bi-box-arrow-in-down', cls: 'btn-primary', acao: 'receber', get dica() { return comInv() ? 'Chegou na ORCIM: confira o preço de cada unidade e, se for equipamento, a série e a etiqueta. Entra no inventário da ORCIM' : 'Chegou na ORCIM: confira o preço, o fornecedor e a nota fiscal'; } },
     chegou: { nome: 'Montar rota', ic: 'bi-signpost-split', cls: 'btn-outline-primary', acao: 'montar', dica: 'Separado, mas nenhuma rota marcada passa no local: montar uma' },
     rota: { nome: 'Resolver entrega', ic: 'bi-truck', cls: 'btn-outline-secondary', acao: 'atender', dica: 'A rota deste item já fechou: diga se foi entregue ou não' },
   };
@@ -117,12 +124,12 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     const st = m.status || 'solicitado';
     const cotando = Array.isArray(m.cotacoes) && m.cotacoes.length;
     if (m.origem_orcim) {
-      if (st === 'chegou') return { nome: 'Pedido', efeito: 'O item volta para o Estoque da ORCIM.' };
+      if (st === 'chegou') return { nome: 'Pedido', efeito: comInv() ? 'O item volta para o Estoque da ORCIM.' : 'O item deixa de estar separado.' };
       if (st === 'rota') return { nome: 'Separado na ORCIM', efeito: 'O item volta a ficar separado na ORCIM, esperando a rota.' };
       return null;
     }
-    if (st === 'comprado') return { nome: cotando ? 'Em cotação' : 'Pedido', efeito: 'As unidades que entraram no inventário como "a caminho da ORCIM" saem. As cotações continuam.' };
-    if (st === 'chegou') return { nome: 'Comprado', efeito: 'As unidades voltam a ficar "a caminho da ORCIM" (série, etiqueta e preço continuam).' };
+    if (st === 'comprado') return { nome: cotando ? 'Em cotação' : 'Pedido', efeito: comInv() ? 'As unidades que entraram no inventário como "a caminho da ORCIM" saem. As cotações continuam.' : 'O item deixa de estar comprado. As cotações continuam.' };
+    if (st === 'chegou') return { nome: 'Comprado', efeito: `As unidades voltam a ficar "a caminho da ORCIM" (${comInv() ? 'série, etiqueta e preço continuam' : 'o preço continua'}).` };
     if (st === 'rota') return { nome: 'Recebido na ORCIM', efeito: 'O item volta a ficar na ORCIM, esperando a rota.' };
     return null;
   };
@@ -144,7 +151,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     const cotDica = cot.map((c) => `${c.escolhida ? '✓ ' : ''}${c.loja || 'Sem loja'}: ${c.preco != null ? invMoeda(c.preco) : 'sem preço'}`).join('\n');
 
     const ativos = (m.asset_ids || []).filter(Boolean);
-    const noInventario = ativos.length ? `<a class="pd-inv" href="#/inventory/${ativos[0]}" title="Ver no inventário"><i class="bi ${st === 'entregue' && m.destino === 'estoque' ? 'bi-box-seam' : 'bi-hdd-stack'}"></i> ${ativos.length} no ${st === 'entregue' && m.destino === 'estoque' ? 'estoque' : 'inventário'}</a>` : '';
+    const noInventario = ativos.length && comInv() ? `<a class="pd-inv" href="#/inventory/${ativos[0]}" title="Ver no inventário"><i class="bi ${st === 'entregue' && m.destino === 'estoque' ? 'bi-box-seam' : 'bi-hdd-stack'}"></i> ${ativos.length} no ${st === 'entregue' && m.destino === 'estoque' ? 'estoque' : 'inventário'}</a>` : '';
     // o item do pedido com o mesmo título do inventário: ícone do tipo, posto (link) e etapa
     const comoItem = { asset_id: ativos[0] || null, name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: st,
       location_id: m.location_id || t.location_id, location_name: m.location_name || t.location_name, entity_id: t.entity_id };
@@ -222,7 +229,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       })() : ''}
       ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">
           ${icoItem('pd-cancelar', 'bi-x-lg', 'Cancelar item', 'perigo')}<span class="pd-ico-sep" aria-hidden="true"></span>
-          ${icoItem('pd-estoque', 'bi-boxes', 'Temos em estoque', 'estoque')}${icoItem('pd-comprado-rapido', 'bi-cart-check', 'Já comprado (sem cotação)', 'comprado')}${icoItem('pd-entregue-rapido', 'bi-check2-circle', 'Já entregue', 'entregue')}</span>${botao}</span>`
+          ${comInv() ? icoItem('pd-estoque', 'bi-boxes', 'Temos em estoque', 'estoque') : ''}${icoItem('pd-comprado-rapido', 'bi-cart-check', 'Já comprado (sem cotação)', 'comprado')}${icoItem('pd-entregue-rapido', 'bi-check2-circle', 'Já entregue', 'entregue')}</span>${botao}</span>`
     : voltarPara(m) ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">${icoItem('pd-voltar', 'bi-arrow-counterclockwise', `Voltar para ${voltarPara(m).nome}`, 'neutro')}</span>${botao}</span>` : botao}
       ${campos}
     </div>`;
@@ -246,7 +253,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     const locNome = (locais.find((l) => String(l.id) === locId) || {}).name || m.location_name || t.location_name || 'posto do pedido';
     const precisa = Number(m.quantity) || 1;
     let doLocal = []; let outrosDoLocal = []; let orc = null; let semOrcim = false;
-    if (st === 'solicitado') {
+    if (st === 'solicitado' && comInv()) {
       // (14/12/2026) o estoque do local saiu desta janela por enquanto: só o Estoque da ORCIM e a compra
       const achados = await API.post('/orcim/procurar', { materiais: [{ id: m.id, name: m.name }] }).catch(() => null);
       if (achados === null) semOrcim = true; else orc = achados[m.id] || null;
@@ -259,14 +266,14 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     const md = document.createElement('div');
     md.className = 'modal fade';
     md.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-seam me-1"></i> ${st === 'solicitado' ? 'Temos em estoque ou comprar?' : 'Próximo passo do item'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-seam me-1"></i> ${st !== 'solicitado' ? 'Próximo passo do item' : comInv() ? 'Temos em estoque ou comprar?' : 'Comprar o item'}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${pedidoTag(st)}</div>
         ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
         <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> · pedido por ${esc(t.requester_name || '—')}</div>
         ${st === 'solicitado' ? `
-        <div class="pd-opcoes pd-opcoes-2">
-          <div class="pd-opc ${orc && orc.disponivel >= precisa ? 'tem' : ''}">
+        <div class="pd-opcoes ${comInv() ? 'pd-opcoes-2' : ''}">
+          ${!comInv() ? '' : `<div class="pd-opc ${orc && orc.disponivel >= precisa ? 'tem' : ''}">
             <div class="pd-opc-cab"><i class="bi bi-boxes"></i><span><b>Temos em estoque</b><small>Estoque da ORCIM</small></span></div>
             ${semOrcim ? '<div class="pd-opc-nao">Só a equipe da ORCIM vê o Estoque da ORCIM.</div>'
     : orc ? `<div class="pd-opc-lista">${orc.itens.map((a) => `<div class="pd-opc-it">${Item.titulo({ ...a, entity_id: null }, { link: false, local: false, estado: false })}</div>`).join('')}</div>
@@ -274,7 +281,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       : `<div class="pd-opc-nao">Não achei "${esc(m.name)}" no Estoque da ORCIM.</div>`}
             ${orc && orc.disponivel >= precisa ? `<button type="button" class="btn btn-sm btn-success" data-acao="orcim"><i class="bi bi-bag-check"></i> Separar para a rota</button>
               <small class="pd-opc-nota">Sai do Estoque da ORCIM agora e fica separado para a rota de ${esc(locNome)}.</small>` : ''}
-          </div>
+          </div>`}
           <div class="pd-opc">
             <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>cote, escolha o orçamento e marque como comprado</small></span></div>
             ${vePreco && cotJan.length ? `<div class="pd-jan-cots">${cotJan.map((c, i) => `<div class="pd-jan-cot ${c.escolhida ? 'on' : ''}">
@@ -332,10 +339,10 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         enviar(b, async () => {
           const c = cotJan[Number(b.dataset.i)];
           if (!await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
-            body: `${esc(c.modelo || m.name)}${c.loja ? ` na <b>${esc(c.loja)}</b>` : ''}: ${frasePrecos(c, m.quantity)}.<br>O item fica <b>comprado (a caminho da ORCIM)</b> e entra no inventário.` })) { b.disabled = false; return; }
+            body: `${esc(c.modelo || m.name)}${c.loja ? ` na <b>${esc(c.loja)}</b>` : ''}: ${frasePrecos(c, m.quantity)}.<br>O item fica <b>comprado (a caminho da ORCIM)</b>${comInv() ? ' e entra no inventário' : ''}.` })) { b.disabled = false; return; }
           await API.request('PATCH', url, { cotacoes: cotJan.map((x, i) => ({ ...x, escolhida: i === Number(b.dataset.i) })) });
           await API.post(`${url}/status`, { status: 'comprado', price: c.preco, fornecedor: c.loja || null });
-          feito('Comprado: a caminho da ORCIM (já está no inventário).');
+          feito(`Comprado: a caminho da ORCIM${comInv() ? ' (já está no inventário)' : ''}.`);
         });
       } else if (acao === 'cotar') {
         // fecha e abre as cotações na linha do item
@@ -347,8 +354,8 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         reabrir = () => receber(t, m, { vePreco }, depois); bm.hide();
       } else if (acao === 'devolver-orcim') {
         enviar(b, async () => {
-          if (!await confirmDialog({ title: 'Devolver para a ORCIM', body: `${m.name}: o item volta para o Estoque da ORCIM (livre) e o pedido volta para "Pedido".`, confirmText: 'Devolver' })) { b.disabled = false; return; }
-          await API.post(`${url}/status`, { status: 'solicitado' }); feito('O item voltou para o Estoque da ORCIM.');
+          if (!await confirmDialog({ title: 'Devolver para a ORCIM', body: `${m.name}: ${comInv() ? 'o item volta para o Estoque da ORCIM (livre) e o' : 'o'} pedido volta para "Pedido".`, confirmText: 'Devolver' })) { b.disabled = false; return; }
+          await API.post(`${url}/status`, { status: 'solicitado' }); feito(comInv() ? 'O item voltou para o Estoque da ORCIM.' : 'O item voltou para Pedido.');
         });
       } else if (acao === 'nao-entregue') {
         enviar(b, async () => {
@@ -361,7 +368,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
           const corpo = { status: 'comprado' };
           const preco = md.querySelector('[data-preco]'); if (preco && preco.value !== '') corpo.price = preco.value;
           const prev = md.querySelector('[data-prev]').value; if (prev) corpo.previsao = prev;
-          await API.post(`${url}/status`, corpo); feito('Comprado: a caminho da ORCIM (já está no inventário).');
+          await API.post(`${url}/status`, corpo); feito(`Comprado: a caminho da ORCIM${comInv() ? ' (já está no inventário)' : ''}.`);
         });
       } else if (acao === 'chegou') {
         enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou' }); feito('Separado para a rota.'); });
@@ -380,7 +387,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         });
       } else if (acao === 'cancelar') {
         enviar(b, async () => {
-          if (!await confirmDialog({ title: 'Cancelar este item', body: `${m.name}: o item sai do pedido. Se já tinha sido comprado, vai para o Estoque da ORCIM.`, confirmText: 'Cancelar o item', danger: true })) { b.disabled = false; return; }
+          if (!await confirmDialog({ title: 'Cancelar este item', body: `${m.name}: o item sai do pedido.${comInv() ? ' Se já tinha sido comprado, vai para o Estoque da ORCIM.' : ''}`, confirmText: 'Cancelar o item', danger: true })) { b.disabled = false; return; }
           await API.post(`${url}/status`, { status: 'cancelado' }); feito('Item cancelado.');
         });
       }
@@ -394,7 +401,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
   //   o item para "Na ORCIM". Periférico e consumível: só quantidade, preço, fornecedor e nota.
   async function receber(t, m, { vePreco }, depois) {
     const url = `/tickets/${t.id}/materials/${m.id}`;
-    const ids = (m.asset_ids || []).filter(Boolean);
+    const ids = comInv() ? (m.asset_ids || []).filter(Boolean) : []; // desligado: só a compra (preço, fornecedor e nota)
     const itens = (await Promise.all(ids.map((id) => API.get(`/inventory/assets/${id}`).catch(() => null)))).filter(Boolean);
     const unidades = itens.filter((a) => a.controle !== 'quantidade');
     // (15/12/2026) a cotação comprada com um preço por unidade: cada unidade já vem com o preço dela
@@ -433,7 +440,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
           ${vePreco ? '<small class="pd-rec-total" data-total></small>' : ''}
         </section>
         ${unidades.length ? `<section class="pd-rec-sec"><h6><i class="bi bi-upc"></i> Cada unidade <small>a etiqueta pode ficar para depois: a ficha avisa que falta</small></h6>${unidades.map(unidade).join('')}</section>`
-    : `<section class="pd-rec-sec"><h6><i class="bi bi-stack"></i> Quantidade</h6><p class="mb-0">Chegaram <b>${esc(String(m.quantity))} ${esc(m.unit || 'un')}</b> de ${esc(m.name)}. ${grupo === 'cons' ? 'Consumível: entra contado junto, sem etiqueta.' : 'Periférico: entra contado junto, sem etiqueta.'}</p></section>`}
+    : `<section class="pd-rec-sec"><h6><i class="bi bi-stack"></i> Quantidade</h6><p class="mb-0">Chegaram <b>${esc(String(m.quantity))} ${esc(m.unit || 'un')}</b> de ${esc(m.name)}.${!comInv() ? '' : grupo === 'cons' ? ' Consumível: entra contado junto, sem etiqueta.' : ' Periférico: entra contado junto, sem etiqueta.'}</p></section>`}
       </div>
       <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary btn-sm" data-ok><i class="bi bi-check2"></i> Confirmar: recebido na ORCIM</button></div>
     </div></div>`;
@@ -507,7 +514,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         // 2) a linha do pedido: preço, fornecedor, nota e a etapa "Separado para rota"
         await API.post(`${url}/status`, { status: 'chegou', ...(precoIn ? { price: precoLinha } : {}), fornecedor: fornecedor || null, nota_fiscal: nota || null });
         bm.hide();
-        toast(`${m.name}: recebido na ORCIM (no inventário) e separado para a rota.`, 'success');
+        toast(`${m.name}: recebido na ORCIM${comInv() ? ' (no inventário)' : ''} e separado para a rota.`, 'success');
         if (depois) depois();
       } catch (err) { b.disabled = false; showError(err); }
     });
@@ -597,7 +604,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
             const qtdItem = (linhas.get(String(row.dataset.mat)) || { m: {} }).m.quantity || 1;
             const dd0 = linhas.get(String(row.dataset.mat)) || { m: {}, t: {} };
             const ok = await confirmDialog({ title: 'Marcar como comprado', confirmText: 'Comprado',
-              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''}: ${frasePrecos({ ...cotAgora, preco: Number(preco) }, qtdItem)}.<br>O item entra no inventário${cotAgora.precos_un ? ' (cada unidade com o preço dela)' : ''}.${escolhaCompra(dd0.m.para_nome || dd0.m.location_name || dd0.t.location_name || '')}`,
+              body: `${esc(modelo || 'Este item')}${loja ? ` na <b>${esc(loja)}</b>` : ''}: ${frasePrecos({ ...cotAgora, preco: Number(preco) }, qtdItem)}.${comInv() ? `<br>O item entra no inventário${cotAgora.precos_un ? ' (cada unidade com o preço dela)' : ''}.` : ''}${escolhaCompra(dd0.m.para_nome || dd0.m.location_name || dd0.t.location_name || '')}`,
               ler: lerCompra });
             if (!ok) return;
             b.disabled = true;
@@ -608,7 +615,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
               const prevIn = row.querySelector('.pd-prev');
               await API.post(`${url}/status`, { ...ok, price: preco, fornecedor: loja || null, ...(prevIn && prevIn.value ? { previsao: prevIn.value } : {}) });
               editando.delete(row.dataset.mat);
-              toast(ok.direto ? 'Comprado direto para o local: a caminho do local. Quem pediu confirma quando chegar.' : 'Comprado: a caminho da ORCIM (já está no inventário).', 'success');
+              toast(ok.direto ? 'Comprado direto para o local: a caminho do local. Quem pediu confirma quando chegar.' : `Comprado: a caminho da ORCIM${comInv() ? ' (já está no inventário)' : ''}.`, 'success');
               if (depois) depois();
             } catch (e) { b.disabled = false; showError(e); }
           });
@@ -671,14 +678,14 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         const pessoa = !!dd.m.para_nome;
         const r = await confirmDialog({ title: 'Marcar como já entregue?', confirmText: 'Marcar como entregue',
           body: `<b>${esc(dd.m.name)}</b> vai direto para <b>Entregue</b>, sem passar pelas etapas e sem preço.
-            ${pessoa ? `<div class="mt-2">Fica com <b>${esc(dd.m.para_nome)}</b>, como <b>${esc(nome)}</b>.</div>` : `<label class="form-label small mt-3 mb-1" for="pd-rap-destino">Onde fica</label>
+            ${!comInv() ? '' : pessoa ? `<div class="mt-2">Fica com <b>${esc(dd.m.para_nome)}</b>, como <b>${esc(nome)}</b>.</div>` : `<label class="form-label small mt-3 mb-1" for="pd-rap-destino">Onde fica</label>
             <select class="form-select form-select-sm" id="pd-rap-destino">
               <option value="inventario" ${consumivel ? '' : 'selected'}>Em uso no local (inventário)</option>
               <option value="estoque">No estoque de T.I. do local</option>
               <option value="nenhum" ${consumivel ? 'selected' : ''}>Só marcar entregue (não entra no inventário)</option></select>
             <div class="form-text" id="pd-rap-nome">${consumivel ? 'Não entra no inventário.' : `Entra no inventário${onde ? ` de ${esc(onde)}` : ''} como <b>${esc(nome)}</b>.`}</div>`}
             <small class="text-muted d-block mt-2">Fica no Histórico do chamado. Quem pediu recebe o aviso.</small>`,
-          ler: (m) => ({ destino: m.querySelector('#pd-rap-destino')?.value || 'inventario' }) });
+          ler: (m) => ({ destino: m.querySelector('#pd-rap-destino')?.value || (consumivel && !comInv() ? 'nenhum' : 'inventario') }) });
         if (!r) return;
         b.disabled = true;
         try { await API.post(`${url}/status`, { status: 'entregue', rapido: true, destino: r.destino }); toast(`${dd.m.name}: entregue.`, 'success'); if (depois) depois(); } catch (e) { b.disabled = false; showError(e); }
@@ -723,7 +730,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         const onde = dd.m.para_nome || dd.m.location_name || dd.t.location_name || '';
         const nome = `${String(dd.m.name || '').toUpperCase()}${onde ? ` (${String(onde).toUpperCase()})` : ''}`;
         const ok = await confirmDialog({ title: 'Marcar como comprado?', confirmText: 'Marcar como comprado',
-          body: `<b>${esc(dd.m.name)}</b> vai para <b>Comprado</b> agora, sem cotação e sem preço.<br>Entra no inventário${onde ? ` de <b>${esc(onde)}</b>` : ''}, a caminho, como <b>${esc(nome)}</b>.${escolhaCompra(onde)}<small class="text-muted d-block mt-2">Quem pediu recebe o aviso.</small>`,
+          body: `<b>${esc(dd.m.name)}</b> vai para <b>Comprado</b> agora, sem cotação e sem preço.${comInv() ? `<br>Entra no inventário${onde ? ` de <b>${esc(onde)}</b>` : ''}, a caminho, como <b>${esc(nome)}</b>.` : ''}${escolhaCompra(onde)}<small class="text-muted d-block mt-2">Quem pediu recebe o aviso.</small>`,
           ler: lerCompra });
         if (!ok) return;
         b.disabled = true;
@@ -810,7 +817,7 @@ Views.pedidos = async function pedidos(el) {
   try { abertos = new Set(JSON.parse(sessionStorage.getItem('pd_abertos') || '[]').map(String)); } catch { /* nenhum */ }
   const guardarAbertos = () => { try { sessionStorage.setItem('pd_abertos', JSON.stringify([...abertos])); } catch { /* sem armazenamento */ } };
   el.innerHTML = `
-    ${typeof Jogo !== 'undefined' ? `<div class="pd-modos mb-3">${Jogo.abas('pedidos')}</div>` : ''}
+    ${typeof Jogo !== 'undefined' && Inv.ligado() ? `<div class="pd-modos mb-3">${Jogo.abas('pedidos')}</div>` : ''}
     <div class="card panel-card mb-3"><div class="card-body py-2 iv-filtros ds-filtros">
       <div class="seg" role="group">
         <button type="button" data-sit="pendentes">Falta entregar</button>
@@ -1110,6 +1117,7 @@ Views.meusPedidos = async function meusPedidos(el) {
   if (/aba=manut/.test(location.hash)) aba = 'manutencoes'; else if (/aba=entrega/.test(location.hash)) aba = 'entregas';
   // (21/12/2026) Meus pedidos e Pedidos de manutenção são itens separados no menu: o que veio no endereço manda
   const abaNoEndereco = /aba=(manut|entrega)/.test(location.hash);
+  if (!Inv.ligado()) aba = 'entregas'; // (22/12/2026) inventário desligado: não há pedidos de manutenção
   el.innerHTML = `
     <div class="mp-abas" role="tablist" aria-label="Tipo de pedido" hidden><!-- (21/12/2026) os dois são itens do menu: as abas ficam escondidas -->
       <button type="button" role="tab" data-aba="entregas"><i class="bi bi-box-seam"></i><span>Pedidos de entrega</span><span class="mp-aba-n" data-n="entregas"></span></button>
@@ -1208,7 +1216,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         <div class="mp-itens">${ms.map((m) => `
           <div class="mp-item">
             <div class="mp-item-tx">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
-              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[(m.status || 'solicitado') === 'solicitado' && m.em_cotacao ? 'cotacao' : m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.para_nome ? ` · para ${esc(m.para_nome)}` : ''}</small>
+              <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' && Inv.ligado() ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[(m.status || 'solicitado') === 'solicitado' && m.em_cotacao ? 'cotacao' : m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.para_nome ? ` · para ${esc(m.para_nome)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
               ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>
             ${linhaTempo(p, m)}
@@ -1219,7 +1227,7 @@ Views.meusPedidos = async function meusPedidos(el) {
 
   async function carregar() {
     try {
-      [lista, manuts] = await Promise.all([API.get('/pedidos/meus'), API.get('/manutencoes/minhas').then((r) => r.itens || []).catch(() => [])]);
+      [lista, manuts] = await Promise.all([API.get('/pedidos/meus'), Inv.ligado() ? API.get('/manutencoes/minhas').then((r) => r.itens || []).catch(() => []) : []]);
     } catch (e) { el.querySelector('#mp-corpo').innerHTML = emptyState('Não foi possível carregar', e.message, 'bi-exclamation-triangle'); return; }
     // na primeira vez: se só a manutenção teve novidade, já abre nela
     if (!primeiraCarga) {
@@ -1257,7 +1265,7 @@ Views.meusPedidos = async function meusPedidos(el) {
     const b = e.target.closest('.mp-recebi');
     if (!b) return;
     const nome = b.closest('.mp-item').querySelector('.mp-item-tx b').textContent;
-    const ok = await confirmDialog({ title: 'Confirmar que recebeu', body: `Você confirma que recebeu "${nome}"? A TI é avisada e o item entra no inventário do seu local.`, confirmText: 'Recebi' });
+    const ok = await confirmDialog({ title: 'Confirmar que recebeu', body: `Você confirma que recebeu "${nome}"? A TI é avisada${Inv.ligado() ? ' e o item entra no inventário do seu local' : ''}.`, confirmText: 'Recebi' });
     if (!ok) return;
     b.disabled = true;
     try {

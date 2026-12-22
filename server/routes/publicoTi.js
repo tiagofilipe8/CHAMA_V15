@@ -17,6 +17,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { query } = require('../db');
+const inventario = require('../services/inventario');
 
 const router = express.Router();
 const ORIGEM = 'ti';
@@ -112,6 +113,8 @@ router.get('/inventario', seguro(async (req, res) => {
   const total = rows.length ? Number(rows[0].total) : 0;
   res.json({
     gerado_em: new Date().toISOString(), pagina: p.pagina, por_pagina: POR_PAGINA, tem_mais: p.offset + rows.length < total, total,
+    // (22/12/2026) desligado na Central: os itens continuam aqui, mas não mudam enquanto ele não voltar
+    inventario_ligado: await inventario.ligado(),
     itens: rows.map((a) => {
       const situacao = SITUACOES[a.status] ? a.status : (SITUACAO_ANTIGA[a.status] || a.status);
       const tm = a.tm_id ? { status: a.tm_status, etapas: a.tm_etapas, origem_orcim: a.tm_origem_orcim, origem_local: a.tm_origem_local } : null;

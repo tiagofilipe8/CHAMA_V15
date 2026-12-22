@@ -299,7 +299,7 @@ async function avisarOQueNaoVai(p, user) {
   const chsFora = (p.chamados_fora || []).length ? (await query(
     `SELECT id, title, location_id FROM tickets WHERE id = ANY($1::bigint[]) AND status NOT IN (5,6,7) AND location_id::text = ANY($2::text[])`,
     [p.chamados_fora, locais])).rows : [];
-  const mans = (await query(
+  const mans = !(await require('../services/inventario').ligado()) ? [] : (await query(
     `SELECT m.id, m.status, m.location_id, a.name, a.asset_tag FROM manutencoes m JOIN assets a ON a.id = m.asset_id
      WHERE m.location_id::text = ANY($1::text[]) AND m.status IN ('pedida','retirada','em_conserto','pronta')`, [locais])).rows
     .filter((m) => ['retirada', 'em_conserto'].includes(m.status) || fora.includes(String(m.id)));

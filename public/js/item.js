@@ -232,6 +232,7 @@ const Item = {
   // Para onde vai o link do local: o inventário filtrado no posto (ou o Estoque de T.I. do posto);
   //   item sem empresa = Estoque da ORCIM
   linkLocal(a) {
+    if (!Inv.ligado()) return null; // (22/12/2026) inventário desligado: o local fica só como texto
     const u = API.user || {};
     const can = (p) => Roles.can(u, p);
     if (a.entity_id === null && !a.location_id) {
@@ -317,7 +318,7 @@ const Item = {
     const id = Item.campo(a, 'asset_id', 'id');
     const tipo = Item.campo(a, 'type', 'asset_type');
     const nome = op.nome !== undefined ? op.nome : Item.campo(a, 'asset_name', 'name') || 'Item';
-    const podeAbrir = o.link && id && Roles.can(API.user || {}, 'inventory.view');
+    const podeAbrir = o.link && id && Inv.ligado() && Roles.can(API.user || {}, 'inventory.view');
     const nomeHtml = podeAbrir
       ? Item.link(`#/inventory/${id}`, esc(nome), 'Abrir a ficha do item', 'it-nome')
       : `<b class="it-nome">${esc(nome)}</b>`;

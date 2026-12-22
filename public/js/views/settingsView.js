@@ -8,7 +8,7 @@ const CARGO_DESC = {
   admin: 'Governa tudo.',
   moderator: 'Coordena a equipe: faz a triagem, escolhe o técnico e também atende.',
   technician: 'Atende os chamados, faz a triagem e muda a situação de qualquer chamado.',
-  manager: 'Acompanha a própria empresa: chamados, painel, custos e estoque. Quem atende é a ORCIM.',
+  get manager() { return `Acompanha a própria empresa: chamados, painel${Inv.ligado() ? ', custos e estoque' : ' e custos'}. Quem atende é a ORCIM.`; },
   user: 'Abre chamados e acompanha os seus.',
 };
 // De onde a pessoa é: ORCIM (equipe de TI, atende todas as empresas) ou uma empresa cliente
@@ -231,7 +231,7 @@ Views.adminUsers = async function adminUsers(el) {
             <label class="alc-op"><input type="radio" name="f-alcance" value="todos"><span><b>Todos os locais</b><small>da empresa</small></span></label>
           </div>
           <div class="alc-lista" id="f-alc-lista" hidden></div>
-          <div class="form-text">Para quem roda vários postos: pede entrega e vê o inventário, o estoque e a manutenção desses locais. O perfil continua o mesmo.</div>
+          <div class="form-text">Para quem roda vários postos: pede entrega ${Inv.ligado() ? 'e vê o inventário, o estoque e a manutenção desses locais' : 'para esses locais'}. O perfil continua o mesmo.</div>
         </div>
         ${u && Roles.ehContaDeSetor(u) ? `<div class="mb-2 f-so-empresa" id="f-pessoas-box">
           <label class="form-label small mb-1"><i class="bi bi-diagram-3 me-1"></i>Pessoas do setor</label>
@@ -240,7 +240,7 @@ Views.adminUsers = async function adminUsers(el) {
             <input class="form-control" id="f-pessoa-nova" maxlength="120" placeholder="Nome de quem usa esta conta (ex.: Kelvyn)">
             <button type="button" class="btn btn-outline-primary" id="f-pessoa-add"><i class="bi bi-plus-lg"></i> Incluir</button>
           </div>
-          <div class="form-text">Quem usa a conta do setor sem ter login próprio. Aparece em "quem está pedindo" no Abrir chamado e no inventário (o item fica com "Kelvyn · ${esc(u.name)}"). Quem abre chamado pelo setor entra aqui sozinho.</div>
+          <div class="form-text">Quem usa a conta do setor sem ter login próprio. Aparece em "quem está pedindo" no Abrir chamado${Inv.ligado() ? ` e no inventário (o item fica com "Kelvyn · ${esc(u.name)}")` : ''}. Quem abre chamado pelo setor entra aqui sozinho.</div>
         </div>` : ''}
         <div class="mb-2">
           <label class="form-label small">${u ? 'Nova senha (deixe em branco para manter)' : 'Senha *'}</label>
@@ -502,9 +502,9 @@ Views.adminEntities = async function adminEntities(el) {
                 <span><b>${e.open_tickets}</b> chamados abertos</span>
                 <span><b>${e.users_count}</b> usuários</span>
                 <a href="#/admin/locations?entity_id=${e.id}"><b>${e.locations_count || 0}</b> localizações</a>
-                <span class="text-muted"><i class="bi bi-pc-display me-1"></i><b>${e.computers_count||0}</b> computadores</span>
+                ${!Inv.ligado() ? '' : `<span class="text-muted"><i class="bi bi-pc-display me-1"></i><b>${e.computers_count||0}</b> computadores</span>
                 <span class="text-muted"><i class="bi bi-hdd-rack me-1"></i><b>${e.servers_count||0}</b> servidores</span>
-                <span class="text-muted"><i class="bi bi-laptop me-1"></i><b>${e.notebooks_count||0}</b> notebooks</span>
+                <span class="text-muted"><i class="bi bi-laptop me-1"></i><b>${e.notebooks_count||0}</b> notebooks</span>`}
               </div>
               <div class="text-end mt-3">
                 <button class="btn btn-sm btn-outline-primary ent-edit" data-id="${e.id}"><i class="bi bi-pencil"></i></button>
@@ -722,7 +722,7 @@ Views.adminCategories = async function adminCategories(el) {
       <li class="nav-item"><a class="nav-link" href="#" data-tab="simple">Categorias</a></li>
       <li class="nav-item"><a class="nav-link" href="#" data-tab="impact">Urgência</a></li>
       <li class="nav-item"><a class="nav-link" href="#" data-tab="causes">Causas de encerramento</a></li>
-      <li class="nav-item"><a class="nav-link" href="#" data-tab="stock">Razões de retirada</a></li>
+      ${Inv.ligado() ? '<li class="nav-item"><a class="nav-link" href="#" data-tab="stock">Razões de retirada</a></li>' : ''}
     </ul>
     <div id="cat-tab-body">${spinner()}</div>`;
 
@@ -859,17 +859,17 @@ Views.adminCategories = async function adminCategories(el) {
         <button class="btn btn-primary btn-sm" id="btn-new-simple"><i class="bi bi-plus-lg"></i> Nova categoria</button>
       </div>
       <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Pode incluir no chamado <i class="bi bi-info-circle text-muted" title="Ligado, aparece um botão logo abaixo da categoria no Abrir chamado para incluir um pedido de materiais e/ou a manutenção de um equipamento no mesmo chamado"></i></th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Pode incluir no chamado <i class="bi bi-info-circle text-muted" title="Ligado, aparece um botão logo abaixo da categoria no Abrir chamado para incluir um pedido de materiais${Inv.ligado() ? ' e/ou a manutenção de um equipamento' : ''} no mesmo chamado"></i></th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
         <tbody>${simple.map((c) => `
           <tr>
             <td class="text-muted">${c.sort_order}</td>
-            <td><span class="cat-emoji me-1" aria-hidden="true">${esc(c.icon || '📌')}</span><strong>${esc(c.name)}</strong>${c.requires_asset ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
+            <td><span class="cat-emoji me-1" aria-hidden="true">${esc(c.icon || '📌')}</span><strong>${esc(c.name)}</strong>${c.is_manutencao && !Inv.ligado() ? ' <span class="tg tg-gray" title="Volta a aparecer no Abrir chamado quando o inventário for ligado"><i class="bi bi-pause-circle"></i> escondida com o inventário</span>' : ''}${c.requires_asset && Inv.ligado() ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
               ${c.examples ? `<br><small class="text-muted">Ex.: ${esc(c.examples)}</small>` : ''}</td>
             <td><span class="badge text-bg-${c.open_tickets > 0 ? 'warning' : 'secondary'}">${c.open_tickets}</span></td>
             <td class="cat-junto-cel">${c.is_material || c.is_manutencao ? '<span class="text-muted small">já é um pedido</span>' : `
               <div class="form-check form-switch m-0"><input class="form-check-input cat-junto" type="checkbox" role="switch" id="cj-mat-${c.id}" data-id="${c.id}" data-campo="materiais" ${(c.extras || {}).materiais ? 'checked' : ''}>
                 <label class="form-check-label small" for="cj-mat-${c.id}"><i class="bi bi-bag-plus"></i> Pedido de materiais</label></div>
-              <div class="form-check form-switch m-0"><input class="form-check-input cat-junto" type="checkbox" role="switch" id="cj-man-${c.id}" data-id="${c.id}" data-campo="manutencao" ${(c.extras || {}).manutencao ? 'checked' : ''}>
+              <div class="form-check form-switch m-0 ${Inv.ligado() ? '' : 'd-none'}"><input class="form-check-input cat-junto" type="checkbox" role="switch" id="cj-man-${c.id}" data-id="${c.id}" data-campo="manutencao" ${(c.extras || {}).manutencao ? 'checked' : ''}>
                 <label class="form-check-label small" for="cj-man-${c.id}"><i class="bi bi-tools"></i> Manutenção</label></div>`}</td>
             <td class="cat-antes-cel">${(c.antes_de_abrir || {}).ligado ? `<span class="tg tg-green"><i class="bi bi-list-check"></i> ${c.antes_de_abrir.passos.length} passos</span>`
               : ((c.antes_de_abrir || {}).passos || []).length ? '<span class="tg tg-gray">desligado</span>' : '<span class="text-muted">—</span>'}
@@ -1102,7 +1102,7 @@ Views.adminCategories = async function adminCategories(el) {
             <input class="form-control" id="c-examples" value="${esc((c && c.examples) || '')}" placeholder="Sem internet; Wi-Fi caiu"></div>
           <div class="mb-2"><label class="form-label small">Ordem na lista</label>
             <input class="form-control" id="c-order" type="number" value="${esc(String((c && c.sort_order) || 0))}"></div>
-          <div class="form-check mb-2">
+          <div class="form-check mb-2 ${Inv.ligado() ? '' : 'd-none'}">
             <input class="form-check-input" type="checkbox" id="c-req-asset" ${c && c.requires_asset ? 'checked' : ''}>
             <label class="form-check-label small" for="c-req-asset"><b>Manutenção:</b> pedir qual equipamento do inventário</label>
             <div class="form-text mt-0">Quem abre pode marcar o item pela etiqueta da ORCIM, "Não se aplica" (ex.: mouse) ou "Não encontrei a etiqueta" (a equipe marca depois). Se não marcar nada, o chamado segue sem equipamento.</div>
@@ -1112,7 +1112,7 @@ Views.adminCategories = async function adminCategories(el) {
             <div class="small fw-semibold mb-1">Este chamado pode incluir</div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="c-junto-mat" ${c && (c.extras || {}).materiais ? 'checked' : ''}>
               <label class="form-check-label small" for="c-junto-mat"><i class="bi bi-bag-plus"></i> Pedido de materiais</label></div>
-            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="c-junto-man" ${c && (c.extras || {}).manutencao ? 'checked' : ''}>
+            <div class="form-check form-switch ${Inv.ligado() ? '' : 'd-none'}"><input class="form-check-input" type="checkbox" role="switch" id="c-junto-man" ${c && (c.extras || {}).manutencao ? 'checked' : ''}>
               <label class="form-check-label small" for="c-junto-man"><i class="bi bi-tools"></i> Manutenção de equipamento</label></div>
             <div class="form-text mt-0">Ligado, aparece um botão logo abaixo desta categoria no Abrir chamado para incluir o pedido no mesmo chamado. Também liga e desliga direto na lista.</div>
           </div>`}` : `
@@ -1564,7 +1564,7 @@ Views.adminLocations = async function adminLocations(el) {
     if (!p) return;
     janela({
       titulo: `<i class="bi bi-key"></i> Login próprio para ${esc(p.nome)}`,
-      ajuda: 'A pessoa continua no setor e ganha login próprio. Gestor vê os chamados e o inventário da empresa; Usuário vê os próprios.',
+      ajuda: `A pessoa continua no setor e ganha login próprio. Gestor vê os chamados${Inv.ligado() ? ' e o inventário' : ''} da empresa; Usuário vê os próprios.`,
       campos: [{ id: 'nome', label: 'Pessoa', value: p.nome, readonly: true, col: 'col-sm-6' },
         { id: 'nivel', label: 'Acesso *', col: 'col-sm-6', opcoes: [['1', 'Usuário'], ['2', 'Gestor']] }, ...camposLogin()],
       botao: 'Criar login',
@@ -1968,7 +1968,7 @@ Views.adminSettings = async function adminSettings(el) {
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-notify-techs" ${s['app.notify_techs_new'] ? 'checked' : ''}><label class="form-check-label">Notificar equipe técnica sobre novos chamados</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-notify-clients" ${s['app.notify_clients'] ? 'checked' : ''}><label class="form-check-label">Notificar clientes sobre movimentações</label></div>
             <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="s-approval" ${s['app.approval_on_solve'] ? 'checked' : ''}><label class="form-check-label">Exigir aprovação do cliente ao resolver (fluxo GLPI)</label></div>
-            <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="s-manut-abre" ${s['manutencao.abrir_chamado'] !== false ? 'checked' : ''}><label class="form-check-label" for="s-manut-abre">Abrir o chamado sozinho quando uma manutenção programada vencer</label></div>
+            <div class="form-check form-switch mb-3 ${Inv.ligado() ? '' : 'd-none'}"><input class="form-check-input" type="checkbox" id="s-manut-abre" ${s['manutencao.abrir_chamado'] !== false ? 'checked' : ''}><label class="form-check-label" for="s-manut-abre">Abrir o chamado sozinho quando uma manutenção programada vencer</label></div>
             <div class="mb-2"><label class="form-label small">E-mail do administrador (contato)</label>
               <input class="form-control" id="s-adminmail" value="${esc(s['app.admin_email'] || '')}"></div>
             <div class="alert alert-light border small mb-0">
@@ -2012,6 +2012,8 @@ Views.adminSettings = async function adminSettings(el) {
             <div class="form-text">Conversas entre as pessoas do sistema, com <b>@</b> para citar alguém e <b>#</b> para marcar um chamado. Desligado, o menu Chat some para todos.</div>
           </div>
         </div>
+        <!-- (22/12/2026) Inventário: a chave vale na hora, sem o Salvar configurações -->
+        <div class="card panel-card mb-3" id="cfg-inventario" hidden></div>
         <div class="card panel-card mb-3">
           <div class="card-header"><i class="bi bi-megaphone me-1"></i> Menu de feedback</div>
           <div class="card-body">
@@ -2058,8 +2060,10 @@ Views.adminSettings = async function adminSettings(el) {
           <div class="card-header"><i class="bi bi-database-down me-1"></i> Backup do banco de dados</div>
           <div class="card-body">
             <p class="small text-muted mb-2">Gera uma cópia completa da base em SQL (estrutura + dados) usando o
-              <code>pg_dump</code>. Os arquivos ficam armazenados na pasta <code>backups/</code> do servidor.</p>
-            <div class="d-flex gap-2 mb-3">
+              <code>pg_dump</code>. Os arquivos ficam armazenados na pasta <code>backups/</code> do servidor.
+              Cada um leva anotada a versão do sistema e a do banco, para voltar sabendo de onde veio.</p>
+            <div id="bk-versao"></div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
               <button class="btn btn-outline-secondary btn-sm" id="btn-backup-now"><i class="bi bi-download"></i> Gerar backup agora</button>
               <button class="btn btn-outline-danger btn-sm" id="btn-backup-import"><i class="bi bi-database-up"></i> Importar banco (.sql)</button>
               <input type="file" id="in-backup-import" accept=".sql" hidden>
@@ -2215,23 +2219,52 @@ Views.adminSettings = async function adminSettings(el) {
 
   // ---------------- Backup do banco de dados ----------------
   const backupListEl = document.getElementById('backup-list');
+  // (22/12/2026) a versão do sistema e a do banco, lado a lado: o número do meio da versão do sistema é o do banco
+  let bkVersao = null;
+  const BK_SIT = {
+    igual: ['tg-green', 'bi-check2', 'bate com o sistema', 'O mesmo banco que este sistema usa'],
+    antigo: ['tg-amber', 'bi-arrow-up-circle', 'banco mais antigo', 'Ao voltar para ele, o banco é atualizado para a versão deste sistema'],
+    novo: ['tg-red', 'bi-exclamation-triangle', 'precisa de um sistema mais novo', 'Atualize a Central antes de voltar para este backup'],
+    sem: ['tg-gray', 'bi-question-circle', 'sem versão anotada', 'Feito antes de 22/12/2026: ao voltar, o banco é atualizado para a versão deste sistema'],
+  };
+  const BK_MOTIVO = { manual: 'Gerado aqui', automatico: 'Automático do dia', antes_de_importar: 'Antes de importar outro banco', atualizacao: 'Antes de atualizar o servidor' };
+  const bkSelo = (sit) => { const [cor, ic, tx, dica] = BK_SIT[sit] || BK_SIT.sem; return `<span class="tg ${cor}" title="${esc(dica)}"><i class="bi ${ic}" aria-hidden="true"></i> ${tx}</span>`; };
+  const bkNumeros = (a) => (a ? `<span class="bk-num">Sistema <b>${esc(a.sistema || '—')}</b></span><span class="bk-num">Banco <b>${a.banco ?? '—'}</b></span>` : '');
+  async function loadVersoes() {
+    const box = document.getElementById('bk-versao');
+    try { bkVersao = await API.get('/backup/versoes'); } catch { bkVersao = null; }
+    if (!box || !bkVersao) return;
+    const v = bkVersao; const h = v.historico || [];
+    box.innerHTML = `<div class="bk-versao ${v.confere ? '' : 'falta'}">
+        <span class="bk-num">Sistema <b>${esc(v.sistema)}</b></span><span class="bk-num">Banco <b>${v.aplicada ? v.aplicada.numero : '—'}</b></span>
+        ${v.confere ? '<span class="tg tg-green"><i class="bi bi-check2" aria-hidden="true"></i> batem</span>' : '<span class="tg tg-red"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> não batem</span>'}
+        ${v.confere ? '' : `<small class="w-100">Este sistema usa o banco ${v.banco}. Rode <code>npm run init</code> no servidor para atualizar o banco (os dados ficam).</small>`}
+        ${h.length ? `<details class="w-100"><summary>Versões deste banco</summary><ol class="bk-hist">${h.map((x) => `<li><b>Banco ${x.numero}</b> <small>${esc(fmt.dateTime(x.aplicada_em))} · ${esc(x.sistema || '')}</small><span>${esc(x.nota || '')}</span></li>`).join('')}</ol></details>` : ''}
+      </div>`;
+  }
+  // a anotação que vai no começo do próprio arquivo .sql (services/backup.js)
+  const bkLer = async (arquivo) => {
+    try { const l = (await arquivo.slice(0, 8192).text()).split(/\r?\n/).find((x) => x.startsWith('-- Anotação: ')); return l ? JSON.parse(l.slice('-- Anotação: '.length)) : null; } catch { return null; }
+  };
+  const bkSituacao = (a) => (!a || !Number.isInteger(a.banco) || !bkVersao ? 'sem' : a.banco === bkVersao.banco ? 'igual' : a.banco < bkVersao.banco ? 'antigo' : 'novo');
+  let backups = [];
   const renderBackups = (list) => {
+    backups = list;
     backupListEl.innerHTML = list.length ? `
-      <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">
-        <thead><tr><th>Arquivo</th><th>Data</th><th>Tamanho</th><th class="text-end">Ações</th></tr></thead>
-        <tbody>${list.map((b) => `
-          <tr>
-            <td><code class="small">${esc(b.name)}</code></td>
-            <td class="small">${esc(fmt.dateTime(b.created_at))}</td>
-            <td class="small text-muted">${esc(fmt.bytes(b.size))}</td>
-            <td class="text-end">
+      <ul class="bk-lista">${list.map((b) => { const a = b.anotacao; return `
+          <li>
+            <div class="bk-tx">
+              <div class="bk-l1"><b>${esc(fmt.dateTime((a && a.em) || b.created_at))}</b> ${bkNumeros(a)}${b.situacao ? bkSelo(b.situacao) : ''}</div>
+              ${a && a.nota ? `<div class="bk-nota"><i class="bi bi-chat-left-text" aria-hidden="true"></i> ${esc(a.nota)}</div>` : ''}
+              <small>${a ? `${esc(BK_MOTIVO[a.motivo] || BK_MOTIVO.manual)}${a.por ? ` por ${esc(a.por)}` : ''} · ${a.chamados} ${a.chamados === 1 ? 'chamado' : 'chamados'} · ` : ''}${esc(fmt.bytes(b.size))}</small>
+              <code>${esc(b.name)}</code>
+            </div>
+            <div class="bk-acoes">
               <button class="btn btn-sm btn-outline-secondary bk-dl" data-name="${esc(b.name)}" title="Baixar"><i class="bi bi-box-arrow-down"></i></button>
               <button class="btn btn-sm btn-outline-danger bk-restore" data-name="${esc(b.name)}" title="Voltar o banco para este backup"><i class="bi bi-arrow-counterclockwise"></i></button>
               <button class="btn btn-sm btn-outline-danger bk-del" data-name="${esc(b.name)}" title="Excluir"><i class="bi bi-trash"></i></button>
-            </td>
-          </tr>`).join('')}
-        </tbody>
-      </table></div>`
+            </div>
+          </li>`; }).join('')}</ul>`
       : emptyState('Nenhum backup ainda', 'Clique em "Gerar backup agora" para criar o primeiro.', 'bi-database-down');
     backupListEl.querySelectorAll('.bk-dl').forEach((b) => b.addEventListener('click', () => downloadBackup(b.dataset.name)));
     backupListEl.querySelectorAll('.bk-del').forEach((b) => b.addEventListener('click', () => removeBackup(b.dataset.name)));
@@ -2240,6 +2273,13 @@ Views.adminSettings = async function adminSettings(el) {
 
   // Importar / restaurar: pede para digitar IMPORTAR, mostra o andamento e, no fim, pede para entrar de novo
   async function importarBanco({ arquivo, nome }) {
+    const nota = arquivo ? await bkLer(arquivo) : (backups.find((b) => b.name === nome) || {}).anotacao || null;
+    const sit = bkSituacao(nota);
+    if (sit === 'novo') {
+      await confirmDialog({ title: 'Este backup precisa de um sistema mais novo', confirmText: 'Entendi',
+        body: `<p class="d-flex flex-wrap gap-2">${bkNumeros(nota)}</p><p class="mb-0">Ele é do banco <b>${nota.banco}</b> e esta Central usa o banco <b>${bkVersao.banco}</b> (sistema ${esc(bkVersao.sistema)}). Atualize a Central e tente de novo. Nada foi alterado.</p>` });
+      return;
+    }
     const qual = arquivo ? `o arquivo <code>${esc(arquivo.name)}</code> (${esc(fmt.bytes(arquivo.size))})` : `o backup <code>${esc(nome)}</code>`;
     const confirmacao = await new Promise((resolve) => {
       const m = document.createElement('div');
@@ -2250,6 +2290,8 @@ Views.adminSettings = async function adminSettings(el) {
         <div class="modal-body small">
           <p>O banco atual será <b>substituído</b> por ${qual}. Tudo o que foi feito depois desse backup some
             (chamados, mensagens, usuários, configurações).</p>
+          <p class="bk-imp">${bkNumeros(nota)}${bkSelo(sit)}${nota && nota.nota ? `<span class="bk-nota w-100"><i class="bi bi-chat-left-text" aria-hidden="true"></i> ${esc(nota.nota)}</span>` : ''}
+            ${sit === 'igual' ? '' : `<small class="w-100">${esc(BK_SIT[sit][3])}.</small>`}</p>
           <p>Antes de trocar, o sistema guarda uma cópia do banco atual na lista de backups, para você poder voltar.</p>
           <p class="mb-1">Os anexos (arquivos) ficam na pasta <code>uploads</code> e não vêm no backup.</p>
           <label class="form-label mt-2 mb-1">Para confirmar, digite <b>IMPORTAR</b>:</label>
@@ -2352,10 +2394,12 @@ Views.adminSettings = async function adminSettings(el) {
 
   document.getElementById('btn-backup-now').onclick = async () => {
     const btn = document.getElementById('btn-backup-now');
+    const nota = await perguntarTexto({ title: 'Gerar backup', label: 'Anotação (opcional): o que marca este momento', confirmText: 'Gerar backup', max: 300 });
+    if (nota === null) return;
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Gerando...';
     try {
-      const info = await API.post('/backup/create');
+      const info = await API.post('/backup/create', { nota });
       toast(`Backup criado: ${info.name}`, 'success');
       loadBackups();
     } catch (e) { showError(e); }
@@ -2365,7 +2409,49 @@ Views.adminSettings = async function adminSettings(el) {
     }
   };
   document.getElementById('btn-refresh-backups').onclick = loadBackups;
+  loadVersoes();
   loadBackups();
+
+  // ---------------- Inventário: ligar e desligar (22/12/2026) ----------------
+  const invEl = document.getElementById('cfg-inventario');
+  const n1 = (n, um, varios) => `<b>${n}</b> ${Number(n) === 1 ? um : varios}`;
+  function pintarInv(r) {
+    const m = r.mudou; const fora = r.fora || [];
+    invEl.hidden = false;
+    invEl.innerHTML = `<div class="card-header"><i class="bi bi-pc-display me-1"></i> Inventário</div>
+      <div class="card-body">
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="s-inventario" ${r.ligado ? 'checked' : ''} aria-describedby="s-inventario-ajuda"><label class="form-check-label" for="s-inventario">Ligar o inventário</label></div>
+        <div class="form-text" id="s-inventario-ajuda">Os itens, o estoque, as manutenções e o que depende deles. ${r.ligado ? 'Desligado, some das telas de todos e nada é apagado.' : 'Está escondido para todos. Nada foi apagado: ao ligar, volta tudo como estava.'} Vale na hora, sem precisar salvar.</div>
+        <div class="cfg-inv-pe">${m && m.em ? `<span><i class="bi bi-clock-history" aria-hidden="true"></i> ${m.ligado ? 'Ligado' : 'Desligado'} em ${esc(fmt.dateTime(m.em))}${m.por ? ` por ${esc(m.por)}` : ''}</span>` : ''}
+          <span><i class="bi bi-database-check" aria-hidden="true"></i> ${n1(r.itens, 'item', 'itens')}${r.manutencoes ? ` e ${n1(r.manutencoes, 'manutenção aberta', 'manutenções abertas')}` : ''} ${r.ligado ? 'no inventário' : r.itens === 1 && !r.manutencoes ? 'guardado' : 'guardados'}</span></div>
+        ${fora.length ? `<details class="cfg-inv-fora"><summary>${fora.length === 1 ? '1 entrega feita com ele desligado não está no inventário' : `${fora.length} entregas feitas com ele desligado não estão no inventário`}</summary>
+          <ul>${fora.map((x) => `<li><a href="#/tickets/${x.ticket_id}">${ingresso(x.ticket_id)}</a> <span>${Number(x.quantity)} ${esc(x.unit || 'un')} · ${esc(x.name)}<small>${esc([x.local, x.status_at ? fmt.date(x.status_at) : ''].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ul>
+          <small class="text-muted">${r.ligado ? 'Se quiser controlar algum, cadastre em Inventário da empresa.' : 'A lista fica aqui para você cadastrar, se quiser, quando ligar.'}</small></details>` : ''}
+      </div>`;
+    invEl.querySelector('#s-inventario').addEventListener('change', async (ev) => {
+      const c = ev.target; const ligar = c.checked;
+      const ok = await confirmDialog({ title: ligar ? 'Ligar o inventário?' : 'Desligar o inventário?', confirmText: ligar ? 'Ligar' : 'Desligar',
+        body: ligar ? `<p>Volta para todos, como estava: ${n1(r.itens, 'item', 'itens')}${r.manutencoes ? ` e ${n1(r.manutencoes, 'manutenção aberta', 'manutenções abertas')}` : ''}.</p>
+            <p class="mb-0">Voltam o grupo <b>Equipamentos</b>, a <b>Manutenção</b>, o tipo <b>Solicitar manutenção</b> e a escolha do equipamento no chamado.${r.pedidos ? ` Os ${n1(r.pedidos, 'item comprado', 'itens comprados')} que ainda não chegaram entram no inventário na próxima etapa.` : ''}</p>`
+          : `<p><b>Nada é apagado.</b> ${n1(r.itens, 'item fica guardado', 'itens ficam guardados')} até você ligar de novo.</p>
+            <p class="mb-1">Some das telas de todos:</p>
+            <ul class="mb-2"><li>o grupo <b>Equipamentos</b> do menu, a <b>Manutenção</b> e os <b>Pedidos de manutenção</b></li><li>o tipo <b>Solicitar manutenção</b> e a escolha do equipamento no chamado</li><li>as partes de inventário do Painel, das Rotas e dos Relatórios</li></ul>
+            <p class="mb-0">Os <b>Pedidos</b> continuam: cotar, comprar, levar e entregar. Só não entram no inventário.${r.manutencoes ? ` Há ${n1(r.manutencoes, 'manutenção aberta', 'manutenções abertas')}: ${r.manutencoes === 1 ? 'ela fica parada' : 'elas ficam paradas'} na etapa em que ${r.manutencoes === 1 ? 'está' : 'estão'}.` : ''}</p>` });
+      if (!ok) { c.checked = !ligar; return; }
+      c.disabled = true;
+      try {
+        const novo = await API.post('/settings/inventario', { ligado: ligar });
+        Inv.mudou(novo.ligado);
+        document.getElementById('s-manut-abre')?.closest('.form-check')?.classList.toggle('d-none', !novo.ligado);
+        pintarInv(novo);
+        toast(novo.ligado ? 'Inventário ligado: voltou para todos.' : 'Inventário desligado. Os dados estão guardados.', 'success');
+      } catch (e) { c.checked = !ligar; c.disabled = false; showError(e); }
+    });
+  }
+  API.get('/settings/inventario').then((r) => {
+    pintarInv(r);
+    if (/ver=inventario/.test(location.hash)) { invEl.scrollIntoView({ block: 'center' }); invEl.querySelector('#s-inventario').focus({ preventScroll: true }); }
+  }).catch(() => { /* servidor ainda sem a chave */ });
 
   // ---------------- WhatsApp (conexao local) ----------------
   async function loadWhatsAppStatus(refreshQr = true) {
@@ -2539,6 +2625,8 @@ Views.adminRoles = async function adminRoles(el) {
         <p class="small text-muted mb-0"><b>ORCIM</b>: Administrador Mestre, Moderador e Técnico trabalham na ORCIM e atendem as empresas.
           <b>Por empresa</b>: Gestor e Usuário são pessoas de cada empresa cliente e só veem a própria empresa.</p>
       </div>
+      ${Inv.ligado() ? '' : `<div class="alert alert-info small mb-3"><i class="bi bi-pause-circle me-1"></i> <b>O inventário está desligado.</b> As permissões dele continuam aqui e valem de novo quando ele voltar.
+        Enquanto isso, <b>ver</b>, <b>cadastrar</b> e <b>ver preços</b> do inventário decidem só quem vê os Pedidos, quem compra e entrega e quem vê os preços.</div>`}
 
       <div class="card panel-card mb-3 preview-card">
         <div class="card-body">
@@ -2790,7 +2878,7 @@ Views.adminMaterials = async function adminMaterials(el) {
   const tipo = MAT_TIPOS[qs.get('tipo')] ? qs.get('tipo') : '';
   const sugPedida = qs.get('sugestao');
   await InvCat.carregar();
-  const CRITERIOS = { ordem: 'Ordem da requisição', cat: 'Categoria no inventário', ico: 'Ícone', az: 'Ordem alfabética' };
+  const CRITERIOS = { ordem: 'Ordem da requisição', cat: Inv.ligado() ? 'Categoria no inventário' : 'Categoria', ico: 'Ícone', az: 'Ordem alfabética' };
   el.innerHTML = `
     <div class="alert alert-info small mb-3"><i class="bi bi-box-seam me-1"></i>
       É a lista do chamado <b>📦 Requisição de materiais</b>, em 3 tipos:
@@ -2802,7 +2890,7 @@ Views.adminMaterials = async function adminMaterials(el) {
         .map(([k, n]) => `<button type="button" data-ir="${k}" class="${tipo === k ? 'active' : ''}">${k ? `<i class="bi ${MAT_TIPOS[k].icone}"></i> ` : ''}${n}</button>`).join('')}</div>
       <div class="iv-busca flex-grow-1" style="max-width:320px"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="mat-q" placeholder="Buscar material"></div>
       <div class="ms-auto d-flex flex-wrap gap-2">
-        <a class="btn btn-outline-secondary btn-sm" id="btn-cats" href="#/admin/materials?ver=categorias"><i class="bi bi-tags"></i> Categorias do inventário</a>
+        <a class="btn btn-outline-secondary btn-sm ${Inv.ligado() ? '' : 'd-none'}" id="btn-cats" href="#/admin/materials?ver=categorias"><i class="bi bi-tags"></i> Categorias do inventário</a>
         <button class="btn btn-primary btn-sm" id="btn-new-mat"><i class="bi bi-plus-lg"></i> Novo ${tipo ? MAT_TIPOS[tipo].nome.toLowerCase() : 'material'}</button>
       </div>
     </div>
@@ -2954,9 +3042,9 @@ Views.adminMaterials = async function adminMaterials(el) {
           <div class="col-4 mb-2"><label class="form-label small">Unidade</label>
             <input class="form-control" id="m-unit" value="${esc((m && m.unit) || '')}" placeholder="un, caixa, resma"></div>
         </div>
-        <div class="mb-2" id="m-inv-box"><label class="form-label small" for="m-inv">Categoria no inventário</label>
+        <div class="mb-2" id="m-inv-box"><label class="form-label small" for="m-inv">${Inv.ligado() ? 'Categoria no inventário' : 'Categoria'}</label>
           <select class="form-select" id="m-inv">${opcoesCat(tipoIni, m && m.asset_type)}</select>
-          <small class="text-muted">É onde o item aparece no inventário quando chega. As categorias você muda em <a href="#/admin/materials?ver=categorias" data-bs-dismiss="modal">Categorias do inventário</a>.</small></div>
+          ${Inv.ligado() ? '<small class="text-muted">É onde o item aparece no inventário quando chega. As categorias você muda em <a href="#/admin/materials?ver=categorias" data-bs-dismiss="modal">Categorias do inventário</a>.</small>' : ''}</div>
         <div class="mb-2"><label class="form-label small">Detalhe (opcional)</label>
           <input class="form-control" id="m-desc" value="${esc((m && m.description) || '')}" placeholder="Ex.: para as impressoras do caixa"></div>
         <div class="row">

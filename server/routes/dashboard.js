@@ -15,6 +15,7 @@ const PRAZO = "(t.due_at + CASE WHEN t.status = 4 AND t.prazo_parado_em IS NOT N
 
 const router = express.Router();
 router.use(requireAuth);
+const inventario = require('../services/inventario'); // (22/12/2026) desligado: o painel não mostra manutenção nem custo do estoque
 
 // Resumo do painel: contadores + chamados em aberto ordenados por ultima atualizacao (apenas admin/técnico)
 router.get('/', async (req, res) => {
@@ -161,7 +162,8 @@ router.get('/noc', async (req, res) => {
        FROM tickets t JOIN users u ON u.id=t.assigned_user_id
        WHERE t.status IN (5,6) AND ${FECH}::date = CURRENT_DATE ${scope.sql ? 'AND ' + scope.sql : ''}
        GROUP BY u.id, u.name ORDER BY closed_today DESC`, baseParams);
-    const qMaint = await query(
+    const nada = { rows: [] };
+    const qMaint = !inventario.ligadoAgora() ? nada : await query(
       `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.controle, a.quantity, a.entity_id, a.location_id,
               (SELECT lo.name FROM locations lo WHERE lo.id = a.location_id) AS location_name,
               a.next_maintenance_date, a.next_maintenance_notes, e.name AS entity_name,
@@ -174,7 +176,7 @@ router.get('/noc', async (req, res) => {
          AND ($1::text[] IS NULL OR a.entity_id::text = ANY($1::text[]))
        ORDER BY a.next_maintenance_date ASC
        LIMIT 20`, [entityIdsOf(user)]);
-    const qMaintCount = await query(
+    const qMaintCount = !inventario.ligadoAgora() ? nada : await query(
       `SELECT count(*)::int AS c
        FROM assets a
        WHERE a.next_maintenance_date IS NOT NULL AND a.entity_id IS NOT NULL
@@ -381,11 +383,11 @@ router.get('/causas', async (req, res) => {
        WHERE tm.price IS NOT NULL AND tm.status IN ('comprado','chegou','rota','entregue') ${faixa('COALESCE(tm.status_at, t.created_at)')} ${base}
        GROUP BY 1`, params) : vazio,
     // retiradas do estoque (o que cada posto consumiu)
-    veCusto ? query(
+    veCusto && inventario.ligadoAgora() ? query(
       `SELECT m.to_location_id AS location_id, COALESCE(sum(m.price),0)::float AS valor, sum(m.quantity)::int AS n
        FROM stock_movements m WHERE m.kind = 'withdraw' ${faixa('m.created_at')} ${fMov} GROUP BY 1`, pMat) : vazio,
     // estragado ou perdido no período (o item virou Estragado/Extraviado)
-    veCusto ? query(
+    veCusto && inventario.ligadoAgora() ? query(
       `SELECT a.location_id, COALESCE(sum(a.price * ${UN}),0)::float AS valor, count(*)::int AS n
        FROM assets a
        WHERE a.status IN ('BROKEN','LOST') ${fAst}
@@ -502,7 +504,7 @@ router.get('/urgencia', async (req, res) => {
     loc.score += calc.score;
     loc.chamados.push({
       id: t.id, number: `#${t.id}`, title: t.title, status: t.status, priority: t.priority, impact_name: t.impact_name,
-      category_name: t.category_name, assigned_name: t.assigned_name, materiais: t.materiais, manut_status: t.manut_status, ...calc,
+      category_name: t.category_name, assigned_name: t.assigned_name, materiais: t.materiais, manut_status: inventario.ligadoAgora() ? t.manut_status : null, ...calc,
     });
   }
   // Entregas pendentes por local (a caixinha): itens de pedido que ainda não chegaram ao posto de destino.
@@ -518,7 +520,7 @@ router.get('/urgencia', async (req, res) => {
   // Itens a buscar para manutenção por local (o ícone de manutenção ao lado da caixinha): manutenção pedida
   //   e a TI ainda não foi buscar. Não mexe no score. parada = quantos são de chamado de operação parada (pega fogo).
   const paramsMan = [];
-  let condMan = "m.status = 'pedida'";
+  let condMan = inventario.ligadoAgora() ? "m.status = 'pedida'" : 'FALSE';
   const entsMan = entityIdsOf(user);
   if (entsMan !== null) { paramsMan.push(entsMan); condMan += ` AND m.entity_id::text = ANY($${paramsMan.length}::text[])`; }
   if (req.query.entity_id && /^\d+$/.test(req.query.entity_id)) { paramsMan.push(req.query.entity_id); condMan += ` AND m.entity_id = $${paramsMan.length}`; }

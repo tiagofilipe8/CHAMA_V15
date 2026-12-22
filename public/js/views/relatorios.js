@@ -30,7 +30,7 @@ const REL_GRUPOS = [
   { id: 'na', titulo: 'Autoatendimento e pedidos junto', icon: 'bi-stars', secoes: [
     ['antes_abrir', 'Resolvidos sem abrir chamado (Antes de abrir)'],
     ['incluidos', 'Pedidos incluídos em outros chamados'],
-    ['reserva', 'Manutenções com equipamento reserva'],
+    ['reserva', 'Manutenções com equipamento reserva', 'ligado'],
     ['observadores', 'Observadores dos chamados'],
   ] },
   { id: 'iv', titulo: 'Inventário e Estoque de T.I.', icon: 'bi-hdd-stack', req: 'inventario', secoes: [
@@ -61,7 +61,7 @@ Views.relatorios = async function relatorios(el) {
     return;
   }
   const can = (p) => Roles.can(user, p);
-  const pode = { notas: can('ticket.rating'), valores: can('inventory.secrets'), inventario: can('stock.report') };
+  const pode = { notas: can('ticket.rating'), valores: can('inventory.secrets'), inventario: can('stock.report') && Inv.ligado(), ligado: Inv.ligado() }; // ligado: o inventário (22/12/2026)
   const disponivel = (g, s) => (!g.req || pode[g.req]) && (!s[2] || pode[s[2]]);
 
   const hoje = new Date();
@@ -537,6 +537,10 @@ const RelDoc = (() => {
     (d.custo_perdas || []).forEach((x) => { pega(x).perdas += x.valor || 0; });
     const lista = [...postos.values()].map((p) => ({ ...p, total: p.compras + p.retiradas })).sort((a, b) => (b.total + b.perdas) - (a.total + a.perdas));
     const perdas = d.custo_perdas || [];
+    if (!Inv.ligado()) { // desligado: o custo é só o que foi comprado para o posto
+      return sec('custos', 'bi-cash-coin', 'Custo de T.I. por posto', 'Custo = itens comprados para o posto no período (preço × quantidade).',
+        kpis([[moeda(somar(lista, 'compras')), 'compras']]) + barras(lista.filter((p) => p.compras).map((p) => ({ rot: p.posto, v: p.compras })), { fmt: moeda }));
+    }
     return sec('custos', 'bi-cash-coin', 'Custo de T.I. e prejuízo por posto', 'Custo = itens comprados para o posto + itens retirados do Estoque de T.I. Prejuízo = itens que estragaram ou se perderam no período.',
       kpis([[moeda(somar(lista, 'compras')), 'compras'], [moeda(somar(lista, 'retiradas')), 'retiradas do estoque'], [moeda(somar(lista, 'total')), 'custo de T.I.'], [moeda(somar(lista, 'perdas')), 'prejuízo', somar(lista, 'perdas') ? 'ruim' : '']])
       + `<div class="rl-2col"><div><h3>Custo de T.I. por posto</h3>${barras(lista.filter((p) => p.total).sort((a, b) => b.total - a.total).map((p) => ({ rot: p.posto, v: p.total })), { fmt: moeda })}</div>
@@ -610,11 +614,11 @@ const RelDoc = (() => {
   S.incluidos = (d) => {
     const mat = d.inc_materiais || []; const man = d.inc_manut || []; const add = d.inc_adicionados || [];
     return sec('incluidos', 'bi-bag-plus', 'Pedidos incluídos em outros chamados',
-      'Materiais e manutenções pedidos dentro de um chamado comum (as chaves "Pode incluir no chamado" das categorias) e os itens que a TI pediu depois, pelo Adicionar item.',
-      kpis([[num(mat.length), 'chamados com materiais na abertura'], [num(somar(mat, 'itens')), 'itens pedidos assim'], [num(man.length), 'manutenções incluídas'],
+      `Materiais${Inv.ligado() ? ' e manutenções' : ''} pedidos dentro de um chamado comum (as chaves "Pode incluir no chamado" das categorias) e os itens que a TI pediu depois, pelo Adicionar item.`,
+      kpis([[num(mat.length), 'chamados com materiais na abertura'], [num(somar(mat, 'itens')), 'itens pedidos assim'], ...(Inv.ligado() ? [[num(man.length), 'manutenções incluídas']] : []),
         [num(add.length), 'vezes que a TI adicionou itens']])
       + (mat.length || man.length ? `<div class="rl-2col"><div><h3>Materiais, por categoria</h3>${barras(contarPor(mat, 'categoria'))}</div>
-        <div><h3>Manutenção, por categoria</h3>${barras(contarPor(man, 'categoria'), { cor: 'var(--rl-c2)' })}</div></div>` : '')
+        ${Inv.ligado() ? `<div><h3>Manutenção, por categoria</h3>${barras(contarPor(man, 'categoria'), { cor: 'var(--rl-c2)' })}</div>` : ''}</div>` : '')
       + (mat.length ? `<h3>Materiais pedidos na abertura</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Local'], ['Itens']],
         mat.map((t) => [`#${t.id}`, esc(t.title), esc(t.categoria || '—'), ondeTxt(t), esc(t.lista || '—')]))}` : '')
       + (man.length ? `<h3>Manutenções incluídas</h3>${tabela([['#'], ['Chamado'], ['Categoria'], ['Equipamento'], ['Etapa'], ['Reserva']],

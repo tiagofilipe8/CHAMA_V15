@@ -128,6 +128,9 @@ function emitTicket(ticket, event, payload) {
   io.to([...new Set(salas)].map(room)).emit(event, payload);
 }
 
+// para todas as abas abertas (fora as prévias, que ignoram): uma configuração que muda o menu de todo mundo
+function emitTodos(event, payload) { if (io) io.emit(event, payload); }
+
 function emitBroadcastRoles(roles, event, payload) {
   if (!io) return;
   for (const r of roles) io.to(room(`role:${r}`)).emit(event, payload);
@@ -157,4 +160,5 @@ module.exports = {
   emitToEntities,
   emitToManagers,
   emitBroadcastRoles,
+  emitTodos,
   emitTicket, desconectarUsuario };

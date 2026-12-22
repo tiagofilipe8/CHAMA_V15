@@ -5,6 +5,8 @@ const { pool } = require('./db');
 const config = require('./config');
 const { runInventoryMigrations } = require('./migrations_inventory');
 const { ROLE_KEYS, ALL_KEYS, DEFAULTS } = require('./permissions');
+const banco = require('./bancoVersao');
+const versao = require('./versao');
 
 async function runSchema(client) {
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
@@ -238,6 +240,9 @@ async function main() {
     console.log('[init] Conectando em %s:%s/%s ...', config.db.host, config.db.port, config.db.name);
     await runSchema(client);
     console.log('[init] Schema aplicado com sucesso.');
+    const v = await banco.anotarNoBanco((text, params) => client.query(text, params), versao.texto);
+    console.log(`[init] Banco na versão ${v.numero}${v.nova ? ' (anotada agora)' : ''} · sistema ${versao.texto}`);
+    if (!v.registrada) console.warn('[init] A estrutura do banco mudou sem número novo: rode npm run versionar-banco -- "o que mudou".');
     await ensurePermissions(client);
     // apaga copias de "Visualizacao de cargos" que ficaram abertas
     const pv = await client.query("SELECT nspname FROM pg_namespace WHERE nspname ~ '^preview_[0-9]+$'");

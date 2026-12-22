@@ -2189,3 +2189,21 @@ CREATE INDEX IF NOT EXISTS idx_locations_tecnico ON locations(tecnico_id);
 ALTER TABLE manutencoes ADD COLUMN IF NOT EXISTS programada_para DATE;
 -- a chave precisa existir: ausente conta como desligada (settingsStore)
 INSERT INTO settings (key, value) VALUES ('manutencao.abrir_chamado', 'true') ON CONFLICT (key) DO NOTHING;
+
+-- =====================================================================
+-- (22/12/2026) Inventário com chave de ligar e desligar, e a versão do banco anotada no próprio banco.
+-- =====================================================================
+-- começa desligado; só o Administrador Mestre liga em Configurações. Os dados do inventário não mudam.
+INSERT INTO settings (key, value) VALUES ('inventario.enabled', 'false') ON CONFLICT (key) DO NOTHING;
+-- item entregue com o inventário desligado: não virou item lá (a lista aparece em Configurações)
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS fora_inventario BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_ticket_materials_fora ON ticket_materials(id) WHERE fora_inventario;
+-- as versões por que este banco passou (gravadas pelo npm run init; ver server/bancoVersao.js)
+CREATE TABLE IF NOT EXISTS banco_versoes (
+  id BIGSERIAL PRIMARY KEY,
+  numero INTEGER NOT NULL,
+  impressao TEXT NOT NULL,
+  sistema TEXT,
+  nota TEXT,
+  aplicada_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);

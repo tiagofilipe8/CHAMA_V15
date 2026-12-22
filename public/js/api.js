@@ -30,6 +30,7 @@ const API = {
           window.location.hash = '#/login';
         }
       }
+      if (data.inventario_desligado && window.Inv) Inv.mudou(false); // (22/12/2026) desligaram enquanto esta aba estava aberta
       const e = new Error(data.error || 'Erro na requisição');
       e.status = res.status;
       e.data = data;

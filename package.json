@@ -1,12 +1,14 @@
 {
   "name": "os-helpdesk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Sistema web de ordens de serviço (chamados) para empresa de TI - Node.js + PostgreSQL, inspirado no GLPI",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "init": "node server/init.js"
+    "init": "node server/init.js",
+    "backup": "node server/backupCli.js",
+    "versionar-banco": "node server/versionarBanco.js"
   },
   "engines": {
     "node": ">=18"

@@ -40,7 +40,7 @@ Views.uxPainel = async function uxPainel(el) {
     const add = (grupo, rota, nome, sub = true) => { const gg = grupos.find((x) => x.nome === grupo) || grupos[0]; if (!grupos.some((x) => x.itens.some((y) => y.rota === rota))) gg.itens.push({ rota, nome, sub }); };
     add('Atendimento', '#/tickets/:id', 'Um chamado (aberto)'); add('Atendimento', '#/team-tickets', 'Chamados da equipe'); add('Atendimento', '#/visitas', 'Visitas da TI');
     add('Atendimento', '#/rotas/nova', 'Montar rota'); add('Atendimento', '#/rotas/:id', 'Uma rota');
-    add('Equipamentos', '#/inventory/:id', 'Um equipamento');
+    if (Inv.ligado()) add('Equipamentos', '#/inventory/:id', 'Um equipamento');
     add('Principal', '#/perfil', 'Minha conta', false); add('Principal', '#/privacidade', 'Política de privacidade', false);
     return grupos.filter((x) => x.itens.length);
   }

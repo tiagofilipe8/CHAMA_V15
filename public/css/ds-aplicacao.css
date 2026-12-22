@@ -281,3 +281,40 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
 @media (max-width: 575.98px) { .resp-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-inline: var(--ds-esp-1); } }
 /* número + unidade na própria tabela */
 .imp-prazo { display: inline-flex; gap: var(--ds-esp-1); } .imp-prazo input { width: 72px; text-align: right; } .imp-prazo select { width: 92px; }
+
+/* (22/12/2026) Toner sem o inventário: a pessoa escreve qual impressora vai receber */
+.nt-det-imp { margin: 0 0 var(--ds-esp-3); }
+.nt-det-imp label { flex: 1 0 100%; }
+.nt-det-imp input { flex: 1 1 180px; width: auto; min-width: 0; }
+
+/* (22/12/2026) Configurações: a chave do inventário (o que mudou, quem mudou e o que ficou de fora) */
+.cfg-inv-pe { display: flex; flex-wrap: wrap; gap: var(--ds-esp-1) var(--ds-esp-4); margin-top: var(--ds-esp-3); font-size: var(--fs-12); color: var(--ds-texto-fraco); }
+.cfg-inv-pe b { color: var(--ds-texto); }
+.cfg-inv-fora { margin-top: var(--ds-esp-3); font-size: var(--fs-14); }
+.cfg-inv-fora > summary, .bk-versao summary { cursor: pointer; font-size: var(--fs-14); color: var(--ds-link, var(--primary)); }
+.cfg-inv-fora ul { list-style: none; margin: var(--ds-esp-2) 0; padding: 0; max-height: 220px; overflow: auto; }
+.cfg-inv-fora li { display: flex; gap: var(--ds-esp-2); align-items: baseline; padding: var(--ds-esp-2) 0; border-top: 1px solid var(--ds-borda); }
+.cfg-inv-fora li small { display: block; color: var(--ds-texto-fraco); }
+
+/* (22/12/2026) Backup: a versão do sistema e a do banco, e a anotação de cada arquivo */
+.bk-versao { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-2) var(--ds-esp-3); padding: var(--ds-esp-3); margin-bottom: var(--ds-esp-3); border: 1px solid var(--ds-borda); border-radius: var(--ds-raio); background: var(--ds-fundo); }
+.bk-versao.falta { border-color: var(--ds-perigo, #c0392b); }
+.bk-num { font-size: var(--fs-14); color: var(--ds-texto-fraco); white-space: nowrap; }
+.bk-num b { color: var(--ds-texto-forte); }
+.bk-hist { list-style: none; margin: var(--ds-esp-2) 0 0; padding: 0; }
+.bk-hist li { padding: var(--ds-esp-2) 0; border-top: 1px solid var(--ds-borda); font-size: var(--fs-14); }
+.bk-hist li small { color: var(--ds-texto-fraco); }
+.bk-hist li span { display: block; }
+.bk-lista { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+.bk-lista > li { display: flex; gap: var(--ds-esp-3); align-items: flex-start; padding: var(--ds-esp-3) 0; border-top: 1px solid var(--ds-borda); }
+.bk-tx { flex: 1; min-width: 0; font-size: var(--fs-14); }
+.bk-tx > small { display: block; color: var(--ds-texto-fraco); }
+.bk-tx > code { display: block; font-size: var(--fs-12); color: var(--ds-texto-fraco); overflow-wrap: anywhere; }
+.bk-l1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-1) var(--ds-esp-3); }
+.bk-nota { display: block; margin: var(--ds-esp-1) 0; color: var(--ds-texto); overflow-wrap: anywhere; }
+.bk-acoes { display: flex; gap: var(--ds-esp-1); flex: none; }
+.bk-imp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-2) var(--ds-esp-3); }
+@media (max-width: 575.98px) { .bk-lista > li { flex-direction: column; } }
+
+/* (22/12/2026) no celular a chave é maior: o nome não encosta nela */
+@media (max-width: 767.98px) { .form-switch .form-check-input { margin-right: var(--ds-esp-2); } }

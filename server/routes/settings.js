@@ -6,6 +6,8 @@ const config = require('../config');
 const { query } = require('../db');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const settingsStore = require('../services/settingsStore');
+const inventario = require('../services/inventario');
+const realtime = require('../services/realtime');
 
 const router = express.Router();
 
@@ -20,6 +22,7 @@ router.get('/public', async (req, res) => {
     'app.voice_new_ticket': s['app.voice_new_ticket'],
     chat_enabled: !!s['chat.enabled'],
     feedback_enabled: s['feedback.enabled'] !== false,
+    inventario_enabled: s['inventario.enabled'] === true, // (22/12/2026)
     versao: require('../versao').texto,
     versao_data: require('../versao').data,
   });
@@ -46,8 +49,17 @@ router.get('/', requireRoles('admin'), async (req, res) => {
   res.json(s);
 });
 
+// (22/12/2026) Inventário: ligar e desligar tem rota própria (vale na hora, para todos, e guarda quem mudou)
+router.get('/inventario', requireRoles('admin'), async (req, res) => res.json(await inventario.resumo()));
+router.post('/inventario', requireRoles('admin'), async (req, res) => {
+  if (typeof (req.body || {}).ligado !== 'boolean') return res.status(422).json({ error: 'Diga se é para ligar ou desligar o inventário.' });
+  await inventario.mudar(req.body.ligado, req.user);
+  realtime.emitTodos('inventario:mudou', { ligado: req.body.ligado, por: String(req.user.id) });
+  res.json(await inventario.resumo());
+});
+
 router.post('/', requireRoles('admin'), async (req, res) => {
-  const entries = Object.entries(req.body || {});
+  const entries = Object.entries(req.body || {}).filter(([k]) => !k.startsWith('inventario.'));
   if (!entries.length) return res.status(422).json({ error: 'Nada para salvar.' });
   // Reforca a lista permitida no servidor
   const clean = entries.filter(([k]) => k in settingsStore.ALLOWED_KEYS);

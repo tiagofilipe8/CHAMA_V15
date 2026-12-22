@@ -44,7 +44,7 @@ function buildNav(u) {
   if (can('ticket.create')) {
     // (21/12/2026) dois itens separados no menu: os pedidos de entrega (Meus pedidos) e os pedidos de manutenção
     items.push({ pedidos: true, href: '#/meus-pedidos?aba=entrega', icon: 'bi-bag-check', label: 'Meus pedidos' });
-    items.push({ topo: true, id: 'nav-manut', href: '#/meus-pedidos?aba=manutencoes', icon: 'bi-tools', label: 'Pedidos de manutenção' });
+    if (Inv.ligado()) items.push({ topo: true, id: 'nav-manut', href: '#/meus-pedidos?aba=manutencoes', icon: 'bi-tools', label: 'Pedidos de manutenção' });
   }
   // Em atendimento (quem atende chamados): o chamado que a pessoa está atendendo agora
   if (Atendimento.pode(u)) items.push({ atend: true, href: '#/atendimento', icon: 'bi-play-circle', label: 'Em atendimento' });
@@ -64,7 +64,7 @@ function buildNav(u) {
   // (21/12/2026) Pedidos: os pedidos de material dos chamados (cotar, comprar, entregar) ficam em Atendimento, logo antes das Rotas que os levam
   if (!Roles.semInventario(u) && can('inventory.view') && !Roles.restritoALocais(u)) atendimento.push({ href: '#/pedidos', icon: 'bi-cart3', label: 'Pedidos' });
   // (21/12/2026) Manutenção (itens a buscar, em conserto, voltando): também em Atendimento, logo depois dos Pedidos
-  if (!Roles.semInventario(u) && (can('inventory.view') || can('stock.withdraw'))) atendimento.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção' });
+  if (Inv.ligado() && !Roles.semInventario(u) && (can('inventory.view') || can('stock.withdraw'))) atendimento.push({ href: '#/inventario-teste/manutencao', icon: 'bi-tools', label: 'Manutenção' });
   // Rotas: agenda (hoje e próximos dias), montar rota e a página de cada rota; o contador mostra as rotas de hoje
   if (can('dashboard.view')) atendimento.push({ rotas: true, href: '#/rotas', icon: 'bi-signpost-split', label: 'Rotas' });
   // quem não vê o painel (gestor, usuário): as visitas da TI planejadas para o seu local
@@ -80,7 +80,8 @@ function buildNav(u) {
   // perfil Usuário: vê o inventário e as manutenções só do local do seu cadastro
   const doLocal = Roles.restritoALocais(u);
   // (09/12/2026) o perfil Usuário não vê o inventário da empresa (os pedidos de manutenção ficam em Meus pedidos)
-  if (!Roles.semInventario(u) && (can('inventory.view') || can('stock.withdraw'))) {
+  // (22/12/2026) desligado em Configurações: o grupo inteiro some (os dados ficam guardados)
+  if (Inv.ligado() && !Roles.semInventario(u) && (can('inventory.view') || can('stock.withdraw'))) {
     // o Inventário (a aba Inventário do modo jogo) e, ligadas pelo "L", as outras abas do modo jogo
     equip.push({ href: '#/inventario-teste/inventario', icon: 'bi-controller', label: 'Inventário da empresa' });
     // Estoque da ORCIM (o estoque da equipe da ORCIM): logo abaixo, na mesma ordem das abas do topo, com o ícone cor de papelão
@@ -119,7 +120,7 @@ function buildNav(u) {
     cadastros.push({ href: '#/admin/materials?tipo=equipamento', icon: 'bi-pc-display', label: 'Equipamentos', sub: true });
     cadastros.push({ href: '#/admin/materials?tipo=periferico', icon: 'bi-mouse2', label: 'Periféricos', sub: true });
     cadastros.push({ href: '#/admin/materials?tipo=consumivel', icon: 'bi-droplet-half', label: 'Consumíveis', sub: true });
-    cadastros.push({ href: '#/admin/materials?ver=categorias', icon: 'bi-tags', label: 'Categorias', sub: true });
+    if (Inv.ligado()) cadastros.push({ href: '#/admin/materials?ver=categorias', icon: 'bi-tags', label: 'Categorias', sub: true });
   }
   if (master) cadastros.push({ href: '#/admin/categories', icon: 'bi-diagram-3', label: 'Categorias e opções' });
   grupo('Cadastros', 'g-cad', cadastros);
@@ -224,7 +225,7 @@ function pageDescFromPath() {
     '/atendimento': 'O chamado que você está atendendo agora e a sua fila, do mais urgente para o menos urgente.',
     '/causas': 'Por que abrem e por que fecham os chamados, e a nota de cada local e usuário com a TI.',
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
-    '/autoatendimento': 'Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.',
+    '/autoatendimento': `Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados${Inv.ligado() ? ', o equipamento reserva' : ''} e os observadores.`,
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
     '/ocorrencias': 'O que deu errado nos locais: quem causou, o que aconteceu e o que foi feito. Ligue a um chamado pelo número ou abra um na hora.',
     '/rotas': ['admin', 'moderator', 'technician'].includes(u.role)
@@ -251,7 +252,7 @@ function pageDescFromPath() {
     '/orcim': 'Tudo o que está na ORCIM: os itens livres da ORCIM e o que é dos postos (separado para chamados, em conserto ou chegando).',
     '/chat': 'Converse com a equipe. Use @ para citar alguém e # para marcar um chamado.',
     '/estoque': 'Itens guardados no estoque de cada posto. Quem pega um item dá baixa aqui, dizendo o motivo.',
-    '/pedidos': 'Chamados com pedido de material e clique no item para dizer de onde ele sai (estoque do local, ORCIM ou compra).',
+    '/pedidos': Inv.ligado() ? 'Chamados com pedido de material e clique no item para dizer de onde ele sai (estoque do local, ORCIM ou compra).' : 'Os chamados com pedido de material: cote, compre, leve na rota e entregue cada item.',
     '/manutencao': 'Itens que precisam de conserto: peça a manutenção de um item e acompanhe até ele voltar para o local.',
     '/inventario/relatorio': 'Quanto vale o inventário, por que os itens saem do estoque e quanto custam as retiradas. Filtre por estoque de T.I. ou por localidade.',
     '/inventory/agents': 'Programas instalados nos computadores que enviam o inventário sozinhos.',
@@ -261,14 +262,14 @@ function pageDescFromPath() {
     '/inventario-teste/pedidos': 'Os pedidos de material como missões de entrega: arraste cada item para a próxima etapa. Os itens de operação parada pegam fogo.',
     '/inventario-teste/manutencao': 'A oficina: cada item em manutenção numa coluna da etapa do conserto. Arraste para mudar a etapa; quem pediu é avisado.',
     '/inventario-teste/relatorio': 'Tela de status do inventário: placar dos postos, retiradas por motivo e por mês, e a coleção por categoria.',
-    '/admin/locations': 'Lugares atendidos (lojas, postos, setores). Cada chamado e equipamento fica ligado a um local.',
+    '/admin/locations': `Lugares atendidos (lojas, postos, setores). Cada chamado ${Inv.ligado() ? 'e equipamento ' : ''}fica ligado a um local.`,
     '/admin/users': 'Quem acessa o sistema, de qual empresa e local, e com qual perfil.',
     '/admin/entities': window.EMPRESA_UNICA ? 'Nome, logo e contatos da empresa.' : 'Empresas atendidas: nome, logo e contatos de cada uma.',
     '/admin/materials': /ver=categorias/.test(location.hash) ? 'As categorias dos itens do inventário (equipamentos, periféricos e consumíveis): nome, ícone, criar e excluir.'
       : 'O que pode ser pedido no chamado "Requisição de materiais": consumíveis (papel, toner), equipamentos (com etiqueta) e periféricos (mouse, teclado).',
     '/admin/categories': 'Tipos de problema, níveis de urgência e causas de encerramento usados nos chamados.',
     '/admin/roles': 'O que cada perfil (Técnico, Gestor, Usuário...) pode ver e fazer no sistema.',
-    '/admin/settings': 'Opções gerais: nome do sistema, avisos por e-mail e WhatsApp, backup.',
+    '/admin/settings': 'Opções gerais: nome do sistema, avisos por e-mail e WhatsApp, inventário e backup.',
     '/admin/integracao': 'Chaves do SGO Operação Postos e do SGO Restaurantes (os gerentes pedem TI por lá e o pedido chega aqui) e do sistema de T.I. do Grupo Beija-flor (lê o inventário e as compras).',
     '/perfil': 'Seus dados de contato e sua senha.',
   };
@@ -585,9 +586,9 @@ function montarAbas(items) {
   const equipe = Roles.can(u, 'dashboard.view');
   const cand = equipe
     ? [['#/dashboard', 'Painel'], [acha('#/tickets') ? '#/tickets' : '#/mine', 'Chamados'], ['#/rotas', 'Rotas'], ['#/inventario-teste/inventario', 'Inventário']]
-    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos', 'Pedidos'], ['#/inventario-teste/inventario', 'Inventário'], ['#/inventario-teste/manutencao', 'Manutenção'], ['#/visitas', 'Visitas']];
+    : [[acha('#/mine') ? '#/mine' : '#/tickets', 'Chamados'], ['#/meus-pedidos?aba=entrega', 'Pedidos'], ['#/inventario-teste/inventario', 'Inventário'], ['#/inventario-teste/manutencao', 'Manutenção'], ['#/visitas', 'Visitas']];
   const abas = cand.filter(([h]) => acha(h)).slice(0, 3).map(([href, label]) => ({ href, label, icon: acha(href).icon }));
-  const ESPELHO = { '#/mine': '#nav-mine .nav-bell b', '#/meus-pedidos': '#nav-pedidos .nav-bell b', '#/rotas': '#nav-rotas.nav-item .nav-rotas-n' };
+  const ESPELHO = { '#/mine': '#nav-mine .nav-bell b', '#/meus-pedidos?aba=entrega': '#nav-pedidos .nav-bell b', '#/rotas': '#nav-rotas.nav-item .nav-rotas-n' };
   if (!equipe) ESPELHO['#/tickets'] = '#nav-mine .nav-bell b';
   else ESPELHO['#/tickets'] = '#nav-chamados .nav-novos b';
   const aba = (a) => `<a class="tab" href="${a.href}" data-tab="${a.href}"><span class="tab-ico"><i class="bi ${a.icon}"></i><b class="tab-n d-none" ${ESPELHO[a.href] ? `data-espelho="${ESPELHO[a.href]}"` : ''}></b></span><span class="tab-tx">${esc(a.label)}</span></a>`;
@@ -620,7 +621,7 @@ function activeNav() {
   // celular: a aba da tela atual fica acesa (a página de um chamado acende "Chamados")
   const atual = location.hash.split('?')[0] || '#/';
   document.querySelectorAll('#tabbar [data-tab]').forEach((a) => {
-    const t = a.dataset.tab;
+    const t = a.dataset.tab.split('?')[0];
     // "Chamados" acende na lista (#/tickets ou #/mine) e na página de um chamado
     const chamados = ['#/tickets', '#/mine', '#/watching', '#/team-tickets'];
     a.classList.toggle('active', atual === t || atual.startsWith(t + '/') || (chamados.includes(t) && (chamados.includes(atual) || /^#\/tickets\/\d/.test(atual))));
@@ -733,7 +734,7 @@ const routes = [
   { re: /^#\/admin\/materials(\?.*)?$/, view: () => Views.adminMaterials },
   { re: /^#\/admin\/entities(\?.*)?$/, view: () => Views.adminEntities },
   { re: /^#\/admin\/categories$/, view: () => Views.adminCategories },
-  { re: /^#\/admin\/settings$/, view: () => Views.adminSettings },
+  { re: /^#\/admin\/settings(\?.*)?$/, view: () => Views.adminSettings },
   { re: /^#\/admin\/integracao(\?.*)?$/, view: () => Views.integracao },
   { re: /^#\/admin\/roles$/, view: () => Views.adminRoles },
   { re: /^#\/perfil$/, view: () => Views.profile },
@@ -755,6 +756,14 @@ async function router() {
   // trocou de tela: fecha janelas (modais) e menus que ficaram abertos
   document.querySelectorAll('.modal.show').forEach((m) => bootstrap.Modal.getInstance(m)?.hide());
   document.querySelector('.menu-mover')?.remove();
+  // (22/12/2026) inventário desligado: um link antigo (aviso, favorito) explica e mostra a saída. Os pedidos seguem na tela deles
+  if (!Inv.ligado() && Inv.tela(hash)) {
+    if (/^#\/new\?/.test(hash)) { location.replace('#/new'); return; }
+    if (/^#\/meus-pedidos/.test(hash)) { location.replace('#/meus-pedidos?aba=entrega'); return; }
+    window.novidadeAberta = null;
+    viewEl.innerHTML = Inv.vazio(currentUser());
+    return;
+  }
   // abriu um chamado: as notificacoes dele contam como lidas (some o sininho dele)
   const aberto = hash.match(/^#\/tickets\/(\d+)/);
   // guarda desde quando ele tinha novidade (a tela do chamado faz piscar o que mudou depois disso)
@@ -806,6 +815,8 @@ function connectSocket() {
   socket.on('teste:pedido', (d) => { if (window.TesteInternet && TesteInternet.remoto) TesteInternet.remoto(d); });
   socket.on('teste:andamento', (p) => document.dispatchEvent(new CustomEvent('teste:andamento', { detail: p })));
   // pop-up de aviso publicado agora pela equipe da ORCIM: aparece na hora
+  // (22/12/2026) o Administrador Mestre ligou ou desligou o inventário
+  socket.on('inventario:mudou', (d) => { if (!API.inPreview) Inv.mudou(!!(d && d.ligado)); });
   socket.on('aviso:novo', () => { if (window.Avisos) Avisos.verificar(); });
 
   // várias mudanças seguidas = uma atualização só do painel (no máximo uma a cada 5 s)
@@ -815,7 +826,7 @@ function connectSocket() {
     esperaPainel = setTimeout(() => {
       ultimoPainel = Date.now();
       if (location.hash === '#/dashboard') Views.dashboard(document.getElementById('view'), { silent: true });
-    }, Math.max(1500, 5000 - (Date.now() - ultimoPainel)));
+    }, Math.max(400, 3000 - (Date.now() - ultimoPainel)));
   };
   // o Score de urgência aberto: recarrega sem piscar (várias mudanças seguidas = uma recarga só)
   let esperaUrgencia = null;
@@ -1079,7 +1090,7 @@ async function loadBell() {
     countEl.textContent = data.unread > 99 ? '99+' : data.unread;
     // (16/12/2026) o sininho mostra só as notificações novas; clicar numa (ou no ×) tira ela da lista na hora.
     //   As já lidas ficam em "Ver as lidas", embaixo.
-    const hrefDe = (n) => (n.link && /^#\/[\w/?=&-]*$/.test(n.link) ? n.link : n.ticket_id ? `#/tickets/${n.ticket_id}` : (String(n.title).includes('Manutenção') ? '#/dashboard' : '#/inventario-teste/inventario'));
+    const hrefDe = (n) => (n.link && /^#\/[\w/?=&-]*$/.test(n.link) ? n.link : n.ticket_id ? `#/tickets/${n.ticket_id}` : (String(n.title).includes('Manutenção') || !Inv.ligado() ? '#/' : '#/inventario-teste/inventario'));
     const item = (n, nova) => `<div class="notif-item ${nova ? 'unread' : 'lida'}" data-id="${n.id}" data-ticket="${n.ticket_id || ''}">
         <a class="notif-link" href="${hrefDe(n)}"><div class="notif-title">${esc(n.title)}</div><div class="notif-msg">${esc(n.message)}</div><small class="text-muted">${fmt.timeAgo(n.created_at)}</small></a>
         ${nova ? '<button type="button" class="notif-x" title="Dispensar" aria-label="Dispensar esta notificação"><i class="bi bi-x-lg" aria-hidden="true"></i></button>' : ''}</div>`;
@@ -1147,6 +1158,8 @@ async function boot() {
     document.title = s.app_name || 'Central de Serviços';
     window.CHAT_LIGADO = !!s.chat_enabled;
     window.FEEDBACK_LIGADO = s.feedback_enabled !== false;
+    // (22/12/2026) um servidor ainda sem a chave não manda nada: fica ligado, como era
+    window.INVENTARIO_LIGADO = s.inventario_enabled !== false;
     document.getElementById('side-title').textContent = s.app_name || 'Central de Serviços';
     if (s.versao) document.getElementById('side-versao').textContent = `Versão ${s.versao}`;
     const logoBox = document.getElementById('side-logo');

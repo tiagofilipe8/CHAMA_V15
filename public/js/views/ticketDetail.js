@@ -722,7 +722,7 @@ Views.ticketDetail = function ticketDetail(id) {
             <div class="card-body p-0">
               <table class="table table-sm mb-0 info-table">
                 <tbody>
-                  <tr><th>Equipamento</th><td>${t.asset_id ? Item.titulo({ asset_id: t.asset_id, asset_name: t.asset_name || 'Equipamento', asset_tag: t.asset_tag, type: t.asset_type, status: t.asset_status, location_id: t.asset_location_id, location_name: t.asset_location_name, entity_id: t.entity_id, manut_status: ((t.manutencoes || []).find((m) => String(m.asset_id) === String(t.asset_id) && !MANUT_FIM.includes(m.status)) || {}).status, manut_vezes: ((t.manutencoes || [])[0] || {}).manut_vezes }) : t.asset_pendente ? '<span class="tg tg-amber"><i class="bi bi-upc-scan"></i> etiqueta não encontrada</span>' : t.asset_nao_aplica ? '<span class="text-muted">Não se aplica (item sem etiqueta)</span>' : '<span class="text-muted">—</span>'}</td></tr>
+                  ${!Inv.ligado() ? '' : `<tr><th>Equipamento</th><td>${t.asset_id ? Item.titulo({ asset_id: t.asset_id, asset_name: t.asset_name || 'Equipamento', asset_tag: t.asset_tag, type: t.asset_type, status: t.asset_status, location_id: t.asset_location_id, location_name: t.asset_location_name, entity_id: t.entity_id, manut_status: ((t.manutencoes || []).find((m) => String(m.asset_id) === String(t.asset_id) && !MANUT_FIM.includes(m.status)) || {}).status, manut_vezes: ((t.manutencoes || [])[0] || {}).manut_vezes }) : t.asset_pendente ? '<span class="tg tg-amber"><i class="bi bi-upc-scan"></i> etiqueta não encontrada</span>' : t.asset_nao_aplica ? '<span class="text-muted">Não se aplica (item sem etiqueta)</span>' : '<span class="text-muted">—</span>'}</td></tr>`}
                   <tr><th>Abertura</th><td>${fmt.dateTime(t.created_at)}</td></tr>
                   <tr><th>Atribuído em</th><td>${t.assigned_at ? fmt.dateTime(t.assigned_at) : '—'}</td></tr>
                   ${t.assigned_at ? `<tr><th>Desde a atribuição</th><td>${fmtDuration(t.assigned_at, t.resolved_at || t.closed_at)}</td></tr>` : ''}
@@ -730,7 +730,7 @@ Views.ticketDetail = function ticketDetail(id) {
                   ${t.closed_at ? `<tr><th>Fechado em</th><td>${fmt.dateTime(t.closed_at)}</td></tr>` : ''}
                   <tr><th>Aprovação</th><td>${esc(LABELS.approval[t.approval_status] || '—')}</td></tr>
                   ${t.resolution_notes ? `<tr class="table-success"><th>O que foi feito</th><td>${esc(t.resolution_notes).replace(/\n/g, '<br>')}${t.resolved_by_name ? `<br><small class="text-muted">por ${esc(t.resolved_by_name)}</small>` : ''}</td></tr>` : ''}
-                  ${t.equipment_action_label ? `<tr><th>Com o equipamento</th><td>${esc(t.equipment_action_label)}</td></tr>` : ''}
+                  ${t.equipment_action_label && Inv.ligado() ? `<tr><th>Com o equipamento</th><td>${esc(t.equipment_action_label)}</td></tr>` : ''}
                   ${t.resolution_cause_name ? `<tr><th>Causa <i class="ic-equipe" title="Só a equipe vê"></i></th><td>${esc(t.resolution_cause_name)}</td></tr>` : ''}
                   ${t.requester_rating !== undefined && t.requester_rating !== null ? `<tr><th>Nota do usuário <i class="ic-equipe" title="Só a equipe vê"></i></th><td>${starsHtml(t.requester_rating)} ${t.requester_rating}/5${t.requester_rating_criteria ? `<ul class="ck-resumo">${Object.entries(CHECKLIST_NOTA).map(([k, v]) => `<li class="${t.requester_rating_criteria[k] ? 'sim' : 'nao'}"><i class="bi ${t.requester_rating_criteria[k] ? 'bi-check-lg' : 'bi-x-lg'}"></i>${esc(v)}</li>`).join('')}</ul>` : ''}${t.requester_rating_comment ? `<small class="text-muted">${esc(t.requester_rating_comment)}</small>` : ''}</td></tr>` : ''}
                   ${(t.avaliacoes || []).length > 1 ? `<tr><th>Avaliações <i class="ic-equipe" title="Só a equipe vê · todas contam nos relatórios"></i></th><td><ol class="td-avaliacoes">${t.avaliacoes.map((a) => `<li>
@@ -1210,7 +1210,7 @@ Views.ticketDetail = function ticketDetail(id) {
               <div class="col-md-6 mb-2"><label class="form-label small">Prazo (SLA)</label>
                 <input class="form-control" type="datetime-local" id="e-due" value="${toLocalInput(t.due_at)}"></div>
             </div>` : ''}
-            ${soProprio ? '' : `<div class="mb-2"><label class="form-label small">Equipamento (inventário)</label>
+            ${soProprio || !Inv.ligado() ? '' : `<div class="mb-2"><label class="form-label small">Equipamento (inventário)</label>
               <select class="form-select" id="e-asset"><option value="">— sem equipamento —</option></select>
             </div>`}
             <!-- (14/12/2026) editar tudo: quem pediu, o colaborador novo e a empresa -->
@@ -1390,7 +1390,8 @@ Views.ticketDetail = function ticketDetail(id) {
         API.get('/categories/for-entity/' + t.entity_id).then((data) => {
           editSimpleMode = data.mode === 'simple';
           if (editSimpleMode) {
-            editCat.innerHTML = data.categories.map((c) =>
+            // (22/12/2026) inventário desligado: Solicitar manutenção só aparece se for o tipo que o chamado já tem
+            editCat.innerHTML = data.categories.filter((c) => Inv.ligado() || !c.is_manutencao || String(c.id) === String(t.display_simple_id)).map((c) =>
               `<option value="${c.id}" ${String(c.id) === String(t.display_simple_id) ? 'selected' : ''}>${esc(c.icon || '')} ${esc(c.name)}</option>`).join('');
           } else {
             editCat.innerHTML = categoryOptions(data.categories);

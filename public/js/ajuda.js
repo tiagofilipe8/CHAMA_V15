@@ -170,6 +170,8 @@ const Ajuda = (() => {
     ],
     '#/admin/settings': [
       ['config-mudar', 'Mudar as configurações', 'Avisos, chat, menu de feedback e outras opções.'],
+      ['config-inventario', 'Ligar ou desligar o inventário', 'Some das telas de todos sem apagar nada, e volta como estava.'],
+      ['config-backup', 'Guardar uma cópia do banco', 'O backup com a versão do sistema, a do banco e a sua anotação.'],
     ],
     '#/avisos': [
       ['avisos-criar', 'Criar e publicar um pop-up', 'Quando aparece, tempo na tela, votação, fotos e PDF, testar e publicar.'],
@@ -183,17 +185,34 @@ const Ajuda = (() => {
     ],
   };
   const tutoriais = {}; // id do processo -> função que guia a pessoa (tutoriais.js)
+  // (22/12/2026) inventário desligado: os processos que são só dele somem, e estes mudam a frase
+  const SO_INVENTARIO = new Set(['chamado-manutencao', 'pedidos-manutencoes', 'mat-categorias']);
+  const SEM_INVENTARIO = {
+    'chamado-incluir': 'Em algumas categorias (ex.: Funcionário novo) dá para pedir materiais junto.',
+    'tickets-triagem': 'Corrigir categoria, urgência e local.',
+    'tickets-item': 'O Adicionar item: a peça entra no pedido do mesmo chamado.',
+    'tickets-calendario': 'Filtrar por posto, ver as entregas e os chamados sem data, ao lado.',
+    'rotas-levar': 'O que está separado já vai marcado; o que falta separar você marca se for levar.',
+    'pedidos-atender': 'Cotar, escolher a loja e marcar como comprado.',
+    'pedidos-receber': 'Preço, fornecedor e nota do que chegou.',
+    'auto-ler': 'Quem resolveu sem abrir chamado, os pedidos incluídos em outros chamados e os observadores.',
+    'rel-autoatendimento': 'O Antes de abrir, os pedidos incluídos em outros chamados e os observadores.',
+    'usu-locais': 'Supervisor, folguista ou comprador: para onde pede entrega.',
+    'cat-incluir': 'A chave "Pode incluir no chamado" de cada categoria.',
+  };
+  const NOME_SEM_INVENTARIO = { 'cat-incluir': 'Ligar pedido de materiais' };
   // os processos de um menu que esta pessoa pode fazer
   // 4º campo: uma permissão, 'mestre', 'equipe' (equipe da ORCIM) ou 'fora_equipe' (Gestor e Usuário)
   const daEquipe = (u) => Roles.isMaster(u) || ['admin', 'moderator', 'technician'].includes(u.role);
-  const processos = (chave) => (PROCESSOS[chave] || []).filter(([, , , perm]) => {
+  const processos = (chave) => (PROCESSOS[chave] || []).filter(([id, , , perm]) => {
     const u = API.user || {};
+    if (!Inv.ligado() && SO_INVENTARIO.has(id)) return false;
     if (!perm) return true;
     if (perm === 'mestre') return Roles.isMaster(u);
     if (perm === 'equipe') return daEquipe(u);
     if (perm === 'fora_equipe') return !daEquipe(u);
     return Roles.can(u, perm);
-  });
+  }).map((p) => (Inv.ligado() || !SEM_INVENTARIO[p[0]] ? p : [p[0], NOME_SEM_INVENTARIO[p[0]] || p[1], SEM_INVENTARIO[p[0]], p[3]]));
   let painel = null;
   let botaoAberto = null;
   const chaveDe = (a) => (a.classList.contains('nav-cta') ? 'abrir-chamado' : a.id === 'nav-mine' ? 'meus-chamados' : String(a.getAttribute('href') || '').split('?')[0]);

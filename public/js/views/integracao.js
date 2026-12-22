@@ -11,6 +11,8 @@ Views.integracao = async function integracao(el) {
   if (!(await guardRole('admin'))) return;
   el.innerHTML = spinner();
   const base = `${location.origin}/api/publico/sgo`;
+  // (22/12/2026) inventário desligado: a integração continua respondendo, com os dados como estavam
+  const avisoInv = () => (Inv.ligado() ? '' : `<div class="alert alert-warning small mb-3"><i class="bi bi-pause-circle me-1"></i> <b>O inventário está desligado.</b> Esta integração continua no ar: os pedidos seguem mudando, e os itens do inventário ficam como estavam até ele ser ligado de novo em <a href="#/admin/settings?ver=inventario">Configurações</a>.</div>`);
   const baseTi = `${location.origin}/api/publico/ti`; // sistema de T.I. do Grupo Beija-flor: inventário e compras
   const abaUrl = new URLSearchParams(location.hash.split('?')[1] || '').get('aba');
   let aba = abaUrl === 'ti' || abaUrl === 'sgo' ? abaUrl : (localStorage.getItem('integ_aba') === 'ti' ? 'ti' : 'sgo');
@@ -160,6 +162,7 @@ Views.integracao = async function integracao(el) {
           <span class="ms-auto">${est}</span>
         </div>
         <div class="card-body">
+          ${avisoInv()}
           <p class="small text-muted mb-2">O sistema de T.I. do Grupo Beija-flor busca a cada 15 minutos os itens do inventário da empresa (com a ficha técnica e com quem está), os itens de pedido
             (etapas, cotações, preço), as manutenções, as movimentações de estoque e o histórico de cada item que mudaram, e marca a origem deles como <b>Orcim</b>. Esta chave só lê: não abre chamado nem usa as rotas do SGO.
             Os itens do Estoque da ORCIM, senhas, acessos, IP, MAC e telefones não saem (nem no histórico).</p>
