@@ -222,6 +222,7 @@ const ItemJanela = (() => {
         <div class="ij-form d-none" data-ij-form="plano">
           <label>Data<input type="date" class="form-control form-control-sm" id="ij-p-data" value="${a.next_maintenance_date ? String(a.next_maintenance_date).slice(0, 10) : ''}"></label>
           <label>O que será feito *<textarea class="form-control form-control-sm" id="ij-p-tx" rows="2">${esc(a.next_maintenance_notes || '')}</textarea></label>
+          <p class="ij-sub mb-2"><i class="bi bi-magic"></i> No dia, a Central abre o chamado de manutenção sozinha.</p>
           <div class="ij-linha-bt">${bt('plano-salvar', 'bi-check2', 'Salvar', 'btn-primary')}${bt('form-cancelar', 'bi-x', 'Cancelar')}</div></div>
         <div class="ij-form d-none" data-ij-form="concluir">
           <label>Feita em *<input type="date" class="form-control form-control-sm" id="ij-c-data" value="${hoje()}"></label>

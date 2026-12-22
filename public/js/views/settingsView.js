@@ -627,7 +627,7 @@ Views.adminEntities = async function adminEntities(el) {
           <div class="col-6 mb-2"><label class="form-label small">SLA — Horas</label>
             <input class="form-control" id="e-sla-hours" type="number" min="0" max="23" value="${esc(String((e && e.sla_hours) ?? 0))}"></div>
         </div>
-        <div class="form-text mb-2">Prazo padrão para chamados desta entidade. Ex.: 2 dias e 4 horas → vencimento automático.</div>
+        <div class="form-text mb-2">Vale só para a urgência que não tem prazo próprio (em <a href="#/admin/categories">Categorias</a>, aba Urgência).</div>
         <div class="mb-2"><label class="form-label small">Perfil de opções</label>
           <select class="form-select" id="e-perfil">
             ${(perfis.length ? perfis : [{ id: null, name: 'Padrão' }]).map((p) => `<option value="${p.id ?? ''}" ${String(p.id ?? '') === perfilAtual ? 'selected' : ''}>${esc(p.name)}${p.padrao ? ' (opções originais)' : ''}</option>`).join('')}
@@ -1165,21 +1165,27 @@ Views.adminCategories = async function adminCategories(el) {
 
   async function renderImpact(body) {
     const levels = await API.get('/impact-levels?all=true' + qsPerfil('&'));
+    const emDias = (h) => h > 0 && h % 24 === 0; // 48 horas aparece como 2 dias
     body.innerHTML = `
       <div class="alert alert-info small">
         <i class="bi bi-info-circle me-1"></i> Opções da pergunta <b>"Isso está afetando a operação?"</b> ao abrir chamado.
-        Cada uma equivale a uma prioridade interna, usada no painel e no SLA.
+        Cada uma equivale a uma prioridade interna, usada no painel. O <b>prazo</b> é o SLA: horas corridas desde a abertura
+        (noite e fim de semana contam) e vale para os chamados novos. Em branco, usa o prazo da empresa.
       </div>
       <div class="d-flex justify-content-end mb-2">
         <button class="btn btn-primary btn-sm" id="btn-new-impact"><i class="bi bi-plus-lg"></i> Nova opção</button>
       </div>
       <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Ordem</th><th>Urgência</th><th>Prioridade interna</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Ordem</th><th>Urgência</th><th>Prioridade interna</th><th>Prazo (SLA)</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
         <tbody>${levels.map((l) => `
           <tr>
             <td class="text-muted">${l.sort_order}</td>
             <td><strong>${esc(l.name)}</strong><br><small class="text-muted">${esc(l.description || '')}</small></td>
             <td>${badgePriority(l.priority)}</td>
+            <td><span class="imp-prazo" data-id="${l.id}">
+              <input type="number" class="form-control form-control-sm" min="1" max="8760" inputmode="numeric" placeholder="–" aria-label="Prazo de ${esc(l.name)}" value="${l.sla_horas ? (emDias(l.sla_horas) ? l.sla_horas / 24 : l.sla_horas) : ''}">
+              <select class="form-select form-select-sm" aria-label="Unidade do prazo de ${esc(l.name)}"><option value="1" ${emDias(l.sla_horas) ? '' : 'selected'}>horas</option><option value="24" ${emDias(l.sla_horas) ? 'selected' : ''}>dias</option></select>
+            </span></td>
             <td>${l.active ? '<span class="tg tg-green">Ativa</span>' : '<span class="tg tg-gray">Inativa</span>'}</td>
             <td class="text-end">
               <button class="btn btn-sm btn-outline-primary imp-edit" data-id="${l.id}"><i class="bi bi-pencil"></i></button>
@@ -1187,6 +1193,25 @@ Views.adminCategories = async function adminCategories(el) {
             </td>
           </tr>`).join('')}</tbody>
       </table></div></div>`;
+    // (22/12/2026) o prazo grava ao sair do campo ou trocar a unidade
+    body.querySelectorAll('.imp-prazo').forEach((box) => {
+      const num = box.querySelector('input'); const un = box.querySelector('select'); const l = levels.find((x) => String(x.id) === box.dataset.id);
+      const gravar = async () => {
+        const bruto = num.value.trim(); const h = bruto === '' && !num.validity.badInput ? null : Math.round(Number(bruto) * Number(un.value));
+        if (h === (l.sla_horas ?? null)) return;
+        if (h === null && box.contains(document.activeElement) && l.sla_horas) return; // apagou para digitar outro
+        if (h !== null && !(h >= 1 && h <= 8760)) { toast('O prazo vai de 1 hora a 365 dias.', 'warning'); num.focus(); return; }
+        try {
+          await API.patch(`/impact-levels/${l.id}/prazo`, { sla_horas: h }); l.sla_horas = h;
+          toast(h ? `${l.name}: prazo de ${emDias(h) ? `${h / 24} ${h === 24 ? 'dia' : 'dias'}` : `${h} ${h === 1 ? 'hora' : 'horas'}`}, nos chamados novos.` : `${l.name}: usa o prazo da empresa.`, 'success');
+        } catch (e) { showError(e); }
+      };
+      const plural = () => { const um = num.value.trim() === '1'; un.options[0].textContent = um ? 'hora' : 'horas'; un.options[1].textContent = um ? 'dia' : 'dias'; };
+      plural(); num.addEventListener('input', plural);
+      num.addEventListener('blur', () => setTimeout(gravar, 0));
+      num.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); num.blur(); } });
+      un.addEventListener('change', gravar);
+    });
     body.querySelector('#btn-new-impact').onclick = () => openImpactModal(null);
     body.querySelectorAll('.imp-edit').forEach((b) => b.addEventListener('click', () =>
       openImpactModal(levels.find((l) => String(l.id) === b.dataset.id))));
@@ -1405,6 +1430,7 @@ Views.adminLocations = async function adminLocations(el) {
   const params = new URLSearchParams((location.hash.split('?')[1] || ''));
   let entityFilter = !Roles.isMaster(u) ? String(u.entity_id) : (params.get('entity_id') || '');
   const ents = (await API.get('/entities').catch(() => [])).filter((e) => Roles.isMaster(u) || String(e.id) === String(u.entity_id));
+  const daEquipe = ['admin', 'moderator', 'technician'].includes(u.role); // o técnico responsável é escolha da ORCIM
 
   el.innerHTML = `
     <div class="card panel-card mb-3"><div class="card-body py-2 ds-filtros">
@@ -1419,7 +1445,8 @@ Views.adminLocations = async function adminLocations(el) {
         <option value="sem">Só os sem CNPJ</option>
       </select>
       <label class="form-check-label small d-flex align-items-center gap-1 ms-1"><input class="form-check-input mt-0" type="checkbox" id="l-inativas"> Mostrar inativas</label>
-      <button class="btn btn-primary btn-sm ms-auto" id="btn-new-loc"><i class="bi bi-plus-lg"></i> Nova localização</button>
+      ${daEquipe ? '<button class="btn btn-outline-primary btn-sm ms-auto" id="btn-resp"><i class="bi bi-person-check"></i> Técnicos responsáveis</button>' : ''}
+      <button class="btn btn-primary btn-sm ${daEquipe ? '' : 'ms-auto'}" id="btn-new-loc"><i class="bi bi-plus-lg"></i> Nova localização</button>
     </div></div>
     <div id="l-base"></div>
     <div id="l-body">${spinner()}</div>`;
@@ -1587,7 +1614,7 @@ Views.adminLocations = async function adminLocations(el) {
           ${e.logo ? `<img src="${esc(e.logo)}" class="loc-emp-logo" alt="">` : '<span class="loc-emp-ico"><i class="bi bi-building"></i></span>'}
           <div class="flex-grow-1 min-w-0">
             <div class="loc-emp-nome">${esc(e.name)}</div>
-            <div class="small text-muted">${locs.length} localização(ões)${locs.length ? ` · <b>${locs.filter((l) => l.cnpj).length}</b> com CNPJ · ${locs.reduce((s, l) => s + (l.setores || []).length, 0)} conta(s) de setor · ${locs.reduce((s, l) => s + (l.open_tickets || 0), 0)} chamado(s) aberto(s)` : ''}</div>
+            <div class="small text-muted">${locs.length} localização(ões)${locs.length ? ` · <b>${locs.filter((l) => l.cnpj).length}</b> com CNPJ · ${daEquipe ? `<b>${locs.filter((l) => l.tecnico?.ativo).length}</b> com técnico responsável · ` : ''}${locs.reduce((s, l) => s + (l.setores || []).length, 0)} conta(s) de setor · ${locs.reduce((s, l) => s + (l.open_tickets || 0), 0)} chamado(s) aberto(s)` : ''}</div>
           </div>
           <button class="btn btn-sm btn-outline-primary l-nova" data-ent="${e.id}"><i class="bi bi-plus-lg"></i> Localização</button>
         </div>
@@ -1601,6 +1628,7 @@ Views.adminLocations = async function adminLocations(el) {
               ${(l.setores || []).length ? `<div class="small loc-setores" title="Contas do perfil Usuário com este local no cadastro (fora a conta do próprio posto)"><i class="bi bi-diagram-3"></i> <b>${l.setores.length} ${l.setores.length === 1 ? 'setor' : 'setores'}:</b> ${l.setores.map((s) => `${esc(s.name)}${s.pessoas ? ` <small class="text-muted">(${s.pessoas} ${s.pessoas === 1 ? 'pessoa' : 'pessoas'})</small>` : ''}`).join(', ')}</div>` : ''}
             </div>
             <div class="loc-tags">
+              ${l.tecnico ? `<span class="tg ${l.tecnico.ativo ? 'tg-blue' : 'tg-red'}" title="Técnico responsável: recebe os chamados abertos aqui"><i class="bi bi-person-check"></i>${esc(l.tecnico.name)}${l.tecnico.ativo ? '' : ' (desativado)'}</span>` : ''}
               ${linkMapa(l) ? `<a class="tg tg-blue" href="${linkMapa(l)}" target="_blank" rel="noopener noreferrer" title="${esc(`${l.latitude}, ${l.longitude}`)}"><i class="bi bi-map"></i>mapa</a>` : '<span class="tg tg-red" title="Sem latitude/longitude"><i class="bi bi-map"></i>sem mapa</span>'}
               ${l.posto_username ? `<span class="tg tg-teal" title="Acesso do posto"><i class="bi bi-shop"></i>@${esc(l.posto_username)}</span>` : ''}
               ${l.cnpj ? '<span class="tg tg-green" title="Tem CNPJ cadastrado"><i class="bi bi-patch-check"></i>CNPJ</span>' : '<span class="tg tg-red" title="Sem CNPJ cadastrado"><i class="bi bi-patch-check"></i>sem CNPJ</span>'}
@@ -1697,6 +1725,57 @@ Views.adminLocations = async function adminLocations(el) {
   });
   lBody.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.classList.contains('lsp-input')) { ev.preventDefault(); incluirPessoa(ev.target.dataset.setor); } });
   document.getElementById('btn-new-loc').onclick = () => openModal(null);
+  // (22/12/2026) técnico responsável: um por local, ou vários de uma vez na janela
+  let tecnicos = null;
+  const lerTecnicos = async () => { tecnicos = tecnicos || await API.get('/locations/tecnicos').catch(() => null); return tecnicos || []; };
+  const opcoesTec = (atual) => `<option value="">Sem responsável</option>${(tecnicos || []).map((x) => `<option value="${x.id}" ${String(x.id) === String(atual || '') ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}`;
+  const tecDe = (l) => (l && l.tecnico && l.tecnico.ativo ? String(l.tecnico.id) : '');
+  if (daEquipe) document.getElementById('btn-resp').onclick = async () => {
+    await lerTecnicos();
+    if (!tecnicos) { toast('Não foi possível carregar a equipe. Tente de novo.', 'danger'); return; }
+    const locs = todas.filter((l) => l.active);
+    const m = document.createElement('div');
+    m.className = 'modal fade';
+    m.innerHTML = `<div class="modal-dialog modal-md modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h6>Técnicos responsáveis</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+      <div class="modal-body">
+        <p class="small mb-3">O chamado aberto no local já nasce com o técnico responsável, e o aviso vai direto para ele. Sem responsável, continua indo para a equipe toda.</p>
+        <div class="resp-todos"><label class="form-label small mb-0" for="resp-massa">Pôr nos que estão sem responsável</label>
+          <select class="form-select form-select-sm" id="resp-massa">${opcoesTec('').replace('Sem responsável', 'Escolha o técnico')}</select>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="resp-aplica">Aplicar</button></div>
+        <div class="resp-lista">${locs.map((l) => `<label class="resp-item"><span>${esc(l.name)}${ents.length > 1 ? `<small>${esc(l.entity_name || '')}</small>` : ''}</span>
+          <select class="form-select form-select-sm" data-loc="${l.id}" data-era="${tecDe(l)}">${opcoesTec(tecDe(l))}</select></label>`).join('') || '<p class="small text-muted mb-0">Nenhum local ativo.</p>'}</div>
+      </div>
+      <div class="modal-footer"><span class="small text-muted me-auto" id="resp-conta" aria-live="polite"></span>
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" id="resp-salvar" disabled>Salvar</button></div>
+    </div></div>`;
+    document.body.appendChild(m);
+    const modal = new bootstrap.Modal(m);
+    m.addEventListener('hidden.bs.modal', () => m.remove());
+    const sels = [...m.querySelectorAll('[data-loc]')];
+    const mudados = () => sels.filter((s) => s.value !== s.dataset.era);
+    const conta = () => {
+      const n = mudados().length; const sem = sels.filter((s) => !s.value).length;
+      m.querySelector('#resp-conta').textContent = `${sem ? `${sem} sem responsável` : 'Todos com responsável'}${n ? ` · ${n} ${n === 1 ? 'mudança' : 'mudanças'}` : ''}`;
+      m.querySelector('#resp-salvar').disabled = !n;
+      sels.forEach((s) => s.closest('.resp-item').classList.toggle('mudou', s.value !== s.dataset.era));
+    };
+    sels.forEach((s) => s.addEventListener('change', conta));
+    m.querySelector('#resp-aplica').onclick = () => {
+      const v = m.querySelector('#resp-massa').value;
+      if (!v) { m.querySelector('#resp-massa').focus(); return; }
+      sels.filter((s) => !s.value).forEach((s) => { s.value = v; }); conta();
+    };
+    m.querySelector('#resp-salvar').onclick = async (ev) => {
+      const itens = mudados().map((s) => ({ id: s.dataset.loc, tecnico_id: s.value || null }));
+      ev.target.disabled = true;
+      try {
+        await API.put('/locations/responsaveis', { itens });
+        modal.hide(); toast(`${itens.length} ${itens.length === 1 ? 'local atualizado' : 'locais atualizados'}.`, 'success'); load();
+      } catch (e) { ev.target.disabled = false; showError(e); }
+    };
+    conta(); modal.show();
+  };
 
   function openModal(l, entPre) {
     const m = document.createElement('div');
@@ -1730,6 +1809,9 @@ Views.adminLocations = async function adminLocations(el) {
           <div class="col-4 mb-2"><label class="form-label small">UF</label>
             <input class="form-control" id="lm-state" maxlength="2" value="${esc((l && l.state) || '')}"></div>
         </div>
+        ${daEquipe ? `<div class="mb-2"><label class="form-label small" for="lm-tec">Técnico responsável</label>
+          <select class="form-select" id="lm-tec"><option value="${tecDe(l)}">${esc(tecDe(l) ? l.tecnico.name : 'Sem responsável')}</option></select>
+          <div class="form-text">Os chamados abertos neste local já nascem com ele.</div></div>` : ''}
         <div class="row">
           <div class="col-6 mb-1"><label class="form-label small">Latitude</label>
             <input class="form-control" id="lm-lat" inputmode="decimal" value="${esc(l && l.latitude != null ? String(l.latitude) : '')}" placeholder="-23.550520"></div>
@@ -1768,6 +1850,8 @@ Views.adminLocations = async function adminLocations(el) {
     document.body.appendChild(m);
     const modal = new bootstrap.Modal(m);
     m.addEventListener('hidden.bs.modal', () => m.remove());
+    const tecSel = m.querySelector('#lm-tec');
+    if (tecSel) lerTecnicos().then((x) => { if (x.length) tecSel.innerHTML = opcoesTec(tecDe(l)); });
     // sugere o usuário do posto a partir do nome (ex.: "Posto Palha Seca" -> "palhaseca")
     const sugerir = () => {
       const uIn = m.querySelector('#lm-user');
@@ -1825,8 +1909,9 @@ Views.adminLocations = async function adminLocations(el) {
         body.posto_user = { username, password };
       }
       try {
-        if (l) await API.patch('/locations/' + l.id, body);
-        else await API.post('/locations', { ...body, entity_id: parseInt(m.querySelector('#lm-entity').value, 10) });
+        const salvo = l ? await API.patch('/locations/' + l.id, body)
+          : await API.post('/locations', { ...body, entity_id: parseInt(m.querySelector('#lm-entity').value, 10) });
+        if (tecSel && tecSel.value !== tecDe(l)) await API.put('/locations/responsaveis', { itens: [{ id: salvo.id, tecnico_id: tecSel.value || null }] });
         modal.hide();
         toast('Localização salva.', 'success');
         load();
@@ -1883,6 +1968,7 @@ Views.adminSettings = async function adminSettings(el) {
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-notify-techs" ${s['app.notify_techs_new'] ? 'checked' : ''}><label class="form-check-label">Notificar equipe técnica sobre novos chamados</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="s-notify-clients" ${s['app.notify_clients'] ? 'checked' : ''}><label class="form-check-label">Notificar clientes sobre movimentações</label></div>
             <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="s-approval" ${s['app.approval_on_solve'] ? 'checked' : ''}><label class="form-check-label">Exigir aprovação do cliente ao resolver (fluxo GLPI)</label></div>
+            <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="s-manut-abre" ${s['manutencao.abrir_chamado'] !== false ? 'checked' : ''}><label class="form-check-label" for="s-manut-abre">Abrir o chamado sozinho quando uma manutenção programada vencer</label></div>
             <div class="mb-2"><label class="form-label small">E-mail do administrador (contato)</label>
               <input class="form-control" id="s-adminmail" value="${esc(s['app.admin_email'] || '')}"></div>
             <div class="alert alert-light border small mb-0">
@@ -2032,6 +2118,7 @@ Views.adminSettings = async function adminSettings(el) {
       'app.notify_techs_new': document.getElementById('s-notify-techs').checked,
       'app.notify_clients': document.getElementById('s-notify-clients').checked,
       'app.approval_on_solve': document.getElementById('s-approval').checked,
+      'manutencao.abrir_chamado': document.getElementById('s-manut-abre').checked,
       'app.admin_email': document.getElementById('s-adminmail').value.trim(),
       'app.voice_enabled': document.getElementById('s-voice').checked,
       'app.voice_new_ticket': document.getElementById('s-voice-new').checked,

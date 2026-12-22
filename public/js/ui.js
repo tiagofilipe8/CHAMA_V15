@@ -44,7 +44,7 @@ const LABELS = {
   history: {
     created: 'Chamado criado', status: 'Situação alterada', reopened: 'Chamado reaberto',
     marked_resolved: 'Usuário avisou que resolveu', closed_by_requester: 'Encerrado pelo usuário',
-    fechado_sozinho: 'Fechado sozinho (acabou o prazo para reabrir)', prazo_pausa: 'Prazo (SLA) andou pelo tempo em pausa',
+    fechado_sozinho: 'Fechado sozinho (acabou o prazo para reabrir)', prazo_pausa: 'Prazo (SLA) andou pelo tempo em pausa', prazo_urgencia: 'Prazo (SLA) acompanhou a urgência',
     integracao: 'Veio do SGO', avaliacao_sgo: 'Avaliação do SGO', reaberto_sgo: 'Reaberto pelo SGO',
     technician: 'Técnico', moderator: 'Moderador', category: 'Categoria', impact: 'Urgência',
     entity: 'Empresa',
@@ -335,7 +335,7 @@ function prazoQueVale(t) {
 // Valor legivel no historico do chamado (datas em formato brasileiro)
 function fmtHistValue(action, v) {
   if (v === null || v === undefined || v === '') return '';
-  if (action === 'estimated_at' || action === 'due_at' || action === 'prazo_pausa') return fmt.dateTime(v);
+  if (action === 'estimated_at' || action === 'due_at' || action === 'prazo_pausa' || action === 'prazo_urgencia') return fmt.dateTime(v);
   if (action === 'needed_by') return fmt.date(String(v).slice(0, 10) + 'T12:00:00');
   if (/whatsapp$/.test(action)) return fmtWhatsapp(v);
   return String(v);

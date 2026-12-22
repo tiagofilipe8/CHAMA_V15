@@ -2146,6 +2146,7 @@ END $marco$;
 --   da pausa vale: só o tempo parado depois da mudança é somado.
 -- =====================================================================
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS prazo_parado_em TIMESTAMPTZ;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS prazo_inicio TIMESTAMPTZ; -- desde quando conta o prazo automático (ver services/prazo.js)
 UPDATE tickets SET prazo_parado_em = COALESCE(paused_at, now()) WHERE status = 4 AND prazo_parado_em IS NULL;
 CREATE OR REPLACE FUNCTION chama_prazo_na_pausa() RETURNS trigger AS $pp$
 DECLARE iso CONSTANT TEXT := 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
@@ -2156,6 +2157,7 @@ BEGIN
     IF OLD.prazo_parado_em IS NOT NULL AND OLD.due_at IS NOT NULL AND NEW.due_at IS NOT DISTINCT FROM OLD.due_at
        AND NEW.status <> 7 AND now() - OLD.prazo_parado_em >= interval '1 minute' THEN
       NEW.due_at := OLD.due_at + (now() - OLD.prazo_parado_em);
+      IF NEW.prazo_inicio IS NOT NULL THEN NEW.prazo_inicio := NEW.prazo_inicio + (now() - OLD.prazo_parado_em); END IF;
       INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value)
       VALUES (NEW.id, NULL, 'prazo_pausa', to_char(OLD.due_at AT TIME ZONE 'UTC', iso), to_char(NEW.due_at AT TIME ZONE 'UTC', iso));
     END IF;
@@ -2165,3 +2167,25 @@ BEGIN
 END $pp$ LANGUAGE plpgsql;
 DROP TRIGGER IF EXISTS trg_prazo_na_pausa ON tickets;
 CREATE TRIGGER trg_prazo_na_pausa BEFORE UPDATE OF status, due_at ON tickets FOR EACH ROW EXECUTE FUNCTION chama_prazo_na_pausa();
+
+-- =====================================================================
+-- (22/12/2026) Lean, pacote 2: prazo conforme a urgência, técnico responsável por local e manutenção programada que
+--   abre o chamado sozinha.
+-- =====================================================================
+ALTER TABLE impact_levels ADD COLUMN IF NOT EXISTS sla_horas INTEGER CHECK (sla_horas BETWEEN 1 AND 8760);
+DO $marco$
+BEGIN
+  -- os prazos combinados, uma vez só (depois vale o que a equipe puser em Categorias > Urgência)
+  IF NOT EXISTS (SELECT 1 FROM schema_marcos WHERE nome = 'prazo_por_urgencia') THEN
+    UPDATE impact_levels SET sla_horas = CASE name WHEN 'Operação parada' THEN 4 WHEN 'Parada iminente' THEN 24
+                                                   WHEN 'Operação prejudicada' THEN 48 WHEN 'Requisição' THEN 72 END
+     WHERE sla_horas IS NULL AND name IN ('Operação parada', 'Parada iminente', 'Operação prejudicada', 'Requisição');
+    INSERT INTO schema_marcos (nome) VALUES ('prazo_por_urgencia');
+  END IF;
+END $marco$;
+ALTER TABLE locations ADD COLUMN IF NOT EXISTS tecnico_id BIGINT REFERENCES users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_locations_tecnico ON locations(tecnico_id);
+-- a preventiva (assets.next_maintenance_date) que abriu esta manutenção: ao terminar, a data sai do item
+ALTER TABLE manutencoes ADD COLUMN IF NOT EXISTS programada_para DATE;
+-- a chave precisa existir: ausente conta como desligada (settingsStore)
+INSERT INTO settings (key, value) VALUES ('manutencao.abrir_chamado', 'true') ON CONFLICT (key) DO NOTHING;

@@ -148,6 +148,11 @@ router.patch('/:id(\\d+)', async (req, res) => {
       if (novo === 'devolvida' || novo === 'sem_conserto') {
         await q('INSERT INTO asset_maintenances (asset_id, performed_at, description, created_by) VALUES ($1, CURRENT_DATE, $2, $3)',
           [m.asset_id, `${novo === 'devolvida' ? 'Manutenção' : 'Sem conserto'}${m.ticket_id ? ` (chamado #${m.ticket_id})` : ''}: ${m.problema}${solucao ? ` — ${solucao}` : ''}`.slice(0, 2000), user.id]);
+        // (22/12/2026) veio da preventiva do item: ela foi cumprida, a data sai (se ninguém marcou outra no meio)
+        if (m.programada_para) {
+          await q(`UPDATE assets SET next_maintenance_date = NULL, next_maintenance_notes = NULL, maintenance_alert_notified_date = NULL
+                    WHERE id = $1 AND next_maintenance_date = (SELECT programada_para FROM manutencoes WHERE id = $2)`, [m.asset_id, m.id]);
+        }
       }
     });
   } catch (e) {

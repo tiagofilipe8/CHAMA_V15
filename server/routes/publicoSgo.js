@@ -287,17 +287,7 @@ const assinatura = (autor, empresa) => `(comentário de ${autor} pelo sistema do
 const RE_ASSINATURA = /\s*\(comentário de [^\n]+ pelo sistema d[oa] [^\n]+\)\s*$/;
 
 // chama uma rota da Central pelo mesmo caminho da tela (as mesmas regras, avisos e histórico)
-function pelaTela(fn, user, corpo, params = {}, extra = {}) {
-  return new Promise((resolve, reject) => {
-    const res = {
-      statusCode: 200,
-      status(c) { this.statusCode = c; return this; },
-      json(b) { resolve({ status: this.statusCode, body: b }); return this; },
-      setHeader() {}, set() { return this; },
-    };
-    Promise.resolve(fn({ user, body: corpo, params, query: {}, headers: {}, get: () => undefined, is: () => false, ip: '', ...extra }, res)).catch(reject);
-  });
-}
+const pelaTela = require('../services/pelaTela');
 // cria pelo mesmo caminho da tela (POST /api/tickets)
 const criarPeloMesmoCaminho = (user, corpo, semLocal = false) => pelaTela(tickets.criarChamado, user, corpo, {}, { semLocalOk: semLocal });
 

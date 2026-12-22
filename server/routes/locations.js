@@ -2,10 +2,11 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { query } = require('../db');
 const {
-  requireAuth, isMaster, isLocalAdmin, isStaff, canAccessEntity, entityIdsOf, has,
+  requireAuth, isMaster, isLocalAdmin, isStaff, canAccessEntity, entityIdsOf, has, ehEquipeOrcim,
 } = require('../middleware/auth');
 
 const cnpjUtil = require('../services/cnpj');
+const { ehDaEquipe, PERFIS } = require('../services/responsavel');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -14,6 +15,28 @@ router.use(requireAuth);
 //  - leitura: equipe (todas as empresas) e demais usuarios (somente as suas empresas)
 //  - criar/editar/desativar: Administrador Mestre (todas) e Administrador Local (a propria)
 const canAdmin = (u, entityId) => isMaster(u) || (has(u, 'locations.manage') && String(u.entity_id) === String(entityId));
+
+// (22/12/2026) Técnico responsável por local: quem recebe, já atribuído, o chamado aberto ali. Só a equipe da ORCIM escolhe.
+router.get('/tecnicos', async (req, res) => {
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM.' });
+  res.json((await query(`SELECT id, name, role FROM users WHERE active AND role IN ${PERFIS} ORDER BY name`)).rows);
+});
+// vários de uma vez: { itens: [{ id, tecnico_id }] } (tecnico_id vazio = sem responsável)
+router.put('/responsaveis', async (req, res) => {
+  const itens = (Array.isArray(req.body?.itens) ? req.body.itens : []).slice(0, 500)
+    .map((i) => ({ id: String(i?.id || ''), tec: i?.tecnico_id ? String(i.tecnico_id) : null }));
+  if (!itens.length || itens.some((i) => !/^\d{1,15}$/.test(i.id))) return res.status(422).json({ error: 'Escolha os locais.' });
+  if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM escolhe o técnico responsável.' });
+  const locs = (await query('SELECT id, entity_id FROM locations WHERE id = ANY($1::bigint[])', [itens.map((i) => i.id)])).rows;
+  if (locs.length !== new Set(itens.map((i) => i.id)).size) return res.status(404).json({ error: 'Local não encontrado.' });
+  if (locs.some((l) => !canAdmin(req.user, l.entity_id))) return res.status(403).json({ error: 'Sem permissão.' });
+  for (const tec of new Set(itens.map((i) => i.tec).filter(Boolean))) {
+    if (!await ehDaEquipe(tec)) return res.status(422).json({ error: 'O responsável precisa ser da equipe da ORCIM e estar ativo.' });
+  }
+  await query(`UPDATE locations l SET tecnico_id = v.tec FROM unnest($1::bigint[], $2::bigint[]) AS v(id, tec) WHERE l.id = v.id`,
+    [itens.map((i) => i.id), itens.map((i) => i.tec)]);
+  res.json({ ok: true, mudou: itens.length });
+});
 
 router.get('/', async (req, res) => {
   const user = req.user;
@@ -31,6 +54,7 @@ router.get('/', async (req, res) => {
   const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
   const { rows } = await query(
     `SELECT l.*, e.name AS entity_name, e.logo AS entity_logo,
+            (SELECT json_build_object('id', tr.id, 'name', tr.name, 'ativo', tr.active) FROM users tr WHERE tr.id = l.tecnico_id) AS tecnico,
             (SELECT count(*)::int FROM users u WHERE u.location_id = l.id) AS users_count,
             (SELECT u.username FROM users u WHERE u.location_id = l.id AND u.role = 'client' AND u.name = l.name
               ORDER BY u.id LIMIT 1) AS posto_username,

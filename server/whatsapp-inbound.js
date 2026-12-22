@@ -355,21 +355,8 @@ async function abrirChamado({ user, descricao, assunto, telefone }) {
   const catId = await ensureCategoriaPadrao();
   const impact = await ensureImpactoPadrao();
 
-  // SLA da empresa (mesmo calculo do POST /api/tickets)
-  let dueAt = null;
-  try {
-    const ent = await query('SELECT sla_days, sla_hours FROM entities WHERE id = $1', [entId]);
-    if (ent.rows.length) {
-      const sd = Number(ent.rows[0].sla_days) || 0;
-      const sh = Number(ent.rows[0].sla_hours) || 0;
-      if (sd || sh) {
-        const d = new Date();
-        d.setDate(d.getDate() + sd);
-        d.setHours(d.getHours() + sh);
-        dueAt = d.toISOString();
-      }
-    }
-  } catch {}
+  // Prazo (SLA) da urgência, ou o da empresa (o mesmo cálculo do POST /api/tickets) (22/12/2026)
+  const { due_at: dueAt, prazo_inicio: prazoInicio } = await require('./services/prazo').prazoDeAbertura(impact && impact.id, entId);
 
   // Localizacao: so a do usuario, se pertencer a mesma empresa
   let locId = null;
@@ -390,11 +377,11 @@ async function abrirChamado({ user, descricao, assunto, telefone }) {
 
   const { rows } = await query(
     `INSERT INTO tickets (title, description, category_id, simple_category_id, entity_id,
-                          requester_id, priority, impact_id, due_at, location_id, needed_by, via_whatsapp)
-     VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, TRUE)
+                          requester_id, priority, impact_id, due_at, location_id, needed_by, prazo_inicio, via_whatsapp)
+     VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, $11, TRUE)
      RETURNING id`,
     [title, texto, catId, entId, user.id,
-      impact ? impact.priority : 2, impact ? impact.id : null, dueAt, locId, hoje]);
+      impact ? impact.priority : 2, impact ? impact.id : null, dueAt, locId, hoje, prazoInicio]);
   const ticketId = rows[0].id;
 
   await query(
@@ -409,6 +396,7 @@ async function abrirChamado({ user, descricao, assunto, telefone }) {
      VALUES ($1, $2, 'created', NULL, $3)`,
     [ticketId, user.id, impact ? impact.name : null]);
 
+  await require('./services/responsavel').atribuirResponsavel(ticketId); // (22/12/2026) técnico responsável pelo local
   // (21/12/2026) com o nome de quem pediu e da empresa: o aviso da equipe dizia "aberto por  ()"
   const { rows: full } = await query(`SELECT t.*, ru.name AS requester_name, e.name AS entity_name
      FROM tickets t LEFT JOIN users ru ON ru.id = t.requester_id LEFT JOIN entities e ON e.id = t.entity_id

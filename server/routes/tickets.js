@@ -34,6 +34,8 @@ const MOTIVOS_USUARIO = {
 };
 const fechamento = require('../services/fechamento'); // (22/12/2026) resolvido vira fechado sozinho
 const { DIAS_PARA_REABRIR } = fechamento;
+const prazo = require('../services/prazo'); // (22/12/2026) o prazo sai da urgência
+const { atribuirResponsavel } = require('../services/responsavel'); // (22/12/2026) técnico responsável por local
 
 // A opção (categoria, urgência ou causa) é do perfil de opções da empresa?
 // perfil undefined = não confere (compatibilidade); null = Padrão.
@@ -909,23 +911,10 @@ async function criarChamado(req, res) {
     }
   }
 
-  // SLA da entidade: se não informado, usa dias/horas da entidade
+  // Prazo (SLA): o que a equipe informar; sem isso, o da urgência (ou o da empresa, se a urgência não tiver) (22/12/2026)
   let finalDueAt = ((seesAll(user) || has(user, 'ticket.triage')) && due_at) || null;
-  if (!finalDueAt) {
-    try {
-      const ent = await query('SELECT sla_days, sla_hours FROM entities WHERE id = $1', [entId]);
-      if (ent.rows.length) {
-        const sd = Number(ent.rows[0].sla_days) || 0;
-        const sh = Number(ent.rows[0].sla_hours) || 0;
-        if (sd || sh) {
-          const d = new Date();
-          d.setDate(d.getDate() + sd);
-          d.setHours(d.getHours() + sh);
-          finalDueAt = d.toISOString();
-        }
-      }
-    } catch {}
-  }
+  let prazoInicio = null;
+  if (!finalDueAt) ({ due_at: finalDueAt, prazo_inicio: prazoInicio } = await prazo.prazoDeAbertura(impact.id, entId));
   let finalAssetId = null;
   if (asset_id) {
     const a = await query('SELECT id, entity_id FROM assets WHERE id=$1', [asset_id]);
@@ -947,12 +936,12 @@ async function criarChamado(req, res) {
   try {
     const { rows } = await query(
       `INSERT INTO tickets (title, description, category_id, simple_category_id, entity_id, requester_id,
-                            priority, impact_id, due_at, asset_id, location_id, needed_by, contato_nome, contato_whatsapp, contato_cargo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                            priority, impact_id, due_at, asset_id, location_id, needed_by, contato_nome, contato_whatsapp, contato_cargo, prazo_inicio)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING id`, [
         finalTitle, String(description), cat.category_id, cat.simple_category_id,
         entId, user.id, impact.priority, impact.id,
-        finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null, contatoCargo,
+        finalDueAt, finalAssetId, locId, needed_by || null, contatoNome, contatoZap || null, contatoCargo, prazoInicio,
       ]);
     const ticketId = rows[0].id;
     // (09/12/2026) conta de setor: quem pediu entra nas pessoas do setor (se ainda não estiver)
@@ -1062,6 +1051,7 @@ async function criarChamado(req, res) {
     const idsDoLocal = (await contasDoLocal(locId)).filter((i) => !idsObservadores.map(String).includes(String(i)));
     if (idsDoLocal.length) observadores.push(...await adicionarObservadores({ id: ticketId, entity_id: entId, requester_id: user.id }, idsDoLocal, user, { doLocal: true }));
 
+    await atribuirResponsavel(ticketId); // (22/12/2026) o local tem técnico responsável: já nasce com ele
     const ticket = await loadTicket(ticketId);
     await notify.ticketCreated(ticket, await notify.summary(ticket));
     for (const w of observadores) await notify.watcherAdded(ticket, w, user).catch(() => {});
@@ -1264,8 +1254,8 @@ router.patch('/:id', async (req, res) => {
     add('description = ?', String(description));
     changes.push(['description', ticket.description, String(description)]); // (14/12/2026) o texto de antes e o novo
   }
-  // (14/12/2026) Editar tudo: quem pediu (nome, cargo e WhatsApp) e o colaborador novo do notebook. Na conta de uma
-  //   pessoa só, o nome é o da conta e não muda aqui.
+  // (14/12/2026) Editar tudo: quem pediu (nome, cargo e WhatsApp) e o colaborador novo do notebook. O nome
+  //   também muda na conta de uma pessoa só: dá para abrir em nome de outro (16/12/2026).
   const textoCurto = (v, n) => String(v === null || v === undefined ? '' : v).trim().replace(/\s+/g, ' ').slice(0, n) || null;
   if (contato_nome !== undefined) {
     const v = textoCurto(contato_nome, 120);
@@ -1307,10 +1297,12 @@ router.patch('/:id', async (req, res) => {
       }
     }
   }
+  let urgenciaNova = null;
   if (impact_id !== undefined) {
     const impact = await resolveImpact(impact_id, perfilAlvo);
     if (!impact) return res.status(422).json({ error: 'Urgência inválida.' });
     if (String(impact.id) !== String(ticket.impact_id)) {
+      urgenciaNova = impact;
       add('impact_id = ?', impact.id);
       add('priority = ?', impact.priority);
       changes.push(['impact', ticket.impact_name, impact.name]);
@@ -1398,7 +1390,18 @@ router.patch('/:id', async (req, res) => {
     const ov = ticket.due_at ? new Date(ticket.due_at).toISOString() : null;
     if (nv !== ov) {
       add('due_at = ?', nv);
+      add('prazo_inicio = ?', null); // prazo posto à mão: a urgência não mexe mais nele
       changes.push(['due_at', ov, nv]);
+      urgenciaNova = null;
+    }
+  }
+  // (22/12/2026) a urgência mudou: o prazo acompanha (as regras estão em services/prazo.js)
+  if (urgenciaNova) {
+    const p = prazo.prazoNaMudanca(ticket, await prazo.horasDoPrazo(urgenciaNova.id, entAlvo));
+    if (p) {
+      add('due_at = ?', p.due_at);
+      add('prazo_inicio = ?', p.prazo_inicio);
+      changes.push(['prazo_urgencia', new Date(ticket.due_at).toISOString(), p.due_at]);
     }
   }
   if (asset_id !== undefined) {

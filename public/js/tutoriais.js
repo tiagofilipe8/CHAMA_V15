@@ -494,6 +494,10 @@
     { alvo: ['.l-edit', '#l-body'], titulo: 'Usuário do local', texto: 'No mesmo lugar, crie o <b>usuário do posto</b>: os chamados do SGO daquele local ficam no nome dele e todos do SGO ligados ao local acompanham.' },
     { ir: '#/admin/integracao', alvo: ['#ig-url', '#view'], titulo: 'Conferir', texto: 'Em <b>APIs de Integração</b> (aba SGO), quantos locais têm CNPJ e quais ainda não têm o usuário do local.' },
   ]);
+  def('loc-tecnico', [
+    { ir: '#/admin/locations', alvo: ['#btn-resp', '#l-body'], titulo: 'Técnicos responsáveis', texto: 'Abre a lista de todos os locais. Escolha um técnico para cada um, ou ponha o mesmo em todos os que estão sem.' },
+    { alvo: '#l-body', titulo: 'O que muda', texto: 'O chamado aberto no local já nasce <b>Atribuído</b> a ele, e o aviso vai direto. O selo azul mostra quem é o responsável; no lápis dá para trocar o de um local só.' },
+  ]);
   def('loc-mapa', [
     { ir: '#/admin/locations', alvo: ['.l-edit', '#l-body'], titulo: 'Pôr no mapa', texto: 'Ao editar o local, ponha a latitude e a longitude: é o que as rotas usam no mapa e na distância.' },
   ]);
@@ -550,6 +554,10 @@
   def('cat-incluir', [
     { ir: '#/admin/categories', alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Pode incluir no chamado', texto: 'Duas chaves por categoria: <b>Pedido de materiais</b> e <b>Manutenção</b>. Ligadas, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.' },
     { alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Quando ligar', texto: 'Ligue onde quem abre já sabe do que precisa (o toner da impressora, o kit do funcionário novo, o nobreak para o conserto). Onde só a TI decide depois de olhar, deixe desligado: o técnico usa <b>Adicionar item</b> no chamado.' },
+  ]);
+  def('cat-prazo', [
+    { ir: '#/admin/categories', alvo: ['#cat-tabs [data-tab="impact"]', '#cat-tabs'], titulo: 'Aba Urgência', texto: 'Cada urgência tem o seu prazo (SLA): na coluna <b>Prazo (SLA)</b>, o número e se são horas ou dias. Grava ao sair do campo.' },
+    { alvo: '#cat-tab-body', titulo: 'Como conta', texto: 'Horas corridas desde a abertura, só para chamados novos; em pausa o relógio para. Se a urgência mudar, o prazo acompanha. Em branco, vale o prazo da empresa.' },
   ]);
   def('cat-checklist', [
     { ir: '#/admin/categories', alvo: ['.cat-antes', '#cat-tab-body'], titulo: 'Antes de abrir', texto: 'O botão de checklist de cada categoria monta os passos fáceis que a pessoa tenta antes de abrir (com foto e espera, se precisar) e o tempo mínimo com o pop-up aberto.' },

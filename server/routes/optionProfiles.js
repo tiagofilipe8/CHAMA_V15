@@ -91,8 +91,8 @@ router.post('/', requireRoles('admin'), async (req, res) => {
          SELECT name, NULL, TRUE, kind, maps_to_id, icon, description, examples, sort_order, is_material, $1, requires_asset, antes_de_abrir, extras
          FROM categories WHERE profile_id IS NULL AND kind = 'simple' AND active`, [pid]);
       await q(
-        `INSERT INTO impact_levels (name, description, examples, priority, sort_order, active, profile_id)
-         SELECT name, description, examples, priority, sort_order, TRUE, $1
+        `INSERT INTO impact_levels (name, description, examples, priority, sort_order, active, sla_horas, profile_id)
+         SELECT name, description, examples, priority, sort_order, TRUE, sla_horas, $1
          FROM impact_levels WHERE profile_id IS NULL AND active`, [pid]);
       await q(
         `INSERT INTO resolution_causes (name, description, sort_order, active, neutral, envolve_pessoa, grupo, profile_id)

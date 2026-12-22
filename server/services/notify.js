@@ -287,8 +287,19 @@ async function ticketCreated(ticket, socketTicket) {
   //   (são enviados um a um; com o e-mail lento, o aviso chegava atrasado ou nem chegava) (03/12/2026)
   realtime.emitTicket(ticket, 'ticket:new', s);
   const templates = await loadTemplates();
-  const support = (await getAdminsAndTechs()).filter((u) => String(u.id) !== String(ticket.requester_id));
+  const equipe = (await getAdminsAndTechs()).filter((u) => String(u.id) !== String(ticket.requester_id));
+  // (22/12/2026) já nasceu com o técnico responsável pelo local: ele recebe "atribuído a você", e não o aviso geral
+  const dono = ticket.assigned_user_id ? equipe.filter((u) => String(u.id) === String(ticket.assigned_user_id)) : [];
+  const support = equipe.filter((u) => !dono.includes(u));
   const vars = buildVars(s);
+  if (dono.length) {
+    const ta = templates['ticket.assigned'] || DEFAULT_TEMPLATES['ticket.assigned'];
+    await deliver({
+      ticket, event: 'ticket.assigned', recipients: dono,
+      title: () => renderTemplate(ta.title, vars), subject: () => renderTemplate(ta.subject, vars), message: () => renderTemplate(ta.message, vars),
+      ticketMsg: s,
+    });
+  }
   const t = templates['ticket.created'] || DEFAULT_TEMPLATES['ticket.created'];
   await deliver({
     ticket, event: 'ticket.created', recipients: support,

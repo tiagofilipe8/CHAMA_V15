@@ -147,6 +147,7 @@ const Ajuda = (() => {
       ['loc-cadastrar', 'Cadastrar um local', 'Novo posto, restaurante ou escritório.'],
       ['loc-mapa', 'Pôr o local no mapa', 'As coordenadas usadas nas rotas.'],
       ['loc-cnpj', 'CNPJ e usuário do local', 'Para os pedidos do SGO caírem no local certo.'],
+      ['loc-tecnico', 'Escolher o técnico responsável', 'O chamado aberto no local já nasce com ele.'],
     ],
     '#/admin/users': [
       ['usu-cadastrar', 'Cadastrar uma pessoa', 'ORCIM ou empresa, o perfil, o local e o acesso.'],
@@ -161,6 +162,7 @@ const Ajuda = (() => {
     '#/admin/categories': [
       ['cat-criar', 'Criar uma categoria de chamado', 'E as opções que aparecem ao abrir o chamado.'],
       ['cat-incluir', 'Ligar pedido de materiais e manutenção', 'As chaves "Pode incluir no chamado" de cada categoria.'],
+      ['cat-prazo', 'Mudar o prazo de cada urgência', 'O SLA dos chamados novos, em horas ou dias.'],
       ['cat-checklist', 'Montar o checklist Antes de abrir', 'Os passos fáceis que a pessoa tenta antes de abrir o chamado.'],
     ],
     '#/admin/roles': [

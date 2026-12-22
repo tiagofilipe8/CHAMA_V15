@@ -270,3 +270,14 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
 .nt-parecidos li:has(a):hover { background: var(--ds-hover); } .nt-parecidos li a:focus-visible { outline: none; } .nt-parecidos li a:focus-visible::after { outline: 2px solid var(--primary); outline-offset: 2px; }
 .nt-par-l1 { display: flex; align-items: center; gap: var(--ds-esp-2); font-size: var(--fs-14); } .nt-par-l1 b { font-weight: 600; overflow-wrap: anywhere; }
 .nt-parecidos small { display: block; font-size: var(--fs-12); color: var(--ds-texto-fraco); } .nt-parecidos .nt-par-pe { color: var(--ds-texto); } .nt-par-ver { font-size: var(--fs-12); font-weight: 600; color: var(--primary); white-space: nowrap; }
+
+/* ---------- Editar vários de uma vez (22/12/2026): uma linha por item, a escolha à direita, o que mudou fica marcado ---------- */
+.resp-todos { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-esp-2); padding: var(--ds-esp-3); margin-bottom: var(--ds-esp-3); background: var(--ds-fundo); border-radius: var(--ds-raio); }
+.resp-todos label { flex: 1 1 180px; } .resp-todos select { flex: 1 1 150px; width: auto; }
+.resp-lista { display: grid; }
+.resp-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); align-items: center; gap: var(--ds-esp-3); padding: var(--ds-esp-2) var(--ds-esp-3); border-bottom: 1px solid var(--ds-borda); font-size: var(--fs-14); }
+.resp-item:last-child { border-bottom: 0; } .resp-item small { display: block; font-size: var(--fs-12); color: var(--ds-texto-fraco); }
+.resp-item.mudou { background: var(--ds-atencao-linha); } .resp-item.mudou > span { font-weight: 600; }
+@media (max-width: 575.98px) { .resp-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-inline: var(--ds-esp-1); } }
+/* número + unidade na própria tabela */
+.imp-prazo { display: inline-flex; gap: var(--ds-esp-1); } .imp-prazo input { width: 72px; text-align: right; } .imp-prazo select { width: 92px; }

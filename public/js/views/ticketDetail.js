@@ -1192,7 +1192,8 @@ Views.ticketDetail = function ticketDetail(id) {
                 <select class="form-select" id="e-cat"><option value="">Carregando...</option></select>
                 ${triage && t.simple_category_name ? `<div class="form-text">Na lista simples: "${esc(t.simple_category_name)}". Aqui você pode detalhar (ex.: Rede › Problemas de conexão › DNS).</div>` : ''}</div>
               <div class="col-md-6 mb-2"><label class="form-label small">Urgência</label>
-                <select class="form-select" id="e-impact"><option value="">Carregando...</option></select></div>
+                <select class="form-select" id="e-impact"><option value="">Carregando...</option></select>
+                ${t.prazo_inicio && t.status < 5 ? '<div class="form-text">O prazo (SLA) acompanha a urgência.</div>' : ''}</div>
             </div>`}
             <div class="row">
               ${soProprio ? '' : `<div class="col-md-6 mb-2"><label class="form-label small">Local</label>

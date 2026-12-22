@@ -61,6 +61,18 @@ router.post('/', requireRoles('admin'), async (req, res) => {
   }
 });
 
+// (22/12/2026) Prazo (SLA) da urgência, em horas corridas; vazio = usa o da empresa. Vale também no perfil Padrão, que não
+//   deixa mudar o resto: o prazo é um combinado de atendimento, não uma opção da lista. Só vale para chamados novos.
+router.patch('/:id/prazo', requireRoles('admin'), async (req, res) => {
+  const v = req.body?.sla_horas;
+  const vazio = v === null || v === undefined || String(v).trim() === '';
+  const h = vazio ? null : Number(v);
+  if (!vazio && (!Number.isInteger(h) || h < 1 || h > 8760)) return res.status(422).json({ error: 'O prazo vai de 1 hora a 365 dias, em horas inteiras.' });
+  const { rows } = await query('UPDATE impact_levels SET sla_horas = $2 WHERE id = $1 RETURNING *', [/^\d{1,15}$/.test(req.params.id) ? req.params.id : null, h]);
+  if (!rows.length) return res.status(404).json({ error: 'Nível não encontrado.' });
+  res.json(rows[0]);
+});
+
 router.patch('/:id', requireRoles('admin'), async (req, res) => {
   const trava = await travaPadrao('impact_levels', req.params.id);
   if (trava) return res.status(403).json({ error: trava });
