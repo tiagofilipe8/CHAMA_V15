@@ -2138,3 +2138,30 @@ BEGIN
     INSERT INTO schema_marcos (nome) VALUES ('causas_em_grupos');
   END IF;
 END $marco$;
+
+-- =====================================================================
+-- (22/12/2026) O prazo (SLA) para durante a pausa: esperar peça, fornecedor ou o usuário não conta como atraso da TI.
+--   prazo_parado_em = desde quando o relógio está parado. Ao sair da pausa (por qualquer caminho: botão, data marcada,
+--   encerramento, SGO) o banco empurra o prazo pelo tempo parado e registra no Histórico. Quem mudar o prazo no meio
+--   da pausa vale: só o tempo parado depois da mudança é somado.
+-- =====================================================================
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS prazo_parado_em TIMESTAMPTZ;
+UPDATE tickets SET prazo_parado_em = COALESCE(paused_at, now()) WHERE status = 4 AND prazo_parado_em IS NULL;
+CREATE OR REPLACE FUNCTION chama_prazo_na_pausa() RETURNS trigger AS $pp$
+DECLARE iso CONSTANT TEXT := 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+BEGIN
+  IF NEW.status = 4 AND (OLD.status <> 4 OR NEW.due_at IS DISTINCT FROM OLD.due_at) THEN
+    NEW.prazo_parado_em := now();
+  ELSIF OLD.status = 4 AND NEW.status <> 4 THEN
+    IF OLD.prazo_parado_em IS NOT NULL AND OLD.due_at IS NOT NULL AND NEW.due_at IS NOT DISTINCT FROM OLD.due_at
+       AND NEW.status <> 7 AND now() - OLD.prazo_parado_em >= interval '1 minute' THEN
+      NEW.due_at := OLD.due_at + (now() - OLD.prazo_parado_em);
+      INSERT INTO ticket_history (ticket_id, user_id, action, old_value, new_value)
+      VALUES (NEW.id, NULL, 'prazo_pausa', to_char(OLD.due_at AT TIME ZONE 'UTC', iso), to_char(NEW.due_at AT TIME ZONE 'UTC', iso));
+    END IF;
+    NEW.prazo_parado_em := NULL;
+  END IF;
+  RETURN NEW;
+END $pp$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_prazo_na_pausa ON tickets;
+CREATE TRIGGER trg_prazo_na_pausa BEFORE UPDATE OF status, due_at ON tickets FOR EACH ROW EXECUTE FUNCTION chama_prazo_na_pausa();

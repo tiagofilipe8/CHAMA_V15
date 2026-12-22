@@ -180,7 +180,7 @@ Views.newTicket = async function newTicket(el) {
               </div>`)}
 
               ${step(2, `Do que você precisa? ${OBRIG}`, 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.',
-                `<div id="nt-cat-box">${esqueleto('mini')}</div>`)}
+                `<div id="nt-cat-box">${esqueleto('mini')}</div><div id="nt-parecidos" aria-live="polite"></div>`)}
 
               ${step(3, `<span id="nt-step2-tit">Descreva o que você precisa</span> ${OBRIG}`, '',
                 `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
@@ -860,6 +860,32 @@ Views.newTicket = async function newTicket(el) {
     modoManutencao(!!c.is_manutencao);
     pintarExtra(c);
     atualizarEquip();
+    verParecidos();
+  }
+
+  // (22/12/2026) Chamado parecido: o mesmo tipo de problema já aberto no mesmo local. Só avisa: quem tem outro problema segue
+  //   abrindo. O chamado de um colega que a pessoa não pode ver aparece sem número, título nem nome.
+  let pedidoParecidos = 0;
+  async function verParecidos() {
+    const box = document.getElementById('nt-parecidos');
+    if (!box) return;
+    const vez = ++pedidoParecidos;
+    const loc = document.getElementById('nt-location').value;
+    if (!pickedSimple || !loc) { box.innerHTML = ''; return; }
+    let r = null;
+    try { r = await API.get(`/tickets/parecidos?location_id=${encodeURIComponent(loc)}&categoria=${encodeURIComponent(pickedSimple)}`); } catch { /* é só um aviso: sem ele, o chamado abre do mesmo jeito */ }
+    if (vez !== pedidoParecidos || !document.body.contains(box)) return; // trocou de tipo ou de local enquanto buscava
+    const itens = (r && r.itens) || [];
+    if (!itens.length) { box.innerHTML = ''; return; }
+    const vistos = itens.filter((x) => x.id);
+    box.innerHTML = `<section class="nt-parecidos" aria-label="Chamado parecido já aberto">
+      <b class="nt-par-tit"><i class="bi bi-files"></i> ${itens.length === 1 ? 'Já existe um chamado parecido' : `Já existem ${itens.length} chamados parecidos`} neste local</b>
+      <ul>${itens.map((x) => (x.id
+    ? `<li><a href="#/tickets/${x.id}" target="_blank" rel="noopener"><span class="nt-par-l1">${ingresso(x.id)} <b>${esc(x.title)}</b></span>
+          <small>${x.meu ? 'aberto por você ' : 'aberto '}${fmt.timeAgo(x.created_at)} · ${esc(LABELS.status[x.status] || '')}${x.tecnico ? ` · com ${esc(x.tecnico)}` : ''}</small></a>
+          <span class="nt-par-ver">Ver <i class="bi bi-box-arrow-up-right"></i></span></li>`
+    : `<li><span class="nt-par-l1"><i class="bi bi-person"></i> Um colega abriu um chamado de <b>${esc(r.tipo || '')}</b></span><small>${fmt.timeAgo(x.created_at)} · ${esc(LABELS.status[x.status] || '')} · a TI já sabe</small></li>`)).join('')}</ul>
+      <small class="nt-par-pe">${vistos.length ? 'É o mesmo problema? Escreva nele, em vez de abrir outro. Se for outro, é só continuar.' : 'Se for o mesmo problema, não precisa abrir outro. Se for diferente, é só continuar.'}</small></section>`;
   }
 
   // (07/12/2026) O que o chamado pode incluir (Cadastros > Categorias, chaves "Pedido de materiais" e "Manutenção"):
@@ -1263,6 +1289,7 @@ Views.newTicket = async function newTicket(el) {
     if ((!entName && !window.EMPRESA_UNICA) || (!locSel.disabled && !locSel.value)) showWhere();
   };
   document.getElementById('nt-location').addEventListener('change', updateWhere);
+  document.getElementById('nt-location').addEventListener('change', () => verParecidos());
   // o nome do local em "Para o local do chamado" acompanha a escolha
   document.getElementById('nt-location').addEventListener('change', () => { if (ehMaterial && PARA_QUEM_LIGADO) montarPara(); });
   document.getElementById('nt-location').addEventListener('change', (e) => gravarUltimoPosto(currentEntity(), e.target.value));

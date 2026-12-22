@@ -6,6 +6,13 @@ const { requireAuth, scopeConditions, isStaff, has, entityIdsOf } = require('../
 const canSeeDashboard = (u) => has(u, 'dashboard.view');
 const notify = require('../services/notify');
 
+// (22/12/2026) As contas do painel:
+//   aberto = Novo, Atribuído, Em andamento ou Em pausa. Resolvido e Fechado são chamados encerrados; cancelado não conta.
+//   encerrado em = quando foi resolvido (o fechamento pode vir dias depois, sozinho).
+//   prazo = o SLA; em pausa o relógio para, então o prazo anda junto com o tempo parado.
+const FECH = 'COALESCE(t.resolved_at, t.closed_at, t.updated_at)';
+const PRAZO = "(t.due_at + CASE WHEN t.status = 4 AND t.prazo_parado_em IS NOT NULL THEN now() - t.prazo_parado_em ELSE interval '0' END)";
+
 const router = express.Router();
 router.use(requireAuth);
 
@@ -18,8 +25,8 @@ router.get('/', async (req, res) => {
 
   const q1 = await query(
     `SELECT
-       count(*) FILTER (WHERE t.status NOT IN (6,7))::int  AS open_total,
-       count(*) FILTER (WHERE t.status NOT IN (6,7)
+       count(*) FILTER (WHERE t.status NOT IN (5,6,7))::int  AS open_total,
+       count(*) FILTER (WHERE t.status NOT IN (5,6,7)
                         AND t.created_at::date = CURRENT_DATE)::int AS open_today,
        count(*) FILTER (WHERE t.status = 5)::int  AS solved,
        count(*) FILTER (WHERE t.status = 4)::int  AS pending,
@@ -36,7 +43,7 @@ router.get('/', async (req, res) => {
      JOIN entities e ON e.id = t.entity_id
      LEFT JOIN users u_asg ON u_asg.id = t.assigned_user_id
      LEFT JOIN users u_req ON u_req.id = t.requester_id
-     WHERE t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
+     WHERE t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
      ORDER BY t.updated_at DESC`,
     [...params]);
 
@@ -75,32 +82,32 @@ router.get('/noc', async (req, res) => {
   try {
     const qVolume = await query(
       `SELECT
-        count(*) FILTER (WHERE t.status NOT IN (6,7))::int AS open_total,
-        count(*) FILTER (WHERE t.status IN (6,7))::int AS closed_total,
-        count(*) FILTER (WHERE t.status NOT IN (6,7) AND t.created_at::date = CURRENT_DATE)::int AS open_today,
-        count(*) FILTER (WHERE t.status IN (6,7) AND t.updated_at::date = CURRENT_DATE)::int AS closed_today,
-        count(*) FILTER (WHERE t.status NOT IN (6,7))::int AS backlog_total
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7))::int AS open_total,
+        count(*) FILTER (WHERE t.status IN (5,6))::int AS closed_total,
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7) AND t.created_at::date = CURRENT_DATE)::int AS open_today,
+        count(*) FILTER (WHERE t.status IN (5,6) AND ${FECH}::date = CURRENT_DATE)::int AS closed_today,
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7))::int AS backlog_total
        FROM tickets t WHERE 1=1 ${scope.sql ? 'AND ' + scope.sql : ''}`, baseParams);
     const qBacklogPrio = await query(
       `SELECT t.priority, count(*)::int AS total
-       FROM tickets t WHERE t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
+       FROM tickets t WHERE t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
        GROUP BY t.priority ORDER BY t.priority DESC`, baseParams);
     const qDue = await query(
       `SELECT
-        count(*) FILTER (WHERE t.status NOT IN (6,7) AND t.due_at IS NOT NULL AND t.due_at < now())::int AS overdue,
-        count(*) FILTER (WHERE t.status NOT IN (6,7) AND t.due_at IS NOT NULL AND t.due_at BETWEEN now() AND now() + interval '1 hour')::int AS risk_1h,
-        count(*) FILTER (WHERE t.status NOT IN (6,7) AND t.due_at IS NOT NULL AND t.due_at BETWEEN now() AND now() + interval '30 minutes')::int AS risk_30m,
-        count(*) FILTER (WHERE t.status NOT IN (6,7) AND t.due_at IS NULL)::int AS without_sla
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7) AND t.due_at IS NOT NULL AND ${PRAZO} < now())::int AS overdue,
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7) AND t.status <> 4 AND t.due_at BETWEEN now() AND now() + interval '1 hour')::int AS risk_1h,
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7) AND t.status <> 4 AND t.due_at BETWEEN now() AND now() + interval '30 minutes')::int AS risk_30m,
+        count(*) FILTER (WHERE t.status NOT IN (5,6,7) AND t.due_at IS NULL)::int AS without_sla
        FROM tickets t WHERE 1=1 ${scope.sql ? 'AND ' + scope.sql : ''}`, baseParams);
     const qCompliance = await query(
       `SELECT
         count(*) FILTER (WHERE t.status IN (5,6) AND t.due_at IS NOT NULL)::int AS with_sla,
-        count(*) FILTER (WHERE t.status IN (5,6) AND t.due_at IS NOT NULL AND COALESCE(t.closed_at, t.updated_at) <= t.due_at)::int AS within_sla
-       FROM tickets t WHERE 1=1 ${scope.sql ? 'AND ' + scope.sql : ''}`, baseParams);
+        count(*) FILTER (WHERE t.status IN (5,6) AND t.due_at IS NOT NULL AND ${FECH} <= t.due_at)::int AS within_sla
+       FROM tickets t WHERE ${FECH} >= now() - interval '30 days' ${scope.sql ? 'AND ' + scope.sql : ''}`, baseParams);
     const qTma = await query(
-      `SELECT avg(EXTRACT(EPOCH FROM (COALESCE(t.closed_at, t.updated_at) - t.created_at))/3600)::numeric(10,2) AS tma_hours,
+      `SELECT avg(EXTRACT(EPOCH FROM (${FECH} - t.created_at))/3600)::numeric(10,2) AS tma_hours,
               count(*)::int AS resolved_count
-       FROM tickets t WHERE t.status IN (5,6) ${scope.sql ? 'AND ' + scope.sql : ''} AND t.updated_at >= now() - interval '30 days'`, baseParams);
+       FROM tickets t WHERE t.status IN (5,6) ${scope.sql ? 'AND ' + scope.sql : ''} AND ${FECH} >= now() - interval '30 days'`, baseParams);
     const qTmr = await query(
       `SELECT avg(EXTRACT(EPOCH FROM (sub.first_resp - sub.created_at))/3600)::numeric(10,2) AS tmr_hours
        FROM (
@@ -109,34 +116,34 @@ router.get('/noc', async (req, res) => {
          FROM tickets t WHERE 1=1 ${scope.sql ? 'AND ' + scope.sql : ''} AND t.created_at >= now() - interval '30 days'
        ) sub WHERE sub.first_resp IS NOT NULL`, baseParams);
     const qRadar = await query(
-      `SELECT t.id, ('#' || t.id) AS number, t.title, t.priority, t.status, t.due_at, e.name AS entity_name, u.name AS assigned_name,
+      `SELECT t.id, ('#' || t.id) AS number, t.title, t.priority, t.status, ${PRAZO} AS due_at, e.name AS entity_name, u.name AS assigned_name,
               il.name AS impact_name, l.name AS location_name,
-              EXTRACT(EPOCH FROM (t.due_at - now()))/60 AS minutes_left
+              EXTRACT(EPOCH FROM (${PRAZO} - now()))/60 AS minutes_left
        FROM tickets t
        JOIN entities e ON e.id=t.entity_id
        LEFT JOIN users u ON u.id=t.assigned_user_id
        LEFT JOIN impact_levels il ON il.id = t.impact_id
        LEFT JOIN locations l ON l.id = t.location_id
-       WHERE t.status NOT IN (5,6,7) AND t.due_at IS NOT NULL AND t.due_at < now() + interval '24 hours'
+       WHERE t.status NOT IN (5,6,7) AND t.due_at IS NOT NULL AND ${PRAZO} < now() + CASE WHEN t.status = 4 THEN interval '0' ELSE interval '24 hours' END
          ${scope.sql ? 'AND ' + scope.sql : ''}
-       ORDER BY t.due_at ASC LIMIT 40`, baseParams);
+       ORDER BY ${PRAZO} ASC LIMIT 40`, baseParams);
     const qByStatus = await query(
       `SELECT t.status, count(*)::int AS total FROM tickets t WHERE 1=1 ${scope.sql ? 'AND ' + scope.sql : ''} GROUP BY t.status ORDER BY t.status`, baseParams);
     const qByCategory = await query(
       `SELECT COALESCE(c.name,'Sem categoria') AS category, count(*)::int AS total
        FROM tickets t LEFT JOIN categories c ON c.id=t.category_id
-       WHERE t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
+       WHERE t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''}
        GROUP BY c.name ORDER BY total DESC LIMIT 10`, baseParams);
     const qByPriority = await query(
-      `SELECT t.priority, count(*)::int AS total FROM tickets t WHERE t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''} GROUP BY t.priority`, baseParams);
+      `SELECT t.priority, count(*)::int AS total FROM tickets t WHERE t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''} GROUP BY t.priority`, baseParams);
     const qUnassigned = await query(
-      `SELECT count(*)::int AS total FROM tickets t WHERE t.assigned_user_id IS NULL AND t.status NOT IN (6,7) ${scope.sql ? 'AND ' + scope.sql : ''}`, baseParams);
+      `SELECT count(*)::int AS total FROM tickets t WHERE t.assigned_user_id IS NULL AND t.status NOT IN (5,6,7) ${scope.sql ? 'AND ' + scope.sql : ''}`, baseParams);
     // Workload por técnico
     let workload;
     if (!isStaff(user)) {
       const w2 = await query(
         `SELECT u.id, u.name, count(t.id)::int AS open_count
-         FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
+         FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (5,6,7)
                                          AND t.entity_id::text = ANY($1::text[])
          WHERE u.role IN ('technician','moderator') AND u.active=true
          GROUP BY u.id ORDER BY open_count DESC`, [entityIdsOf(user)]);
@@ -144,7 +151,7 @@ router.get('/noc', async (req, res) => {
     } else {
       const w = await query(
         `SELECT u.id, u.name, count(t.id)::int AS open_count
-         FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
+         FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (5,6,7)
          WHERE u.role IN ('technician','moderator') AND u.active=true
          GROUP BY u.id, u.name ORDER BY open_count DESC`, []);
       workload = w.rows;
@@ -152,7 +159,7 @@ router.get('/noc', async (req, res) => {
     const qProductivity = await query(
       `SELECT u.id, u.name, count(*)::int AS closed_today
        FROM tickets t JOIN users u ON u.id=t.assigned_user_id
-       WHERE t.status IN (5,6) AND t.updated_at::date = CURRENT_DATE ${scope.sql ? 'AND ' + scope.sql : ''}
+       WHERE t.status IN (5,6) AND ${FECH}::date = CURRENT_DATE ${scope.sql ? 'AND ' + scope.sql : ''}
        GROUP BY u.id, u.name ORDER BY closed_today DESC`, baseParams);
     const qMaint = await query(
       `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.controle, a.quantity, a.entity_id, a.location_id,
@@ -175,8 +182,8 @@ router.get('/noc', async (req, res) => {
          AND a.status NOT IN ('DISPOSED', 'LOST')
          AND ($1::text[] IS NULL OR a.entity_id::text = ANY($1::text[]))`, [entityIdsOf(user)]);
     const qAnalystStatus = await query(
-      `SELECT u.id, u.name, count(t.id) FILTER (WHERE t.status NOT IN (6,7))::int AS open_count, max(t.updated_at) AS last_activity
-       FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (6,7)
+      `SELECT u.id, u.name, count(t.id) FILTER (WHERE t.status NOT IN (5,6,7))::int AS open_count, max(t.updated_at) AS last_activity
+       FROM users u LEFT JOIN tickets t ON t.assigned_user_id=u.id AND t.status NOT IN (5,6,7)
          AND ($1::text[] IS NULL OR t.entity_id::text = ANY($1::text[]))  -- (21/12/2026) só os chamados das empresas de quem olha
        WHERE u.role IN ('technician','moderator') AND u.active=true
        GROUP BY u.id ORDER BY open_count DESC`, [entityIdsOf(user)]);
@@ -189,7 +196,7 @@ router.get('/noc', async (req, res) => {
               count(t.id) FILTER (WHERE t.priority = 3)::int AS p3,
               count(t.id) FILTER (WHERE t.priority = 2)::int AS p2,
               count(t.id) FILTER (WHERE t.priority = 1)::int AS p1,
-              count(t.id) FILTER (WHERE t.due_at IS NOT NULL AND t.due_at < now())::int AS atrasados,
+              count(t.id) FILTER (WHERE t.due_at IS NOT NULL AND ${PRAZO} < now())::int AS atrasados,
               (SELECT json_build_object('id', w.id, 'number', '#' || w.id, 'title', w.title, 'priority', w.priority)
                  FROM tickets w WHERE w.id = u.working_ticket_id AND w.status NOT IN (5,6,7)
                    AND ($${baseParams.length + 1}::text[] IS NULL OR w.entity_id::text = ANY($${baseParams.length + 1}::text[]))) AS atendendo,

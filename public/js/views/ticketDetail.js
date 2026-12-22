@@ -394,9 +394,10 @@ Views.ticketDetail = function ticketDetail(id) {
             acoes: can.status ? '<button class="btn btn-sm btn-outline-secondary td-info-btn" data-bs-toggle="modal" data-bs-target="#modal-status" title="Mudar a situação" aria-label="Mudar a situação"><i class="bi bi-arrow-repeat"></i></button>' : '' })}
           ${infoLinha('Urgência', badgeImpact(t), { icone: 'bi-lightning-charge' })}
           ${infoLinha('Previsão', t.estimated_at ? `<b>${esc(diaHora(t.estimated_at))}</b>` : '<span class="text-muted">ainda não definida</span>', { icone: 'bi-calendar-check' })}
-          ${t.due_at ? infoLinha('Prazo SLA', esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
+          ${t.due_at ? infoLinha('Prazo SLA', Number(t.status) === 4 ? '<span class="text-muted">parado durante a pausa</span>' : esc(diaHora(t.due_at)), { icone: 'bi-hourglass-split' }) : ''}
+          ${t.fecha_sozinho_em ? infoLinha('Fecha sozinho', esc(diaHora(t.fecha_sozinho_em)), { icone: 'bi-lock' }) : ''}
           ${infoLinha('Precisa até', t.needed_by ? fmt.date(String(t.needed_by).slice(0, 10) + 'T12:00:00') : '<span class="text-muted">não informado</span>', { icone: 'bi-calendar-event' })}
-          ${infoLinha('Tempo decorrido', esc(fmtDuration(t.created_at, t.closed_at || t.resolved_at)), { icone: 'bi-clock' })}
+          ${infoLinha('Tempo decorrido', esc(fmtDuration(t.created_at, t.resolved_at || t.closed_at)), { icone: 'bi-clock' })}
           <div class="td-info-grupo"><i class="bi bi-geo-alt"></i> Onde</div>
           ${infoLinha('Empresa', empresaWaPadrao ? '<span class="text-warning-emphasis fw-semibold">Não atribuída</span>' : esc(t.entity_name || '—'), {
             icone: 'bi-building',
@@ -417,7 +418,8 @@ Views.ticketDetail = function ticketDetail(id) {
       const fim = new Date(t.due_at).getTime();
       const fechado = [5, 6, 7].includes(Number(t.status));
       const agora = fechado ? new Date(t.resolved_at || t.closed_at || Date.now()).getTime() : Date.now();
-      const resta = fim - agora;
+      const pausado = Number(t.status) === 4;
+      const resta = prazoQueVale(t).getTime() - agora; // em pausa não diminui: o prazo anda junto
       const pct = Math.max(0, Math.min(100, Math.round((resta / Math.max(fim - ini, 60000)) * 100)));
       const dur = (ms) => {
         const m = Math.round(Math.abs(ms) / 60000); const d = Math.floor(m / 1440); const h = Math.floor((m % 1440) / 60); const mm = m % 60;
@@ -426,19 +428,19 @@ Views.ticketDetail = function ticketDetail(id) {
       const tom = resta < 0 ? 'atrasado' : pct <= 20 ? 'perto' : pct <= 50 ? 'meio' : 'folga';
       const [rotulo, valor] = fechado
         ? (resta >= 0 ? ['Resolvido no prazo', `${dur(resta)} de folga`] : ['Resolvido com atraso', `de ${dur(resta)}`])
-        : (resta >= 0 ? ['Tempo restante', dur(resta)] : ['Atrasado há', dur(resta)]);
+        : (resta >= 0 ? [pausado ? 'Ainda restam' : 'Tempo restante', dur(resta)] : [pausado ? 'Já estava atrasado' : 'Atrasado há', dur(resta)]);
       const R = 34;
       const C = 2 * Math.PI * R;
       return `
       <div class="card panel-card mb-3 td-sla td-sla-${tom}">
-        <div class="card-header"><i class="bi bi-stopwatch me-1"></i> SLA${Number(t.status) === 4 ? ' <span class="tg tg-amber ms-1">em pausa</span>' : ''}</div>
+        <div class="card-header"><i class="bi bi-stopwatch me-1"></i> SLA${pausado ? ' <span class="tg tg-amber ms-1"><i class="bi bi-pause-fill"></i>prazo parado</span>' : ''}</div>
         <div class="td-sla-corpo">
           <svg class="td-sla-anel" viewBox="0 0 84 84" role="img" aria-label="${pct}% do prazo ainda disponível">
             <circle cx="42" cy="42" r="${R}" class="td-sla-fundo"></circle>
             <circle cx="42" cy="42" r="${R}" class="td-sla-arco" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}" transform="rotate(-90 42 42)"></circle>
             <text x="42" y="47" text-anchor="middle" class="td-sla-pct">${pct}%</text>
           </svg>
-          <div class="td-sla-tx"><span>${rotulo}</span><b>${esc(valor)}</b><small>Prazo: ${esc(diaHora(t.due_at))}</small></div>
+          <div class="td-sla-tx"><span>${rotulo}</span><b>${esc(valor)}</b><small>${pausado ? 'Volta a contar quando o chamado sair da pausa.' : `Prazo: ${esc(diaHora(t.due_at))}`}</small></div>
         </div>
       </div>`;
     })();
@@ -474,6 +476,12 @@ Views.ticketDetail = function ticketDetail(id) {
     }
     if (t.closed_by_requester && motivoUsuario) {
       avisos.push(`<div class="alert alert-secondary small"><i class="bi bi-person-check me-1"></i><b>Encerrado por ${esc(t.requester_name || 'quem abriu')}:</b> ${esc(motivoUsuario)}${t.requester_close_ref ? ` (mesmo problema do <a href="#/tickets/${t.requester_close_ref}">#${t.requester_close_ref}</a>)` : ''}${t.requester_close_note ? `<br>${t.requester_close_reason === 'sozinho' ? '<b>Como resolveu:</b> ' : ''}${esc(t.requester_close_note)}` : ''}</div>`);
+    }
+    // (22/12/2026) resolvido: até quando dá para reabrir; depois o chamado fecha sozinho
+    if (t.fecha_sozinho_em) {
+      avisos.push(`<div class="small text-muted mb-3"><i class="bi bi-info-circle me-1"></i>${isRequester
+        ? `Se o problema não foi resolvido, você pode reabrir até ${esc(dataBR(t.fecha_sozinho_em))}. Depois disso o chamado fecha sozinho.`
+        : `Se ninguém reabrir, este chamado fecha sozinho em ${esc(dataBR(t.fecha_sozinho_em))}.`}</div>`);
     }
     if (isRequester && t.status === 6 && t.reopen_until && !t.closed_by_requester) {
       avisos.push(prazoReabrirAcabou

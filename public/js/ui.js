@@ -44,6 +44,7 @@ const LABELS = {
   history: {
     created: 'Chamado criado', status: 'Situação alterada', reopened: 'Chamado reaberto',
     marked_resolved: 'Usuário avisou que resolveu', closed_by_requester: 'Encerrado pelo usuário',
+    fechado_sozinho: 'Fechado sozinho (acabou o prazo para reabrir)', prazo_pausa: 'Prazo (SLA) andou pelo tempo em pausa',
     integracao: 'Veio do SGO', avaliacao_sgo: 'Avaliação do SGO', reaberto_sgo: 'Reaberto pelo SGO',
     technician: 'Técnico', moderator: 'Moderador', category: 'Categoria', impact: 'Urgência',
     entity: 'Empresa',
@@ -324,10 +325,17 @@ function badgeImpact(t) {
   return `<span class="badge ${PRIO_BADGE[t.priority] || 'prio-med'}" title="Nível: ${esc(LABELS.priority[t.priority] || '')}"><i class="bi bi-flag-fill me-1"></i>${esc(t.impact_name)}</span>`;
 }
 
+// (22/12/2026) O prazo (SLA) que vale agora: em pausa o relógio para, então o prazo anda junto com o tempo parado
+function prazoQueVale(t) {
+  if (!t || !t.due_at) return null;
+  const parado = Number(t.status) === 4 && t.prazo_parado_em ? Math.max(0, Date.now() - new Date(t.prazo_parado_em).getTime()) : 0;
+  return new Date(new Date(t.due_at).getTime() + parado);
+}
+
 // Valor legivel no historico do chamado (datas em formato brasileiro)
 function fmtHistValue(action, v) {
   if (v === null || v === undefined || v === '') return '';
-  if (action === 'estimated_at' || action === 'due_at') return fmt.dateTime(v);
+  if (action === 'estimated_at' || action === 'due_at' || action === 'prazo_pausa') return fmt.dateTime(v);
   if (action === 'needed_by') return fmt.date(String(v).slice(0, 10) + 'T12:00:00');
   if (/whatsapp$/.test(action)) return fmtWhatsapp(v);
   return String(v);

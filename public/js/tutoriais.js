@@ -199,7 +199,7 @@
   ]);
   def('meus-reabrir', [
     { ir: chamadoEx((t) => meu(t) && Number(t.status) === 6 && !t.closed_by_requester && t.reopen_until && new Date(t.reopen_until) > new Date(), 'meu_fechado'), alvo: ['#act-reopen', '.td-info'], titulo: 'O problema voltou?', texto: 'Até 3 dias depois de fechado, <b>Não resolveu? Reabrir</b> devolve o chamado para a TI, com o que aconteceu.', falta: 'O botão aparece em chamados seus fechados há menos de 3 dias.' },
-    { alvo: '.conversa-card', titulo: 'Depois do prazo', texto: 'Passou dos 3 dias: abra um chamado novo e cite o número do antigo (com <b>#</b>) na descrição.' },
+    { alvo: '.td-info', titulo: 'Depois do prazo', texto: 'Passou dos 3 dias, o chamado resolvido fecha sozinho. Se o problema voltar, abra um chamado novo e cite o número do antigo (com <b>#</b>) na descrição.' },
   ]);
 
   // ---------- Meus pedidos ----------
@@ -228,7 +228,7 @@
   def('atend-fechar', [
     { ir: chamadoEx(comigo, 'comigo'), alvo: '#act-resolve', titulo: 'Resolver ou fechar', texto: 'No chamado que está com você, <b>Fechar chamado</b> (ou <b>Resolver chamado</b>, se o seu perfil pede a aprovação de quem abriu).' },
     { alvo: ['#act-resolve', '.td-info'], titulo: 'O que vai junto', texto: 'O que foi feito (quem abriu lê), a causa do problema (vai para o relatório de Causas) e a nota de quem abriu, em perguntas rápidas.' },
-    { alvo: '.td-info', titulo: 'Depois de fechar', texto: 'Quem abriu é avisado e ainda pode reabrir em até 3 dias. Se pediu aprovação, o chamado fica <b>Resolvido</b> até a pessoa aprovar.' },
+    { alvo: '.td-info', titulo: 'Depois de fechar', texto: 'Quem abriu é avisado e ainda pode reabrir em até 3 dias. O que ficou <b>Resolvido</b> fecha sozinho depois disso. Se pediu aprovação, o chamado fica <b>Resolvido</b> até a pessoa aprovar.' },
   ]);
 
   // ---------- Chamados ----------
@@ -254,7 +254,7 @@
   ]);
   def('tickets-situacao', [
     { ir: chamadoEx(comigo, 'comigo'), alvo: ['[data-bs-target="#modal-status"]', '.td-info'], titulo: 'Mudar a situação', texto: 'No cartão <b>Informações</b>, o botão das setas ao lado de <b>Situação</b> muda a situação (Atribuído, Em andamento...) com um comentário.' },
-    { alvo: ['#act-pause', '.td-info'], titulo: 'Pausar', texto: '<b>Pausar</b> quando depende de peça, fornecedor, de quem abriu ou de uma visita: diga o motivo e até quando. Em pausa não conta no Score de urgência.' },
+    { alvo: ['#act-pause', '.td-info'], titulo: 'Pausar', texto: '<b>Pausar</b> quando depende de peça, fornecedor, de quem abriu ou de uma visita: diga o motivo e até quando. Em pausa não conta no Score de urgência, e o prazo (SLA) fica parado até o chamado voltar.' },
     { alvo: ['#act-resolve', '.td-info'], titulo: 'Fechar', texto: 'Quando terminar, <b>Fechar chamado</b> com o que foi feito e a causa.' },
   ]);
   // (07/12/2026) observadores, o que a pessoa tentou antes de abrir e Adicionar item

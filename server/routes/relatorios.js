@@ -149,7 +149,8 @@ router.get('/', async (req, res) => {
   if (querSecao('atraso')) {
     // prazo = SLA (due_at); sem SLA, a previsão da TI; sem previsão, a data que o usuário precisava
     //   atrasados = fechados no período depois do prazo + abertos com o prazo já vencido
-    const PRAZO = `COALESCE(t.due_at, t.estimated_at, (t.needed_by + 1)::timestamptz)`;
+    // (22/12/2026) em pausa o relógio do SLA para: o tempo parado não conta como atraso
+    const PRAZO = `COALESCE(t.due_at + CASE WHEN t.status = 4 AND t.prazo_parado_em IS NOT NULL THEN now() - t.prazo_parado_em ELSE interval '0' END, t.estimated_at, (t.needed_by + 1)::timestamptz)`;
     const FIM = `(CASE WHEN t.status IN (5,6) THEN ${FECH} ELSE now() END)`;
     q('atraso', `
       SELECT t.id, t.title, t.status, e.name AS empresa, ${POSTO_T} AS posto, u.name AS tecnico,

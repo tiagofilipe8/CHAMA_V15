@@ -32,7 +32,8 @@ const MOTIVOS_USUARIO = {
   nao_preciso: 'Não preciso mais',
   outro: 'Outro motivo',
 };
-const DIAS_PARA_REABRIR = 3;
+const fechamento = require('../services/fechamento'); // (22/12/2026) resolvido vira fechado sozinho
+const { DIAS_PARA_REABRIR } = fechamento;
 
 // A opção (categoria, urgência ou causa) é do perfil de opções da empresa?
 // perfil undefined = não confere (compatibilidade); null = Padrão.
@@ -181,6 +182,7 @@ function decorate(ticket, user) {
     // numeração simples: "#16" (o número antigo, ex. 2026-00016, fica em numero_antigo)
     number: `#${ticket.id}`,
     numero_antigo: ticket.number,
+    fecha_sozinho_em: fechamento.quandoFecha(ticket), // (22/12/2026) resolvido: quando vira Fechado sozinho
     approval: notify.APPROVAL_LABELS[ticket.approval_status],
     // (14/12/2026) quem abriu tem conta própria (não é a conta do local nem a do setor): o nome de quem pediu é o da conta
     requester_pessoal: !!ticket.requester_id && ehContaPessoal(dadosDoSolicitante(ticket)),
@@ -456,6 +458,27 @@ router.get('/', async (req, res) => {
 // (09/12/2026) Meus chamados em abas: quantos chamados em aberto em cada aba (abertos por mim, como observador,
 //   atribuídos a mim, todos os meus e, para o gestor, os da equipe = tudo o que ele vê das empresas dele)
 // ---------------------------------------------------------------------
+// (22/12/2026) Chamado parecido: ao abrir, o mesmo tipo de problema já aberto no mesmo local. É só um aviso, não impede.
+//   O que a pessoa não pode ver (de um colega) volta sem número, título nem nome: só que existe e desde quando.
+//   Fora: pedidos (material e manutenção) e os tipos que são de cada pessoa (acesso, funcionário novo) ou vagos (Outros).
+const SEM_PARECIDO = /^outr|funcion[aá]ri|senha/i;
+router.get('/parecidos', async (req, res) => {
+  const u = req.user;
+  const loc = String(req.query.location_id || ''); const cat = String(req.query.categoria || '');
+  if (!/^\d{1,15}$/.test(loc) || !/^\d{1,15}$/.test(cat)) return res.status(422).json({ error: 'Informe o local e o tipo do problema.' });
+  const local = (await query('SELECT entity_id FROM locations WHERE id = $1', [loc])).rows[0];
+  const permitidos = locaisPermitidos(u);
+  if (!local || !canAccessEntity(u, local.entity_id) || (permitidos && !permitidos.includes(Number(loc)))) return res.status(403).json({ error: 'Você não abre chamado para este local.' });
+  const tipo = (await query('SELECT name, is_material, is_manutencao FROM categories WHERE id = $1', [cat])).rows[0];
+  if (!tipo || tipo.is_material || tipo.is_manutencao || SEM_PARECIDO.test(tipo.name)) return res.json({ tipo: tipo ? tipo.name : null, itens: [] });
+  const { rows } = await query(
+    `${TICKET_SELECT} WHERE t.location_id = $1 AND t.status IN (1,2,3,4) AND COALESCE(t.simple_category_id, chama_simple_for(t.category_id)) = $2
+      ORDER BY t.created_at DESC LIMIT 5`, [loc, cat]);
+  res.json({ tipo: tipo.name, itens: rows.map((t) => (canViewTicket(u, t)
+    ? { id: t.id, title: t.title, status: t.status, created_at: t.created_at, tecnico: t.assigned_name || null, meu: String(t.requester_id) === String(u.id) }
+    : { id: null, status: t.status, created_at: t.created_at })) });
+});
+
 router.get('/contagem-abas', async (req, res) => {
   const scope = scopeConditions(req.user, 2);
   const obs = (a) => `EXISTS (SELECT 1 FROM ticket_watchers ${a} WHERE ${a}.ticket_id = t.id AND ${a}.user_id = $1)`;
@@ -1670,8 +1693,12 @@ router.post('/:id/status', async (req, res) => {
   }
   // técnico (ou a equipe) fechou: o solicitante ainda pode reabrir por 3 dias
   const fechouPelaEquipe = toStatus === 6 && String(user.id) !== String(ticket.requester_id);
+  // (22/12/2026) resolvido pela equipe: o mesmo prazo; passou, o chamado fecha sozinho (o do SGO fecha com a nota do gerente)
+  const resolveuPelaEquipe = toStatus === 5 && !ticket.origem && String(user.id) !== String(ticket.requester_id);
   if (fechouPelaEquipe) {
     await query(`UPDATE tickets SET reopen_until = now() + ($2::int * interval '1 day'), awaiting_evaluation = FALSE WHERE id = $1`, [ticket.id, DIAS_PARA_REABRIR]);
+  } else if (resolveuPelaEquipe) {
+    await query(`UPDATE tickets SET reopen_until = now() + ($2::int * interval '1 day') WHERE id = $1`, [ticket.id, DIAS_PARA_REABRIR]);
   } else if ([1, 2, 3, 4].includes(toStatus)) {
     await query('UPDATE tickets SET reopen_until = NULL, awaiting_evaluation = FALSE, closed_by_requester = FALSE WHERE id = $1', [ticket.id]);
   }
@@ -1692,10 +1719,10 @@ router.post('/:id/status', async (req, res) => {
 
   const updated = await loadTicket(req.params.id);
   await notify.statusChanged(updated, user, toStatus);
-  if (fechouPelaEquipe && ticket.requester_id) {
+  if ((fechouPelaEquipe || resolveuPelaEquipe) && ticket.requester_id) {
     const ate = new Date(Date.now() + DIAS_PARA_REABRIR * 86400000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-    await notify.createInApp(ticket.requester_id, `Chamado #${ticket.id} fechado`,
-      `Se o problema não foi resolvido, você pode reabrir até ${ate}.`, ticket.id, null, 'situacao').catch(() => {});
+    await notify.createInApp(ticket.requester_id, `Chamado #${ticket.id} ${fechouPelaEquipe ? 'fechado' : 'resolvido'}`,
+      `Se o problema não foi resolvido, você pode reabrir até ${ate}.${fechouPelaEquipe ? '' : ' Depois disso o chamado fecha sozinho.'}`, ticket.id, null, 'situacao').catch(() => {});
   }
   if (resolution) {
     await notify.solutionToWhatsApp(updated, resolution.notes).catch((e) =>

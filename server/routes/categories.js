@@ -21,7 +21,7 @@ const SELECT = `
   SELECT c.*, chama_category_path(c.id) AS path,
          chama_category_path(c.maps_to_id) AS maps_to_path,
          (SELECT count(*) FROM tickets t
-          WHERE (t.category_id = c.id OR t.simple_category_id = c.id) AND t.status NOT IN (6,7)) AS open_tickets
+          WHERE (t.category_id = c.id OR t.simple_category_id = c.id) AND t.status NOT IN (5,6,7)) AS open_tickets
   FROM categories c`;
 
 // Lista de um perfil de opções (?profile_id=; sem ele = Padrão) e opcionalmente ?kind=simple|complex.

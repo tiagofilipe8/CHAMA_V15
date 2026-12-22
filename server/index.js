@@ -193,6 +193,7 @@ app.get(/^\/(?!api|uploads|vendor|healthz).*/, (req, res) => {
 initSocket(server);
 backupService.startScheduler();
 require('./services/pausas').startScheduler(); // chamados em pausa voltam para a fila na data marcada
+require('./services/fechamento').startScheduler(); // resolvido vira fechado quando acaba o prazo para reabrir
 require('./services/sefaz').startScheduler(); // SEFAZ MG no ar? a cada 5 min (Consulta Operacional)
 maintenanceAlerts.startScheduler();
 

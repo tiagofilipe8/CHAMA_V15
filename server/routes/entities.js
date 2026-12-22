@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
   const ids = entityIdsOf(req.user);
   const { rows } = await query(
     `SELECT e.*,
-            (SELECT count(*) FROM tickets t WHERE t.entity_id = e.id AND t.status NOT IN (6,7)) AS open_tickets,
+            (SELECT count(*) FROM tickets t WHERE t.entity_id = e.id AND t.status NOT IN (5,6,7)) AS open_tickets,
             (SELECT count(*) FROM users u WHERE u.entity_id = e.id) AS users_count,
             (SELECT count(*) FROM locations l WHERE l.entity_id = e.id AND l.active) AS locations_count,
             (SELECT count(*) FROM assets a WHERE a.entity_id = e.id AND a.type = 'COMPUTER' AND a.status <> 'DISPOSED') AS computers_count,

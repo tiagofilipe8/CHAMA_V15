@@ -354,7 +354,7 @@ Views.tickets = async function tickets(el, opts = {}) {
 
   function card(t) {
     const tone = URGENCY_TONE[t.priority] || 'u-req';
-    const late = t.due_at && ![5, 6, 7].includes(t.status) && new Date(t.due_at) < new Date();
+    const late = t.due_at && ![5, 6, 7].includes(t.status) && prazoQueVale(t) < new Date();
     const needSoon = t.needed_by && ![5, 6, 7].includes(t.status)
       && new Date(String(t.needed_by).slice(0, 10) + 'T23:59:59') - new Date() < 86400000 * 2;
     const initials = (n) => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
