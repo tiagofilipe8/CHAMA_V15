@@ -224,3 +224,39 @@ a.user-mini-info:hover strong { text-decoration: underline; text-underline-offse
 .card > .card-header { font-size: var(--fs-14); font-weight: 600; background: var(--card); }
 /* (21/12/2026) rodapé das janelas: os botões sempre no tamanho normal (alguns vinham pequenos); fechar sem fazer nada = "Cancelar" contornado */
 .modal-footer .btn.btn-sm { --bs-btn-padding-y: .375rem; --bs-btn-padding-x: .75rem; --bs-btn-font-size: var(--fs-14); --bs-btn-border-radius: var(--ds-raio); }
+
+/* ---------- Gráfico de fluxo (22/12/2026): entrada e saída dos chamados, com a Lei de Little ----------
+   js: fluxoChamados.js. Na página segue o tema; no documento do PDF (.rl-doc, sempre branco) usa as cores do claro. */
+:root, [data-bs-theme] { --fx-entra: var(--ds-graf-entra); --fx-sai: var(--ds-graf-sai); --fx-fundo: var(--card); --fx-grade: var(--border); --fx-tx: var(--ink); --fx-mut: var(--muted); --fx-caixa: var(--surface-2); }
+.rl-doc { --fx-entra: #d97706; --fx-sai: #015f92; --fx-fundo: #fff; --fx-grade: #e7e7e7; --fx-tx: #282828; --fx-mut: #696969; --fx-caixa: #f8f8f8; }
+.fx-quadro { position: relative; break-inside: avoid; }
+.fx-svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.fx-svg:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--ds-raio-p); }
+.fx-svg:focus:not(:focus-visible) { outline: none; }
+.fx-grade { stroke: var(--fx-grade); stroke-width: 1; }
+.fx-eixo { font-size: 12px; fill: var(--fx-mut); font-variant-numeric: tabular-nums; }
+.fx-faixa { fill: var(--fx-mut); opacity: .1; }
+.fx-linha { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.fx-linha.fx-entra { stroke: var(--fx-entra); } .fx-linha.fx-sai { stroke: var(--fx-sai); }
+.fx-pt { stroke: var(--fx-fundo); stroke-width: 2; } .fx-pt.fx-entra { fill: var(--fx-entra); } .fx-pt.fx-sai { fill: var(--fx-sai); }
+.fx-guia, .fx-mira-l { stroke: var(--fx-mut); stroke-width: 1; }
+.fx-dist { stroke: var(--fx-mut); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.fx-rot { font-size: 12px; fill: var(--fx-mut); } .fx-rot-n { font-size: 14px; font-weight: 700; fill: var(--fx-tx); }
+.fx-med { font-size: 12px; font-weight: 600; fill: var(--fx-tx); paint-order: stroke; stroke: var(--fx-fundo); stroke-width: 4px; stroke-linejoin: round; }
+.fx-frase { font-size: var(--fs-14); color: var(--fx-tx); margin: 0 0 var(--ds-esp-3); }
+.fx-leg { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-12); color: var(--fx-mut); margin-top: var(--ds-esp-2); }
+.fx-leg i, .fx-dica i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai); }
+.fx-leg i.fx-leg-f, .fx-dica i.fx-leg-f { height: 10px; vertical-align: -1px; background: color-mix(in srgb, var(--fx-mut) 28%, transparent); }
+.fx-nota { font-size: var(--fs-12); color: var(--fx-mut); margin: 4px 0 0; }
+.fx-little { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-3) var(--ds-esp-5); background: var(--fx-caixa); border-radius: var(--ds-raio); padding: var(--ds-esp-3) var(--ds-esp-4); margin-top: var(--ds-esp-4); break-inside: avoid; }
+.fx-little p { flex: 1 1 260px; margin: 0; font-size: var(--fs-12); line-height: 1.5; color: var(--fx-mut); } .fx-little p b { color: var(--fx-tx); }
+.fx-conta { display: flex; align-items: center; gap: var(--ds-esp-3); } .fx-conta span { display: flex; flex-direction: column; } .fx-conta b { font-size: var(--fs-20); font-weight: 700; line-height: 1.15; color: var(--fx-tx); white-space: nowrap; } .fx-conta small { font-size: var(--fs-12); color: var(--fx-mut); } .fx-conta > i { font-style: normal; font-size: var(--fs-16); color: var(--fx-mut); }
+.fx-dica { position: absolute; top: 8px; z-index: var(--ds-z-pop); pointer-events: none; background: #232323; color: #fff; border-radius: var(--ds-raio-p); padding: 7px 10px; font-size: var(--fs-12); line-height: 1.55; box-shadow: var(--ds-sombra-2); white-space: nowrap; }
+.fx-dica-d { color: #c9c9c9; } .fx-dica i.fx-sai { background: #5aa9d6; } .fx-dica i.fx-leg-f { background: #8a8a8a; }
+[data-bs-theme="dark"] .fx-card .fx-dica { background: color-mix(in srgb, #f2f2f2 96%, var(--ds-tom)); color: #111; } [data-bs-theme="dark"] .fx-card .fx-dica-d { color: #4a4a4a; } [data-bs-theme="dark"] .fx-card .fx-dica i.fx-sai { background: #015f92; }
+.fx-tab { margin-top: var(--ds-esp-3); font-size: var(--fs-14); } .fx-tab > summary { cursor: pointer; color: var(--primary); font-size: var(--fs-14); font-weight: 600; width: max-content; padding: 4px 0; } .fx-tab table { max-width: 560px; font-variant-numeric: tabular-nums; }
+.fx-buscando { opacity: .5; transition: opacity .15s; }
+@media (max-width: 575.98px) { .fx-little { padding: var(--ds-esp-3); } .fx-conta { width: 100%; justify-content: space-between; gap: var(--ds-esp-2); } .fx-conta b { font-size: var(--fs-16); } .fx-conta small { line-height: 1.25; max-width: 84px; } .fx-tab > summary { min-height: var(--ds-alvo-toque); display: flex; align-items: center; } }
+.fx-junta { break-inside: avoid; } /* tabela curta não se parte entre duas folhas do PDF */
+@media print { .fx-dica, .fx-mira { display: none !important; } }

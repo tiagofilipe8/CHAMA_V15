@@ -98,6 +98,10 @@
   --ds-atencao-anel: rgba(245, 158, 11, .28);
   --ds-atencao-hover: color-mix(in srgb, #f59e0b 14%, var(--ds-hover));     /* em atenção e sob o mouse */
 
+  /* ---------- Gráficos: o que entra e o que sai (22/12/2026) ----------
+     o par foi validado para daltonismo e contraste (3:1 ou mais) no cartão claro e no escuro; a cor segue o assunto em todo gráfico */
+  --ds-graf-entra: #d97706; --ds-graf-sai: #015f92;
+
   /* ---------- Foco e tamanhos de toque ---------- */
   --ds-foco: 0 0 0 2px var(--card), 0 0 0 4px var(--primary);
   --ds-alvo-p: 32px;      /* botão pequeno */
@@ -115,6 +119,7 @@
 [data-bs-theme="dark"] {
   /* o tom do tema escuro: o frio puxa para o azul; o quente (abaixo) para o café. Fundos e cinzas fixos do escuro recebem uma pitada dele */
   --ds-tom: #4a7bb5;
+  --ds-graf-entra: #d97706; --ds-graf-sai: #3d94c9;
   --ds-marca-fundo: var(--primary-fill); --ds-marca-fundo-forte: var(--primary-fill-2);
   /* no escuro o hover e o marcado precisam de um pouco mais de cor para aparecer */
   --ds-hover: color-mix(in srgb, var(--primary) 16%, var(--card));

@@ -21,7 +21,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 const SECOES = [
-  'abertos', 'fechados', 'razoes', 'atraso', 'paradas',
+  'abertos', 'fechados', 'fluxo', 'razoes', 'atraso', 'paradas',
   'req_posto', 'comprados', 'entregues', 'pendentes',
   'estrelas', 'problemas', 'custos',
   'inv_ativo', 'inv_periodo', 'estoque',
@@ -41,7 +41,7 @@ function lerPeriodo(q) {
   // agrupar os gráficos: semana, mês ou ano (sem escolha: pelo tamanho do período)
   let agrupar = ['semana', 'mes', 'ano'].includes(q.agrupar) ? q.agrupar : null;
   if (!agrupar) agrupar = dias <= 62 ? 'semana' : dias <= 800 ? 'mes' : 'ano';
-  return { de, ate, dias, agrupar, trunc: { semana: 'week', mes: 'month', ano: 'year' }[agrupar] };
+  return { de, ate, dias, agrupar, hoje: hojeISO(), trunc: { semana: 'week', mes: 'month', ano: 'year' }[agrupar] };
 }
 
 router.get('/', async (req, res) => {
@@ -116,6 +116,21 @@ router.get('/', async (req, res) => {
     q('fechados_serie2', `
       SELECT ${balde(FECH)} AS balde, count(*)::int AS n FROM tickets t
       WHERE t.status IN (5,6) AND ${noPeriodo(FECH)} ${fT} GROUP BY 1`, pT);
+  }
+  // (22/12/2026) entrada e saída (fluxo cumulativo, Lei de Little): quantos entraram e saíram por dia, quantos já estavam abertos
+  //   no começo e a soma do tempo que todos ficaram abertos dentro do período (area_h). Cancelados não entram na conta.
+  if (querSecao('fluxo')) {
+    const DE = `$${iDe}::date`; const ATE = `($${iAte}::date + 1)`;
+    const SAIU = `(CASE WHEN t.status IN (5,6) THEN ${FECH} END)`; // vazio = ainda aberto
+    const LIMITE = `LEAST(now(), ${ATE}::timestamptz)`; // o período não passa de agora
+    q('fluxo_entradas', `SELECT to_char(t.created_at, 'YYYY-MM-DD') AS dia, count(*)::int AS n FROM tickets t
+      WHERE t.status <> 7 AND ${noPeriodo('t.created_at')} ${fT} GROUP BY 1 ORDER BY 1`, pT);
+    q('fluxo_saidas', `SELECT to_char(${FECH}, 'YYYY-MM-DD') AS dia, count(*)::int AS n FROM tickets t
+      WHERE t.status IN (5,6) AND ${noPeriodo(FECH)} ${fT} GROUP BY 1 ORDER BY 1`, pT);
+    q('fluxo_resumo', `SELECT count(*) FILTER (WHERE t.created_at < ${DE} AND (${SAIU} IS NULL OR ${SAIU} >= ${DE}))::int AS inicio,
+        GREATEST(0, extract(epoch FROM ${LIMITE} - ${DE}::timestamptz) / 3600)::float AS janela_h,
+        COALESCE(sum(GREATEST(0, extract(epoch FROM LEAST(COALESCE(${SAIU}, now()), ${LIMITE}) - GREATEST(t.created_at, ${DE}::timestamptz)))) / 3600, 0)::float AS area_h
+      FROM tickets t WHERE t.status <> 7 AND t.created_at < ${ATE} ${fT}`, pT);
   }
   if (querSecao('razoes')) {
     q('razoes_abertura', `

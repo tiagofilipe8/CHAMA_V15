@@ -10,6 +10,7 @@ const REL_GRUPOS = [
   { id: 'ch', titulo: 'Chamados', icon: 'bi-ticket-detailed', secoes: [
     ['abertos', 'Chamados abertos agora'],
     ['fechados', 'Chamados fechados no período'],
+    ['fluxo', 'Entrada e saída dos chamados (Lei de Little)'],
     ['razoes', 'Razões dos chamados'],
     ['atraso', 'Dias e horas de atraso'],
     ['paradas', 'Operações paradas resolvidas'],
@@ -80,7 +81,10 @@ Views.relatorios = async function relatorios(el) {
   if (!prefs.de || !prefs.ate) [prefs.de, prefs.ate] = PRESETS.mes();
   const todas = REL_GRUPOS.flatMap((g) => g.secoes.filter((s) => disponivel(g, s)).map((s) => s[0]));
   let marcadas = new Set(Array.isArray(prefs.secoes) ? prefs.secoes.filter((s) => todas.includes(s)) : todas);
-  const salvar = () => { try { localStorage.setItem('rel_prefs', JSON.stringify({ ...prefs, secoes: [...marcadas] })); } catch { /* sem armazenamento */ } };
+  // (22/12/2026) a seção nova já vem marcada, uma vez, para quem tinha uma escolha guardada
+  if (!prefs.viu_fluxo) { if (Array.isArray(prefs.secoes)) marcadas.add('fluxo'); prefs.viu_fluxo = true; }
+  let atualizarFluxo = () => {}; // o cartão do gráfico segue o período, a empresa e o local (ligado depois de desenhar a tela)
+  const salvar = () => { try { localStorage.setItem('rel_prefs', JSON.stringify({ ...prefs, secoes: [...marcadas] })); } catch { /* sem armazenamento */ } atualizarFluxo(); };
 
   el.innerHTML = `
     <div class="rl-tela">
@@ -104,6 +108,11 @@ Views.relatorios = async function relatorios(el) {
           <span class="cz-flabel"><i class="bi bi-geo-alt"></i> Local</span>
           <select class="form-select form-select-sm cz-sel" id="rl-posto"><option value="">Todos os locais</option></select>
         </div>
+      </div>
+
+      <div class="card panel-card mb-3 fx-card" id="rl-fluxo">
+        <div class="card-header"><i class="bi bi-graph-up" aria-hidden="true"></i> Entrada e saída dos chamados</div>
+        <div class="card-body">${esqueleto('mini')}</div>
       </div>
 
       <div class="card panel-card mb-3">
@@ -170,6 +179,28 @@ Views.relatorios = async function relatorios(el) {
   $('#rl-todos').addEventListener('click', () => { marcadas = new Set(todas); salvar(); marcarCaixas(); });
   $('#rl-nenhum').addEventListener('click', () => { marcadas = new Set(); salvar(); marcarCaixas(); });
 
+  // (22/12/2026) o cartão "Entrada e saída": busca de novo só quando o período, o agrupamento, a empresa ou o local mudam
+  let fluxoChave = null; let fluxoVez = 0; let fluxoUltimo = null;
+  const desenharFluxo = () => {
+    const corpo = $('#rl-fluxo .card-body'); if (!corpo || !fluxoUltimo) return;
+    const c = FluxoChamados.calcular(fluxoUltimo); const aberto = !!corpo.querySelector('details[open]');
+    if (c.dias < 1 || (!c.entraram && !c.sairam && !c.inicio)) { corpo.innerHTML = emptyState('Nenhum chamado no período', 'Escolha outro período ou outro local.', 'bi-graph-up'); return; }
+    const larg = Math.max(300, Math.min(1080, corpo.clientWidth - 32)); const linhas = FluxoChamados.linhasTabela(c, RelDoc.baldes(fluxoUltimo.periodo));
+    corpo.innerHTML = `<p class="fx-frase">${FluxoChamados.frase(c)}</p>${FluxoChamados.svg(c, { largura: larg, altura: larg < 480 ? 250 : 310 })}${FluxoChamados.legenda(c)}${FluxoChamados.little(c)}
+      <details class="fx-tab"${aberto ? ' open' : ''}><summary>Ver os números</summary><table class="table table-sm mb-0 ds-sem-pilha"><thead><tr><th>${{ semana: 'Semana de', mes: 'Mês', ano: 'Ano' }[fluxoUltimo.periodo.agrupar]}</th><th class="text-end">Entraram</th><th class="text-end">Saíram</th><th class="text-end">Abertos no fim</th></tr></thead>
+      <tbody>${linhas.map((l) => `<tr><td>${esc(l[0])}</td><td class="text-end">${l[1]}</td><td class="text-end">${l[2]}</td><td class="text-end">${l[3]}</td></tr>`).join('')}</tbody></table></details>`;
+  };
+  atualizarFluxo = async () => {
+    const corpo = $('#rl-fluxo .card-body'); if (!corpo) return;
+    const qs = new URLSearchParams({ de: prefs.de, ate: prefs.ate, secoes: 'fluxo' }); if (prefs.agrupar) qs.set('agrupar', prefs.agrupar); if (prefs.entity) qs.set('entity_id', prefs.entity); if (prefs.posto) qs.set('location_id', prefs.posto);
+    if (qs.toString() === fluxoChave) return; fluxoChave = qs.toString(); fluxoVez += 1; const vez = fluxoVez; corpo.classList.add('fx-buscando');
+    try { const r = await API.get('/relatorios?' + qs.toString()); if (vez !== fluxoVez) return; fluxoUltimo = r; desenharFluxo(); }
+    catch (e) { if (vez !== fluxoVez) return; fluxoChave = null; fluxoUltimo = null; corpo.innerHTML = `<p class="text-danger mb-2">${esc(e.message)}</p><button type="button" class="btn btn-sm btn-outline-secondary" id="fx-denovo"><i class="bi bi-arrow-clockwise"></i> Tentar de novo</button>`; corpo.querySelector('#fx-denovo').addEventListener('click', () => atualizarFluxo()); }
+    corpo.classList.remove('fx-buscando');
+  };
+  let fluxoLarg = 0; // o gráfico é redesenhado quando a largura muda (celular virado, menu aberto)
+  if (window.ResizeObserver) new ResizeObserver((x) => { const w = Math.round(x[0].contentRect.width); if (Math.abs(w - fluxoLarg) > 24) { fluxoLarg = w; desenharFluxo(); } }).observe($('#rl-fluxo'));
+
   // empresas e postos
   const entSel = $('#rl-ent'); const postoSel = $('#rl-posto');
   let locais = [];
@@ -188,6 +219,7 @@ Views.relatorios = async function relatorios(el) {
     entSel.value = ativas.some((e) => String(e.id) === String(prefs.entity)) ? prefs.entity : '';
     prefs.entity = entSel.value;
     montarPostos();
+    atualizarFluxo();
   });
   entSel.addEventListener('change', () => { prefs.entity = entSel.value; salvar(); montarPostos(); });
   postoSel.addEventListener('change', () => { prefs.posto = postoSel.value; salvar(); });
@@ -364,10 +396,17 @@ const RelDoc = (() => {
     return sec('fechados', 'bi-check2-circle', 'Chamados fechados no período', `Abertos × fechados por ${nomeBalde(r.periodo)} e a lista dos fechados.`,
       kpis([[num(L.length), 'fechados'], [num(somar(d.fechados_serie, 'n')), 'abertos no período'], [horas(media), 'tempo médio para resolver'],
         r.pode.notas && comNota.length ? [nota(somar(comNota, 'nota') / comNota.length) + ' ★', 'nota média dos usuários'] : null])
-      + colunas(bs, [{ nome: 'Abertos', cor: 'var(--rl-c3)', valores: porChave(d.fechados_serie) }, { nome: 'Fechados', cor: 'var(--rl-c1)', valores: porChave(d.fechados_serie2) }])
+      + colunas(bs, [{ nome: 'Abertos', cor: 'var(--fx-entra)', valores: porChave(d.fechados_serie) }, { nome: 'Fechados', cor: 'var(--fx-sai)', valores: porChave(d.fechados_serie2) }])
       + tabela([['#'], ['Chamado'], ['Local'], ['Fechado em'], ['Levou', 'rl-num'], ['Técnico'], ...(r.pode.notas ? [['Causa'], ['Nota', 'rl-num']] : [])],
         L.map((t) => [`#${t.id}`, esc(t.title), ondeTxt(t), dataHoraBR(t.fechado_em), horas(t.horas), esc(t.tecnico || '—'),
           ...(r.pode.notas ? [esc(t.causa || '—'), t.nota === null || t.nota === undefined ? '—' : `${t.nota} ★`] : [])])));
+  };
+  // (22/12/2026) fluxo cumulativo: as duas linhas, a conta da Lei de Little e os números em tabela
+  S.fluxo = (d, r, bs) => {
+    const c = FluxoChamados.calcular({ dados: d, periodo: r.periodo });
+    const corpo = c.dias < 1 || (!c.entraram && !c.sairam && !c.inicio) ? '<p class="rl-vazio">Nada no período.</p>'
+      : `<p class="fx-frase">${FluxoChamados.frase(c)}</p>${FluxoChamados.svg(c)}${FluxoChamados.legenda(c)}${FluxoChamados.little(c)}${tabela([[{ semana: 'Semana de', mes: 'Mês', ano: 'Ano' }[r.periodo.agrupar]], ['Entraram', 'rl-num'], ['Saíram', 'rl-num'], ['Abertos no fim', 'rl-num']], FluxoChamados.linhasTabela(c, bs), { classe: bs.length <= 16 ? 'fx-junta' : '' })}`;
+    return sec('fluxo', 'bi-graph-up', 'Entrada e saída dos chamados', 'Quantos chamados entraram e quantos saíram, somando dia a dia. O espaço entre as linhas são os que continuam abertos.', corpo);
   };
   S.razoes = (d, r) => {
     const ab = d.razoes_abertura || []; const fe = d.razoes_fechamento || [];
@@ -647,5 +686,5 @@ const RelDoc = (() => {
     setTimeout(() => { window.print(); setTimeout(() => { if (document.getElementById('rl-print')) limpar(); }, 1500); }, 150);
   }
 
-  return { montar, imprimir };
+  return { montar, imprimir, baldes };
 })();
