@@ -16,8 +16,8 @@ const banco = require('../bancoVersao');
 const versao = require('../versao');
 const inventario = require('./inventario');
 
-// backup-AAAAMMDD-HHMMSS-v1.1.0-banco1.sql (os de antes de 22/12/2026 não têm a versão no nome)
-const NAME_RE = /^backup-\d{8}(-\d{6})?(-v\d+\.\d+\.\d+)?(-banco\d+)?\.sql$/;
+// backup-AAAAMMDD-HHMMSS-v1.1.0-banco1.sql (banco de antes dos números: -banco-sem-numero; os arquivos de antes de 22/12/2026 não têm a versão no nome)
+const NAME_RE = /^backup-\d{8}(-\d{6})?(-v\d+\.\d+\.\d+)?(-banco(\d+|-sem-numero))?\.sql$/;
 const MARCA = '-- Anotação: ';
 
 function ensureDir() {
@@ -76,7 +76,7 @@ function filePath(name) {
 async function createBackup(op = {}) {
   ensureDir();
   const anotacao = await anotar(op);
-  let name = nomeNovo();
+  let name = nomeNovo(anotacao);
   // dois backups no mesmo segundo nao podem se sobrescrever: o ".parcial" guarda o lugar enquanto o pg_dump trabalha
   for (;;) {
     try {
@@ -86,7 +86,7 @@ async function createBackup(op = {}) {
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       await new Promise((ok) => setTimeout(ok, 1000));
-      name = nomeNovo();
+      name = nomeNovo(anotacao);
     }
   }
   const file = filePath(name);
@@ -126,15 +126,16 @@ async function createBackup(op = {}) {
 //   Fica no arquivo mesmo depois de baixado ou levado para outro computador, e a importação confere antes de trocar o banco.
 const MOTIVOS = { manual: 'Gerado em Configurações', automatico: 'Automático do dia', antes_de_importar: 'Antes de importar outro banco', atualizacao: 'Antes de atualizar o servidor' };
 async function anotar({ motivo = 'manual', nota = '', por = null } = {}) {
-  const [v, n] = await Promise.all([
+  const [v, chave, n] = await Promise.all([
     banco.doBanco(query),
+    query("SELECT 1 FROM settings WHERE key = 'inventario.enabled'").then((r) => r.rows.length > 0), // sem a chave, o banco é de antes dela
     query(`SELECT (SELECT count(*) FROM tickets)::int AS chamados, (SELECT count(*) FROM users)::int AS usuarios,
                   (SELECT count(*) FROM assets)::int AS itens_inventario`).then((r) => r.rows[0]),
   ]);
   return {
     sistema: versao.versao, commit: versao.commit || null, banco: v ? v.numero : null, impressao: v ? v.impressao : null,
     em: new Date().toISOString(), motivo: MOTIVOS[motivo] ? motivo : 'manual', por: por || null,
-    nota: String(nota || '').trim().replace(/\s+/g, ' ').slice(0, 300) || null, ...n, inventario_ligado: await inventario.ligado(),
+    nota: String(nota || '').trim().replace(/\s+/g, ' ').slice(0, 300) || null, ...n, inventario_ligado: chave ? await inventario.ligado() : null,
   };
 }
 const conta = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
@@ -144,7 +145,7 @@ function cabecalho(a) {
     '-- Backup da Central de Serviços',
     `-- Sistema ${a.sistema}${a.commit ? ` (${a.commit})` : ''} · Banco ${a.banco ?? 'sem número'} · ${quando}${a.por ? ` · ${a.por}` : ''}`,
     `-- ${MOTIVOS[a.motivo]}${a.nota ? `: ${a.nota}` : ''}`,
-    `-- ${conta(a.chamados, 'chamado', 'chamados')}, ${conta(a.usuarios, 'usuário', 'usuários')}, ${conta(a.itens_inventario, 'item', 'itens')} no inventário (${a.inventario_ligado ? 'ligado' : 'desligado'})`,
+    `-- ${conta(a.chamados, 'chamado', 'chamados')}, ${conta(a.usuarios, 'usuário', 'usuários')}, ${conta(a.itens_inventario, 'item', 'itens')} no inventário${a.inventario_ligado === null ? '' : ` (${a.inventario_ligado ? 'ligado' : 'desligado'})`}`,
     `${MARCA}${JSON.stringify(a)}`, '', '',
   ].join('\n');
 }
@@ -164,7 +165,8 @@ function situacaoDe(a) {
   const n = banco.atual().numero;
   return a.banco === n ? 'igual' : a.banco < n ? 'antigo' : 'novo';
 }
-const nomeNovo = () => `backup-${stamp()}-${versao.versao}-banco${banco.atual().numero}.sql`;
+// o número é o do banco que está sendo salvo, não o que este sistema espera
+const nomeNovo = (a) => `backup-${stamp()}-${versao.versao}-banco${Number.isInteger(a.banco) ? a.banco : '-sem-numero'}.sql`;
 
 // a versão do sistema e a do banco lado a lado, com as versões por que este banco passou
 async function versoes() {
