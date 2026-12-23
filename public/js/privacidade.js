@@ -44,11 +44,14 @@ const Privacidade = (() => {
           <li><b>Da sua conta:</b> nome, usuário, e-mail, telefone, perfil, empresa e local.</li>
           <li><b>Dos chamados:</b> o que você escreve, fotos e arquivos anexados, o local, o equipamento, a conversa e o histórico do atendimento.</li>
           <li><b>Contato do chamado (opcional):</b> o nome e o WhatsApp com DDD que você informa ao abrir um chamado.</li>
+          <li><b>De quem recebe uma entrega (opcional):</b> nome, cargo, telefone e rubrica, com as fotos do item entregue. O telefone e a rubrica só
+            aparecem para a equipe da ORCIM e para os gestores da empresa.</li>
           <li><b>Do uso do sistema:</b> data e hora das ações importantes, como mudar a situação de um chamado, retirar itens do estoque,
             ver senhas de equipamentos, responder ou votar nos avisos e mandar feedback.</li>
           <li><b>Uso das telas, sem identificar você:</b> onde se clica em cada tela, quanto tempo fica nela e os avisos de erro que aparecem.
-            Não guardamos quem clicou nem o que você digita; só o tipo de perfil (por exemplo, Gestor) e se é celular ou computador.
-            Fica guardado sem prazo, só a equipe da ORCIM vê (Painel de UX) e o administrador pode apagar a qualquer momento.</li>
+            Também contamos os cliques que não fizeram nada e os repetidos no mesmo lugar, que mostram onde a tela confunde.
+            Não guardamos quem clicou, o endereço de internet (IP) nem o que você digita; só o tipo de perfil (por exemplo, Gestor), o tamanho da
+            tela e se é celular ou computador. Só a equipe da ORCIM vê (Painel de UX).</li>
           <li><b>No seu aparelho (navegador):</b> a sessão de acesso, preferências (modo escuro, som), o último local escolhido, o nome e o
             WhatsApp do último chamado (para já vir preenchido) e se você já viu o tutorial e os avisos. Isso fica só no aparelho;
             não usamos cookies de propaganda nem de rastreamento.</li>
@@ -60,6 +63,7 @@ const Privacidade = (() => {
             de TI contratado e pelo legítimo interesse em manter os equipamentos e sistemas funcionando.</li>
           <li><b>Falar com você sobre o chamado</b>, inclusive pelo WhatsApp que você informou: com o seu consentimento, dado ao preencher o
             WhatsApp e enviar o chamado.</li>
+          <li><b>Comprovar a entrega dos equipamentos e materiais</b>, com quem recebeu e a rubrica: legítimo interesse em controlar o patrimônio.</li>
           <li><b>Segurança e registro de quem fez o quê</b>, para evitar e apurar erros e abusos: legítimo interesse e cumprimento de obrigações legais.</li>
           <li><b>Melhorar o sistema</b> com os feedbacks, as notas, os votos nos avisos e o uso anônimo das telas: legítimo interesse.</li>
         </ul>
@@ -80,6 +84,8 @@ const Privacidade = (() => {
         <h2>6. Por quanto tempo guardamos</h2>
         <p>Enquanto a sua conta estiver ativa e pelo tempo necessário para manter o histórico dos atendimentos e cumprir obrigações legais.
           Depois disso, os dados são apagados ou anonimizados. O que fica no seu aparelho fica até você limpar (botão abaixo).</p>
+        <p>O comprovante de uma entrega (fotos, quem recebeu e rubrica) fica junto do chamado e da ficha do item, enquanto eles existirem.</p>
+        <p>O uso das telas (cliques e tempo) fica sem prazo, porque não é ligado ao seu nome. O administrador pode apagar a qualquer momento.</p>
 
         <h2>7. Como protegemos</h2>
         <p>Acesso só com usuário e senha, perfis que limitam o que cada pessoa vê e faz, registro de quem viu senhas de equipamentos e cópias de

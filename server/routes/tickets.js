@@ -35,6 +35,7 @@ const MOTIVOS_USUARIO = {
 const fechamento = require('../services/fechamento'); // (22/12/2026) resolvido vira fechado sozinho
 const { DIAS_PARA_REABRIR } = fechamento;
 const prazo = require('../services/prazo'); // (22/12/2026) o prazo sai da urgência
+const entregas = require('../services/entregas'); // (23/12/2026) fotos, etiqueta, quem recebeu e rubrica
 const inventario = require('../services/inventario'); // (22/12/2026) inventário ligado ou desligado (Configurações)
 const { atribuirResponsavel } = require('../services/responsavel'); // (22/12/2026) técnico responsável por local
 
@@ -1179,7 +1180,7 @@ router.get('/:id', async (req, res) => {
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name, m.status_by,
-                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
+                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.entrega_id, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
                   m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome,
                   (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
                      FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
@@ -2166,6 +2167,7 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
       }
       await q(`INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, price, note, quantity) VALUES ($1,'entry',$2,$3,$4,$5,$6,$7)`,
         [alvo, user.id, ticket.entity_id, local, m.price === null || m.price === undefined ? null : Number(m.price) * n, `Entregue pelo pedido #${ticket.id}`, n]);
+      if (igual) m.somado_em = String(igual.id);
       return igual ? [] : [String(a.id)];
     }
     return [String(a.id)];
@@ -2704,7 +2706,7 @@ async function entregarDiretosAoFechar(ticket, user) {
 }
 
 // tira o item do Estoque da ORCIM (sem checar perfil: quem chama já checou)
-async function entregaDaOrcim(q, ticket, m, destino, user) {
+async function entregaDaOrcim(q, ticket, m, destino, user, etiquetas = []) {
   const locId = m.location_id || ticket.location_id;
   const loc = locId ? (await q('SELECT id, name FROM locations WHERE id = $1 AND entity_id = $2', [locId, ticket.entity_id])).rows[0] : null;
   if (!loc) throw Object.assign(new Error('O pedido não tem posto de destino. Escolha o posto no pedido.'), { status: 422 });
@@ -2723,7 +2725,9 @@ async function entregaDaOrcim(q, ticket, m, destino, user) {
     }
   }
   const ids = []; let valor = 0; let temPreco = false; let falta = precisa;
-  for (const a of achados.itens) {
+  // (23/12/2026) o técnico leu a etiqueta: sai do estoque justamente o item que está na mão dele
+  const lida = (a) => (a.asset_tag && etiquetas.includes(String(a.asset_tag).trim().toUpperCase()) ? 0 : 1);
+  for (const a of [...achados.itens].sort((x, y) => lida(x) - lida(y))) {
     if (falta <= 0) break;
     const item = (await q("SELECT * FROM assets WHERE id = $1 AND entity_id IS NULL AND status = 'STOCK' FOR UPDATE", [a.id])).rows[0];
     if (!item) continue;
@@ -2742,30 +2746,31 @@ async function entregaDaOrcim(q, ticket, m, destino, user) {
 }
 
 // Conclui a entrega (Entregue): registra no inventário, grava a etapa, avisa quem precisa saber
-async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user) {
+async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu, comp = null }, user) {
   let ids = []; let unit = null; let daOrcim = false; let faltouNaOrcim = false;
   // item já comprado é entregue ele mesmo (não tira do Estoque da ORCIM)
   if ((m.asset_ids || []).length) orcim = false;
   // (22/12/2026) inventário desligado: a entrega fica registrada no pedido e marcada, para saber o que não entrou no inventário
   const comInventario = await inventario.ligado();
   if (!comInventario) orcim = false;
-  let fora = false;
+  let fora = false; let prova = null;
   // pedido para uma pessoa: fica em uso com ela (não vai para o estoque do posto); consumível continua só entregue
   const paraPessoa = !!(m.para_user_id || m.para_nome);
   if (paraPessoa && destino !== 'nenhum') destino = 'inventario';
-  await withTransaction(async (q) => {
+  try { await withTransaction(async (q) => {
     // trava a linha: "Recebi" de quem pediu e a confirmação do técnico ao mesmo tempo não entregam duas vezes
     const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
     if (!agora || ['entregue', 'cancelado'].includes(agora.status) || agora.status !== m.status) {
       throw Object.assign(new Error('Esse item já foi entregue ou mudou agora há pouco. Recarregue a página.'), { status: 409 });
     }
     if (orcim && destino !== 'nenhum') {
-      const r = await entregaDaOrcim(q, ticket, m, destino, user);
+      const r = await entregaDaOrcim(q, ticket, m, destino, user, comp ? comp.unidades.map((u) => u.etiqueta).filter(Boolean) : []);
       if (r) { ids = r.ids; unit = r.unit; daOrcim = true; }
       else if (!porQuemPediu) throw Object.assign(new Error(`O Estoque da ORCIM não tem a quantidade de "${m.name}".`), { status: 422 });
       else faltouNaOrcim = true; // quem pediu recebeu: registra a entrega e avisa a TI para conferir o Estoque da ORCIM
     }
-    if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, { ...m, status: 'entregue', destino }, 'entregue', user);
+    const entregue = { ...m, status: 'entregue', destino };
+    if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, entregue, 'entregue', user);
     if (paraPessoa && destino !== 'nenhum' && ids.length) {
       await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
         [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
@@ -2775,11 +2780,12 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
                     status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
                     etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
       [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim, fora]);
-  });
+    prova = await entregas.gravar(q, { ticket, m, ids: ids.length ? ids : [entregue.somado_em].filter(Boolean), comp, user });
+  }); } catch (e) { if (prova) prova.desfazer(); throw e; }
   const posto = m.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [m.location_id])).rows[0]?.name : ticket.location_name;
   const onde = destino === 'estoque' ? 'Estoque de T.I.' : destino === 'inventario' ? 'Inventário da Empresa' : 'consumível';
   const quem = porQuemPediu ? `${user.name} (quem pediu)` : user.name;
-  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Entregue${posto ? ` em ${posto}` : ''}${comInventario ? ` (${onde})` : ''}${daOrcim ? ' · saiu do Estoque da ORCIM' : ''}${faltouNaOrcim ? ' · o Estoque da ORCIM não tinha esse item no sistema: confira lá' : ''} · confirmado por ${quem}`;
+  const texto = `${m.quantity} ${m.unit || 'un'} · ${m.name}: Entregue${posto ? ` em ${posto}` : ''}${comInventario ? ` (${onde})` : ''}${entregas.resumo(prova)}${daOrcim ? ' · saiu do Estoque da ORCIM' : ''}${faltouNaOrcim ? ' · o Estoque da ORCIM não tinha esse item no sistema: confira lá' : ''} · confirmado por ${quem}`;
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Pedido de material — ${texto}`]);
   if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
     await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos', 'item').catch(() => {});
@@ -2788,7 +2794,7 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu }, user
   if ((porQuemPediu || faltouNaOrcim) && m.status_by && String(m.status_by) !== String(user.id)) {
     await notify.createInApp(m.status_by, `Entrega confirmada · #${ticket.id}`, texto, ticket.id).catch(() => {});
   }
-  return { ids, daOrcim, comInventario };
+  return { ids, daOrcim, comInventario, entrega: prova ? prova.id : null };
 }
 
 const podeEntregarPedido = (user, ticket) => podeMexerPedido(user, ticket) && has(user, 'inventory.manage');
@@ -2871,8 +2877,58 @@ router.post('/:id/materials/:mid/nao-entregue', async (req, res) => {
 
 // Confirmar a entrega: quem abriu o chamado (só quando está a caminho do local) ou o técnico
 //   técnico pode mandar { destino, orcim }; quem pediu usa o que a TI deixou marcado
-router.post('/:id/materials/:mid/confirmar', (req, res) => confirmarEntrega(req, res));
+//   (23/12/2026) o técnico pode mandar o comprovante junto (multipart): "dados" (JSON com destino, orcim, unidades [{ etiqueta, como }],
+//   recebeu { nome, cargo, telefone } e assinatura_de), foto_0, foto_1... (as fotos de cada unidade) e assinatura (PNG)
+async function recebeComprovante(req, res, next) {
+  if (!req.is('multipart/form-data')) return next();
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não mexe nas entregas.' });
+  return entregas.receber(req, res, next);
+}
+const erroDaEntrega = (res, e) => { if (!e.status) throw e; return res.status(e.status).json({ error: e.message, ...(e.extra || {}) }); };
+// o que a janela de entrega precisa: unidades, etiquetas, quem costuma receber no local (o gerente primeiro) e a última rubrica
+router.get('/:id/materials/:mid/entrega/preparo', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!podeEntregarPedido(req.user, ticket)) return res.status(403).json({ error: 'Seu perfil não mexe nas entregas.' });
+  const m = (await query('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'Material não encontrado.' });
+  return res.json(await entregas.preparo(ticket, m, req.user));
+});
+// o comprovante de um item entregue (quem vê o chamado vê; telefone e rubrica só a equipe e o Gestor)
+router.get('/:id/materials/:mid/entrega', async (req, res) => {
+  const ticket = await loadTicket(req.params.id);
+  if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
+  if (!canViewTicket(req.user, ticket)) return res.status(403).json({ error: 'Acesso negado.' });
+  const m = (await query('SELECT id FROM ticket_materials WHERE id = $1 AND ticket_id = $2', [req.params.mid, ticket.id])).rows[0];
+  const e = m ? await entregas.doMaterial(m.id, req.user) : null;
+  return e ? res.json(e) : res.status(404).json({ error: 'Esta entrega não tem comprovante.' });
+});
+// já entregue sem comprovante (quem pediu confirmou, ou foi marcado depois): o técnico junta as fotos, a etiqueta e a rubrica
+router.post('/:id/materials/:mid/comprovante', recebeComprovante, async (req, res) => {
+  try {
+    const comp = entregas.ler(req);
+    if (!comp || comp.vazio) return res.status(422).json({ error: 'Ponha pelo menos uma foto, a etiqueta ou quem recebeu.' });
+    const ticket = await loadTicket(req.params.id); let prova = null; let m;
+    try {
+      await withTransaction(async (q) => {
+        m = (await q('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2 FOR UPDATE', [req.params.mid, ticket.id])).rows[0];
+        if (!m) throw Object.assign(new Error('Material não encontrado.'), { status: 404 });
+        if (m.status !== 'entregue') throw Object.assign(new Error('O comprovante é de um item já entregue.'), { status: 422 });
+        if (m.entrega_id) throw Object.assign(new Error('Esta entrega já tem comprovante.'), { status: 409 });
+        prova = await entregas.gravar(q, { ticket, m, ids: (m.asset_ids || []).map(String), comp, user: req.user });
+      });
+    } catch (e) { if (prova) prova.desfazer(); throw e; }
+    await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, req.user.id, `Pedido de material — ${m.quantity} ${m.unit || 'un'} · ${m.name}: comprovante da entrega${entregas.resumo(prova)}`]);
+    return res.json({ ok: true, entrega_id: prova.id });
+  } catch (e) { return erroDaEntrega(res, e); } finally { entregas.descartar(req); }
+});
+router.post('/:id/materials/:mid/confirmar', recebeComprovante, (req, res) => confirmarEntrega(req, res));
 async function confirmarEntrega(req, res) {
+  try { return await fazerEntrega(req, res); } catch (e) { return erroDaEntrega(res, e); } finally { entregas.descartar(req); }
+}
+async function fazerEntrega(req, res) {
   const user = req.user;
   const ticket = await loadTicket(req.params.id);
   if (!ticket) return res.status(404).json({ error: 'Chamado não encontrado.' });
@@ -2883,22 +2939,18 @@ async function confirmarEntrega(req, res) {
   const ehQuemPediu = String(ticket.requester_id) === String(user.id);
   if (!ehTecnico && !ehQuemPediu) return res.status(403).json({ error: 'Só quem pediu ou o técnico confirmam a entrega.' });
   if (!ehTecnico && m.status !== 'rota') return res.status(422).json({ error: 'Você confirma quando o item estiver a caminho do local.' });
-  const b = req.body || {};
+  const comp = ehTecnico ? entregas.ler(req) : null;
+  const b = comp || req.body || {};
   const destino = ehTecnico && ['estoque', 'inventario', 'nenhum'].includes(String(b.destino)) ? b.destino : (m.destino || 'inventario');
   let orcim = ehTecnico && b.orcim !== undefined ? !!b.orcim : !!m.origem_orcim;
   if (orcim && ehTecnico && !ehQuemPediu && entityIdsOf(user) !== null) orcim = false; // só a equipe da ORCIM mexe no estoque dela
-  try {
-    const r = await concluirEntrega(ticket, m, { destino, orcim, porQuemPediu: !ehTecnico || (ehQuemPediu && !b.destino) }, user);
-    return res.json({ ok: true, asset_ids: r.ids, da_orcim: r.daOrcim });
-  } catch (e) {
-    if (e.status) return res.status(e.status).json({ error: e.message });
-    throw e;
-  }
+  const r = await concluirEntrega(ticket, m, { destino, orcim, porQuemPediu: !ehTecnico || (ehQuemPediu && !b.destino), comp }, user);
+  return res.json({ ok: true, asset_ids: r.ids, da_orcim: r.daOrcim, entrega_id: r.entrega });
 }
 
 // Entregar direto (técnico): mesmo que confirmar
-router.post('/:id/materials/:mid/entregar', (req, res) => {
-  if (!['estoque', 'inventario', 'nenhum'].includes(String(req.body?.destino || ''))) return res.status(422).json({ error: 'Escolha para onde vai o item.' });
+router.post('/:id/materials/:mid/entregar', recebeComprovante, (req, res) => {
+  if (!req.is('multipart/form-data') && !['estoque', 'inventario', 'nenhum'].includes(String(req.body?.destino || ''))) return res.status(422).json({ error: 'Escolha para onde vai o item.' });
   return confirmarEntrega(req, res);
 });
 

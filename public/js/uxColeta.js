@@ -25,7 +25,9 @@ const UxColeta = (() => {
     return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${cls}`;
   };
   // rótulo só de botões, abas e itens de menu (o texto da interface); link de lista (título de chamado etc.) fica sem texto
+  //   botão com o nome de alguém: data-ux-rotulo diz o que gravar no lugar (LGPD: o registro fica sem prazo, então não leva nome)
   const rotuloDe = (el) => {
+    const neutro = el.closest('[data-ux-rotulo]'); if (neutro) return neutro.dataset.uxRotulo;
     const r = el.getAttribute('aria-label') || el.getAttribute('title');
     if (r) return r;
     const botao = el.matches('button, .btn, [role="button"], [role="tab"], .nav-item, .nav-cta, summary, label, [role="menuitem"]');

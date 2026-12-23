@@ -312,7 +312,7 @@ Views.adminUsers = async function adminUsers(el) {
       const pintarPessoas = (r) => {
         const l = (r && r.pessoas) || [];
         m.querySelector('#f-pessoas-lista').innerHTML = l.length
-          ? l.map((p) => `<span class="sp-chip">${esc(p.nome)}<button type="button" class="sp-x" data-pid="${p.id}" aria-label="Tirar ${esc(p.nome)}" title="Tirar"><i class="bi bi-x"></i></button></span>`).join('')
+          ? l.map((p) => `<span class="sp-chip">${esc(p.nome)}<button type="button" class="sp-x" data-pid="${p.id}" data-ux-rotulo="Tirar pessoa do setor" aria-label="Tirar ${esc(p.nome)}" title="Tirar"><i class="bi bi-x"></i></button></span>`).join('')
           : '<small class="text-muted">Ninguém ainda. Inclua os nomes de quem usa esta conta.</small>';
       };
       API.get(`/users/${u.id}/pessoas`).then(pintarPessoas).catch(() => pintarPessoas(null));

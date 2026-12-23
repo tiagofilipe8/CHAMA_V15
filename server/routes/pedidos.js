@@ -17,7 +17,7 @@ router.get('/meus', async (req, res) => {
     `SELECT t.id, t.title, t.status, t.created_at, t.needed_by, l.name AS location_name, a.name AS assigned_name,
             EXISTS (SELECT 1 FROM inapp_notifications n WHERE n.user_id = $1 AND n.ticket_id = t.id AND n.link = '#/meus-pedidos' AND n.is_read = FALSE) AS novidade,
             (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe,
-                     'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'location_name', lm.name, 'para_nome', COALESCE(up.name, m.para_nome),
+                     'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'entrega_id', m.entrega_id, 'location_name', lm.name, 'para_nome', COALESCE(up.name, m.para_nome),
                      'etapas', m.etapas, 'previsao', m.previsao, 'em_cotacao', jsonb_array_length(COALESCE(m.cotacoes, '[]'::jsonb)) > 0, 'origem_orcim', m.origem_orcim, 'origem_local', m.origem_local, 'tipo', m.tipo, 'sugestao', m.sugestao AND m.material_id IS NULL, 'asset_type', m.asset_type, 'location_id', m.location_id) ORDER BY m.id)
                FROM ticket_materials m LEFT JOIN locations lm ON lm.id = m.location_id LEFT JOIN users up ON up.id = m.para_user_id WHERE m.ticket_id = t.id) AS materiais
      FROM tickets t
@@ -46,7 +46,7 @@ router.get('/', async (req, res) => {
     `SELECT t.id, t.title, t.status, t.priority, t.created_at, t.needed_by, t.entity_id, t.location_id, t.requester_id,
             e.name AS entity_name, l.name AS location_name, u.name AS requester_name, a.name AS assigned_name,
             (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'unit', m.unit, 'quantity', m.quantity, 'detalhe', m.detalhe,
-                     'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'asset_id', m.asset_id,
+                     'status', m.status, 'status_at', m.status_at, 'destino', m.destino, 'entrega_id', m.entrega_id, 'asset_id', m.asset_id,
                      'asset_ids', m.asset_ids, 'asset_type', m.asset_type, 'price', m.price, 'cotacoes', m.cotacoes, 'fornecedor', m.fornecedor, 'nota_fiscal', m.nota_fiscal, 'para_user_id', m.para_user_id, 'para_nome', COALESCE(up.name, m.para_nome),
                      'location_id', m.location_id, 'location_name', lm.name, 'etapas', m.etapas,
                      'rota', (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)

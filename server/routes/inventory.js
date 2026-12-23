@@ -34,6 +34,8 @@ const { cifrar, decifrar } = require('../services/segredo');
 const ESTADOS = ['OPERATING', 'REPAIR', 'BROKEN', 'ORDERED', 'READY', 'STOCK', 'DISPOSED', 'LOST'];
 // categorias: cadastradas em Cadastros > Materiais > Categorias (services/invCategorias.js)
 const InvCat = require('../services/invCategorias');
+const { etiquetaLimpa, etiquetaRepetida } = require('../services/etiquetas'); // (23/12/2026) a mesma regra na entrega de pedidos
+const entregas = require('../services/entregas');
 const veSegredos = (u) => has(u, 'inventory.secrets');
 // (21/12/2026) endereços de rede (IP, MAC) do equipamento: só a equipe da ORCIM
 const veRede = (u) => ehEquipeOrcim(u);
@@ -60,19 +62,6 @@ async function localDaEmpresa(locationId, entityId) {
 }
 
 // etiquetas (da ORCIM e da empresa): sempre em maiúsculas, sem espaço nas pontas
-const etiquetaLimpa = (v) => { const s = String(v ?? '').trim().toUpperCase().slice(0, 60); return s || null; };
-// a mesma etiqueta não pode estar em dois itens (a da ORCIM em lugar nenhum; a da empresa dentro da mesma empresa)
-async function etiquetaRepetida({ tag, tagEmp, entId, id }) {
-  if (tag) {
-    const r = (await query('SELECT id, name FROM assets WHERE upper(asset_tag) = $1 AND id <> $2 LIMIT 1', [tag, id || 0])).rows[0];
-    if (r) return `A etiqueta da ORCIM ${tag} já está no item ${r.name} (#${r.id}).`;
-  }
-  if (tagEmp && entId) {
-    const r = (await query('SELECT id, name FROM assets WHERE entity_id = $1 AND upper(etiqueta_empresa) = $2 AND id <> $3 LIMIT 1', [entId, tagEmp, id || 0])).rows[0];
-    if (r) return `A etiqueta da empresa ${tagEmp} já está no item ${r.name} (#${r.id}).`;
-  }
-  return null;
-}
 const precoValido = (v) => v === null || v === undefined || v === '' || (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) < 1e10);
 
 // Storage para fotos de ativos — reutiliza config.uploadsDir
@@ -293,7 +282,7 @@ router.get('/assets/:id', requireInv, async (req, res) => {
   if (asset.entity_id === null && !(entityIdsOf(req.user) === null && has(req.user, 'inventory.manage'))) return res.status(403).json({ error: 'Acesso negado' });
   if (!canAccessEntity(req.user, asset.entity_id)) return res.status(403).json({ error: 'Acesso negado' });
   // hardware
-  const [details, mem, storage, gpu, net, software, photos, history, agent, tickets, maints, movs] = await Promise.all([
+  const [details, mem, storage, gpu, net, software, photos, history, agent, tickets, maints, movs, entregues] = await Promise.all([
     query('SELECT * FROM computer_details WHERE asset_id=$1', [asset.id]),
     query('SELECT * FROM computer_memory WHERE asset_id=$1 ORDER BY slot', [asset.id]),
     query('SELECT * FROM computer_storage WHERE asset_id=$1', [asset.id]),
@@ -310,6 +299,7 @@ router.get('/assets/:id', requireInv, async (req, res) => {
            WHERE m.asset_id=$1
            ORDER BY m.performed_at DESC, m.created_at DESC`, [asset.id]),
     movimentacoes(asset.id),
+    entregas.doItem(asset.id, req.user), // (23/12/2026) fotos, etiqueta e quem recebeu
   ]);
   res.json({
     ...limpar(asset, req.user),
@@ -320,6 +310,7 @@ router.get('/assets/:id', requireInv, async (req, res) => {
     network: net.rows.map((n) => semRede(n, req.user)),
     software: software.rows,
     photos: photos.rows,
+    entregas: entregues,
     history: mascararHistorico(history.rows, req.user),
     movements: movs.map((m) => (veSegredos(req.user) ? m : { ...m, price: undefined })),
     agent: semRede(agent.rows[0], req.user) || null,

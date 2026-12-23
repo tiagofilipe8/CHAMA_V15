@@ -86,7 +86,7 @@ const Ajuda = (() => {
       ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.', 'equipe'],
       ['rotas-chamados', 'Escolher os chamados de cada parada', 'A lista de chamados do local: desmarque o que fica para outra visita.', 'equipe'],
       ['rotas-levar', 'Separar e conferir o que levar', 'Só vai o que está separado; dá para separar ali o que tem na ORCIM.', 'equipe'],
-      ['rotas-concluir', 'Iniciar, entregar e concluir a rota', 'Iniciar rota, Entregue ou Não entregue em cada parada e Concluir.', 'equipe'],
+      ['rotas-concluir', 'Iniciar, entregar e concluir a rota', 'Iniciar rota, Entregar ou Não entregue em cada parada e Concluir.', 'equipe'],
       ['rotas-reagendar', 'Reagendar uma rota não concluída', 'A rota que passou do dia sem concluir.', 'equipe'],
       ['rotas-agenda', 'Ver a agenda das rotas', 'Quando a ORCIM passa nos locais da empresa (só para ver).', 'fora_equipe'],
     ],
@@ -101,7 +101,7 @@ const Ajuda = (() => {
     ],
     '#/inventario-teste/inventario': [
       ['inv-achar', 'Achar um item', 'Buscar pelo nome, pela etiqueta da ORCIM ou pela da empresa.'],
-      ['inv-ficha', 'Ver a ficha de um item', 'Clicar no item abre a ficha ao lado: manutenção, fotos e histórico.'],
+      ['inv-ficha', 'Ver a ficha de um item', 'Clicar no item abre a ficha ao lado: entrega, manutenção, fotos e histórico.'],
       ['inv-mover', 'Mover um item', 'Arrastar entre o Ativo e o Estoque de T.I. do local, outro local ou uma pessoa.', 'inventory.manage'],
       ['inv-baixa', 'Tirar um item do estoque', 'Arrastar para o Ativo ou dar baixa pela ficha, dizendo o motivo.', 'stock.withdraw'],
       ['inv-etiqueta', 'Preencher a etiqueta da ORCIM', 'Quando o item ainda não tem a etiqueta colada.', 'inventory.manage'],
@@ -112,7 +112,7 @@ const Ajuda = (() => {
       ['pedidos-lista', 'Ler a lista de pedidos', 'Cada chamado numa linha: abra para ver os itens.'],
       ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do local, separar da ORCIM ou comprar.', 'equipe'],
       ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Preço, fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.', 'equipe'],
-      ['pedidos-entregar', 'Levar na rota e entregar', 'O separado vai na rota do local; a entrega é na parada.'],
+      ['pedidos-entregar', 'Levar na rota e entregar', 'O separado vai na rota do local; na parada, fotos, etiqueta, quem recebeu e a rubrica.'],
       ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.', 'equipe'],
     ],
     '#/inventario-teste/orcim': [

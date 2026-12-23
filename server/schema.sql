@@ -2193,8 +2193,9 @@ INSERT INTO settings (key, value) VALUES ('manutencao.abrir_chamado', 'true') ON
 -- =====================================================================
 -- (22/12/2026) Inventário com chave de ligar e desligar, e a versão do banco anotada no próprio banco.
 -- =====================================================================
--- começa desligado; só o Administrador Mestre liga em Configurações. Os dados do inventário não mudam.
-INSERT INTO settings (key, value) VALUES ('inventario.enabled', 'false') ON CONFLICT (key) DO NOTHING;
+-- só o Administrador Mestre liga e desliga em Configurações. Os dados do inventário não mudam.
+--   (23/12/2026) o inventário voltou: num banco que ainda não tem a chave, começa ligado
+INSERT INTO settings (key, value) VALUES ('inventario.enabled', 'true') ON CONFLICT (key) DO NOTHING;
 -- item entregue com o inventário desligado: não virou item lá (a lista aparece em Configurações)
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS fora_inventario BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_ticket_materials_fora ON ticket_materials(id) WHERE fora_inventario;
@@ -2207,3 +2208,36 @@ CREATE TABLE IF NOT EXISTS banco_versoes (
   nota TEXT,
   aplicada_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- =====================================================================
+-- (23/12/2026) Comprovante da entrega: fotos do item, etiqueta lida pela câmera ou digitada, quem recebeu e a rubrica.
+--   Fica na ficha do item; o que não tem ficha (consumível ou inventário desligado) fica no pedido e nos anexos do chamado.
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS entregas (
+  id                 BIGSERIAL PRIMARY KEY,
+  ticket_id          BIGINT REFERENCES tickets(id) ON DELETE SET NULL,
+  ticket_material_id BIGINT REFERENCES ticket_materials(id) ON DELETE SET NULL,
+  entity_id          BIGINT REFERENCES entities(id) ON DELETE SET NULL,
+  location_id        BIGINT REFERENCES locations(id) ON DELETE SET NULL,
+  item_nome          TEXT NOT NULL,
+  quantity           INTEGER NOT NULL DEFAULT 1,
+  recebeu_nome       TEXT,
+  recebeu_cargo      TEXT,
+  recebeu_telefone   TEXT,          -- só os números, com DDD
+  assinatura         TEXT,          -- nome do arquivo em uploads/entregas (várias entregas da mesma visita podem usar o mesmo)
+  entregue_por       BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_entregas_material ON entregas(ticket_material_id);
+CREATE INDEX IF NOT EXISTS idx_entregas_local ON entregas(location_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS entrega_itens (
+  entrega_id     BIGINT NOT NULL REFERENCES entregas(id) ON DELETE CASCADE,
+  asset_id       BIGINT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+  etiqueta       TEXT,
+  etiqueta_como  TEXT CHECK (etiqueta_como IN ('camera', 'digitada')),
+  PRIMARY KEY (entrega_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS idx_entrega_itens_asset ON entrega_itens(asset_id);
+ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS entrega_id BIGINT REFERENCES entregas(id) ON DELETE SET NULL;
+ALTER TABLE asset_photos ADD COLUMN IF NOT EXISTS entrega_id BIGINT REFERENCES entregas(id) ON DELETE SET NULL;
+ALTER TABLE ticket_attachments ADD COLUMN IF NOT EXISTS entrega_id BIGINT REFERENCES entregas(id) ON DELETE SET NULL;

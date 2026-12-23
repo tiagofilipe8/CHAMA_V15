@@ -49,40 +49,6 @@ window.EtapasPedido = EtapasPedido;
 const PedidoUI = (() => {
   // (22/12/2026) inventário desligado: os textos não falam dele (o pedido anda igual, sem criar nada lá)
   const comInv = () => Inv.ligado();
-  // pergunta para onde vai quando é entregue
-  async function perguntarDestino(item) {
-    if (!comInv()) { // sem o inventário não há "para onde vai": só confirma a entrega
-      const ok = await confirmDialog({ title: 'Marcar como entregue?', confirmText: 'Entregue',
-        body: `<b>${esc(item.name)}</b>${item.detalhe ? ` (${esc(item.detalhe)})` : ''} foi entregue em <b>${esc(item.location_name || 'seu local')}</b>? Quem pediu recebe o aviso.` });
-      return ok ? item.padrao || 'inventario' : null;
-    }
-    return new Promise((resolve) => {
-      const m = document.createElement('div');
-      m.className = 'modal fade';
-      m.innerHTML = `<div class="modal-dialog modal-sm modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h6 class="mb-0"><i class="bi bi-box-arrow-in-down me-1"></i> Entregar: ${esc(item.name)}${item.detalhe ? ` <small class="text-muted">(${esc(item.detalhe)})</small>` : ''}</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
-        <div class="modal-body">
-          <div class="small text-muted mb-2">Para onde vai no ${esc(item.location_name || 'posto')}?</div>
-          <div class="es-razoes">
-            ${[['inventario', 'bi-hdd-stack', 'Inventário (em uso)', 'Fica "Operando" no posto.'], ['estoque', 'bi-box-seam', 'Estoque de T.I.', 'Fica guardado no estoque do posto.'],
-              ['nenhum', 'bi-recycle', 'Consumível', 'Só marca entregue, sem controlar no inventário (ex.: papel, bobina).']].map(([v, ic, n, d]) => {
-              const on = v === (item.padrao || 'inventario');
-              return `<label class="es-razao ${on ? 'on' : ''}"><input type="radio" name="pd-dest" value="${v}" ${on ? 'checked' : ''}><span><b><i class="bi ${ic}"></i> ${n}</b><small>${d}</small></span></label>`;
-            }).join('')}
-          </div>
-        </div>
-        <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-success btn-sm" data-ok>Entregar</button></div>
-      </div></div>`;
-      document.body.appendChild(m);
-      const bm = new bootstrap.Modal(m);
-      let valor = null;
-      m.querySelectorAll('[name="pd-dest"]').forEach((r) => r.addEventListener('change', () => m.querySelectorAll('.es-razao').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
-      m.querySelector('[data-ok]').addEventListener('click', () => { valor = m.querySelector('[name="pd-dest"]:checked').value; bm.hide(); });
-      m.addEventListener('hidden.bs.modal', () => { m.remove(); resolve(valor); });
-      bm.show();
-    });
-  }
-
   // os dados de cada linha (para a janela "Atender o pedido")
   const linhas = new Map();
   // itens com os campos abertos (continuam abertos quando a lista recarrega depois de salvar)
@@ -151,12 +117,13 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     const cotDica = cot.map((c) => `${c.escolhida ? '✓ ' : ''}${c.loja || 'Sem loja'}: ${c.preco != null ? invMoeda(c.preco) : 'sem preço'}`).join('\n');
 
     const ativos = (m.asset_ids || []).filter(Boolean);
+    const comprovante = Entrega.botaoDoItem(m, t.id); // (23/12/2026) fotos, etiqueta e rubrica da entrega
     const noInventario = ativos.length && comInv() ? `<a class="pd-inv" href="#/inventory/${ativos[0]}" title="Ver no inventário"><i class="bi ${st === 'entregue' && m.destino === 'estoque' ? 'bi-box-seam' : 'bi-hdd-stack'}"></i> ${ativos.length} no ${st === 'entregue' && m.destino === 'estoque' ? 'estoque' : 'inventário'}</a>` : '';
     // o item do pedido com o mesmo título do inventário: ícone do tipo, posto (link) e etapa
     const comoItem = { asset_id: ativos[0] || null, name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: st,
       location_id: m.location_id || t.location_id, location_name: m.location_name || t.location_name, entity_id: t.entity_id };
     if (!podeMudar) {
-      return `<div class="pd-item"><span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="pd-nome">${Item.titulo(comoItem, { estado: false, depois: tipoESugestao })}</span></div>`;
+      return `<div class="pd-item"><span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}</span><span class="pd-nome">${Item.titulo(comoItem, { estado: false, depois: tipoESugestao })}${m.entrega_id ? comprovante : ''}</span></div>`;
     }
     const bloqueado = ['entregue', 'cancelado'].includes(st);
     // resumo em texto (preço, tipo no inventário e previsão): os campos só abrem no lápis
@@ -216,7 +183,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         <i class="bi ${pxv.ic || 'bi-arrow-right'}"></i> ${esc(pxv.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
       <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}${st === 'solicitado' && !bloqueado && Number(m.quantity) >= 2 && !m.origem_orcim && !m.origem_local ? icoItem('pd-separar', 'bi-scissors', 'Separar unidades (cotar e comprar à parte)', 'neutro') : ''}</span>
-      <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}</span>
+      <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}${comprovante}</span>
       <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil', 'Editar preço, tipo e previsão', 'neutro')}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
       ${st !== 'cancelado' ? (() => {
@@ -373,11 +340,8 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       } else if (acao === 'chegou') {
         enviar(b, async () => { await API.post(`${url}/status`, { status: 'chegou' }); feito('Separado para a rota.'); });
       } else if (acao === 'entregar') {
-        enviar(b, async () => {
-          const destino = await perguntarDestino({ name: m.name, detalhe: m.detalhe, location_name: locNome, padrao: m.destino || (m.tipo === 'consumivel' ? 'nenhum' : '') });
-          if (!destino) { b.disabled = false; return; }
-          await API.post(`${url}/entregar`, { destino }); feito('Entregue e registrado.');
-        });
+        // (23/12/2026) troca de janela: a de entrega abre depois que esta fecha
+        reabrir = async () => { try { if (await Entrega.abrir({ ticketId: t.id, mid: m.id }) && depois) depois(); } catch (e) { showError(e); } }; bm.hide();
       } else if (acao === 'etapa') {
         enviar(b, async () => {
           const status = md.querySelector('[data-etapa]').value;
@@ -415,7 +379,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     const unidade = (a, i) => `<fieldset class="pd-unidade" data-id="${a.id}">
         <legend>Unidade ${i + 1} de ${unidades.length}${i === 0 && unidades.length > 1 ? ` <button type="button" class="btn btn-sm btn-link p-0 ms-2" data-copiar><i class="bi bi-copy"></i> copiar fabricante, modelo, garantia${vePreco ? ' e preço' : ''} para as outras</button>` : ''}</legend>
         <div class="row g-2">
-          <label class="col-md-4"><span>Etiqueta da ORCIM</span><input class="form-control form-control-sm inv-etq" data-f="asset_tag" maxlength="60" value="${esc(a.asset_tag || '')}" placeholder="a que foi colada"></label>
+          <div class="col-md-4 pd-un-etq" data-ler-caixa><label><span>Etiqueta da ORCIM</span><input class="form-control form-control-sm inv-etq" data-f="asset_tag" maxlength="60" value="${esc(a.asset_tag || '')}" placeholder="a que foi colada"></label>${Leitor.botao('[data-f="asset_tag"]', { cls: 'btn-sm btn-outline-primary' })}</div>
           <label class="col-md-4"><span>Etiqueta da ${esc(empresa)}</span><input class="form-control form-control-sm inv-etq" data-f="etiqueta_empresa" maxlength="60" value="${esc(a.etiqueta_empresa || '')}" placeholder="se tiver"></label>
           <label class="col-md-4"><span>Nº de série *</span><input class="form-control form-control-sm inv-upper" data-f="serial_number" maxlength="120" value="${esc(a.serial_number || '')}"></label>
           <label class="col-md-4"><span>Fabricante</span><input class="form-control form-control-sm inv-upper" data-f="manufacturer" maxlength="120" value="${esc(a.manufacturer || '')}"></label>
@@ -761,12 +725,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
             await API.post(`${url}/status`, { status: 'chegou' });
             toast(`${dados.m.name}: separado para a rota.`, 'success');
           } else if (acao === 'entregar') {
-            // para uma pessoa: fica com ela (em uso), sem perguntar (consumível só é entregue)
-            const destino = dados.m.para_nome && dados.m.tipo !== 'consumivel' ? 'inventario' : await perguntarDestino({ name: dados.m.name, detalhe: dados.m.detalhe, location_name: dados.m.location_name || dados.t.location_name,
-              padrao: dados.m.destino || (dados.m.tipo === 'consumivel' ? 'nenhum' : '') });
-            if (!destino) { botao.disabled = false; return; }
-            await API.post(`${url}/entregar`, { destino });
-            toast(`${dados.m.name}: entregue e registrado.`, 'success');
+            if (!await Entrega.abrir({ ticketId: dados.t.id, mid: dados.m.id })) { botao.disabled = false; return; }
           }
           if (depois) depois();
         } catch (e) { botao.disabled = false; showError(e); }
@@ -801,7 +760,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       bm.show();
     });
   }
-  return { linhaItem, ligar, atender, receber, perguntarDestino, perguntarMotivo, grupoDe };
+  return { linhaItem, ligar, atender, receber, perguntarMotivo, grupoDe };
 })();
 window.PedidoUI = PedidoUI;
 
@@ -1218,7 +1177,7 @@ Views.meusPedidos = async function meusPedidos(el) {
             <div class="mp-item-tx">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, location_id: m.location_id || p.location_id, location_name: m.location_name }, { estado: false, etiqueta: false, local: false, link: false, depois: ` <span class="tg tg-teal align-self-start">${m.quantity} ${esc(m.unit || 'un')}</span>${matDetalhe(m)}` })}
               <small class="text-muted d-block">${esc(m.origem_local && m.status === 'entregue' && Inv.ligado() ? `Tinha no Estoque de T.I. do ${m.location_name || 'seu local'}: pegue lá.` : FRASE[(m.status || 'solicitado') === 'solicitado' && m.em_cotacao ? 'cotacao' : m.status || 'solicitado'] || '')}${m.status_at && m.status && m.status !== 'solicitado' ? ` · ${fmt.timeAgo(m.status_at)}` : ''}${m.para_nome ? ` · para ${esc(m.para_nome)}` : ''}</small>
               ${!['entregue', 'cancelado'].includes(m.status) ? previsto(m.previsao) : ''}
-              ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}</div>
+              ${m.status === 'rota' ? `<button type="button" class="btn btn-sm btn-success mp-recebi" data-t="${p.id}" data-m="${m.id}"><i class="bi bi-check2-circle"></i> Recebi</button>` : ''}${m.entrega_id ? Entrega.botaoDoItem(m, p.id) : ''}</div>
             ${linhaTempo(p, m)}
           </div>`).join('')}</div>
       </div>`;

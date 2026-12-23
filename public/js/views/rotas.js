@@ -340,7 +340,6 @@ const Rotas = (() => {
   }
 
   // ---------------- O que levar (dentro da tela, por parada, marcado como sugestão) ----------------
-  const DESTINOS = { inventario: 'Inventário (em uso)', estoque: 'Estoque de T.I. do local' };
   // itens de pedido da parada; com foraC, só os dos chamados marcados na checklist
   const itensDaParada = (p, foraC) => (p.chamados || []).filter((c) => !(foraC instanceof Set) || !foraC.has(String(c.id)))
     .flatMap((c) => (c.materiais || []).filter((m) => m.status !== 'cancelado')
@@ -390,11 +389,10 @@ const Rotas = (() => {
     if (m.status === 'entregue' || modo === 'ver' || !podeMexer) {
       return `<div class="ro-lv-item ${m.status === 'entregue' ? 'feito' : ''}">${meio}<span class="ro-lv-st">${pedidoTag(m.status)}${m.status === 'entregue' && m.destino && m.destino !== 'nenhum' && Inv.ligado() ? ` <small class="text-muted">${m.destino === 'estoque' ? 'no Estoque de T.I.' : 'no Inventário da Empresa'}</small>` : ''}</span></div>`;
     }
-    const dest = m.destino === 'nenhum' ? { ...DESTINOS, nenhum: 'Consumível (só entregar)' } : DESTINOS;
     return `<div class="ro-lv-item" data-m="${m.id}" data-t="${m.ticket_id}">${meio}
       <span class="ro-lv-st">${pedidoTag(m.status)}</span>
-      <span class="ro-lv-acao"><select class="form-select form-select-sm ${Inv.ligado() ? '' : 'd-none'}" data-dest aria-label="Para onde vai">${Object.entries(dest).map(([k, v]) => `<option value="${k}" ${k === (m.destino || 'inventario') ? 'selected' : ''}>${v}</option>`).join('')}</select>
-        <button type="button" class="btn btn-sm btn-success" data-entregue><i class="bi bi-check2-circle"></i> Entregue</button>
+      <span class="ro-lv-acao">
+        <button type="button" class="btn btn-sm btn-success" data-entregue title="Fotos, etiqueta, quem recebeu e rubrica"><i class="bi bi-check2-circle"></i> Entregar</button>
         <button type="button" class="btn btn-sm btn-outline-warning" data-nao-entregue title="Volta para separado e vai na próxima rota"><i class="bi bi-arrow-counterclockwise"></i> Não entregue</button></span></div>`;
   }
   // ---- manutenção na parada: buscar (pedida) ou devolver (pronto / a caminho); em conserto só aparece como aviso ----
@@ -1364,12 +1362,9 @@ const Rotas = (() => {
     // entregue no local (rota em andamento)
     el.querySelectorAll('[data-entregue]').forEach((b) => b.addEventListener('click', async () => {
       const lin = b.closest('.ro-lv-item');
-      const m = abertos.find((x) => String(x.id) === lin.dataset.m);
       b.disabled = true;
-      try {
-        await API.post(`/tickets/${lin.dataset.t}/materials/${lin.dataset.m}/confirmar`, { destino: lin.querySelector('[data-dest]').value, orcim: !!(m && m.origem_orcim) });
-        toast(`Entrega confirmada${Inv.ligado() ? ' e registrada no inventário' : ''}.`, 'success'); recarregar();
-      } catch (e) { b.disabled = false; showError(e); }
+      try { if (await Entrega.abrir({ ticketId: lin.dataset.t, mid: lin.dataset.m })) recarregar(); } catch (e) { showError(e); }
+      b.disabled = false;
     }));
     // não entregue na parada: volta para separado e vai na próxima rota
     el.querySelectorAll('[data-nao-entregue]').forEach((b) => b.addEventListener('click', async () => {

@@ -294,14 +294,12 @@ Views.jogoPedidos = async function jogoPedidos(el) {
       if (!(PODE[x.m.status] || []).includes(para)) { toast('Arraste para a etapa seguinte. Para outras mudanças, use "Atender".', 'warning'); return; }
       const nomePara = (ETAPAS.find(([k]) => k === para) || [])[1];
       if (para === 'entregue') {
-        const destino = await PedidoUI.perguntarDestino({ name: x.m.name, detalhe: x.m.detalhe, location_name: x.locNome, padrao: x.m.destino || (x.m.tipo === 'consumivel' ? 'nenhum' : '') });
-        if (!destino) return;
-        await API.post(`${url}/entregar`, { destino });
+        if (!await Entrega.abrir({ ticketId: x.t.id, mid: x.m.id })) return; // (23/12/2026) fotos, etiqueta, quem recebeu e rubrica
       } else {
         if (!await confirmDialog({ title: `${x.m.name}: ${nomePara}`, body: `Passar para <b>${esc(nomePara)}</b>? Quem pediu é avisado.`, confirmText: 'Confirmar' })) return;
         await API.post(`${url}/status`, { status: para, ...(para === 'rota' && !x.m.previsao ? { previsao: Jogo.hoje() } : {}) });
       }
-      toast(`${x.m.name}: ${nomePara}.`, 'success');
+      if (para !== 'entregue') toast(`${x.m.name}: ${nomePara}.`, 'success');
       registrar(`${x.m.name}: ${(ETAPAS.find(([k]) => k === x.m.status) || [])[1]} → ${nomePara}`);
       carregar();
     },

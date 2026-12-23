@@ -193,6 +193,7 @@ const ItemJanela = (() => {
       </div>
       ${a.description ? `<div class="ij-texto"><span>Descrição</span><p>${esc(a.description)}</p></div>` : ''}
       ${a.notes ? `<div class="ij-texto"><span>Observações</span><p>${esc(a.notes)}</p></div>` : ''}
+      ${(a.entregas || []).map((e, i) => `<section class="ij-sec"><h3><i class="bi bi-truck"></i> ${i ? 'Entrega anterior' : 'Entrega'}</h3>${Entrega.cartao(e)}</section>`).join('')}
       <section class="ij-sec"><h3><i class="bi bi-ticket-detailed"></i> Chamados deste item</h3>
         ${tickets.length ? `<div class="ij-lista">${tickets.map((t) => `<a class="ij-chamado${Number(t.status) >= 5 ? ' fechado' : ''}" href="#/tickets/${t.id}">${ingresso(t.id)} <span>${esc(t.title)}</span>${Number(t.status) >= 5 ? '<small>fechado</small>' : ''}</a>`).join('')}</div>`
     : '<p class="ij-vazio">Nenhum chamado ligado a este item.</p>'}

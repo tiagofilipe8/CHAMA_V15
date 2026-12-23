@@ -352,7 +352,7 @@
   def('rotas-concluir', [
     { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
     { ir: rotaEx, alvo: ['#ro-comecar', '.ro-cab'], titulo: 'Iniciar rota', texto: 'No dia, ao sair: os itens separados e marcados ficam <b>A caminho do local</b> e quem pediu é avisado. O gestor de cada local fica sabendo o que não vai hoje (inclusive os chamados desmarcados).', falta: 'Abra uma rota para ver o botão.' },
-    { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregue</b> (em uso ou no Estoque de T.I.) ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.', semInv: '<b>Entregue</b> ou <b>Não entregue</b> com o motivo: volta para separado e vai na próxima rota.' },
+    { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregar</b> abre a janela da entrega: para onde vai, etiqueta, fotos, quem recebeu e a rubrica. <b>Não entregue</b> pede o motivo: volta para separado e vai na próxima rota.', semInv: '<b>Entregar</b> abre a janela da entrega: fotos, quem recebeu e a rubrica. <b>Não entregue</b> pede o motivo: volta para separado e vai na próxima rota.' },
     { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha como <b>não concluída</b> e dá para reagendar.' },
   ]);
   def('rotas-reagendar', [
@@ -418,7 +418,9 @@
   ]);
   def('pedidos-entregar', [
     { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="verrota"]', '.pd-prox[data-prox="montar"]', '#pd-lista'], titulo: 'Separado → rota', texto: 'O item separado mostra a rota que vai levar (<b>Rota N</b>) ou <b>Montar rota</b>.' },
-    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Na rota', texto: 'Ao <b>Iniciar rota</b>, fica a caminho do local; na parada, <b>Entregue</b> ou <b>Não entregue</b>. Quem pediu também pode confirmar com <b>Recebi</b>.' },
+    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Na rota', texto: 'Ao <b>Iniciar rota</b>, fica a caminho do local; na parada, <b>Entregar</b> ou <b>Não entregue</b>. Quem pediu também pode confirmar com <b>Recebi</b>.' },
+    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'O que registrar', texto: 'Em <b>Entregar</b>: tire <b>fotos</b> do item, toque em <b>Ler código</b> para a câmera ler a etiqueta (ou digite), confira <b>quem recebeu</b> (o gerente do local já vem escrito) e peça a <b>rubrica</b> na tela. Nada é obrigatório.', semInv: 'Em <b>Entregar</b>: tire <b>fotos</b> do item, confira <b>quem recebeu</b> (o gerente do local já vem escrito) e peça a <b>rubrica</b> na tela. Nada é obrigatório.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['[data-entrega-ver]', '[data-entrega-juntar]', '#pd-lista'], titulo: 'Depois', texto: '<b>Ver a entrega</b> mostra o que foi registrado, que também fica na ficha do item. Entregou sem registrar? <b>Juntar fotos e rubrica</b> põe depois.', semInv: '<b>Ver a entrega</b> mostra o que foi registrado. Entregou sem registrar? <b>Juntar fotos e rubrica</b> põe depois.' },
   ]);
   def('pedidos-preco', [
     { ir: telaEx('pedido', '#/pedidos'), alvo: ['[data-sem-preco]', '#pd-resumo'], titulo: 'Sem preço', texto: 'Mostra só o que ainda não tem preço. O preço também entra no <b>Recebido</b>.', falta: 'O filtro aparece quando tem item sem preço.' },

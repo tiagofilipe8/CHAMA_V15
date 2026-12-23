@@ -42,7 +42,7 @@ const ObsPicker = {
     const fechar = () => { sug.hidden = true; q.setAttribute('aria-expanded', 'false'); ativo = -1; };
     const pintarChips = () => {
       chips.innerHTML = escolhidos.map((p) => `<span class="obs-chip" title="${esc([p.papel, p.location_name].filter(Boolean).join(' · '))}"><i class="bi bi-eye"></i>${esc(p.name)}
-        <button type="button" data-rm="${p.id}" aria-label="Tirar ${esc(p.name)}"><i class="bi bi-x-lg"></i></button></span>`).join('');
+        <button type="button" data-rm="${p.id}" data-ux-rotulo="Tirar pessoa" aria-label="Tirar ${esc(p.name)}"><i class="bi bi-x-lg"></i></button></span>`).join('');
       q.placeholder = escolhidos.length ? 'Marcar mais alguém' : (q.dataset.ph || q.placeholder);
       if (aoMudar) aoMudar(escolhidos.slice());
     };

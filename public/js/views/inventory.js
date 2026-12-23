@@ -39,7 +39,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
       <!-- as duas etiquetas: qualquer uma acha o item (no SGO o gerente digita a que estiver no equipamento) -->
       <div class="row" id="a-etq-row">
         <div class="col-md-4 mb-2"><label class="form-label small" for="a-tag"><i class="bi bi-upc"></i> Etiqueta da ORCIM</label>
-          <input class="form-control inv-upper inv-etq" id="a-tag" maxlength="60" autocomplete="off" value="${esc(up(a?.asset_tag).toUpperCase())}"></div>
+          <div class="input-group"><input class="form-control inv-upper inv-etq" id="a-tag" maxlength="60" autocomplete="off" value="${esc(up(a?.asset_tag).toUpperCase())}">${Leitor.botao('#a-tag')}</div></div>
         <div class="col-md-4 mb-2"><label class="form-label small" for="a-tag-emp"><i class="bi bi-tag-fill"></i> Etiqueta da <span id="a-tag-emp-nome">empresa</span></label>
           <input class="form-control inv-upper inv-etq" id="a-tag-emp" maxlength="60" autocomplete="off" value="${esc(up(a?.etiqueta_empresa).toUpperCase())}"></div>
         <div class="col-md-4 mb-2 inv-etq-dica"><small class="text-muted">Preencha as que estiverem coladas no equipamento. Sempre em maiúsculas; qualquer uma das duas acha o item.</small></div>
@@ -666,7 +666,7 @@ function invAvisoEtqHtml(a) {
   const avisoEtq = faltaEtq ? `<div class="iv-aviso-etq" id="iv-aviso-etq"><i class="bi bi-upc-scan iv-aviso-ico"></i>
     <span class="iv-aviso-tx"><b>Falta a etiqueta da ORCIM.</b> ${podeEtq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'A TI cola a etiqueta e preenche na próxima visita.'}
       ${a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
-    ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">
+    ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">${Leitor.botao('#iv-etq-in', { cls: 'btn-sm btn-outline-primary' })}
       <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> Salvar</button></form>` : ''}</div>` : '';
   return avisoEtq;
 }
@@ -681,7 +681,7 @@ function invLigarAvisoEtq(a, el, depois) {
     e.preventDefault();
     const tag = inp.value.trim().toUpperCase();
     if (!tag) { inp.focus(); return; }
-    const bt = f.querySelector('button'); bt.disabled = true;
+    const bt = f.querySelector('[type="submit"]'); bt.disabled = true;
     try {
       await API.patch(a.entity_id === null ? `/orcim/${a.id}` : `/inventory/assets/${a.id}`, { asset_tag: tag });
       toast(`Etiqueta da ORCIM ${tag} salva.`, 'success');
@@ -856,6 +856,7 @@ Views.assetDetail = async function assetDetail(id, el) {
         </div></div>
       </div>
       <div class="col-lg-4">
+        ${(a.entregas || []).map((e, i) => `<div class="card panel-card mb-3"><div class="card-header"><i class="bi bi-truck me-1"></i> ${i ? 'Entrega anterior' : 'Entrega'}</div><div class="card-body">${Entrega.cartao(e)}</div></div>`).join('')}
         <div class="card panel-card mb-3"><div class="card-header">Chamados deste equipamento</div><div class="list-group list-group-flush" id="asset-tickets">${(a.tickets||[]).map(t=>`<a href="#/tickets/${t.id}" class="list-group-item list-group-item-action small">${ingresso(t.number)} ${esc(t.title)}<br><span class="badge text-bg-secondary">${t.status}</span></a>`).join('') || '<div class="p-3 text-muted small">Nenhuma OS vinculada</div>'}</div>
           <div class="card-body"><button class="btn btn-sm btn-outline-primary w-100" id="btn-new-os-asset"><i class="bi bi-plus-lg"></i> Nova OS para este ativo</button></div>
         </div>

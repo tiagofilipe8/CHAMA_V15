@@ -216,7 +216,7 @@ Views.tickets = async function tickets(el, opts = {}) {
     const curto = (n) => (lista.filter((x) => primeiro(x[1]) === primeiro(n)).length > 1 ? n : primeiro(n)); // dois com o mesmo nome: nome inteiro
     const um = (id, rotulo, dica, icone) => {
       const n = all.filter((t) => doTecnico(t, id)).length;
-      return chip(prefs.tecnicos.includes(id), `${icone ? `<i class="bi ${icone}" aria-hidden="true"></i>` : ''}${esc(rotulo)} <b>${n}</b>`, `data-tec="${id}" title="${esc(dica)}"`, n ? '' : 'f-zero');
+      return chip(prefs.tecnicos.includes(id), `${icone ? `<i class="bi ${icone}" aria-hidden="true"></i>` : ''}${esc(rotulo)} <b>${n}</b>`, `data-tec="${id}" data-ux-rotulo="Filtro por técnico" title="${esc(dica)}"`, n ? '' : 'f-zero');
     };
     return um(eu, 'Eu', 'Os que estão comigo ou que eu resolvi', 'bi-person-fill')
       + um('none', 'Sem técnico', 'Os que ainda não têm técnico', 'bi-person-plus')
