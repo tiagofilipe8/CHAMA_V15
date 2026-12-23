@@ -424,6 +424,13 @@ function fechPonto(t) {
   const dica = `Fechamento solicitado por ${t.fechamento_pedido_por_nome || 'alguém da ORCIM'}${t.fechamento_motivo ? ` · ${t.fechamento_motivo}` : ''}`;
   return `<span class="fech-ponto" role="img" aria-label="${esc(dica)}" title="${esc(dica)}"><i class="bi bi-check2-circle" aria-hidden="true"></i>Fechamento solicitado</span>`;
 }
+// (23/12/2026) Ao lado do número, nos Pedidos: o chamado já foi resolvido ou fechado (e o pedido pode ainda ter item para entregar)
+function chamadoFechado(t) {
+  const s = Number(t && t.status); if (s !== 5 && s !== 6) return '';
+  const falta = (t.materiais || []).filter((m) => !['entregue', 'cancelado'].includes(m.status || 'solicitado')).length;
+  const dica = `O chamado já foi ${s === 6 ? 'fechado' : 'resolvido'}${falta ? `, mas ainda ${falta === 1 ? 'falta 1 item' : `faltam ${falta} itens`} do pedido` : ''}`;
+  return `<span class="badge bd-${STATUS_BADGE[s]} ch-fechado" title="${esc(dica)}"><i class="bi bi-check2-circle" aria-hidden="true"></i>${LABELS.status[s]}</span>`;
+}
 function ingresso(n, extra = '') {
   let s = String(n === null || n === undefined ? '' : n).replace(/^#/, '');
   if (s === '900000001') s = 'EXEMPLO'; // o chamado de mentira do tutorial (exemplo.js)

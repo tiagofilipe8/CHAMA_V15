@@ -2032,7 +2032,7 @@ select.pd-sel.pd-cancelado { text-decoration: none; }
 
 /* ===== Pedido: 6 etapas, datas e previsão ===== */
 .pd-rota { background: #cffafe; color: #0e7490; }
-[data-bs-theme="dark"] .pd-rota { background: rgba(127,127,127,.2); color: var(--ink); }
+[data-bs-theme="dark"] .pd-rota { background: var(--c-cyan-bg); color: var(--c-cyan-tx); }
 .mp-item { grid-template-columns: minmax(0, 1fr) minmax(420px, 1.6fr); }
 .mp-tempo { grid-template-columns: repeat(var(--n, 4), 1fr); }
 .mp-tempo::before, .mp-tempo::after { left: calc(50% / var(--n, 4)); }
@@ -2702,7 +2702,7 @@ label.ro-lv-item { cursor: pointer; }
 .ig-slot::after { left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 3px; }
 .ig-ico { filter: none; }
 .ig-qtd { font-family: inherit; font-weight: 700; font-size: max(11px, calc(var(--slot) * .19)); line-height: 1; color: #fff; text-shadow: none; background: var(--ink); border-radius: var(--ds-raio-pilula); padding: 2px 5px; right: -5px; top: -5px; bottom: auto; min-width: 18px; text-align: center; }
-[data-bs-theme="dark"] .ig-qtd { background: var(--ds-marca-fundo); color: color-mix(in srgb, #1a1a1a 92%, var(--ds-tom)); }
+[data-bs-theme="dark"] .ig-qtd { background: var(--ds-marca-fundo); color: #fff; }
 .ig-slot { overflow: visible; }
 .ig-qtd.zero { color: var(--u-stop); }
 .ig-m { text-shadow: none; }
@@ -2738,7 +2738,7 @@ label.ro-lv-item { cursor: pointer; }
 .ig-tip .ig-tip-nome { font-size: var(--fs-14); text-shadow: none; }
 .ig-tip .r-ok { --r: #4ade80; } .ig-tip .r-est { --r: #60a5fa; } .ig-tip .r-orc { --r: #a78bfa; } .ig-tip .r-cz { --r: #d4d4d4; }
 .ig-tip em { color: #a2a2a2; }
-[data-bs-theme="dark"] .ig-abas-l1 button.on, [data-bs-theme="dark"] .ig-tam button.on { background: var(--ds-marca-fundo); border-color: var(--ds-marca-fundo); color: color-mix(in srgb, #1a1a1a 92%, var(--ds-tom)); }
+[data-bs-theme="dark"] .ig-abas-l1 button.on, [data-bs-theme="dark"] .ig-tam button.on { background: var(--ds-marca-fundo); border-color: var(--ds-marca-fundo); color: #fff; }
 /* estrutura das categorias como num inventário de jogo (só a posição; cores do sistema) */
 .ig-abas { padding: 0; }
 .ig-icones { display: flex; flex-wrap: nowrap; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: thin; }
@@ -2879,7 +2879,7 @@ label.ro-lv-item { cursor: pointer; }
   border: 1px solid var(--border); border-bottom: 0; border-radius: 10px 10px 0 0; padding: 8px 16px; box-shadow: none; }
 .ig-modos a:hover { color: var(--ink); background: var(--surface-2); }
 .ig-modos a.on { background: var(--dark); color: #fff; border-color: var(--dark); box-shadow: none; }
-[data-bs-theme="dark"] .ig-modos a.on { background: var(--ds-marca-fundo); border-color: var(--ds-marca-fundo); color: color-mix(in srgb, #1a1a1a 92%, var(--ds-tom)); }
+[data-bs-theme="dark"] .ig-modos a.on { background: var(--ds-marca-fundo); border-color: var(--ds-marca-fundo); color: #fff; }
 /* telas do modo jogo (Pedidos, Manutenção, Relatório) com as cores e letras do sistema */
 .jg-stat small, .jg-stat b, .jg-rank-l b, .jg-rank-l em, .jg-pos, .jg-barra-l b, .jg-mes, .ig-det-prev { font-family: inherit; }
 .jg-stat small { font-weight: 600; font-size: var(--fs-12); letter-spacing: .06em; color: var(--muted); }
@@ -4634,7 +4634,6 @@ body.tut-mostra-ajuda .nav-ajuda { opacity: 1 !important; }
 [data-bs-theme="dark"] .mt-cancelada, [data-bs-theme="dark"] .pd-solicitado, [data-bs-theme="dark"] .fbr-sit-lido { background: var(--c-gray-bg); color: var(--c-gray-tx); }
 [data-bs-theme="dark"] .pd-cancelado { background: var(--c-gray-bg); color: color-mix(in srgb, #a2a2a2 92%, var(--ds-tom)); }
 [data-bs-theme="dark"] .rs-passos span b { background: var(--surface-3); color: var(--muted); }
-[data-bs-theme="dark"] .pd-dot { background: color-mix(in srgb, #737373 92%, var(--ds-tom)); }
 /* ícones que já ficam com fundo cinza no escuro: só a cor do ícone acompanha */
 [data-bs-theme="dark"] .er-ico.verde, [data-bs-theme="dark"] .cz-card-ico.verde, [data-bs-theme="dark"] .er-emp.principal .er-emp-ico { color: var(--c-green-tx) !important; }
 [data-bs-theme="dark"] .er-ico.ambar { color: var(--c-amber-tx) !important; }

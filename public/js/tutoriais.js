@@ -403,7 +403,7 @@
 
   // ---------- Pedidos ----------
   def('pedidos-lista', [
-    { ir: telaEx('pedido', '#/pedidos'), alvo: ['.pd-acc', '#pd-lista'], titulo: 'Cada chamado numa linha', texto: 'O local, quem pediu, os itens e uma bolinha por item com a etapa. Clique na linha para abrir os itens.' },
+    { ir: telaEx('pedido', '#/pedidos'), alvo: ['.pd-acc', '#pd-lista'], titulo: 'Cada chamado numa linha', texto: 'O local, quem pediu, os itens e uma bolinha por item com a etapa. Se o chamado já foi fechado, aparece <b>Fechado</b> ao lado do número. Clique na linha para abrir os itens.' },
     { alvo: '#pd-resumo', titulo: 'Filtros', texto: 'Clique numa etapa, num tipo ou em <b>Sem preço</b> para ver só aquilo.' },
   ]);
   def('pedidos-atender', [

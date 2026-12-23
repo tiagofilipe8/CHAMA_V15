@@ -229,7 +229,7 @@ Views.jogoPedidos = async function jogoPedidos(el) {
     const { t, m } = x;
     box.innerHTML = `<div class="ig-det-it">${Item.titulo({ name: m.name, tipo: m.tipo, type: m.asset_type || 'PERIPHERAL', pedido_status: m.status, pedido_ticket_id: t.id, location_id: x.loc, location_name: x.locNome, entity_id: t.entity_id, asset_id: (m.asset_ids || [])[0] || null }, { estado: false })}</div>
       ${m.detalhe ? `<div class="ig-det-info">${matDetalhe(m)}</div>` : ''}
-      <div class="ig-det-info">${m.quantity} ${esc(m.unit || 'un')} · chamado <a href="#/tickets/${t.id}">${ingresso(t.id)}</a> ${esc(t.title)} · pedido por ${esc(t.requester_name || '—')}${m.previsao && m.status !== 'entregue' ? ` · entrega prevista ${Jogo.dia(m.previsao)}` : ''}${vePreco && m.price != null ? ` · ${invMoeda(Number(m.price) * Number(m.quantity || 1))}` : ''}</div>
+      <div class="ig-det-info">${m.quantity} ${esc(m.unit || 'un')} · chamado <a href="#/tickets/${t.id}">${ingresso(t.id)}</a> ${chamadoFechado(t)} ${esc(t.title)} · pedido por ${esc(t.requester_name || '—')}${m.previsao && m.status !== 'entregue' ? ` · entrega prevista ${Jogo.dia(m.previsao)}` : ''}${vePreco && m.price != null ? ` · ${invMoeda(Number(m.price) * Number(m.quantity || 1))}` : ''}</div>
       <div class="ig-det-bt">${podeMudar && !['entregue', 'cancelado'].includes(m.status) ? '<button type="button" class="btn btn-sm ig-bt" data-atender><i class="bi bi-hand-index-thumb"></i> Atender</button>' : ''}
         <a class="btn btn-sm ig-bt" href="#/tickets/${t.id}"><i class="bi bi-box-arrow-up-right"></i> Abrir o chamado</a></div>`;
     box.querySelector('[data-atender]')?.addEventListener('click', () => atender(x));

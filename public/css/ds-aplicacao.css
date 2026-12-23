@@ -440,3 +440,17 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
   .modal .modal-dialog.modal-fullscreen-sm-down > .modal-content { height: 100%; max-height: 100%; border: 0; border-radius: 0; }
   .en-modal .modal-header .btn-close { box-sizing: border-box; width: var(--ds-alvo-toque); height: var(--ds-alvo-toque); margin: -8px -10px -8px auto; }
 }
+
+/* (23/12/2026) Pedidos: "Resolvido" ou "Fechado" ao lado do número do chamado, com as cores das situações */
+.ch-fechado { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--fs-12); font-weight: 600; line-height: 1.2; padding: 3px 8px; vertical-align: middle; }
+.ch-fechado i { font-size: 12px; line-height: 1; }
+.pd-num-cx { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pd-com-fechado .pd-acc-cab { grid-template-columns: 14px 152px minmax(150px, 230px) minmax(0, 1fr) 96px 78px; }
+@media (max-width: 767.98px) {
+  .pd-acc-cab .pd-num-cx { grid-area: num; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .pd-com-fechado .pd-acc-cab { grid-template-columns: 12px auto minmax(0, 1fr) auto; }
+}
+/* tema escuro: as bolinhas das etapas com a cor de cada uma (estavam todas cinza) */
+[data-bs-theme="dark"] .pd-dot.pd-solicitado { background: #a3a3a3; } [data-bs-theme="dark"] .pd-dot.pd-comprado { background: #a78bfa; }
+[data-bs-theme="dark"] .pd-dot.pd-chegou { background: #60a5fa; } [data-bs-theme="dark"] .pd-dot.pd-rota { background: #22d3ee; }
+[data-bs-theme="dark"] .pd-dot.pd-entregue { background: #4ade80; } [data-bs-theme="dark"] .pd-dot.pd-cancelado { background: transparent; box-shadow: inset 0 0 0 1.5px #8a8a8a; }

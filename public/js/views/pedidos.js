@@ -237,7 +237,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       <div class="modal-body">
         <div class="pd-at-cab"><span class="pd-at-qtd">${precisa} ${esc(m.unit || 'un')}</span>${Item.titulo(comoItem, { link: false })}${matDetalhe(m)}${pedidoTag(st)}</div>
         ${m.sugestao ? `<div class="aviso-org mb-2"><i class="bi bi-lightbulb"></i> Item <b>sugerido</b> (não estava na lista).${Roles.can(API.user || {}, 'materials.manage') ? ` <a href="#/admin/materials?sugestao=${m.id}">Cadastrar no catálogo</a> para ele entrar na lista.` : ''}</div>` : ''}
-        <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> · pedido por ${esc(t.requester_name || '—')}</div>
+        <div class="pd-at-sub">Chamado <a href="#/tickets/${t.id}">${ingresso(t.number || t.id)}</a> ${chamadoFechado(t)} · pedido por ${esc(t.requester_name || '—')}</div>
         ${st === 'solicitado' ? `
         <div class="pd-opcoes ${comInv() ? 'pd-opcoes-2' : ''}">
           ${!comInv() ? '' : `<div class="pd-opc ${orc && orc.disponivel >= precisa ? 'tem' : ''}">
@@ -982,7 +982,7 @@ Views.pedidos = async function pedidos(el) {
       <details class="pd-acc ${parada ? 'pd-parada' : ''} ${atrasado(t) ? 'pd-atrasado' : ''}" data-tid="${t.id}" ${aberto ? 'open' : ''}>
         <summary class="pd-acc-cab">
           <i class="bi bi-chevron-right pd-acc-seta" aria-hidden="true"></i>
-          <a class="pd-num" href="#/tickets/${t.id}" title="Abrir o chamado">${ingresso(t.number)}</a>
+          <span class="pd-num-cx"><a class="pd-num" href="#/tickets/${t.id}" title="Abrir o chamado">${ingresso(t.number)}</a>${chamadoFechado(t)}</span>
           <span class="pd-acc-tx"><b><i class="bi bi-geo-alt-fill"></i> ${esc(t.location_name || 'sem local')}</b>
             <small>${esc(t.requester_name || '—')} · ${esc(fmt.timeAgo(t.created_at))}${ddmm && !atrasado(t) ? ` · precisa até ${esc(ddmm.slice(0, 5))}` : ''}</small></span>
           <span class="pd-acc-itens" title="${esc(nomes)}">${esc(nomes)}</span>
@@ -997,6 +997,7 @@ Views.pedidos = async function pedidos(el) {
     const todosAbertos = filtrando || (nCards > 0 && ordem.every((t) => abertos.has(String(t.id)) || !(t.materiais || []).some(passa)));
     const botaoTodos = el.querySelector('[data-abrir-todos]');
     if (botaoTodos) { botaoTodos.hidden = filtrando || nCards < 2; botaoTodos.innerHTML = todosAbertos ? '<i class="bi bi-arrows-collapse"></i> Fechar todos' : '<i class="bi bi-arrows-expand"></i> Abrir todos'; botaoTodos.dataset.abrirTodos = todosAbertos ? 'fechar' : 'abrir'; }
+    box.classList.toggle('pd-com-fechado', /ch-fechado/.test(cards)); // a coluna do número só alarga quando há chamado fechado na lista
     box.innerHTML = cards || emptyState('Nada com esse filtro', 'Clique de novo na etapa ou na cor para tirar o filtro.', 'bi-funnel');
     PedidoUI.ligar(box, carregar);
   }
@@ -1167,7 +1168,7 @@ Views.meusPedidos = async function meusPedidos(el) {
       return `<div class="card panel-card mp-card ${window.pedidoTemNovidade?.(p.id) ? 'novo' : ''}" data-id="${p.id}">
         <div class="mp-cab">
           <span class="knovo ${window.pedidoTemNovidade?.(p.id) ? '' : 'd-none'}" data-pd-novidade="${p.id}" title="Mudou desde a última vez que você viu"><i class="bi bi-bell-fill"></i></span>
-          <a class="mp-tit" href="#/tickets/${p.id}">${ingresso(p.number)} ${esc(p.title)}</a>
+          <a class="mp-tit" href="#/tickets/${p.id}">${ingresso(p.number)} ${esc(p.title)}</a>${chamadoFechado(p)}
           <span class="mp-meta">${p.location_name ? `<i class="bi bi-geo-alt"></i> ${esc(p.location_name)} · ` : ''}pedido em ${fmt.date(p.created_at)}${p.assigned_name ? ` · com ${esc(p.assigned_name)}` : ''}</span>
           ${aCaminho ? `<span class="mp-conta rota"><i class="bi bi-signpost-split"></i> ${aCaminho} a caminho</span>` : ''}
           <span class="mp-conta ${ativos && entregues === ativos ? 'ok' : ''} ${aCaminho ? 'ms-0' : ''}">${entregues}/${ativos} entregue(s)</span>
