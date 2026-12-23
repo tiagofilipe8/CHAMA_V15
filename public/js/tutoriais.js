@@ -173,7 +173,7 @@
   def('meus-acompanhar', [
     { ir: listaEx(meus), alvo: '#tickets-body', titulo: 'Os seus chamados', texto: 'Cada um com a situação: Novo, Atribuído, Em andamento, Em pausa, Resolvido ou Fechado. O sininho no menu acende quando algum muda.' },
     { alvo: '[data-view="calendar"]', titulo: 'Calendário', texto: 'Os chamados pelo dia em que você precisa. O sininho marca o que mudou desde a última vez.' },
-    { alvo: '#tb-toggle', titulo: 'Filtros', texto: 'Por situação, urgência e local.' },
+    { alvo: '#tb-filtros', titulo: 'Filtros', texto: 'Ficam sempre à vista: clique na urgência ou no local para ver só aqueles. Clique de novo para tirar.' },
   ]);
   // (07/12/2026) observador: os chamados que eu acompanho
   // (09/12/2026) Meus chamados em abas
@@ -239,7 +239,8 @@
   // ---------- Chamados ----------
   def('tickets-achar', [
     { ir: '#/tickets', alvo: '#f-q', titulo: 'Buscar', texto: 'Pelo número, pelo título, pelo local ou pela pessoa.' },
-    { alvo: '#tb-toggle', titulo: 'Filtros', texto: 'Situação, urgência, local e técnico.' },
+    { alvo: ['#f-tecnicos-row', '#tb-filtros'], titulo: 'Por técnico', texto: 'Clique em <b>Eu</b>, em <b>Sem técnico</b> ou no nome de um colega. Dá para ligar mais de um; o número é quantos chamados há.' },
+    { alvo: '#tb-filtros', titulo: 'Os outros filtros', texto: 'Urgência, empresa e local. O que está ligado fica colorido, e <b>Limpar filtros</b> tira todos.' },
   ]);
   def('tickets-assumir', [
     { ir: listaEx('#/tickets'), alvo: ['#nav-chamados .nav-novos', '#tickets-body'], titulo: 'Os novos', texto: 'O número no menu (<b>N novos</b>) mostra os chamados que ainda não têm técnico. Eles aparecem sozinhos na lista quando alguém abre.' },
@@ -279,7 +280,7 @@
     { ir: listaEx('#/tickets'), alvo: '[data-view="list"]', titulo: 'Lista', texto: 'Uma linha por chamado, para achar rápido.' },
     { alvo: '[data-view="board"]', titulo: 'Quadro', texto: 'Uma coluna por situação. Arraste o cartão para outra coluna para mudar o chamado (no celular, segure antes de arrastar).' },
     { alvo: '[data-view="calendar"]', titulo: 'Calendário', texto: 'Os chamados pelo dia em que precisam ficar prontos, com a cor da urgência.' },
-    { alvo: '#tb-toggle', titulo: 'Filtros e ordem', texto: 'Por urgência, empresa, local, técnico e os fechados. A tela lembra a vista e os filtros da última vez.' },
+    { alvo: ['.board-toolbar', '#tb-filtros'], titulo: 'Filtros e ordem', texto: 'Em cima, a ordem e as colunas. Embaixo, os filtros por técnico, urgência, empresa e local, e os encerrados.' },
   ]);
   def('tickets-sgo', [
     { ir: '#/tickets?busca=SGO', alvo: ['#tickets-body', '#f-q'], titulo: 'Pedidos que vêm do SGO', texto: 'Os gerentes pedem TI pelo SGO e o chamado chega aqui com o selo <b>SGO Postos</b> ou <b>SGO Restaurantes</b>, no nome do usuário do local.' },

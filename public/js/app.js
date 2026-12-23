@@ -384,10 +384,9 @@ function renderNav() {
         + '<span class="nav-bell d-none" title="Seus chamados tiveram novidade"><i class="bi bi-bell-fill"></i><b></b></span></a>';
     } else if (it.group) {
       fecha();
-      // (16/12/2026) o título da categoria abre e fecha a categoria (acordeão)
       html += `<div class="nav-sec" data-sec="${it.g || ''}">`
-        + `<button type="button" class="nav-group ${it.g || ''}" aria-expanded="true" aria-controls="nav-sec-${it.g || ''}"><span>${esc(it.group)}</span><i class="bi bi-chevron-down nav-group-seta" aria-hidden="true"></i></button>`
-        + `<div class="nav-sec-body" id="nav-sec-${it.g || ''}">`;
+        + `<div class="nav-group ${it.g || ''}" id="nav-tit-${it.g || ''}"><span>${esc(it.group)}</span></div>`
+        + `<div class="nav-sec-body" id="nav-sec-${it.g || ''}" role="group" aria-labelledby="nav-tit-${it.g || ''}">`;
       aberto = true;
     } else if (it.sep) {
       html += '<hr class="nav-sep">';
@@ -412,7 +411,6 @@ function renderNav() {
   });
   fecha();
   nav.innerHTML = html;
-  MenuAcordeao.ligar(nav);
   if (window.FeedbackNav) FeedbackNav.contar();
   // o "?" ao lado de cada item: abre a ajuda com os processos daquele menu (public/js/ajuda.js)
   if (window.Ajuda) Ajuda.marcar(nav);
@@ -642,46 +640,10 @@ function activeNav() {
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
   // (21/12/2026) sem as subcategorias no menu: a aba "Como observador" acende o Meus chamados
   if (/^\/watching($|\?)/.test(path)) document.querySelector('#nav-mine')?.classList.add('active');
-  MenuAcordeao.abrirDaAtiva();
   // (16/12/2026) na tela do chamado, o título e o subtítulo da página somem (o cabeçalho do chamado já faz esse papel)
   document.body.classList.toggle('tela-chamado', /^\/tickets\/\d+/.test(path));
 }
 
-// (16/12/2026) Categorias do menu em acordeão: clicar no título abre ou fecha a categoria. O navegador lembra as fechadas;
-//   a categoria da tela aberta fica sempre aberta. Fechada, o título ganha uma bolinha se algo lá dentro tem aviso (novos, rotas...).
-const MenuAcordeao = {
-  CHAVE: 'menu_fechados',
-  lidas() { try { const l = JSON.parse(localStorage.getItem(this.CHAVE) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } },
-  gravar(l) { try { localStorage.setItem(this.CHAVE, JSON.stringify([...new Set(l)])); } catch { /* sem localStorage: só nesta tela */ } },
-  pintar(sec, aberto) {
-    sec.classList.toggle('fechado', !aberto);
-    const b = sec.querySelector(':scope > .nav-group');
-    if (b) b.setAttribute('aria-expanded', aberto ? 'true' : 'false');
-  },
-  ligar(nav) {
-    const fechados = this.lidas();
-    nav.querySelectorAll('.nav-sec').forEach((sec) => {
-      this.pintar(sec, !fechados.includes(sec.dataset.sec));
-      const b = sec.querySelector(':scope > .nav-group');
-      if (b) b.addEventListener('click', () => {
-        const abrir = sec.classList.contains('fechado');
-        this.pintar(sec, abrir);
-        const l = this.lidas().filter((k) => k !== sec.dataset.sec);
-        if (!abrir) l.push(sec.dataset.sec);
-        this.gravar(l);
-      });
-    });
-    this.abrirDaAtiva();
-  },
-  abrirDaAtiva() {
-    const ativo = document.querySelector('#side-nav .nav-sec.fechado .nav-item.active');
-    if (!ativo) return;
-    const sec = ativo.closest('.nav-sec');
-    this.pintar(sec, true);
-    this.gravar(this.lidas().filter((k) => k !== sec.dataset.sec));
-  },
-};
-window.MenuAcordeao = MenuAcordeao;
 
 // ---------------- Roteador ----------------
 const routes = [

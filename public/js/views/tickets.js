@@ -70,21 +70,26 @@ Views.tickets = async function tickets(el, opts = {}) {
   const prefKey = opts.watching ? 'watching' : opts.team ? 'team' : opts.mine ? 'mine' : 'main';
   const prefs = Object.assign({
     view: 'board', group: 'status', sort: 'urgency', q: '', qTag: '',
-    locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false, listaAba: 'abertos',
+    locations: [], impacts: [], entities: [], tecnicos: [], showClosed: false, listaAba: 'abertos',
   }, loadBoardPrefs(prefKey));
   if (!Array.isArray(prefs.entities)) prefs.entities = [];
+  // (23/12/2026) filtro por técnico: um ou mais ids (ou 'none' = sem técnico). O antigo guardava só 'me' ou 'none'
+  const temTec = !isClient && !(opts.mine && abaMine === 'comigo');
+  if (!Array.isArray(prefs.tecnicos)) prefs.tecnicos = [];
+  if (prefs.assigned && temTec) prefs.tecnicos = [prefs.assigned === 'me' ? String(user.id) : String(prefs.assigned)];
+  delete prefs.assigned; delete prefs.filtrosAbertos;
   // (17/12/2026) clicou em Chamados no menu (ou na barra de baixo, no celular): abre sem filtro nenhum. Continuam a vista
   //   (Quadro, Lista, Calendário), o agrupamento e a ordem; voltar de um chamado pelo navegador mantém o filtro que estava
   if (prefKey === 'main' && sessionStorage.getItem('tk_menu_limpo') === '1') {
     sessionStorage.removeItem('tk_menu_limpo');
-    Object.assign(prefs, { q: '', qTag: '', locations: [], impacts: [], entities: [], assigned: '', showClosed: false, filtrosAbertos: false, listaAba: 'abertos' });
+    Object.assign(prefs, { q: '', qTag: '', locations: [], impacts: [], entities: [], tecnicos: [], showClosed: false, listaAba: 'abertos' });
     saveBoardPrefs(prefKey, prefs);
   }
   // link com busca pronta (ex.: #/tickets?busca=SGO Postos, vindo da tela da integração)
   const paramsLink = new URLSearchParams(location.hash.split('?')[1] || '');
   const buscaLink = paramsLink.get('busca');
   // (03/12/2026) Trocou de menu com algo escrito na lupa: ao voltar, a lupa vem vazia e a busca vira uma tag de filtro
-  //   ao lado do botão Filtros (continua filtrando; o × tira). Escrever uma busca nova substitui a tag.
+  //   ao lado da lupa (continua filtrando; o × tira). Escrever uma busca nova substitui a tag.
   if (typeof prefs.qTag !== 'string') prefs.qTag = '';
   if (prefs.q) { prefs.qTag = prefs.q; prefs.q = ''; saveBoardPrefs(prefKey, prefs); }
   // link com busca pronta: a busca do link vai na lupa e substitui a tag antiga
@@ -101,6 +106,8 @@ Views.tickets = async function tickets(el, opts = {}) {
   let all = [];
   let levels = [];
   let locs = [];
+  let equipe = [];          // a equipe da ORCIM: técnicos e moderadores aparecem no filtro mesmo sem chamado; administrador, só com chamado
+  let todosLocais = false;  // "+ N locais" aberto
 
   el.innerHTML = `
     ${aba ? `<nav class="mc-abas" aria-label="Meus chamados">
@@ -108,7 +115,7 @@ Views.tickets = async function tickets(el, opts = {}) {
           <i class="bi ${ic}"></i><span>${rot}</span><b class="mc-n" data-n="${k}" title="Em aberto"></b></a>`).join('')}
       </nav>` : ''}
 
-    <div class="board-toolbar ${prefs.filtrosAbertos ? 'show-adv' : ''}">
+    <div class="board-toolbar">
       <div class="tb-row">
         <div class="seg" role="group" aria-label="Modo de exibição">
           <button type="button" data-view="board" title="Quadro"><i class="bi bi-kanban"></i><span> Quadro</span></button>
@@ -119,33 +126,26 @@ Views.tickets = async function tickets(el, opts = {}) {
           <i class="bi bi-search"></i>
           <input class="form-control form-control-sm" id="f-q" placeholder="Buscar por título ou número" value="${esc(prefs.q)}">
         </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary tb-toggle" id="tb-toggle" aria-expanded="${!!prefs.filtrosAbertos}">
-          <i class="bi bi-sliders"></i> Filtros <span class="tb-n" id="tb-n"></span><i class="bi bi-chevron-down tb-seta"></i></button>
         <div class="tb-ativos" id="tb-ativos"></div>
+        <select class="form-select form-select-sm tb-select" id="f-group" title="Organizar as colunas por" aria-label="Organizar as colunas por">
+          <option value="status">Colunas: situação</option>
+          <option value="impact">Colunas: urgência</option>
+          <option value="location">Colunas: local</option>
+        </select>
+        <select class="form-select form-select-sm tb-select" id="f-sort" title="Ordenar" aria-label="Ordenar">
+          ${Object.entries(SORTS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
+        </select>
         <a class="btn btn-primary btn-sm ms-auto" href="#/new"><i class="bi bi-plus-lg"></i><span class="tb-novo-tx"> Abrir chamado</span></a>
       </div>
-      <div class="tb-painel tb-adv">
-        <div class="tb-linha">
-          <span class="tb-label">Mostrar</span>
-          <select class="form-select form-select-sm tb-select" id="f-group" title="Organizar colunas por">
-            <option value="status">Colunas: situação</option>
-            <option value="impact">Colunas: urgência</option>
-            <option value="location">Colunas: localização</option>
-          </select>
-          <select class="form-select form-select-sm tb-select" id="f-sort" title="Ordenar">
-            ${Object.entries(SORTS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
-          </select>
-          ${!isClient ? `
-          <select class="form-select form-select-sm tb-select" id="f-assigned" title="Técnico">
-            <option value="">Todos os técnicos</option>
-            <option value="me">Atribuídos a mim</option>
-            <option value="none">Sem técnico</option>
-          </select>` : ''}
-          <label class="tb-check"><input type="checkbox" id="f-closed"> Encerrados</label>
+      <div class="tb-filtros" id="tb-filtros" role="group" aria-label="Filtros">
+        ${temTec ? '<div class="tb-grupo" id="f-tecnicos-row"><span class="tb-label">Técnico</span><div id="f-tecnicos" class="chip-row"></div></div>' : ''}
+        <div class="tb-grupo"><span class="tb-label">Urgência</span><div id="f-impacts" class="chip-row"></div></div>
+        <div class="tb-grupo tb-fim">
+          <label class="tb-check"><input type="checkbox" id="f-closed"> Mostrar encerrados</label>
+          <button type="button" class="tb-limpar" id="tb-limpar" hidden>Limpar filtros</button>
         </div>
-        <div class="tb-linha"><span class="tb-label">Urgência</span><div id="f-impacts" class="chip-row"></div></div>
-        <div class="tb-linha" id="f-entities-row"><span class="tb-label">Empresa</span><div id="f-entities" class="chip-row"></div></div>
-        <div class="tb-linha" id="f-locations-row"><span class="tb-label">Local</span><div id="f-locations" class="chip-row"></div></div>
+        <div class="tb-grupo" id="f-entities-row"><span class="tb-label">Empresa</span><div id="f-entities" class="chip-row"></div></div>
+        <div class="tb-grupo" id="f-locations-row"><span class="tb-label">Local</span><div id="f-locations" class="chip-row"></div></div>
       </div>
     </div>
 
@@ -155,14 +155,8 @@ Views.tickets = async function tickets(el, opts = {}) {
   const $ = (sel) => el.querySelector(sel);
   $('#f-group').value = prefs.group;
   $('#f-sort').value = prefs.sort;
-  if ($('#f-assigned')) $('#f-assigned').value = prefs.assigned;
   $('#f-closed').checked = !!prefs.showClosed;
 
-  $('#tb-toggle').addEventListener('click', () => {
-    prefs.filtrosAbertos = el.querySelector('.board-toolbar').classList.toggle('show-adv');
-    $('#tb-toggle').setAttribute('aria-expanded', String(prefs.filtrosAbertos));
-    save();
-  });
   // (03/12/2026) Os filtros acompanham a vista: só aparece o que muda a vista escolhida.
   //   Colunas (situação, urgência, localização): só no Quadro. Ordenar: Quadro e Lista (o calendário põe cada chamado
   //   no dia dele). Técnico, Encerrados, Urgência, Empresa e Localização valem nas três.
@@ -183,7 +177,6 @@ Views.tickets = async function tickets(el, opts = {}) {
   }));
   $('#f-group').addEventListener('change', (e) => { prefs.group = e.target.value; save(); render(); });
   $('#f-sort').addEventListener('change', (e) => { prefs.sort = e.target.value; save(); render(); });
-  $('#f-assigned')?.addEventListener('change', (e) => { prefs.assigned = e.target.value; save(); load(); });
   $('#f-closed').addEventListener('change', (e) => { prefs.showClosed = e.target.checked; save(); load(); });
   let qTimer;
   $('#f-q').addEventListener('input', (e) => {
@@ -198,7 +191,7 @@ Views.tickets = async function tickets(el, opts = {}) {
   });
 
   function chip(active, label, attrs, tone) {
-    return `<button type="button" class="f-chip ${tone || ''} ${active ? 'on' : ''}" ${attrs}>${label}</button>`;
+    return `<button type="button" class="f-chip ${tone || ''} ${active ? 'on' : ''}" aria-pressed="${!!active}" ${attrs}>${label}</button>`;
   }
 
   // Urgências de todos os perfis de opções: mostra as do Padrão (ativas) e as que algum chamado
@@ -206,7 +199,36 @@ Views.tickets = async function tickets(el, opts = {}) {
   const urgVisivel = (l, usada) => !!usada || (!l.profile_id && l.active);
   const nomeUrg = (l) => (l.profile_name ? `${l.name} (${l.profile_name})` : l.name);
 
+  // (23/12/2026) Técnico: conta com a pessoa o chamado que está com ela ou que ela resolveu (como em "Atribuídos a mim")
+  const eu = String(user.id);
+  const doTecnico = (t, id) => (id === 'none' ? !t.assigned_user_id : String(t.assigned_user_id) === id || String(t.resolved_by_id) === id);
+  function chipsTecnicos() {
+    const nomes = new Map();
+    equipe.filter((p) => ['technician', 'moderator'].includes(p.role)).forEach((p) => nomes.set(String(p.id), p.name));
+    all.forEach((t) => {
+      if (t.assigned_user_id) nomes.set(String(t.assigned_user_id), t.assigned_name || 'Técnico');
+      if (t.resolved_by_id && t.resolved_by_name && equipe.some((p) => String(p.id) === String(t.resolved_by_id))) nomes.set(String(t.resolved_by_id), t.resolved_by_name);
+    });
+    prefs.tecnicos.forEach((id) => { if (id !== 'none' && !nomes.has(id)) nomes.set(id, (equipe.find((p) => String(p.id) === id) || {}).name || 'Técnico'); });
+    nomes.delete(eu);
+    const primeiro = (n) => String(n).trim().split(/\s+/)[0];
+    const lista = [...nomes.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+    const curto = (n) => (lista.filter((x) => primeiro(x[1]) === primeiro(n)).length > 1 ? n : primeiro(n)); // dois com o mesmo nome: nome inteiro
+    const um = (id, rotulo, dica, icone) => {
+      const n = all.filter((t) => doTecnico(t, id)).length;
+      return chip(prefs.tecnicos.includes(id), `${icone ? `<i class="bi ${icone}" aria-hidden="true"></i>` : ''}${esc(rotulo)} <b>${n}</b>`, `data-tec="${id}" title="${esc(dica)}"`, n ? '' : 'f-zero');
+    };
+    return um(eu, 'Eu', 'Os que estão comigo ou que eu resolvi', 'bi-person-fill')
+      + um('none', 'Sem técnico', 'Os que ainda não têm técnico', 'bi-person-plus')
+      + lista.map(([id, nome]) => um(id, curto(nome), nome)).join('');
+  }
+
+  const MAX_LOCAIS = 8; // com muitos locais, os de mais chamados primeiro; o resto abre no "+ N locais"
   function paintChips() {
+    // quem usa o teclado continua no mesmo botão depois de escolher
+    const foco = document.activeElement && el.contains(document.activeElement) && document.activeElement.closest('.f-chip');
+    const voltar = foco ? ['tec', 'impact', 'ent', 'loc', 'locMais'].filter((k) => foco.dataset[k] !== undefined).map((k) => [k, foco.dataset[k]])[0] : null;
+    if (temTec) $('#f-tecnicos').innerHTML = chipsTecnicos();
     const counts = (key) => all.reduce((m, t) => { m[t[key]] = (m[t[key]] || 0) + 1; return m; }, {});
     const byImpact = counts('impact_id');
     $('#f-impacts').innerHTML = levels.filter((l) => urgVisivel(l, byImpact[l.id])).slice().sort((a, b) => a.priority - b.priority || a.sort_order - b.sort_order).map((l) =>
@@ -227,11 +249,23 @@ Views.tickets = async function tickets(el, opts = {}) {
       && (!prefs.entities.length || prefs.entities.includes(String(l.entity_id))));
     $('#f-locations-row').style.display = usedLocs.length ? '' : 'none';
     const multiEnt = new Set(usedLocs.map((l) => l.entity_id)).size > 1;
-    $('#f-locations').innerHTML = usedLocs.map((l) =>
+    let vistos = usedLocs;
+    if (!todosLocais && usedLocs.length > MAX_LOCAIS + 1) {
+      const maiores = new Set(usedLocs.slice().sort((a, b) => (byLoc[b.id] || 0) - (byLoc[a.id] || 0)).slice(0, MAX_LOCAIS).map((l) => l.id));
+      vistos = usedLocs.filter((l) => maiores.has(l.id) || prefs.locations.includes(String(l.id)));
+    }
+    const escondidos = usedLocs.length - vistos.length;
+    $('#f-locations').innerHTML = vistos.map((l) =>
       chip(prefs.locations.includes(String(l.id)),
         `<i class="bi bi-geo-alt"></i>${esc(l.name)}${multiEnt ? ` <small>${esc(l.entity_name)}</small>` : ''} <b>${byLoc[l.id] || 0}</b>`,
         `data-loc="${l.id}"`)).join('') +
-      (byLoc.null || byLoc.undefined ? chip(prefs.locations.includes('none'), `Sem localização <b>${(byLoc.null || 0) + (byLoc.undefined || 0)}</b>`, 'data-loc="none"') : '');
+      (byLoc.null || byLoc.undefined ? chip(prefs.locations.includes('none'), `Sem localização <b>${(byLoc.null || 0) + (byLoc.undefined || 0)}</b>`, 'data-loc="none"') : '')
+      + (escondidos || (todosLocais && usedLocs.length > MAX_LOCAIS + 1) ? `<button type="button" class="f-chip f-mais" data-loc-mais="1" aria-expanded="${todosLocais}">${escondidos ? `+ ${escondidos} ${escondidos === 1 ? 'local' : 'locais'}` : 'Mostrar menos'}</button>` : '');
+    $('[data-loc-mais]')?.addEventListener('click', () => { todosLocais = !todosLocais; paintChips(); });
+    el.querySelectorAll('[data-tec]').forEach((b) => b.addEventListener('click', () => {
+      toggle(prefs.tecnicos, b.dataset.tec); save();
+      if (all.length >= LIMITE) load(); else { paintChips(); render(); }
+    }));
     el.querySelectorAll('[data-impact]').forEach((b) => b.addEventListener('click', () => {
       toggle(prefs.impacts, b.dataset.impact); save(); paintChips(); render();
     }));
@@ -248,60 +282,47 @@ Views.tickets = async function tickets(el, opts = {}) {
       save(); paintChips(); render();
     }));
     pintarAtivos();
+    if (voltar) $(`.f-chip[data-${voltar[0] === 'locMais' ? 'loc-mais' : voltar[0]}="${voltar[1]}"]`)?.focus({ preventScroll: true });
   }
 
-  // Filtros ativos em chips pequenos ao lado do botão Filtros (clicar no × tira)
+  // A busca que ficou como tag (o × tira) e o "Limpar filtros". Os filtros ligados aparecem nos próprios botões
   function pintarAtivos() {
-    const nomeLv = (id) => { const l = levels.find((x) => String(x.id) === id); return l ? nomeUrg(l) : 'Urgência'; };
-    const nomeLoc = (id) => (id === 'none' ? 'Sem local' : (locs.find((x) => String(x.id) === id) || {}).name || 'Local');
-    const nomeEnt = (id) => ((all.find((t) => String(t.entity_id) === id) || {}).entity_name
-      || (locs.find((l) => String(l.entity_id) === id) || {}).entity_name || 'Empresa');
-    const ativos = [
-      ...(prefs.qTag ? [{ tipo: 'busca', id: '', txt: `“${prefs.qTag}”`, icone: 'bi-search' }] : []),
-      ...prefs.impacts.map((id) => ({ tipo: 'impact', id, txt: nomeLv(id) })),
-      ...prefs.entities.map((id) => ({ tipo: 'ent', id, txt: nomeEnt(id) })),
-      ...prefs.locations.map((id) => ({ tipo: 'loc', id, txt: nomeLoc(id) })),
-      ...(prefs.assigned ? [{ tipo: 'assigned', id: '', txt: prefs.assigned === 'me' ? 'Atribuídos a mim' : 'Sem técnico' }] : []),
-      ...(prefs.showClosed ? [{ tipo: 'closed', id: '', txt: 'Com encerrados' }] : []),
-    ];
-    $('#tb-n').textContent = ativos.length ? String(ativos.length) : '';
-    $('#tb-ativos').innerHTML = ativos.map((a) => `<button type="button" class="tb-ativo${a.tipo === 'busca' ? ' tb-ativo-busca' : ''}" data-tipo="${a.tipo}" data-id="${esc(a.id)}" title="${a.tipo === 'busca' ? 'Busca: tirar' : 'Tirar este filtro'}">${a.icone ? `<i class="bi ${a.icone}"></i> ` : ''}${esc(a.txt)} <i class="bi bi-x"></i></button>`).join('')
-      + (ativos.length > 1 ? '<button type="button" class="tb-limpar" id="tb-limpar">limpar</button>' : '');
-    el.querySelectorAll('.tb-ativo').forEach((b) => b.addEventListener('click', () => {
-      const { tipo, id } = b.dataset;
-      if (tipo === 'busca') prefs.qTag = '';
-      if (tipo === 'impact') toggle(prefs.impacts, id);
-      if (tipo === 'ent') toggle(prefs.entities, id);
-      if (tipo === 'loc') toggle(prefs.locations, id);
-      if (tipo === 'assigned') { prefs.assigned = ''; if ($('#f-assigned')) $('#f-assigned').value = ''; save(); load(); return; }
-      if (tipo === 'closed') { prefs.showClosed = false; $('#f-closed').checked = false; save(); load(); return; }
-      save(); paintChips(); render();
-    }));
-    $('#tb-limpar')?.addEventListener('click', () => {
-      const recarrega = !!prefs.assigned || prefs.showClosed;
-      prefs.impacts = []; prefs.entities = []; prefs.locations = []; prefs.assigned = ''; prefs.showClosed = false; prefs.qTag = '';
-      if ($('#f-assigned')) $('#f-assigned').value = '';
-      $('#f-closed').checked = false;
-      save();
-      if (recarrega) load(); else { paintChips(); render(); }
-    });
+    const n = (prefs.qTag ? 1 : 0) + prefs.impacts.length + prefs.entities.length + prefs.locations.length + prefs.tecnicos.length + (prefs.showClosed ? 1 : 0);
+    $('#tb-ativos').innerHTML = prefs.qTag ? `<button type="button" class="tb-ativo tb-ativo-busca" title="Busca: tirar"><i class="bi bi-search"></i> ${esc(`“${prefs.qTag}”`)} <i class="bi bi-x"></i></button>` : '';
+    $('#tb-ativos .tb-ativo')?.addEventListener('click', () => { prefs.qTag = ''; save(); paintChips(); render(); });
+    $('#tb-limpar').hidden = !n;
+    $('#tb-limpar').textContent = n > 1 ? `Limpar filtros (${n})` : 'Limpar filtro';
   }
+  $('#tb-limpar').addEventListener('click', () => {
+    const recarrega = prefs.showClosed || all.length >= LIMITE;
+    Object.assign(prefs, { impacts: [], entities: [], locations: [], tecnicos: [], showClosed: false, qTag: '' });
+    $('#f-closed').checked = false;
+    save();
+    if (recarrega) load(); else { paintChips(); render(); }
+  });
   const toggle = (arr, v) => { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); };
 
   // ---------------- dados ----------------
+  const LIMITE = 500; // o máximo que o servidor manda de uma vez
   async function load() {
     const p = new URLSearchParams();
     p.set('status', prefs.showClosed ? 'all' : 'open');
-    p.set('limit', '500');
+    p.set('limit', String(LIMITE));
     if (opts.watching) p.set('watching', 'me');
     else if (opts.mine && abaMine === 'abertos') p.set('requester', 'me');
     else if (opts.mine && abaMine === 'comigo') p.set('assigned', 'me');
     else if (opts.mine) p.set('mine', 'me');
     else if (isClient && !opts.team) p.set('requester', 'me');
-    if (prefs.assigned && !(opts.mine && abaMine === 'comigo')) p.set('assigned', prefs.assigned);
     if (aba) contarAbas();
     try {
-      all = await API.get('/tickets?' + p.toString());
+      let lista = await API.get('/tickets?' + p.toString());
+      // com mais chamados do que cabe de uma vez, os do técnico escolhido vêm à parte, para nenhum ficar de fora
+      if (temTec && prefs.tecnicos.length && lista.length >= LIMITE) {
+        const deles = await Promise.all(prefs.tecnicos.map((id) => API.get(`/tickets?${p}&assigned=${id === eu ? 'me' : id}`).catch(() => [])));
+        const ids = new Set(lista.map((t) => t.id));
+        lista = lista.concat(deles.flat().filter((t) => !ids.has(t.id) && ids.add(t.id)));
+      }
+      all = lista;
       paintChips();
       render();
     } catch (e) {
@@ -325,6 +346,7 @@ Views.tickets = async function tickets(el, opts = {}) {
       (!q || texto(t).includes(q)) && (!qTag || texto(t).includes(qTag))
       && (!prefs.impacts.length || prefs.impacts.includes(String(t.impact_id)))
       && (!prefs.entities.length || prefs.entities.includes(String(t.entity_id)))
+      && (!temTec || !prefs.tecnicos.length || prefs.tecnicos.some((id) => doTecnico(t, id)))
       && (!prefs.locations.length || prefs.locations.includes(t.location_id ? String(t.location_id) : 'none')))
       .sort(SORTS[prefs.sort]?.fn || SORTS.urgency.fn);
   }
@@ -693,9 +715,10 @@ Views.tickets = async function tickets(el, opts = {}) {
   };
 
   try {
-    [levels, locs] = await Promise.all([
+    [levels, locs, equipe] = await Promise.all([
       API.get('/impact-levels?all=true&todos=true').catch(() => []),
       API.get('/locations').catch(() => []),
+      temTec ? API.get('/locations/tecnicos').catch(() => []) : [], // quem não é da ORCIM vê só os que têm chamado
     ]);
   } catch {}
   await load();

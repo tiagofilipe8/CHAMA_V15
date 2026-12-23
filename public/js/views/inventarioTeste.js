@@ -120,12 +120,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     </aside>
   </div>`;
   const raiz = el.querySelector('.ig');
-  // celular: local e pessoas numa folha que sobe de baixo (escolher fecha); filtros recolhidos (toque no título abre)
+  // celular: local e pessoas numa folha que sobe de baixo (escolher fecha)
   raiz.insertAdjacentHTML('beforeend', '<div class="ig-fundo-folha" data-fecha-folha></div>');
   el.querySelector('#ig-trocar').addEventListener('click', () => raiz.classList.add('lado-aberto'));
   raiz.querySelector('[data-fecha-folha]').addEventListener('click', () => raiz.classList.remove('lado-aberto'));
   el.querySelector('#ig-lado').addEventListener('click', (e) => { if (e.target.closest('.ig-loc, .ig-pessoa')) setTimeout(() => raiz.classList.remove('lado-aberto'), 120); });
-  el.querySelector('.ig-filtros > .ig-tit').addEventListener('click', () => el.querySelector('.ig-filtros').classList.toggle('aberto'));
   const tip = el.querySelector('#ig-tip');
   // Locais ou Pessoas: a aba que a pessoa abriu; se nunca escolheu, a do que está selecionado
   const abaLado = () => (restrito ? 'locais' : prefs.ladoAba || (prefs.sel?.tipo === 'pessoa' ? 'pessoas' : 'locais'));

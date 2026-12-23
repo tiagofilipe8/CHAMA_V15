@@ -318,3 +318,30 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
 
 /* (22/12/2026) no celular a chave é maior: o nome não encosta nela */
 @media (max-width: 767.98px) { .form-switch .form-check-input { margin-right: var(--ds-esp-2); } }
+
+/* ---------- Filtros à vista (23/12/2026) ----------
+   Nenhum filtro fica escondido num botão. Em cima: a vista, a busca e a ordem. Embaixo: um grupo por assunto (Técnico,
+   Urgência, Empresa, Local), com o nome e um botão por opção, já com quantos há. Ligado = preenchido; pode ligar vários.
+   No celular, cada grupo é uma linha que rola para o lado. */
+.tb-filtros { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ds-esp-2) var(--ds-esp-5); padding-top: var(--ds-esp-2); border-top: 1px solid var(--ds-borda); }
+.tb-grupo { display: flex; align-items: flex-start; gap: var(--ds-esp-2); min-width: 0; }
+.tb-grupo > .tb-label { min-width: 0; flex: none; line-height: 28px; font-weight: 600; color: var(--ds-texto); }
+.tb-grupo > .chip-row { gap: var(--ds-esp-1); min-width: 0; }
+.tb-grupo .f-chip { min-height: 28px; padding: 2px 10px; white-space: nowrap; }
+/* ligado: o azul da marca (o mesmo nos temas escuros) ou a cor da urgência; o número acompanha a cor do texto */
+.f-chip.on:not(.u-stop, .u-soon, .u-slow, .u-req) { background: var(--ds-marca-fundo); border-color: var(--ds-marca-fundo); }
+.f-chip.on b, .f-chip.on small { color: inherit; }
+.tb-grupo .f-chip.f-zero:not(.on) { color: var(--ds-texto-fraco); }
+.tb-grupo .f-chip.f-mais { border-style: dashed; color: var(--ds-link, var(--primary)); }
+.tb-fim { align-items: center; margin-left: auto; gap: var(--ds-esp-3); min-height: 28px; }
+.tb-limpar { border: 0; background: none; padding: 0 var(--ds-esp-1); font-size: var(--fs-12); font-weight: 600; color: var(--ds-link, var(--primary)); text-decoration: underline; }
+@media (max-width: 767.98px) {
+  .tb-filtros { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .tb-grupo { align-items: center; }
+  .tb-grupo > .tb-label { width: 62px; line-height: 1.2; }
+  .tb-grupo > .chip-row { flex: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--ds-esp-2)); padding-right: var(--ds-esp-3); }
+  .tb-grupo > .chip-row::-webkit-scrollbar { display: none; }
+  .tb-grupo .f-chip { flex: none; min-height: 36px; }
+  .tb-fim { order: 9; margin-left: 0; justify-content: space-between; min-height: var(--ds-alvo-toque); }
+  .tb-limpar { min-height: var(--ds-alvo-toque); }
+}
