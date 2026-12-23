@@ -5,7 +5,7 @@
 // Menu lateral montado a partir das permissoes do perfil
 //  - no topo: Abrir chamado (destaque) e Meus chamados (com sininho de novidade)
 //  - Atendimento: chamados, painel, score de urgência e rotas
-//  - Relatórios: causas e notas, autoatendimento (07/12/2026), relatórios em PDF
+//  - Relatórios: relatórios em PDF, relatório de ocorrências (23/12/2026), causas e notas, autoatendimento
 //  - Equipamentos: o Inventário (modo jogo) e as outras abas do modo jogo
 //  - Locais: localizacoes (empresa > posto)
 //  - Cadastros: usuarios, empresas, materiais, categorias
@@ -98,12 +98,13 @@ function buildNav(u) {
     ...(['admin', 'moderator', 'technician'].includes(u.role) ? [{ href: '#/consulta/online', icon: 'bi-broadcast', label: 'Quem está online' }] : []),
   ]);
 
-  // Relatórios: por que abrem e fecham os chamados (causas e notas) e os relatórios em PDF
+  // Relatórios (23/12/2026: em ordem de uso): o PDF com tudo, o de ocorrências (só a ORCIM), e as telas de causas e de autoatendimento
   const relatorios = [];
+  if (can('dashboard.view')) relatorios.push({ href: '#/relatorios', icon: 'bi-file-earmark-pdf', label: 'Relatórios em PDF' });
+  if (can('dashboard.view') && ['admin', 'moderator', 'technician'].includes(u.role)) relatorios.push({ href: '#/relatorio-ocorrencias', icon: 'bi-exclamation-triangle', label: 'Relatório de ocorrências' });
   if (can('dashboard.view') && can('ticket.rating')) relatorios.push({ href: '#/causas', icon: 'bi-clipboard-data', label: 'Causas e notas' });
   // (07/12/2026) Autoatendimento: quem resolveu sem abrir chamado (Antes de abrir), pedidos incluídos, reserva e observadores
   if (can('dashboard.view')) relatorios.push({ href: '#/autoatendimento', icon: 'bi-stars', label: 'Autoatendimento' });
-  if (can('dashboard.view')) relatorios.push({ href: '#/relatorios', icon: 'bi-file-earmark-pdf', label: 'Relatórios em PDF' });
   grupo('Relatórios', 'g-rel', relatorios);
 
   // Locais: Empresas e, logo abaixo (ligada por um "L"), as Localizações de cada empresa
@@ -166,6 +167,7 @@ function pageTitleFromPath(h) {
     '/atendimento': 'Em atendimento',
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
+    '/relatorio-ocorrencias': 'Relatório de ocorrências',
     '/autoatendimento': 'Autoatendimento',
     '/urgencia': 'Score de urgência',
     '/ocorrencias': 'Ocorrências',
@@ -225,6 +227,7 @@ function pageDescFromPath() {
     '/atendimento': 'O chamado que você está atendendo agora e a sua fila, do mais urgente para o menos urgente.',
     '/causas': 'Por que abrem e por que fecham os chamados, e a nota de cada local e usuário com a TI.',
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
+    '/relatorio-ocorrencias': 'O que deu errado, onde, quem causou e se parou a operação. Pronto para baixar em PDF.',
     '/autoatendimento': `Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados${Inv.ligado() ? ', o equipamento reserva' : ''} e os observadores.`,
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
     '/ocorrencias': 'O que deu errado nos locais: quem causou, o que aconteceu e o que foi feito. Ligue a um chamado pelo número ou abra um na hora.',
@@ -466,7 +469,7 @@ function moduloAtual() {
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
   if (p.startsWith('/feedback')) return ['Feedback', 'tg-amber', 'bi-megaphone'];
-  if (p.startsWith('/causas') || p.startsWith('/relatorios') || p.startsWith('/autoatendimento')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
+  if (p.startsWith('/causas') || p.startsWith('/relatorio') || p.startsWith('/autoatendimento')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
   return ['Atendimento', 'tg-blue', 'bi-headset'];
 }
 // ---------------- Migalhas (você está em: Início › Grupo › Página › Detalhe) ----------------
@@ -483,7 +486,7 @@ function migalhasDoCaminho() {
     Locais: Roles.isMaster(u) ? '#/admin/entities' : '#/admin/locations',
     Cadastros: can('users.manage') ? '#/admin/users' : null,
     Sistema: Roles.isMaster(u) ? '#/admin/settings' : ['moderator', 'technician'].includes(u.role) ? '#/avisos' : null,
-    Relatórios: can('ticket.rating') ? '#/causas' : '#/relatorios',
+    Relatórios: '#/relatorios',
     Feedback: '#/feedback',
     Chat: '#/chat',
     'Minha conta': '#/perfil',
@@ -655,6 +658,7 @@ const routes = [
   { re: /^#\/atendimento$/, view: () => Views.atendimento },
   { re: /^#\/causas$/, view: () => Views.causas },
   { re: /^#\/relatorios$/, view: () => Views.relatorios },
+  { re: /^#\/relatorio-ocorrencias$/, view: () => (el) => Views.relatorios(el, { so: 'oc' }) },
   { re: /^#\/autoatendimento$/, view: () => Views.autoatendimento },
   { re: /^#\/urgencia$/, view: () => Views.urgencia },
   { re: /^#\/ocorrencias$/, view: () => Views.ocorrencias },
@@ -776,6 +780,8 @@ function connectSocket() {
   document.addEventListener('visibilitychange', avisarPresenca);
   socket.on('teste:pedido', (d) => { if (window.TesteInternet && TesteInternet.remoto) TesteInternet.remoto(d); });
   socket.on('teste:andamento', (p) => document.dispatchEvent(new CustomEvent('teste:andamento', { detail: p })));
+  // (23/12/2026) a Central caiu com a tela parada: avisa antes de a pessoa clicar em algo (uma troca rápida de rede não conta)
+  socket.on('disconnect', (motivo) => { if (motivo !== 'io client disconnect') setTimeout(() => { if (socket && !socket.connected && !document.hidden) Conexao.conferir(); }, 3000); });
   // pop-up de aviso publicado agora pela equipe da ORCIM: aparece na hora
   // (22/12/2026) o Administrador Mestre ligou ou desligou o inventário
   socket.on('inventario:mudou', (d) => { if (!API.inPreview) Inv.mudou(!!(d && d.ligado)); });
@@ -855,6 +861,8 @@ function connectSocket() {
   });
 }
 const ultimosAvisos = new Set();
+// (23/12/2026) a conexão voltou: a tela que não tinha carregado carrega sozinha (sem perder o que a pessoa está escrevendo)
+document.addEventListener('conexao:voltou', (e) => { if (API.token && e.detail.recarregar && !editandoNaTela(document.getElementById('view'))) router(); });
 
 // A pessoa esta escrevendo algo na tela do chamado? (mensagem, modal aberto, campo em foco)
 function editandoNaTela(viewEl) {

@@ -119,6 +119,12 @@ function esc(s) {
 function toast(message, type = 'info', extra = {}) {
   const colors = { info: 'text-bg-primary', success: 'text-bg-success', danger: 'text-bg-danger', warning: 'text-bg-warning' };
   const box = document.getElementById('toast-wrap');
+  // (23/12/2026) sem conexão: a faixa do alto já avisa; um aviso só, e nunca o texto em inglês do navegador
+  if (window.Conexao) {
+    message = Conexao.texto(message);
+    if (message === Conexao.LER && Conexao.fora) return;
+    if (message === Conexao.GRAVAR && [...box.querySelectorAll('.toast-body')].some((x) => x.textContent === message)) return;
+  }
   const t = document.createElement('div');
   t.className = `toast align-items-center border-0 ${colors[type] || colors.info}`;
   t.setAttribute('role', type === 'danger' ? 'alert' : 'status');
@@ -158,7 +164,7 @@ function emptyState(title, subtitle, icon = 'bi-inbox', acao = null) {
   return `<div class="empty-state">
     <i class="bi ${icon}"></i>
     <h5>${esc(title)}</h5>
-    <p>${esc(subtitle || '')}</p>
+    <p>${esc((window.Conexao ? Conexao.texto(subtitle) : subtitle) || '')}</p>
     ${bt ? `<div class="empty-state-acao">${bt}</div>` : ''}
   </div>`;
 }

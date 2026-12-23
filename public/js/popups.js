@@ -352,7 +352,7 @@ const ChecklistAntes = (() => {
   // a foto vem com o login (cabeçalho), num endereço temporário do navegador
   async function foto(img, arquivo, urls) {
     try {
-      const r = await fetch(`/api/categories/checklist-foto/${encodeURIComponent(arquivo)}`, { headers: { Authorization: `Bearer ${API.token || ''}` } });
+      const r = await Conexao.buscar(`/api/categories/checklist-foto/${encodeURIComponent(arquivo)}`, { headers: { Authorization: `Bearer ${API.token || ''}` } });
       if (!r.ok) throw new Error('foto');
       const u = URL.createObjectURL(await r.blob());
       if (urls) urls.push(u);

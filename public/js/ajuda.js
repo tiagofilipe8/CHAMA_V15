@@ -78,6 +78,7 @@ const Ajuda = (() => {
     ],
     '#/ocorrencias': [
       ['ocorrencias-registrar', 'Registrar uma ocorrência', 'O que deu errado, onde, quem causou e se parou a operação.', 'equipe'],
+      ['rel-ocorrencias', 'Tirar o relatório em PDF', 'Com o período e o local que estão na tela.', 'equipe'],
       ['ocorrencias-chamado', 'Ligar a um chamado (ou abrir um)', 'Pelo número do chamado, ou abrir o chamado na hora já com a ocorrência.', 'equipe'],
     ],
     '#/rotas': [
@@ -136,6 +137,9 @@ const Ajuda = (() => {
     '#/relatorios': [
       ['rel-pdf', 'Gerar um relatório em PDF', 'Escolher o período e baixar.'],
       ['rel-autoatendimento', 'Ver quem resolveu sem abrir chamado', 'O Antes de abrir, os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.'],
+    ],
+    '#/relatorio-ocorrencias': [
+      ['rel-ocorrencias', 'Tirar o relatório de ocorrências', 'Escolher o período e o local e baixar o PDF.', 'equipe'],
     ],
     '#/chat': [
       ['chat-conversar', 'Conversar com a equipe', 'Mandar mensagem para uma pessoa ou um grupo.'],

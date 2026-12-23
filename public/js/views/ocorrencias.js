@@ -204,7 +204,8 @@ Views.ocorrencias = async function ocorrencias(el) {
       <select class="form-select form-select-sm" id="oc-local" aria-label="Local"><option value="">Todos os locais</option>${locais.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((l) => `<option value="${l.id}" ${String(l.id) === String(st.local) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
       <select class="form-select form-select-sm" id="oc-periodo" aria-label="Período">${[['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['365', 'Último ano'], ['tudo', 'Tudo']].map(([k, n]) => `<option value="${k}" ${st.periodo === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label class="form-check form-switch mb-0 oc-sem"><input class="form-check-input" type="checkbox" role="switch" id="oc-sem" ${st.sem ? 'checked' : ''}><span class="form-check-label small">Só sem chamado</span></label>
-      <button type="button" class="btn btn-ocorrencia btn-sm ms-auto" id="oc-novo"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Registrar ocorrência</button>
+      ${Roles.can(user, 'dashboard.view') ? '<button type="button" class="btn btn-outline-secondary btn-sm ms-auto" id="oc-pdf"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Relatório em PDF</button>' : ''}
+      <button type="button" class="btn btn-ocorrencia btn-sm ${Roles.can(user, 'dashboard.view') ? '' : 'ms-auto'}" id="oc-novo"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Registrar ocorrência</button>
     </div></div>
     <div class="oc-resumo" id="oc-resumo"></div>
     <div id="oc-lista">${spinner()}</div>`;
@@ -262,6 +263,14 @@ Views.ocorrencias = async function ocorrencias(el) {
   const depois = (salvo, info = {}) => { if (info.abriuChamado && salvo && salvo.ticket_id) { location.hash = `#/tickets/${salvo.ticket_id}`; return; } carregar(); };
   const novo = () => OcorrenciaForm.abrir({ inicio: { location_id: st.local || '' }, onSalvo: depois });
   el.querySelector('#oc-novo').addEventListener('click', novo);
+  // (23/12/2026) o relatório em PDF, já com o período e o local desta tela
+  el.querySelector('#oc-pdf')?.addEventListener('click', () => {
+    const maisAntiga = dadosAtuais.map((o) => ocDiaCampo(o.ocorrido_em)).sort()[0] || ocDiaCampo();
+    const de = st.periodo === 'tudo' ? maisAntiga : ocDiaCampo(Date.now() - Number(st.periodo) * 864e5);
+    const l = locais.find((x) => String(x.id) === String(st.local));
+    try { localStorage.setItem('rel_prefs_oc', JSON.stringify({ preset: '', de, ate: ocDiaCampo(), agrupar: '', entity: l && l.entity_id ? String(l.entity_id) : '', posto: st.local || '' })); } catch { /* sem armazenamento */ }
+    location.hash = '#/relatorio-ocorrencias';
+  });
   let esperaQ = null;
   el.querySelector('#oc-q').addEventListener('input', (e) => { clearTimeout(esperaQ); esperaQ = setTimeout(() => { st.q = e.target.value.trim(); carregar(); }, 300); });
   el.querySelector('#oc-causa').addEventListener('change', (e) => { st.causa = e.target.value; carregar(); });

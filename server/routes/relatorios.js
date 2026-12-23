@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth, scopeConditions, has, entityIdsOf } = require('../middleware/auth');
+const { requireAuth, scopeConditions, has, entityIdsOf, ehEquipeOrcim } = require('../middleware/auth');
 const inventario = require('../services/inventario');
 
 // ---------------------------------------------------------------------
@@ -12,6 +12,7 @@ const inventario = require('../services/inventario');
 //     - notas dos postos e causas de fechamento: ticket.rating
 //     - valores em dinheiro: inventory.secrets
 //     - inventário e Estoque de T.I.: stock.report
+//     - ocorrências (23/12/2026): só a equipe da ORCIM, porque traz o nome de quem causou
 //   (07/12/2026) Autoatendimento e pedidos junto: o checklist "Antes de abrir" (quem resolveu sem abrir chamado, por
 //     categoria e por pessoa, os passos com "Não consegui" e por que pularam), os pedidos incluídos em outros chamados
 //     (materiais e manutenção na abertura; itens que a TI adicionou depois), as manutenções com equipamento reserva e os
@@ -27,6 +28,7 @@ const SECOES = [
   'estrelas', 'problemas', 'custos',
   'inv_ativo', 'inv_periodo', 'estoque',
   'antes_abrir', 'incluidos', 'reserva', 'observadores',
+  'ocorrencias',
 ];
 
 const UN = "(CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)";
@@ -55,6 +57,7 @@ router.get('/', async (req, res) => {
   const veValor = has(user, 'inventory.secrets');
   const comInv = await inventario.ligado(); // (22/12/2026) desligado: sem inventário, estoque, reserva e manutenção
   const veInv = comInv && has(user, 'stock.report');
+  const veOc = ehEquipeOrcim(user);
   const entityId = /^\d+$/.test(String(req.query.entity_id || '')) ? req.query.entity_id : null;
   const locationId = /^\d+$/.test(String(req.query.location_id || '')) ? req.query.location_id : null;
 
@@ -72,7 +75,7 @@ router.get('/', async (req, res) => {
   const noPeriodo = (col) => `${col} >= $${iDe}::date AND ${col} < ($${iAte}::date + 1)`;
   const balde = (col) => `to_char(date_trunc('${per.trunc}', ${col}), 'YYYY-MM-DD')`;
   const FECH = 'COALESCE(t.resolved_at, t.closed_at, t.updated_at)';
-  const POSTO_T = `COALESCE(l.name, 'Sem posto')`;
+  const POSTO_T = `COALESCE(l.name, 'Sem local')`;
   const JOIN_T = 'JOIN entities e ON e.id = t.entity_id LEFT JOIN locations l ON l.id = t.location_id';
   // (14/12/2026) as notas vêm de ticket_avaliacoes: cada avaliação conta, na data em que foi dada
   const JOIN_AV = "JOIN ticket_avaliacoes av ON av.ticket_id = t.id AND av.tipo = 'equipe' AND av.nota IS NOT NULL";
@@ -189,7 +192,7 @@ router.get('/', async (req, res) => {
   const VALOR_M = veValor ? '(m.price * m.quantity)::float' : 'NULL::float';
   if (querSecao('req_posto')) {
     q('req_posto', `
-      SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, m.name AS item,
+      SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, m.name AS item,
              sum(m.quantity)::int AS qtd, count(DISTINCT t.id)::int AS chamados,
              ${veValor ? 'sum(m.price * m.quantity)::float' : 'NULL::float'} AS valor,
              ${veValor ? 'count(*) FILTER (WHERE m.price IS NULL)::int' : '0'} AS sem_preco
@@ -199,7 +202,7 @@ router.get('/', async (req, res) => {
   }
   const listaEtapa = (nome, etapa) => q(nome, `
       SELECT m.id, m.name AS item, m.quantity AS qtd, m.unit, m.status, t.id AS ticket_id, e.name AS empresa,
-             COALESCE(l.name, 'Sem posto') AS posto, ${VALOR_M} AS valor,
+             COALESCE(l.name, 'Sem local') AS posto, ${VALOR_M} AS valor,
              (m.etapas->>'${etapa}')::timestamptz AS quando
       FROM ticket_materials m ${JOIN_M}
       WHERE m.etapas ? '${etapa}' AND ${noPeriodo(`(m.etapas->>'${etapa}')::timestamptz`)} ${fT}
@@ -209,7 +212,7 @@ router.get('/', async (req, res) => {
   if (querSecao('pendentes')) {
     q('pendentes', `
       SELECT m.id, m.name AS item, m.quantity AS qtd, m.unit, m.status, m.previsao, t.id AS ticket_id, t.created_at,
-             e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, ${VALOR_M} AS valor,
+             e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, ${VALOR_M} AS valor,
              (now()::date - t.created_at::date) AS dias
       FROM ticket_materials m ${JOIN_M}
       WHERE m.status NOT IN ('entregue','cancelado') AND t.status <> 7 ${fT}
@@ -266,18 +269,18 @@ router.get('/', async (req, res) => {
     const pP = [per.de, per.ate, ...pA];
     const fP = fA.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + 2}`);
     q('custo_compras', `
-      SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, sum(m.price * m.quantity)::float AS valor, sum(m.quantity)::int AS n
+      SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, sum(m.price * m.quantity)::float AS valor, sum(m.quantity)::int AS n
       FROM ticket_materials m ${JOIN_M}
       WHERE m.price IS NOT NULL AND m.etapas ? 'comprado' AND ${noPeriodo(`(m.etapas->>'comprado')::timestamptz`)} ${fT}
       GROUP BY 1, 2`, pT);
     if (!comInv) vazio('custo_retiradas', 'custo_perdas');
     else q('custo_retiradas', `
-      SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, COALESCE(sum(m.price), 0)::float AS valor, sum(m.quantity)::int AS n
+      SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, COALESCE(sum(m.price), 0)::float AS valor, sum(m.quantity)::int AS n
       FROM stock_movements m LEFT JOIN locations l ON l.id = m.to_location_id LEFT JOIN entities e ON e.id = m.to_entity_id
       WHERE m.kind = 'withdraw' AND m.created_at >= $1::date AND m.created_at < ($2::date + 1) ${fM}
       GROUP BY 1, 2`, pM);
     if (comInv) q('custo_perdas', `
-      SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, a.name AS item, a.status,
+      SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, a.name AS item, a.status,
              COALESCE(a.price * ${UN}, 0)::float AS valor, ${UN}::int AS n
       FROM assets a JOIN entities e ON e.id = a.entity_id LEFT JOIN locations l ON l.id = a.location_id
       WHERE a.status IN ('BROKEN','LOST') ${fP}
@@ -295,7 +298,7 @@ router.get('/', async (req, res) => {
       SELECT a.type, COALESCE(sum(${UN}), 0)::int AS n, ${valorA} AS valor
       FROM assets a WHERE a.status IN ('OPERATING','REPAIR') ${fA} GROUP BY 1 ORDER BY 3 DESC NULLS LAST, 2 DESC`, pA);
     q('inv_ativo_posto', `
-      SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, COALESCE(sum(${UN}), 0)::int AS n, ${valorA} AS valor
+      SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, COALESCE(sum(${UN}), 0)::int AS n, ${valorA} AS valor
       FROM assets a JOIN entities e ON e.id = a.entity_id LEFT JOIN locations l ON l.id = a.location_id
       WHERE a.status IN ('OPERATING','REPAIR') ${fA} GROUP BY 1, 2 ORDER BY 4 DESC NULLS LAST, 3 DESC`, pA);
   }
@@ -320,7 +323,7 @@ router.get('/', async (req, res) => {
       SELECT a.status, a.type, COALESCE(sum(${UN}), 0)::int AS n, ${valorA} AS valor
       FROM assets a WHERE a.status IN ('STOCK','READY','ORDERED') ${fA} GROUP BY 1, 2 ORDER BY 4 DESC NULLS LAST, 3 DESC`, pA);
     q('estoque_posto', `
-      SELECT e.name AS empresa, COALESCE(l.name, 'Sem posto') AS posto, COALESCE(sum(${UN}), 0)::int AS n, ${valorA} AS valor
+      SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, COALESCE(sum(${UN}), 0)::int AS n, ${valorA} AS valor
       FROM assets a JOIN entities e ON e.id = a.entity_id LEFT JOIN locations l ON l.id = a.location_id
       WHERE a.status IN ('STOCK','READY','ORDERED') ${fA} GROUP BY 1, 2 ORDER BY 4 DESC NULLS LAST, 3 DESC`, pA);
     if (veValor) {
@@ -401,6 +404,34 @@ router.get('/', async (req, res) => {
       WHERE ${noPeriodo('w.created_at')} ${fT} GROUP BY u.id, u.name, u.role, u.client_level ORDER BY n DESC, pessoa LIMIT 30`, pT);
   }
 
+  // ===================== Ocorrências (23/12/2026) =====================
+  //   o que deu errado, pela data em que aconteceu. Os registros sem falha (pedidos, aberto por engano...) nascem em todo
+  //   fechamento de chamado: ficam fora da conta e só a quantidade aparece
+  if (veOc && querSecao('ocorrencias')) {
+    const pO = [per.de, per.ate]; let fO = '';
+    if (entityId) { pO.push(entityId); fO += ` AND COALESCE(o.entity_id, l.entity_id) = $${pO.length}`; }
+    if (locationId) { pO.push(locationId); fO += ` AND o.location_id = $${pO.length}`; }
+    const DE_O = `FROM ocorrencias o LEFT JOIN resolution_causes rc ON rc.id = o.causa_id LEFT JOIN locations l ON l.id = o.location_id
+      LEFT JOIN entities e ON e.id = COALESCE(o.entity_id, l.entity_id)`;
+    const W_O = `o.ocorrido_em >= $1::date AND o.ocorrido_em < ($2::date + 1)${fO}`;
+    const SEM_FALHA = "(COALESCE(rc.neutral, FALSE) OR COALESCE(rc.grupo, '') IN ('pedido', 'sem_problema'))";
+    const ERRADO = `${W_O} AND NOT ${SEM_FALHA}`;
+    const PAROU = "count(*) FILTER (WHERE o.gravidade = 'parou')::int AS parou";
+    q('oc_resumo', `SELECT count(*) FILTER (WHERE NOT ${SEM_FALHA})::int AS total, count(*) FILTER (WHERE ${SEM_FALHA})::int AS sem_falha,
+        count(*) FILTER (WHERE NOT ${SEM_FALHA} AND o.gravidade = 'parou')::int AS parou, count(*) FILTER (WHERE NOT ${SEM_FALHA} AND rc.envolve_pessoa)::int AS por_pessoa,
+        count(*) FILTER (WHERE NOT ${SEM_FALHA} AND o.ticket_id IS NULL)::int AS sem_chamado ${DE_O} WHERE ${W_O}`, pO);
+    q('oc_serie', `SELECT ${balde('o.ocorrido_em')} AS balde, o.gravidade, count(*)::int AS n ${DE_O} WHERE ${ERRADO} GROUP BY 1, 2`, pO);
+    q('oc_causas', `SELECT COALESCE(rc.name, 'Sem causa informada') AS nome, count(*)::int AS total, ${PAROU} ${DE_O} WHERE ${ERRADO} GROUP BY 1 ORDER BY total DESC, nome`, pO);
+    q('oc_locais', `SELECT e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, count(*)::int AS total, ${PAROU}, mode() WITHIN GROUP (ORDER BY COALESCE(rc.name, 'Sem causa informada')) AS causa
+      ${DE_O} WHERE ${ERRADO} GROUP BY 1, 2 ORDER BY total DESC, parou DESC, posto`, pO);
+    // a mesma pessoa escrita com maiúsculas diferentes conta como uma só (no mesmo local)
+    q('oc_pessoas', `SELECT max(btrim(o.pessoa_nome)) AS pessoa, max(o.pessoa_cargo) AS cargo, max(e.name) AS empresa, COALESCE(max(l.name), 'Sem local') AS posto, count(*)::int AS total, ${PAROU}, max(o.ocorrido_em) AS ultima
+      ${DE_O} WHERE ${ERRADO} AND btrim(COALESCE(o.pessoa_nome, '')) <> '' GROUP BY lower(btrim(o.pessoa_nome)), o.location_id ORDER BY total DESC, parou DESC, pessoa LIMIT 100`, pO);
+    q('oc_lista', `SELECT o.id, o.ocorrido_em, o.hora_informada, o.gravidade, o.descricao, o.providencia, o.pessoa_nome, o.pessoa_cargo, o.ticket_id,
+        COALESCE(rc.name, 'Sem causa informada') AS causa, e.name AS empresa, COALESCE(l.name, 'Sem local') AS posto, u.name AS registrada_por
+      ${DE_O} LEFT JOIN users u ON u.id = o.criado_por WHERE ${ERRADO} ORDER BY o.ocorrido_em DESC, o.id DESC LIMIT 400`, pO);
+  }
+
   try {
     const nomes = Object.keys(tarefas);
     const valores = await Promise.all(nomes.map((n) => tarefas[n]));
@@ -412,7 +443,7 @@ router.get('/', async (req, res) => {
     if (locationId) filtro.posto = (await query('SELECT name FROM locations WHERE id = $1', [locationId])).rows[0]?.name || null;
     res.json({
       periodo: per, filtro, gerado_em: new Date().toISOString(), gerado_por: user.name,
-      pode: { notas: veNota, valores: veValor, inventario: veInv },
+      pode: { notas: veNota, valores: veValor, inventario: veInv, orcim: veOc },
       dados,
     });
   } catch (err) {

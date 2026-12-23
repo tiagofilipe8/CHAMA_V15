@@ -1,40 +1,44 @@
 // ---------------------------------------------------------------
 // Views.relatorios — Relatórios em PDF
-//   Escolhe o período, a empresa/posto e os relatórios; mostra a prévia em folhas A4
+//   Escolhe o período, a empresa/local e os relatórios; mostra a prévia em folhas A4
 //   e o botão "Baixar PDF" abre o imprimir do navegador já com o nome do arquivo
 //   (escolher "Salvar como PDF"). Gráficos em SVG/HTML puro, sem biblioteca.
 //   Dados: GET /api/relatorios (server/routes/relatorios.js)
 // ---------------------------------------------------------------
 
+// (23/12/2026) menu revisto: "local" no lugar de posto, nomes curtos e o grupo Ocorrências (só a equipe da ORCIM: traz nomes)
 const REL_GRUPOS = [
   { id: 'ch', titulo: 'Chamados', icon: 'bi-ticket-detailed', secoes: [
-    ['abertos', 'Chamados abertos agora'],
-    ['fechados', 'Chamados fechados no período'],
-    ['fluxo', 'Entrada e saída dos chamados (Lei de Little)'],
-    ['razoes', 'Razões dos chamados'],
-    ['atraso', 'Dias e horas de atraso'],
+    ['abertos', 'Abertos agora'],
+    ['fechados', 'Fechados no período'],
+    ['fluxo', 'Entrada e saída (Lei de Little)'],
+    ['razoes', 'Por que abriram e o que causou'],
+    ['atraso', 'Atrasados'],
     ['paradas', 'Operações paradas resolvidas'],
   ] },
+  { id: 'oc', titulo: 'Ocorrências', icon: 'bi-exclamation-triangle', req: 'orcim', secoes: [
+    ['ocorrencias', 'O que deu errado, onde e quem causou'],
+  ] },
   { id: 'pd', titulo: 'Pedidos de material', icon: 'bi-cart3', secoes: [
-    ['req_posto', 'Itens pedidos por posto'],
-    ['comprados', 'Itens comprados'],
-    ['entregues', 'Itens entregues'],
-    ['pendentes', 'Itens ainda não entregues'],
+    ['req_posto', 'Pedidos por local'],
+    ['comprados', 'Comprados'],
+    ['entregues', 'Entregues'],
+    ['pendentes', 'Ainda não entregues'],
   ] },
-  { id: 'po', titulo: 'Postos', icon: 'bi-geo-alt', secoes: [
-    ['estrelas', 'Estrelas dos postos (sobe ou desce?)', 'notas'],
-    ['problemas', 'Maiores problemas de cada posto'],
-    ['custos', 'Custo de T.I. e prejuízo por posto', 'valores'],
+  { id: 'po', titulo: 'Locais', icon: 'bi-geo-alt', secoes: [
+    ['problemas', 'Maiores problemas de cada local'],
+    ['estrelas', 'Estrelas dos locais (sobe ou desce?)', 'notas'],
+    ['custos', 'Custo de T.I. por local', 'valores'],
   ] },
-  // (07/12/2026) as funções novas: o checklist "Antes de abrir", os pedidos incluídos, o reserva e os observadores
-  { id: 'na', titulo: 'Autoatendimento e pedidos junto', icon: 'bi-stars', secoes: [
-    ['antes_abrir', 'Resolvidos sem abrir chamado (Antes de abrir)'],
+  // (07/12/2026) o checklist "Antes de abrir", os pedidos incluídos, o reserva e os observadores
+  { id: 'na', titulo: 'Autoatendimento', icon: 'bi-stars', secoes: [
+    ['antes_abrir', 'Resolvidos sem abrir chamado'],
     ['incluidos', 'Pedidos incluídos em outros chamados'],
     ['reserva', 'Manutenções com equipamento reserva', 'ligado'],
     ['observadores', 'Observadores dos chamados'],
   ] },
   { id: 'iv', titulo: 'Inventário e Estoque de T.I.', icon: 'bi-hdd-stack', req: 'inventario', secoes: [
-    ['inv_ativo', 'Inventário ativo da empresa'],
+    ['inv_ativo', 'Inventário ativo'],
     ['inv_periodo', 'Custo do inventário no período'],
     ['estoque', 'Estoque de T.I. e o custo dele'],
   ] },
@@ -53,7 +57,8 @@ const REL_FOGO = (() => {
     <g class="rl-fogo-a">${desenha(q1)}</g><g class="rl-fogo-b">${desenha(q2)}</g></svg>`;
 })();
 
-Views.relatorios = async function relatorios(el) {
+// so = 'oc': a tela Relatório de ocorrências (um relatório só, com a prévia pronta; as escolhas dela ficam separadas)
+Views.relatorios = async function relatorios(el, { so = '' } = {}) {
   const user = API.user || {};
   if (!Roles.canSeeDashboard(user)) {
     location.hash = '#/tickets';
@@ -61,7 +66,8 @@ Views.relatorios = async function relatorios(el) {
     return;
   }
   const can = (p) => Roles.can(user, p);
-  const pode = { notas: can('ticket.rating'), valores: can('inventory.secrets'), inventario: can('stock.report') && Inv.ligado(), ligado: Inv.ligado() }; // ligado: o inventário (22/12/2026)
+  const pode = { notas: can('ticket.rating'), valores: can('inventory.secrets'), inventario: can('stock.report') && Inv.ligado(), ligado: Inv.ligado(), orcim: ['admin', 'moderator', 'technician'].includes(user.role) }; // ligado: o inventário (22/12/2026)
+  if (so === 'oc' && !pode.orcim) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'O relatório de ocorrências traz o nome de quem causou: só a equipe da ORCIM vê.', 'ic-equipe'); return; }
   const disponivel = (g, s) => (!g.req || pode[g.req]) && (!s[2] || pode[s[2]]);
 
   const hoje = new Date();
@@ -75,16 +81,19 @@ Views.relatorios = async function relatorios(el) {
   };
   const NOMES_PRESET = [['mes', 'Este mês'], ['mes_passado', 'Mês passado'], ['tri', 'Últimos 3 meses'], ['ano', 'Este ano'], ['ano_passado', 'Ano passado']];
 
+  const CHAVE = so ? `rel_prefs_${so}` : 'rel_prefs';
   let prefs = { preset: 'mes', de: '', ate: '', agrupar: '', entity: '', posto: '', secoes: null };
-  try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('rel_prefs') || '{}') }; } catch { /* padrão */ }
+  try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(CHAVE) || '{}') }; } catch { /* padrão */ }
   if (prefs.preset && PRESETS[prefs.preset]) [prefs.de, prefs.ate] = PRESETS[prefs.preset]();
   if (!prefs.de || !prefs.ate) [prefs.de, prefs.ate] = PRESETS.mes();
-  const todas = REL_GRUPOS.flatMap((g) => g.secoes.filter((s) => disponivel(g, s)).map((s) => s[0]));
-  let marcadas = new Set(Array.isArray(prefs.secoes) ? prefs.secoes.filter((s) => todas.includes(s)) : todas);
+  const todas = REL_GRUPOS.filter((g) => !so || g.id === so).flatMap((g) => g.secoes.filter((s) => disponivel(g, s)).map((s) => s[0]));
+  let marcadas = new Set(!so && Array.isArray(prefs.secoes) ? prefs.secoes.filter((s) => todas.includes(s)) : todas);
   // (22/12/2026) a seção nova já vem marcada, uma vez, para quem tinha uma escolha guardada
-  if (!prefs.viu_fluxo) { if (Array.isArray(prefs.secoes)) marcadas.add('fluxo'); prefs.viu_fluxo = true; }
+  if (!so && !prefs.viu_fluxo) { if (Array.isArray(prefs.secoes)) marcadas.add('fluxo'); prefs.viu_fluxo = true; }
+  if (!so && !prefs.viu_oc && pode.orcim) { if (Array.isArray(prefs.secoes)) marcadas.add('ocorrencias'); prefs.viu_oc = true; }
   let atualizarFluxo = () => {}; // o cartão do gráfico segue o período, a empresa e o local (ligado depois de desenhar a tela)
-  const salvar = () => { try { localStorage.setItem('rel_prefs', JSON.stringify({ ...prefs, secoes: [...marcadas] })); } catch { /* sem armazenamento */ } atualizarFluxo(); };
+  let atualizarPrevia = () => {}; // no relatório único, a prévia segue os filtros
+  const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify({ ...prefs, secoes: [...marcadas] })); } catch { /* sem armazenamento */ } atualizarFluxo(); atualizarPrevia(); };
 
   el.innerHTML = `
     <div class="rl-tela">
@@ -110,36 +119,42 @@ Views.relatorios = async function relatorios(el) {
         </div>
       </div>
 
-      <div class="card panel-card mb-3 fx-card" id="rl-fluxo">
+      ${so ? '' : `<div class="card panel-card mb-3 fx-card" id="rl-fluxo">
         <div class="card-header"><i class="bi bi-graph-up" aria-hidden="true"></i> Entrada e saída dos chamados</div>
         <div class="card-body">${esqueleto('mini')}</div>
-      </div>
+      </div>`}
 
-      <div class="card panel-card mb-3">
+      ${so ? `<div class="card panel-card mb-3"><div class="card-body rl-acoes">
+        <p class="m-0"><i class="bi ic-equipe" aria-hidden="true"></i> Uso interno da ORCIM: traz o nome de quem causou.</p>
+        <button type="button" class="btn btn-primary" id="rl-pdf"><i class="bi bi-file-earmark-pdf"></i> Baixar PDF</button>
+        <span class="small text-muted" id="rl-dica">Escolha <b>Salvar como PDF</b> no destino da impressão.</span>
+      </div></div>` : `<div class="card panel-card mb-3">
         <div class="card-body">
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <h6 class="m-0 me-auto"><i class="bi bi-list-check"></i> O que vai no PDF</h6>
-            <button type="button" class="btn btn-sm btn-link" id="rl-todos">Marcar tudo</button>
+          <div class="rl-menu-cab">
+            <h6 class="m-0"><i class="bi bi-list-check"></i> O que vai no PDF</h6><span class="small text-muted" id="rl-conta" role="status"></span>
+            <button type="button" class="btn btn-sm btn-link ms-auto" id="rl-todos">Marcar tudo</button>
             <button type="button" class="btn btn-sm btn-link" id="rl-nenhum">Desmarcar tudo</button>
           </div>
           <div class="rl-grupos">
             ${REL_GRUPOS.map((g) => {
               const secs = g.secoes.filter((s) => disponivel(g, s));
               if (!secs.length) return '';
-              return `<div class="rl-grupo">
-                <label class="rl-grupo-tit"><input type="checkbox" class="form-check-input" data-grupo="${g.id}"> <i class="bi ${g.icon}"></i> ${esc(g.titulo)}</label>
+              return `<fieldset class="rl-grupo rl-cartao">
+                <div class="rl-grupo-cab"><label class="rl-grupo-tit"><input type="checkbox" class="form-check-input" data-grupo="${g.id}"> <i class="bi ${g.icon}" aria-hidden="true"></i> ${esc(g.titulo)}</label>
+                  <button type="button" class="btn btn-sm btn-link" data-so="${g.id}" aria-label="Só ${esc(g.titulo)}">Só este</button></div>
                 ${secs.map((s) => `<label class="rl-op"><input type="checkbox" class="form-check-input" data-secao="${s[0]}" data-g="${g.id}"> ${esc(s[1])}</label>`).join('')}
-              </div>`;
+                ${g.id === 'oc' ? '<small class="rl-aviso"><i class="bi ic-equipe" aria-hidden="true"></i> Traz o nome de quem causou: uso interno.</small>' : ''}
+              </fieldset>`;
             }).join('')}
           </div>
           ${!pode.valores ? '<div class="small text-muted mt-2"><i class="bi bi-lock"></i> Seu perfil não vê preços: os valores em dinheiro ficam fora do relatório.</div>' : ''}
-          <div class="d-flex flex-wrap gap-2 mt-3">
+          <div class="rl-acoes mt-3">
             <button type="button" class="btn btn-outline-secondary" id="rl-ver"><i class="bi bi-eye"></i> Ver prévia</button>
             <button type="button" class="btn btn-primary" id="rl-pdf"><i class="bi bi-file-earmark-pdf"></i> Baixar PDF</button>
-            <span class="small text-muted align-self-center" id="rl-dica">No "Baixar PDF", escolha <b>Salvar como PDF</b> no destino da impressão.</span>
+            <span class="small text-muted" id="rl-dica">No "Baixar PDF", escolha <b>Salvar como PDF</b> no destino da impressão.</span>
           </div>
         </div>
-      </div>
+      </div>`}
       <div id="rl-previa"></div>
     </div>`;
 
@@ -156,7 +171,9 @@ Views.relatorios = async function relatorios(el) {
       const filhos = [...el.querySelectorAll(`[data-g="${c.dataset.grupo}"]`)];
       const n = filhos.filter((f) => f.checked).length;
       c.checked = n === filhos.length; c.indeterminate = n > 0 && n < filhos.length;
+      c.closest('.rl-grupo').classList.toggle('on', n > 0);
     });
+    if ($('#rl-conta')) $('#rl-conta').textContent = `${marcadas.size} de ${todas.length} ${todas.length === 1 ? 'marcado' : 'marcados'}`;
   };
   marcarBotoes(); marcarCaixas();
 
@@ -176,8 +193,9 @@ Views.relatorios = async function relatorios(el) {
     el.querySelectorAll(`[data-g="${c.dataset.grupo}"]`).forEach((f) => { if (c.checked) marcadas.add(f.dataset.secao); else marcadas.delete(f.dataset.secao); });
     salvar(); marcarCaixas();
   }));
-  $('#rl-todos').addEventListener('click', () => { marcadas = new Set(todas); salvar(); marcarCaixas(); });
-  $('#rl-nenhum').addEventListener('click', () => { marcadas = new Set(); salvar(); marcarCaixas(); });
+  el.querySelectorAll('[data-so]').forEach((b) => b.addEventListener('click', () => { marcadas = new Set([...el.querySelectorAll(`[data-g="${b.dataset.so}"]`)].map((f) => f.dataset.secao)); salvar(); marcarCaixas(); }));
+  $('#rl-todos')?.addEventListener('click', () => { marcadas = new Set(todas); salvar(); marcarCaixas(); });
+  $('#rl-nenhum')?.addEventListener('click', () => { marcadas = new Set(); salvar(); marcarCaixas(); });
 
   // (22/12/2026) o cartão "Entrada e saída": busca de novo só quando o período, o agrupamento, a empresa ou o local mudam
   let fluxoChave = null; let fluxoVez = 0; let fluxoUltimo = null;
@@ -199,7 +217,7 @@ Views.relatorios = async function relatorios(el) {
     corpo.classList.remove('fx-buscando');
   };
   let fluxoLarg = 0; // o gráfico é redesenhado quando a largura muda (celular virado, menu aberto)
-  if (window.ResizeObserver) new ResizeObserver((x) => { const w = Math.round(x[0].contentRect.width); if (Math.abs(w - fluxoLarg) > 24) { fluxoLarg = w; desenharFluxo(); } }).observe($('#rl-fluxo'));
+  if (window.ResizeObserver && !so) new ResizeObserver((x) => { const w = Math.round(x[0].contentRect.width); if (Math.abs(w - fluxoLarg) > 24) { fluxoLarg = w; desenharFluxo(); } }).observe($('#rl-fluxo'));
 
   // empresas e postos
   const entSel = $('#rl-ent'); const postoSel = $('#rl-posto');
@@ -219,19 +237,21 @@ Views.relatorios = async function relatorios(el) {
     entSel.value = ativas.some((e) => String(e.id) === String(prefs.entity)) ? prefs.entity : '';
     prefs.entity = entSel.value;
     montarPostos();
-    atualizarFluxo();
+    atualizarFluxo(); atualizarPrevia();
   });
-  entSel.addEventListener('change', () => { prefs.entity = entSel.value; salvar(); montarPostos(); });
+  entSel.addEventListener('change', () => { prefs.entity = entSel.value; montarPostos(); salvar(); });
   postoSel.addEventListener('change', () => { prefs.posto = postoSel.value; salvar(); });
 
   let identidade = null;
   const carregarIdentidade = async () => {
     if (identidade) return identidade;
-    try { identidade = await (await fetch('/api/settings/public')).json(); } catch { identidade = {}; }
+    try { identidade = await (await Conexao.buscar('/api/settings/public')).json(); } catch { identidade = {}; }
     return identidade;
   };
 
+  let vezPrevia = 0;
   const gerar = async () => {
+    vezPrevia += 1; const vez = vezPrevia;
     if (!marcadas.size) { toast('Marque pelo menos um relatório.', 'warning'); return null; }
     const previa = $('#rl-previa');
     previa.innerHTML = spinner();
@@ -241,14 +261,18 @@ Views.relatorios = async function relatorios(el) {
     if (prefs.posto) qs.set('location_id', prefs.posto);
     try {
       const [r, id] = await Promise.all([API.get('/relatorios?' + qs.toString()), carregarIdentidade()]);
+      if (vez !== vezPrevia) return null; // mudou o filtro enquanto carregava
       const ordem = REL_GRUPOS.flatMap((g) => g.secoes.map((s) => s[0])).filter((s) => marcadas.has(s));
       previa.innerHTML = `<div class="rl-doc sem-sigla" id="rl-doc">${RelDoc.montar(r, ordem, id)}</div>`;
       return r;
     } catch (e) {
+      if (vez !== vezPrevia) return null;
+      if (so) { previa.innerHTML = emptyState('Não foi possível montar o relatório', e.message, 'bi-exclamation-triangle'); return null; }
       previa.innerHTML = ''; showError(e); return null;
     }
   };
-  $('#rl-ver').addEventListener('click', async () => {
+  if (so) { let espera = null; atualizarPrevia = () => { clearTimeout(espera); espera = setTimeout(() => { if (document.body.contains(el.querySelector('#rl-previa'))) gerar(); }, 250); }; $('#rl-previa').innerHTML = spinner(); }
+  $('#rl-ver')?.addEventListener('click', async () => {
     if (await gerar()) $('#rl-previa').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('#rl-pdf').addEventListener('click', async () => {
@@ -440,6 +464,27 @@ const RelDoc = (() => {
         { vazio: 'Nenhuma operação parada no período.' }));
   };
 
+  // (23/12/2026) Ocorrências: só o que deu errado; os registros sem falha (pedidos, aberto por engano) são contados à parte
+  const GRAV = { parou: ['Parou a operação', 'ruim', 'var(--rl-parou)'], prejudicou: ['Atrapalhou o trabalho', 'medio', 'var(--rl-atrapalhou)'], nenhuma: ['Não atrapalhou', '', 'var(--rl-leve)'] };
+  const quandoOc = (x, k = 'ocorrido_em') => (x.hora_informada === false || k !== 'ocorrido_em' ? new Date(x[k]).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : dataHoraBR(x[k]));
+  S.ocorrencias = (d, r, bs) => {
+    const t = (d.oc_resumo || [])[0] || {}; const L = d.oc_lista || []; const P = d.oc_pessoas || [];
+    const serie = (g) => Object.fromEntries((d.oc_serie || []).filter((x) => x.gravidade === g).map((x) => [String(x.balde).slice(0, 10), Number(x.n) || 0]));
+    const comParou = (x) => (x.parou ? `${num(x.parou)} ${x.parou === 1 ? 'parou' : 'pararam'}` : '');
+    const nota = t.sem_falha ? `<p class="rl-nota">Fora da conta: ${num(t.sem_falha)} ${t.sem_falha === 1 ? 'registro sem falha' : 'registros sem falha'} (pedidos, instalações, dúvidas e chamados abertos por engano).</p>` : '';
+    return sec('ocorrencias', 'bi-exclamation-triangle', 'Ocorrências', 'O que deu errado nos locais, pela data em que aconteceu. Uso interno da ORCIM: traz o nome de quem causou.',
+      !t.total ? `<p class="rl-vazio">Nenhuma ocorrência no período. 👏</p>${nota}`
+        : kpis([[num(t.total), t.total === 1 ? 'ocorrência' : 'ocorrências'], [num(t.parou), 'pararam a operação', t.parou ? 'ruim' : ''], [num(t.por_pessoa), 'causadas por pessoas', t.por_pessoa ? 'medio' : ''], [num(t.sem_chamado), 'sem chamado aberto']])
+        + colunas(bs, ['parou', 'prejudicou', 'nenhuma'].map((g) => ({ nome: GRAV[g][0], cor: GRAV[g][2], valores: serie(g) })), { altura: 170 })
+        + `<div class="rl-2col"><div><h3>O que causou (e quantas pararam a operação)</h3>${barras((d.oc_causas || []).map((x) => ({ rot: x.nome, v: x.total, extra: comParou(x) })), { max: 15 })}</div>
+          <div><h3>Onde mais aconteceu</h3>${barras((d.oc_locais || []).map((x) => ({ rot: x.posto, v: x.total, extra: comParou(x) })), { cor: 'var(--rl-c2)', max: 15 })}</div></div>`
+        + (P.length ? `<h3>Quem causou</h3>${tabela([['Pessoa'], ['Cargo'], ['Local'], ['Ocorrências', 'rl-num'], ['Pararam a operação', 'rl-num'], ['Última', 'rl-num']],
+          P.map((x) => [`<b>${esc(x.pessoa)}</b>`, esc(x.cargo || '—'), ondeTxt(x), num(x.total), x.parou ? `<b class="rl-ruim-t">${num(x.parou)}</b>` : '0', quandoOc(x, 'ultima')]))}` : '')
+        + `<h3>Todas as ocorrências${t.total > L.length ? ` (as ${num(L.length)} mais recentes)` : ''}</h3>${tabela([['Nº'], ['Quando'], ['Local'], ['O que aconteceu'], ['Quem causou'], ['Atrapalhou?'], ['Chamado']],
+          L.map((x) => [`OC-${x.id}`, quandoOc(x), ondeTxt(x), `<b>${esc(x.causa)}</b><br>${esc(x.descricao)}${x.providencia ? `<br><span class="rl-mut">O que foi feito: ${esc(x.providencia)}</span>` : ''}`,
+            x.pessoa_nome ? `${esc(x.pessoa_nome)}${x.pessoa_cargo ? `<small class="rl-mut d-block">${esc(x.pessoa_cargo)}</small>` : ''}` : '—', `<span class="rl-grav rl-grav-${esc(x.gravidade)}">${esc((GRAV[x.gravidade] || ['—'])[0])}</span>`, x.ticket_id ? `#${x.ticket_id}` : 'sem chamado']), { classe: 'rl-tab-oc' })}${nota}`);
+  };
+
   S.req_posto = (d, r) => {
     const L = d.req_posto || [];
     const postos = new Map();
@@ -451,11 +496,11 @@ const RelDoc = (() => {
     });
     const lista = [...postos.values()].sort((a, b) => (r.pode.valores ? b.valor - a.valor : 0) || b.qtd - a.qtd);
     const vv = r.pode.valores;
-    return sec('req_posto', 'bi-bag', 'Itens pedidos por posto', `Pedidos de material dos chamados abertos no período, somados por posto${vv ? ', com quantidade e valor' : ''}.`,
-      kpis([[num(somar(lista, 'qtd')), 'itens pedidos'], [num(lista.length), 'postos que pediram'], vv ? [moeda(somar(lista, 'valor')), 'valor dos itens com preço'] : null])
-      + `<div class="rl-2col"><div><h3>Quantidade por posto</h3>${barras([...lista].sort((a, b) => b.qtd - a.qtd).map((p) => ({ rot: p.posto, v: p.qtd })), { max: 12 })}</div>
-        ${vv ? `<div><h3>Valor por posto</h3>${barras([...lista].sort((a, b) => b.valor - a.valor).map((p) => ({ rot: p.posto, v: p.valor })), { fmt: moeda, cor: 'var(--rl-c2)', max: 12 })}</div>` : ''}</div>`
-      + (!lista.length ? '' : `<table class="rl-tab"><thead><tr><th>Posto / item</th><th class="rl-num">Qtd.</th>${vv ? '<th class="rl-num">Valor</th>' : ''}</tr></thead><tbody>
+    return sec('req_posto', 'bi-bag', 'Pedidos por local', `Pedidos de material dos chamados abertos no período, somados por local${vv ? ', com quantidade e valor' : ''}.`,
+      kpis([[num(somar(lista, 'qtd')), 'itens pedidos'], [num(lista.length), 'locais que pediram'], vv ? [moeda(somar(lista, 'valor')), 'valor dos itens com preço'] : null])
+      + `<div class="rl-2col"><div><h3>Quantidade por local</h3>${barras([...lista].sort((a, b) => b.qtd - a.qtd).map((p) => ({ rot: p.posto, v: p.qtd })), { max: 12 })}</div>
+        ${vv ? `<div><h3>Valor por local</h3>${barras([...lista].sort((a, b) => b.valor - a.valor).map((p) => ({ rot: p.posto, v: p.valor })), { fmt: moeda, cor: 'var(--rl-c2)', max: 12 })}</div>` : ''}</div>`
+      + (!lista.length ? '' : `<table class="rl-tab"><thead><tr><th>Local / item</th><th class="rl-num">Qtd.</th>${vv ? '<th class="rl-num">Valor</th>' : ''}</tr></thead><tbody>
         ${lista.map((p) => `<tr class="rl-tab-grupo"><td>${esc(p.posto)} <small class="rl-mut">${esc(p.empresa)}</small></td><td class="rl-num">${num(p.qtd)}</td>${vv ? `<td class="rl-num">${moeda(p.valor)}${p.semPreco ? ` <small class="rl-mut">(${p.semPreco} sem preço)</small>` : ''}</td>` : ''}</tr>
           ${p.itens.map((x) => `<tr><td class="rl-ind">${esc(x.item)}</td><td class="rl-num">${num(x.qtd)}</td>${vv ? `<td class="rl-num">${x.valor ? moeda(x.valor) : '—'}</td>` : ''}</tr>`).join('')}`).join('')}
         </tbody></table>`));
@@ -469,7 +514,7 @@ const RelDoc = (() => {
   };
   S.entregues = (d, r) => {
     const L = d.entregues || [];
-    return sec('entregues', 'bi-box-seam', 'Itens entregues', 'Itens que chegaram ao posto no período.',
+    return sec('entregues', 'bi-box-seam', 'Itens entregues', 'Itens que chegaram ao local no período.',
       kpis([[num(somar(L, 'qtd')), 'itens entregues'], r.pode.valores ? [moeda(somar(L, 'valor')), 'valor entregue'] : null]) + listaItens(L, r, 'Entregue em'));
   };
   S.pendentes = (d, r) => {
@@ -477,7 +522,7 @@ const RelDoc = (() => {
     const atrasados = L.filter((x) => x.previsao && String(x.previsao).slice(0, 10) < new Date().toISOString().slice(0, 10)).length;
     const porEtapa = {};
     L.forEach((x) => { porEtapa[x.status] = (porEtapa[x.status] || 0) + x.qtd; });
-    return sec('pendentes', 'bi-hourglass', 'Itens ainda não entregues', 'Tudo o que foi pedido e ainda não chegou ao posto (hoje), do pedido mais antigo para o mais novo.',
+    return sec('pendentes', 'bi-hourglass', 'Itens ainda não entregues', 'Tudo o que foi pedido e ainda não chegou ao local (hoje), do pedido mais antigo para o mais novo.',
       kpis([[num(somar(L, 'qtd')), 'itens esperando'], [num(atrasados), 'com a previsão vencida', atrasados ? 'ruim' : ''], r.pode.valores ? [moeda(somar(L, 'valor')), 'valor'] : null])
       + barras(['solicitado', 'comprado', 'chegou', 'rota'].map((s) => ({ rot: ETAPA[s], v: porEtapa[s] || 0 })), { cor: 'var(--rl-c3)' })
       + tabela([['Item'], ['Qtd.', 'rl-num'], ['Local'], ['Chamado'], ['Pedido há', 'rl-num'], ['Etapa agora'], ['Previsão'], ...(r.pode.valores ? [['Valor', 'rl-num']] : [])],
@@ -499,8 +544,8 @@ const RelDoc = (() => {
     const geral = {}; const nGeral = {};
     serie.forEach((x) => { geral[x.balde] = (geral[x.balde] || 0) + x.media * x.n; nGeral[x.balde] = (nGeral[x.balde] || 0) + x.n; });
     Object.keys(geral).forEach((k) => { geral[k] = Math.round((geral[k] / nGeral[k]) * 100) / 100; });
-    return sec('estrelas', 'bi-star-half', 'Estrelas dos postos', `Nota (0 a 5 estrelas) que a TI dá a quem abriu o chamado, por posto. A variação compara ${nomeMes(0)} com ${nomeMes(-1)}.`,
-      kpis([[num(lista.length), 'postos avaliados'], [num(subiram), 'subiram', subiram ? 'bom' : ''], [num(cairam), 'cairam', cairam ? 'ruim' : '']])
+    return sec('estrelas', 'bi-star-half', 'Estrelas dos locais', `Nota (0 a 5 estrelas) que a TI dá a quem abriu o chamado, por local. A variação compara ${nomeMes(0)} com ${nomeMes(-1)}.`,
+      kpis([[num(lista.length), 'locais avaliados'], [num(subiram), 'subiram', subiram ? 'bom' : ''], [num(cairam), 'cairam', cairam ? 'ruim' : '']])
       + (Object.keys(geral).length > 1 ? `<h3>Média geral por ${nomeBalde(r.periodo)}</h3>${colunas(bs, [{ nome: 'Média de estrelas', cor: 'var(--rl-c5)', valores: geral }], { fmt: (v) => nota(v), altura: 150 })}` : '')
       + tabela([['Local'], ['Média no período'], [`${nomeMes(-1)}`, 'rl-num'], [`${nomeMes(0)}`, 'rl-num'], ['Variação', 'rl-num'], [`Por ${nomeBalde(r.periodo)}`]],
         lista.map((p) => [ondeTxt(p), estrelas(p.media), p.anterior === null ? '—' : nota(p.anterior), p.atual === null ? '—' : nota(p.atual),
@@ -520,9 +565,9 @@ const RelDoc = (() => {
     cat.forEach((x) => { const m = porProblema.get(x.nome); if (!m || x.total > m.total) porProblema.set(x.nome, x); });
     const totProb = {}; cat.forEach((x) => { totProb[x.nome] = (totProb[x.nome] || 0) + x.total; });
     const top3 = (l, cor) => barras([...l].sort((a, b) => b.total - a.total).map((x) => ({ rot: x.nome, v: x.total })), { max: 3, cor });
-    return sec('problemas', 'bi-exclamation-triangle', 'Maiores problemas de cada posto', 'Os problemas que mais abriram chamado em cada posto, lado a lado com o que mais causou no encerramento.',
+    return sec('problemas', 'bi-exclamation-triangle', 'Maiores problemas de cada local', 'Os problemas que mais abriram chamado em cada local, lado a lado com o que mais causou no encerramento.',
       `<h3>Quem mais teve cada problema</h3>`
-      + tabela([['Problema'], ['Chamados', 'rl-num'], ['Posto que mais teve'], ['No posto', 'rl-num']],
+      + tabela([['Problema'], ['Chamados', 'rl-num'], ['Local que mais teve'], ['Neste local', 'rl-num']],
         [...porProblema.entries()].sort((a, b) => totProb[b[0]] - totProb[a[0]]).map(([nome, x]) => [esc(nome), num(totProb[nome]), ondeTxt(x), num(x.total)]))
       + `<div class="rl-postos">${lista.map((p) => `<div class="rl-posto">
           <div class="rl-posto-cab"><b>${esc(p.posto)}</b> <small class="rl-mut">${esc(p.empresa)} · ${p.total} chamado(s)</small></div>
@@ -537,14 +582,14 @@ const RelDoc = (() => {
     (d.custo_perdas || []).forEach((x) => { pega(x).perdas += x.valor || 0; });
     const lista = [...postos.values()].map((p) => ({ ...p, total: p.compras + p.retiradas })).sort((a, b) => (b.total + b.perdas) - (a.total + a.perdas));
     const perdas = d.custo_perdas || [];
-    if (!Inv.ligado()) { // desligado: o custo é só o que foi comprado para o posto
-      return sec('custos', 'bi-cash-coin', 'Custo de T.I. por posto', 'Custo = itens comprados para o posto no período (preço × quantidade).',
+    if (!Inv.ligado()) { // desligado: o custo é só o que foi comprado para o local
+      return sec('custos', 'bi-cash-coin', 'Custo de T.I. por local', 'Custo = itens comprados para o local no período (preço × quantidade).',
         kpis([[moeda(somar(lista, 'compras')), 'compras']]) + barras(lista.filter((p) => p.compras).map((p) => ({ rot: p.posto, v: p.compras })), { fmt: moeda }));
     }
-    return sec('custos', 'bi-cash-coin', 'Custo de T.I. e prejuízo por posto', 'Custo = itens comprados para o posto + itens retirados do Estoque de T.I. Prejuízo = itens que estragaram ou se perderam no período.',
+    return sec('custos', 'bi-cash-coin', 'Custo de T.I. e prejuízo por local', 'Custo = itens comprados para o local + itens retirados do Estoque de T.I. Prejuízo = itens que estragaram ou se perderam no período.',
       kpis([[moeda(somar(lista, 'compras')), 'compras'], [moeda(somar(lista, 'retiradas')), 'retiradas do estoque'], [moeda(somar(lista, 'total')), 'custo de T.I.'], [moeda(somar(lista, 'perdas')), 'prejuízo', somar(lista, 'perdas') ? 'ruim' : '']])
-      + `<div class="rl-2col"><div><h3>Custo de T.I. por posto</h3>${barras(lista.filter((p) => p.total).sort((a, b) => b.total - a.total).map((p) => ({ rot: p.posto, v: p.total })), { fmt: moeda })}</div>
-        <div><h3>Prejuízo por posto</h3>${barras(lista.filter((p) => p.perdas).sort((a, b) => b.perdas - a.perdas).map((p) => ({ rot: p.posto, v: p.perdas })), { fmt: moeda, cor: 'var(--rl-c4)' })}</div></div>`
+      + `<div class="rl-2col"><div><h3>Custo de T.I. por local</h3>${barras(lista.filter((p) => p.total).sort((a, b) => b.total - a.total).map((p) => ({ rot: p.posto, v: p.total })), { fmt: moeda })}</div>
+        <div><h3>Prejuízo por local</h3>${barras(lista.filter((p) => p.perdas).sort((a, b) => b.perdas - a.perdas).map((p) => ({ rot: p.posto, v: p.perdas })), { fmt: moeda, cor: 'var(--rl-c4)' })}</div></div>`
       + tabela([['Local'], ['Compras', 'rl-num'], ['Retiradas', 'rl-num'], ['Custo de T.I.', 'rl-num'], ['Prejuízo', 'rl-num']],
         lista.map((p) => [ondeTxt(p), moeda(p.compras), moeda(p.retiradas), `<b>${moeda(p.total)}</b>`, p.perdas ? `<b class="rl-ruim-t">${moeda(p.perdas)}</b>` : moeda(0)]))
       + (perdas.length ? `<h3>Lista de prejuízo</h3>${tabela([['Item'], ['Local'], ['Como ficou'], ['Qtd.', 'rl-num'], ['Valor', 'rl-num']],
@@ -553,10 +598,10 @@ const RelDoc = (() => {
 
   S.inv_ativo = (d, r) => {
     const L = d.inv_ativo || []; const P = d.inv_ativo_posto || []; const vv = r.pode.valores;
-    return sec('inv_ativo', 'bi-pc-display', 'Inventário ativo da empresa', 'Equipamentos em uso nos postos hoje (operando ou em conserto).',
-      kpis([[num(somar(L, 'n')), 'itens em uso'], vv ? [moeda(somar(L, 'valor')), 'valor do inventário ativo'] : null, [num(P.length), 'postos']])
+    return sec('inv_ativo', 'bi-pc-display', 'Inventário ativo da empresa', 'Equipamentos em uso nos locais hoje (operando ou em conserto).',
+      kpis([[num(somar(L, 'n')), 'itens em uso'], vv ? [moeda(somar(L, 'valor')), 'valor do inventário ativo'] : null, [num(P.length), 'locais']])
       + `<div class="rl-2col"><div><h3>Por categoria</h3>${barras(L.map((x) => ({ rot: tipoNome(x.type), v: vv ? x.valor : x.n, extra: vv ? `${num(x.n)} itens` : '' })), { fmt: vv ? moeda : num })}</div>
-        <div><h3>Por posto</h3>${barras(P.map((x) => ({ rot: x.posto, v: vv ? x.valor : x.n, extra: vv ? `${num(x.n)} itens` : '' })), { fmt: vv ? moeda : num, cor: 'var(--rl-c2)' })}</div></div>`);
+        <div><h3>Por local</h3>${barras(P.map((x) => ({ rot: x.posto, v: vv ? x.valor : x.n, extra: vv ? `${num(x.n)} itens` : '' })), { fmt: vv ? moeda : num, cor: 'var(--rl-c2)' })}</div></div>`);
   };
   S.inv_periodo = (d, r, bs) => {
     const E = d.inv_entradas || []; const antes = (d.inv_antes || [])[0] || { n: 0, valor: 0 }; const vv = r.pode.valores;
@@ -574,10 +619,10 @@ const RelDoc = (() => {
     const porSt = {}; L.forEach((x) => { const o = porSt[x.status] || { n: 0, valor: 0 }; o.n += x.n; o.valor += x.valor || 0; porSt[x.status] = o; });
     const porTipo = {}; L.forEach((x) => { const o = porTipo[x.type] || { n: 0, valor: 0 }; o.n += x.n; o.valor += x.valor || 0; porTipo[x.type] = o; });
     const ret = d.estoque_retiradas || [];
-    return sec('estoque', 'bi-box-seam', 'Estoque de T.I. e o custo dele', 'Itens guardados nos postos para usar quando precisar (em estoque, prontos para entregar ou comprados aguardando chegar).',
+    return sec('estoque', 'bi-box-seam', 'Estoque de T.I. e o custo dele', 'Itens guardados nos locais para usar quando precisar (em estoque, prontos para entregar ou comprados aguardando chegar).',
       kpis([[num(somar(L, 'n')), 'itens no estoque'], vv ? [moeda(somar(L, 'valor')), 'custo do estoque'] : null, ...Object.keys(EST).map((s) => (porSt[s] ? [num(porSt[s].n), EST[s].toLowerCase()] : null))])
       + `<div class="rl-2col"><div><h3>Por categoria</h3>${barras(Object.entries(porTipo).sort((a, b) => (vv ? b[1].valor - a[1].valor : b[1].n - a[1].n)).map(([t, o]) => ({ rot: tipoNome(t), v: vv ? o.valor : o.n, extra: vv ? `${num(o.n)} itens` : '' })), { fmt: vv ? moeda : num })}</div>
-        <div><h3>Por posto</h3>${barras(P.map((x) => ({ rot: x.posto, v: vv ? x.valor : x.n, extra: vv ? `${num(x.n)} itens` : '' })), { fmt: vv ? moeda : num, cor: 'var(--rl-c2)' })}</div></div>`
+        <div><h3>Por local</h3>${barras(P.map((x) => ({ rot: x.posto, v: vv ? x.valor : x.n, extra: vv ? `${num(x.n)} itens` : '' })), { fmt: vv ? moeda : num, cor: 'var(--rl-c2)' })}</div></div>`
       + (vv ? `<h3>Custo das retiradas do estoque por ${nomeBalde(r.periodo)}</h3>
         ${ret.length ? colunas(bs, [{ nome: 'Custo das retiradas', cor: 'var(--rl-c3)', valores: porChave(ret, 'balde', 'valor') }], { fmt: moeda, altura: 160 }) : '<p class="rl-vazio">Nenhuma retirada no período.</p>'}` : ''));
   };
@@ -651,18 +696,19 @@ const RelDoc = (() => {
     const d = r.dados || {};
     const empresas = new Set(Object.values(d).flat().map((x) => x && x.empresa).filter(Boolean));
     variasEmpresas = !r.filtro.empresa && empresas.size > 1;
-    const onde = [r.filtro.empresa, r.filtro.posto].filter(Boolean).join(' · ') || 'Todas as empresas e postos';
+    const onde = [r.filtro.empresa, r.filtro.posto].filter(Boolean).join(' · ') || 'Todas as empresas e locais';
     const grupos = REL_GRUPOS.map((g) => ({ ...g, ids: g.secoes.map((s) => s[0]).filter((s) => ordem.includes(s) && S[s]) })).filter((g) => g.ids.length);
     let n = 0;
-    const corpo = grupos.map((g) => `<div class="rl-parte"><div class="rl-parte-tit"><i class="bi ${g.icon}"></i> ${esc(g.titulo)}</div>
-      ${g.ids.map((s) => { n += 1; return S[s](d, r, bs).replace('<h2>', `<h2><span class="rl-n">${n}</span>`); }).join('')}</div>`).join('');
+    const unico = ordem.length === 1; // um relatório só: sem índice, sem faixa do grupo e sem número (repetiam o título)
+    const corpo = grupos.map((g) => `<div class="rl-parte">${unico ? '' : `<div class="rl-parte-tit"><i class="bi ${g.icon}"></i> ${esc(g.titulo)}</div>`}
+      ${g.ids.map((s) => { n += 1; return unico ? S[s](d, r, bs) : S[s](d, r, bs).replace('<h2>', `<h2><span class="rl-n">${n}</span>`); }).join('')}</div>`).join('');
     return `
       <header class="rl-capa">
         <div class="rl-capa-marca">${id.logo ? `<img src="${esc(id.logo)}" alt="">` : '<i class="bi bi-headset"></i>'}<span>${esc(id.app_name || 'Central de Serviços')}</span></div>
-        <h1>Relatório da T.I.</h1>
+        <h1>${ordem.length === 1 && ordem[0] === 'ocorrencias' ? 'Relatório de ocorrências' : 'Relatório da T.I.'}</h1>
         <div class="rl-capa-per"><i class="bi bi-calendar3"></i> ${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)} <span>· ${r.periodo.dias} dia(s) · gráficos por ${nomeBalde(r.periodo)}</span></div>
         <div class="rl-capa-onde"><i class="bi bi-geo-alt"></i> ${esc(onde)}</div>
-        <div class="rl-capa-indice">${grupos.map((g) => `<span><i class="bi ${g.icon}"></i> ${esc(g.titulo)}</span>`).join('')}</div>
+        ${unico ? '' : `<div class="rl-capa-indice">${grupos.map((g) => `<span><i class="bi ${g.icon}"></i> ${esc(g.titulo)}</span>`).join('')}</div>`}
         <div class="rl-capa-gerado">Gerado em ${dataHoraBR(r.gerado_em)} por ${esc(r.gerado_por || '')}</div>
       </header>
       ${corpo}`;
@@ -679,7 +725,7 @@ const RelDoc = (() => {
     document.body.classList.add('imprimindo-relatorio');
     const tituloAntes = document.title;
     const filtro = [r.filtro.empresa, r.filtro.posto].filter(Boolean).join(' ');
-    document.title = `Relatorio TI ${r.periodo.de} a ${r.periodo.ate}${filtro ? ` ${filtro}` : ''}`;
+    document.title = `${doc.querySelectorAll('.rl-sec').length === 1 && doc.querySelector('[data-sec="ocorrencias"]') ? 'Relatorio de ocorrencias' : 'Relatorio TI'} ${r.periodo.de} a ${r.periodo.ate}${filtro ? ` ${filtro}` : ''}`;
     const limpar = () => {
       document.body.classList.remove('imprimindo-relatorio');
       caixa.remove();

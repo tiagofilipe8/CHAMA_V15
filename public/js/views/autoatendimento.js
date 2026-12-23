@@ -102,7 +102,7 @@ Views.autoatendimento = async function autoatendimento(el) {
   el.querySelector('#au-pdf').addEventListener('click', () => {
     const [de, ate] = PERIODOS.find((p) => p[0] === prefs.periodo)[2]();
     let rp = {}; try { rp = JSON.parse(localStorage.getItem('rel_prefs') || '{}'); } catch { /* novo */ }
-    try { localStorage.setItem('rel_prefs', JSON.stringify({ ...rp, preset: '', de, ate, entity: prefs.entity, posto: prefs.posto, secoes: SECOES.split(',') })); } catch { /* sem armazenamento */ }
+    try { localStorage.setItem('rel_prefs', JSON.stringify({ ...rp, preset: '', de, ate, entity: prefs.entity, posto: prefs.posto, secoes: SECOES.split(','), viu_fluxo: true, viu_oc: true })); } catch { /* sem armazenamento */ }
     location.hash = '#/relatorios';
   });
 

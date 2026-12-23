@@ -2361,7 +2361,7 @@ Views.adminSettings = async function adminSettings(el) {
 
   async function downloadBackup(name) {
     try {
-      const res = await fetch('/api/backup/download/' + encodeURIComponent(name), {
+      const res = await Conexao.buscar('/api/backup/download/' + encodeURIComponent(name), {
         headers: { Authorization: 'Bearer ' + API.token },
       });
       if (!res.ok) {

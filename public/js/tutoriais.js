@@ -464,8 +464,15 @@
   def('rel-pdf', [
     { ir: '#/relatorios', alvo: '[data-preset]', titulo: 'Período', texto: 'Este mês, mês passado, últimos 3 meses, este ano...' },
     { alvo: ['#rl-ent', '#rl-posto'], titulo: 'Empresa e local', texto: 'Tudo ou só uma empresa ou local.' },
+    { alvo: '.rl-grupos', titulo: 'O que vai no PDF', texto: 'Marque os assuntos. <b>Só este</b> deixa marcado apenas aquele grupo.' },
     { alvo: '#rl-ver', titulo: 'Prévia', texto: 'Veja antes de baixar.' },
     { alvo: '#rl-pdf', titulo: 'Baixar PDF', texto: 'O relatório pronto para mandar ou imprimir.' },
+  ]);
+  // (23/12/2026) o relatório de ocorrências
+  def('rel-ocorrencias', [
+    { ir: '#/relatorio-ocorrencias', alvo: '.rl-filtros', titulo: 'Período e local', texto: 'Escolha o período, a empresa e o local. A prévia embaixo muda na hora.' },
+    { alvo: ['#rl-doc', '#rl-previa'], titulo: 'O que o relatório mostra', texto: 'Quantas foram, quantas pararam a operação, o que causou, onde mais aconteceu, quem causou e a lista completa. Pedidos e chamados abertos por engano ficam fora da conta.' },
+    { alvo: '#rl-pdf', titulo: 'Baixar PDF', texto: 'Escolha <b>Salvar como PDF</b>. Ele traz o nome de quem causou: é para uso da ORCIM.' },
   ]);
   // (07/12/2026) Relatórios > Autoatendimento: os mesmos dados na tela
   def('auto-ler', [
@@ -478,7 +485,7 @@
   ]);
   // (07/12/2026) o grupo "Autoatendimento e pedidos junto" do relatório
   def('rel-autoatendimento', [
-    { ir: '#/relatorios', alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Autoatendimento e pedidos junto', texto: 'Marque este grupo para o relatório trazer as funções novas.' },
+    { ir: '#/relatorios', alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Autoatendimento', texto: 'Marque este grupo para o relatório trazer as funções novas.' },
     { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'Resolvidos sem abrir chamado', texto: 'Quantas vezes o checklist <b>Antes de abrir</b> resolveu sozinho, por categoria e por pessoa (gestores destacados), os passos que mais deram "Não consegui" e por que pularam.' },
     { alvo: ['[data-grupo="na"]', '.rl-grupos'], titulo: 'E os outros', texto: 'Os pedidos incluídos em outros chamados (materiais, manutenção e o que a TI adicionou depois), as manutenções com <b>equipamento reserva</b> e os <b>observadores</b>.', semInv: 'Os pedidos incluídos em outros chamados (materiais e o que a TI adicionou depois) e os <b>observadores</b>.' },
     { alvo: '#rl-ver', titulo: 'Prévia', texto: 'Veja na tela e baixe o PDF.' },

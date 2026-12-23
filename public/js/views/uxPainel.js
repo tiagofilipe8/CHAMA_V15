@@ -222,7 +222,7 @@ Views.uxPainel = async function uxPainel(el) {
     const b = ev.currentTarget; b.disabled = true;
     try {
       const de = st.dias === 'tudo' ? '' : new Date(Date.now() - Number(st.dias) * 86400000).toISOString().slice(0, 10);
-      const r = await fetch(`/api/ux/exportar${de ? `?de=${de}` : ''}`, { headers: { Authorization: `Bearer ${API.token}` } });
+      const r = await Conexao.buscar(`/api/ux/exportar${de ? `?de=${de}` : ''}`, { headers: { Authorization: `Bearer ${API.token}` } });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Não deu para exportar.');
       const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a');
       a.href = url; a.download = `painel-ux-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);

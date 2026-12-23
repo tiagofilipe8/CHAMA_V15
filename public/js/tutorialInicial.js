@@ -47,6 +47,7 @@ const TutorialInicial = (() => {
     '#/inventario-teste/relatorio': () => 'valor do inventário, retiradas e custos',
     '#/causas': () => 'por que os chamados abrem e fecham, e as notas',
     '#/relatorios': () => 'relatórios da TI prontos para baixar em PDF',
+    '#/relatorio-ocorrencias': () => 'o que deu errado, onde e quem causou, em PDF',
     '#/admin/entities': () => 'os dados da empresa',
     '#/admin/locations': () => 'postos, restaurantes e escritórios, com CNPJ e usuário do local',
     '#/admin/users': () => 'os acessos das pessoas',

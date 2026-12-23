@@ -235,7 +235,7 @@ const Estoque = (() => {
       const grupos = new Map();
       lista.forEach((it) => {
         const k = `${it.entity_id}:${it.location_id || ''}`;
-        if (!grupos.has(k)) grupos.set(k, { posto: it.location_name || 'Sem posto definido', empresa: it.entity_name, itens: [] });
+        if (!grupos.has(k)) grupos.set(k, { posto: it.location_name || 'Sem local definido', empresa: it.entity_name, itens: [] });
         grupos.get(k).itens.push(it);
       });
       const vePreco = lista.some((it) => it.price !== undefined);

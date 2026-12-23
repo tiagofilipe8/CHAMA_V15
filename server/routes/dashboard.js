@@ -359,7 +359,7 @@ router.get('/causas', async (req, res) => {
     query(
       `SELECT COALESCE(sc.name, c.name, 'Sem categoria') AS causa, COALESCE(sc.icon, c.icon) AS icon,
               COALESCE(pc.name, CASE WHEN t.simple_category_id IS NOT NULL THEN 'Pedidos simples' ELSE 'Outros' END) AS tipo,
-              t.location_id, COALESCE(l.name, 'Sem posto') AS posto, e.name AS empresa,
+              t.location_id, COALESCE(l.name, 'Sem local') AS posto, e.name AS empresa,
               count(*)::int AS total, count(*) FILTER (WHERE t.status NOT IN (5,6,7))::int AS abertos
        FROM tickets t
        LEFT JOIN categories sc ON sc.id = t.simple_category_id
@@ -370,7 +370,7 @@ router.get('/causas', async (req, res) => {
        GROUP BY 1, 2, 3, 4, 5, 6`, params),
     // causa de fechamento × posto
     query(
-      `SELECT COALESCE(rc.name, 'Sem causa informada') AS causa, t.location_id, COALESCE(l.name, 'Sem posto') AS posto, e.name AS empresa,
+      `SELECT COALESCE(rc.name, 'Sem causa informada') AS causa, t.location_id, COALESCE(l.name, 'Sem local') AS posto, e.name AS empresa,
               count(*)::int AS total
        FROM tickets t LEFT JOIN resolution_causes rc ON rc.id = t.resolution_cause_id
        LEFT JOIN locations l ON l.id = t.location_id JOIN entities e ON e.id = t.entity_id
@@ -405,7 +405,7 @@ router.get('/causas', async (req, res) => {
       const k = String(id || '');
       if (!porLocal.has(k)) {
         const n = nomes.find((x) => String(x.id) === k);
-        porLocal.set(k, { location_id: id || null, posto: n ? n.name : 'Sem posto', empresa: n ? n.empresa : '', compras: 0, compras_n: 0, retiradas: 0, retiradas_n: 0, perdas: 0, perdas_n: 0 });
+        porLocal.set(k, { location_id: id || null, posto: n ? n.name : 'Sem local', empresa: n ? n.empresa : '', compras: 0, compras_n: 0, retiradas: 0, retiradas_n: 0, perdas: 0, perdas_n: 0 });
       }
       return porLocal.get(k);
     };

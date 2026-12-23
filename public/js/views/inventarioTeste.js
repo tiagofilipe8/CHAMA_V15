@@ -494,7 +494,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const grupos = new Map();
     lista.forEach((a) => {
       const k = String(a.location_id || '');
-      if (!grupos.has(k)) grupos.set(k, { nome: a.location_name || 'Sem posto', ent: a.entity_name || '', itens: [] });
+      if (!grupos.has(k)) grupos.set(k, { nome: a.location_name || 'Sem local', ent: a.entity_name || '', itens: [] });
       grupos.get(k).itens.push(a);
     });
     const rotaDe = (g) => g.itens.map((a) => a.rota).filter(Boolean).sort((x, y) => String(x.data).localeCompare(String(y.data)))[0] || null;

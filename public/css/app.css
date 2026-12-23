@@ -2060,14 +2060,15 @@ select.pd-sel.pd-cancelado { text-decoration: none; }
 .rl-filtros { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .rl-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rl-data { width: auto; min-width: 140px; }
-.rl-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 20px; }
+.rl-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: var(--ds-esp-3); }
 .rl-grupo { display: flex; flex-direction: column; gap: 4px; }
 .rl-grupo-tit { font-weight: 600; display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; }
 .rl-op { display: flex; align-items: center; gap: 6px; padding-left: 22px; font-size: var(--fs-14); cursor: pointer; }
 
 .rl-doc {
   --rl-tx: #282828; --rl-mut: #727272; --rl-borda: #e7e7e7; --rl-fundo: #fafafa;
-  --rl-c1: #0e7c66; --rl-c2: #2563eb; --rl-c3: #f59e0b; --rl-c4: #dc2626; --rl-c5: #eab308;
+  --rl-c1: #015f92; --rl-c2: #7c5cc4; --rl-c3: #d97706; --rl-c4: #dc2626; --rl-c5: #eab308; /* (23/12/2026) o azul da ORCIM no lugar do verde antigo */
+  --rl-parou: #a61b1b; --rl-atrapalhou: #e39a00; --rl-leve: #9a9a9a;
   background: #fff; color: var(--rl-tx); max-width: 860px; margin: 0 auto 40px; padding: 36px 40px;
   border-radius: var(--ds-raio-p); box-shadow: var(--ds-sombra-2); font-size: var(--fs-12); line-height: 1.4;
   -webkit-print-color-adjust: exact; print-color-adjust: exact;

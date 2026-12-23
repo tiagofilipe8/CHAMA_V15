@@ -345,3 +345,31 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
   .tb-fim { order: 9; margin-left: 0; justify-content: space-between; min-height: var(--ds-alvo-toque); }
   .tb-limpar { min-height: var(--ds-alvo-toque); }
 }
+
+/* ---------- Sem conexão (23/12/2026) ----------
+   Uma faixa só, no alto e no meio, por cima de tudo: âmbar enquanto está sem conexão, verde por 2 segundos quando volta. */
+.ds-conexao { position: fixed; z-index: calc(var(--ds-z-aviso, 1090) + 5); top: var(--ds-esp-3); left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: var(--ds-esp-3);
+  width: max-content; max-width: calc(100vw - 24px); padding: var(--ds-esp-2) var(--ds-esp-4); border-radius: var(--ds-raio); box-shadow: var(--ds-sombra-3, 0 8px 24px rgba(0,0,0,.25));
+  background: #fff4d6; color: #4a3200; border: 1px solid #e0a72a; font-size: var(--fs-14); line-height: 1.4; }
+.ds-conexao.ver { display: flex; }
+.ds-conexao > .bi { font-size: var(--fs-20); flex: none; }
+.ds-conexao .btn { flex: none; background: #4a3200; border-color: #4a3200; color: #fff; } .ds-conexao .btn:is(:hover, :focus-visible) { background: #2f2000; color: #fff; }
+.ds-conexao.ok { background: #e2f5e9; color: #0d4a26; border-color: #58b07a; }
+@media (max-width: 575.98px) { .ds-conexao .btn { min-height: var(--ds-alvo-toque); } }
+@media print { .ds-conexao { display: none !important; } }
+
+/* ---------- Escolher o que vai no relatório (23/12/2026) ----------
+   Um cartão por assunto: marca o assunto inteiro no título, item por item embaixo, ou "Só este". Com algo marcado, a borda fica azul. */
+.rl-menu-cab, .rl-acoes, .rl-grupo-cab { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-2); }
+.rl-menu-cab { margin-bottom: var(--ds-esp-3); }
+.rl-cartao { min-width: 0; margin: 0; padding: var(--ds-esp-3); border: 1px solid var(--ds-borda); border-radius: var(--ds-raio); background: var(--card); }
+.rl-cartao.on { border-color: var(--ds-marca-fundo); }
+.rl-cartao .rl-grupo-cab { justify-content: space-between; flex-wrap: nowrap; padding-bottom: var(--ds-esp-2); margin-bottom: var(--ds-esp-1); border-bottom: 1px solid var(--ds-borda); }
+.rl-cartao .rl-grupo-tit { margin: 0; } .rl-cartao .rl-grupo-tit .bi { color: var(--ds-link, var(--primary)); }
+.rl-cartao .rl-grupo-cab .btn-link { flex: none; padding: 0; font-size: var(--fs-12); }
+.rl-cartao .rl-op { padding: 3px 0 3px 22px; }
+.rl-aviso { padding-left: 22px; font-size: var(--fs-12); color: var(--ds-texto-fraco); }
+.rl-grav { display: inline-block; padding: 1px 8px; border-radius: var(--ds-raio-pilula); font-weight: 600; white-space: nowrap; background: #f0f0f0; color: #4d4d4d; }
+.rl-grav-parou { background: #fbe4e4; color: #8f1616; } .rl-grav-prejudicou { background: #fdf0d2; color: #6b4600; }
+.rl-doc .rl-tab-oc td:nth-child(4) { min-width: 220px; white-space: normal; } .rl-doc .rl-tab-oc td:first-child { white-space: nowrap; }
+@media (max-width: 767.98px) { .rl-cartao .rl-op, .rl-cartao .rl-grupo-tit, .rl-cartao .rl-grupo-cab .btn-link { min-height: var(--ds-alvo-toque); display: flex; align-items: center; } .rl-acoes .btn { flex: 1 1 100%; } }
