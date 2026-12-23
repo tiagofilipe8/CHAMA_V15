@@ -18,7 +18,7 @@ router.use(requireAuth);
 
 const NO_ESTOQUE = ['STOCK', 'READY', 'ORDERED'];
 const PODE_PEGAR = ['STOCK', 'READY'];
-const veSegredos = (u) => has(u, 'inventory.secrets');
+const vePreco = (u) => has(u, 'values.view'); // (23/12/2026) dinheiro: só o Administrador Mestre
 // (21/12/2026) o perfil Usuário (cliente que não é gestor) não vê o estoque: a mesma regra do menu e do inventário
 const semInventario = (u) => !!u && u.role === 'client' && Number(u.client_level) !== 2;
 const podeVer = (u) => !semInventario(u) && (has(u, 'stock.withdraw') || has(u, 'inventory.view'));
@@ -88,7 +88,7 @@ router.get('/', async (req, res) => {
        WHERE (tm.asset_id = a.id OR tm.asset_ids @> ARRAY[a.id]) AND tm.status <> 'cancelado' ORDER BY tm.id DESC LIMIT 1) pd ON TRUE
      WHERE ${where}
      ORDER BY e.name, l.name NULLS LAST, a.name LIMIT 1000`, params);
-  const ver = veSegredos(req.user);
+  const ver = vePreco(req.user);
   res.json(rows.map((r) => (ver ? r : { ...r, price: undefined })));
 });
 
@@ -119,7 +119,7 @@ router.get('/:id/afetaveis', async (req, res) => {
      WHERE a.entity_id = $1 AND a.id <> $2 AND a.controle = 'unidade'
        AND a.status IN ('OPERATING','REPAIR','BROKEN') AND a.location_id IS NOT DISTINCT FROM $3
      ORDER BY (a.type = $4) DESC, a.name LIMIT 200`, [item.entity_id, item.id, local, item.type]);
-  res.json(veSegredos(req.user) ? rows : rows.map(({ price, ...r }) => r));
+  res.json(vePreco(req.user) ? rows : rows.map(({ price, ...r }) => r));
 });
 
 // Dar baixa: a pessoa pegou o item. Precisa do motivo.
@@ -282,7 +282,7 @@ router.get('/movements', async (req, res) => {
      LEFT JOIN locations lf ON lf.id = m.from_location_id LEFT JOIN locations lt ON lt.id = m.to_location_id
      LEFT JOIN entities ef ON ef.id = m.from_entity_id LEFT JOIN entities et ON et.id = m.to_entity_id
      WHERE ${where} ORDER BY m.created_at DESC LIMIT 300`, params);
-  const ver = veSegredos(req.user);
+  const ver = vePreco(req.user);
   res.json(rows.map((r) => (ver ? r : { ...r, price: undefined })));
 });
 
@@ -294,7 +294,7 @@ router.get('/report', async (req, res) => {
   let fA = `AND a.entity_id IS NOT NULL ${filtroEmpresas(req.user, pA)}`; // itens da ORCIM (sem empresa) ficam fora
   // valor por empresa: compara todas as empresas que a pessoa vê (sem o filtro de empresa e de posto)
   // (16/12/2026) ?preco=com|sem: só os itens (e as retiradas) com preço ou sem preço (quem não vê valores não filtra por isso)
-  const preco = veSegredos(req.user) && ['com', 'sem'].includes(req.query.preco) ? req.query.preco : '';
+  const preco = vePreco(req.user) && ['com', 'sem'].includes(req.query.preco) ? req.query.preco : '';
   if (preco) fA += preco === 'com' ? ' AND a.price IS NOT NULL' : ' AND a.price IS NULL';
   const pEmp = [...pA]; let fEmp = fA;
   if (req.query.escopo === 'estoque') fEmp += ` AND a.status IN ('STOCK','READY','ORDERED')`;
@@ -363,7 +363,7 @@ router.get('/report', async (req, res) => {
            FROM assets a JOIN entities e ON e.id = a.entity_id
            WHERE a.status <> 'DISPOSED' ${fEmp} GROUP BY 1, 2 ORDER BY valor DESC, n DESC`, pEmp),
   ]);
-  const ver = veSegredos(req.user);
+  const ver = vePreco(req.user);
   const semPreco = (lista, campos) => (ver ? lista : lista.map((r) => { const o = { ...r }; campos.forEach((c) => delete o[c]); return o; }));
   res.json({
     dias,

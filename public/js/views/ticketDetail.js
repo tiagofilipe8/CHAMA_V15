@@ -702,7 +702,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <div class="card panel-card mb-3 td-pedido-card ${pedidoNovo ? 'atencao pisca-3' : ''}">
             <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
 </div>
-            <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'inventory.secrets'), locais: [] })).join('')}</div>
+            <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'values.view'), locais: [] })).join('')}</div>
           </div>` : ''}
         </div>
 
@@ -823,7 +823,7 @@ Views.ticketDetail = function ticketDetail(id) {
     const tdPedido = el.querySelector('#td-pedido');
     if (tdPedido && (can.resolve || Roles.can(user, 'inventory.manage'))) {
       API.get(`/locations?entity_id=${t.entity_id}&active=true`).catch(() => []).then((locais) => {
-        tdPedido.innerHTML = t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: true, vePreco: Roles.can(user, 'inventory.secrets'), locais })).join('');
+        tdPedido.innerHTML = t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: true, vePreco: Roles.can(user, 'values.view'), locais })).join('');
         PedidoUI.ligar(tdPedido, () => afterReload());
       });
     }

@@ -9,7 +9,7 @@ const ORCIM_ESTADOS = { STOCK: 'Em estoque', ORDERED: 'A caminho (comprado)', RE
 
 Views.orcim = async function orcim(el) {
   const user = API.user || {};
-  const vePreco = Roles.can(user, 'inventory.secrets');
+  const vePreco = Roles.can(user, 'values.view');
   const ESTADOS = ORCIM_ESTADOS;
   let busca = '';
   // se está na ORCIM, está no Estoque da ORCIM: o livre (da ORCIM) e o que é dos postos, pelo motivo
@@ -215,7 +215,7 @@ Views.orcim = async function orcim(el) {
 
 // ---------- registrar / editar um item do Estoque da ORCIM (janela) ----------
 function orcimAbrirItem(a, depois) {
-  const vePreco = Roles.can(API.user || {}, 'inventory.secrets');
+  const vePreco = Roles.can(API.user || {}, 'values.view');
   const ESTADOS = ORCIM_ESTADOS;
   const m = document.createElement('div');
   m.className = 'modal fade';

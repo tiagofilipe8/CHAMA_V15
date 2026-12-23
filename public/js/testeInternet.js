@@ -13,6 +13,8 @@ const TesteInternet = (() => {
   //   curta e leve: 3 s de cada, até ~15 MB e ~5 MB, já em pedaços pequenos.
   const CFG_UNICO = { tempo: 7000, aquecer: 1500, limiteDown: 120e6, limiteUp: 40e6, nivelDown: 0, nivelUp: 0, pings: 8 };
   const CFG_RODADA = { tempo: 3000, aquecer: 1000, limiteDown: 15e6, limiteUp: 5e6, nivelDown: 2, nivelUp: 1, pings: 5 };
+  // (23/12/2026) o automático (conta de local, ao entrar): 4 s de cada, até ~40 MB e ~12 MB
+  const CFG_AUTO = { tempo: 4000, aquecer: 1000, limiteDown: 40e6, limiteUp: 12e6, nivelDown: 1, nivelUp: 1, pings: 6 };
   const agora = () => performance.now();
   const id = () => Math.random().toString(36).slice(2);
   const num = (n) => (n >= 100 ? String(Math.round(n)) : Number(n).toFixed(1).replace('.', ','));
@@ -277,6 +279,7 @@ const TesteInternet = (() => {
   // começa o teste de 15 minutos (a tela chama; depois ele segue sozinho)
   async function iniciarLote({ localId, aparelho, con, origem }) {
     if (L) return { erro: 'Já tem um teste de 15 minutos rodando.' };
+    pararAuto();
     const cfg = cfgLote();
     const t = { cancelado: false, parar: false, ctl: new AbortController(), fases: [], cfg: CFG_RODADA };
     // o IP (para conferir a rede do posto, uma vez) e o começo do lote
@@ -380,7 +383,7 @@ const TesteInternet = (() => {
       const con0 = conexaoAgora();
       if (!con0 || con0.conexao === 'movel' || L) { pintarConexao(); return; }
       const t = { cancelado: false, ctl: new AbortController(), fases: [], cfg: CFG_UNICO };
-      atual = t; ultimo = null;
+      pararAuto(); atual = t; manual = t; ultimo = null;
       const bt = $('comecar');
       bt.disabled = true; bt.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Testando...';
       if ($('lote')) $('lote').disabled = true;
@@ -448,7 +451,7 @@ const TesteInternet = (() => {
         status('O teste parou.');
       } finally {
         t.fases.forEach((c) => c.abort());
-        if (atual === t) atual = null;
+        if (atual === t) atual = null; if (manual === t) manual = null;
         if (!t.cancelado) { bt.innerHTML = `<i class="bi bi-arrow-repeat"></i> ${ultimo ? 'Testar de novo' : 'Tentar de novo'}`; pintarConexao(); }
       }
     }
@@ -582,29 +585,71 @@ const TesteInternet = (() => {
     clearTimeout(a._t);
     if (fechar) a._t = setTimeout(() => a.remove(), fechar);
   }
+  async function semTela(t, extra) {
+    const ping = await medirResposta(t, () => {});
+    const down = await medirDown(t, () => {});
+    const up = await medirUp(t, () => {});
+    if (t.cancelado) return null;
+    const [, , , nivel] = veredito({ ping, down, up });
+    let { ip } = t;
+    if (!ip) try { const tr = await fetch(`${CF}/cdn-cgi/trace`, { cache: 'no-store' }).then((x) => x.text()); ip = ((/^ip=(.+)$/m.exec(tr) || [])[1] || '').trim(); } catch { /* sem o IP */ }
+    // a conexão: a que o navegador diz ou a que a pessoa marcou neste aparelho (Wi-Fi, cabo ou não sei)
+    let marcada = ''; try { marcada = localStorage.getItem('ti_conexao') || ''; } catch { /* sem armazenamento */ }
+    const det = tipoDetectado();
+    const con = det ? { conexao: det, como: 'detectado' } : ['wifi', 'cabo'].includes(marcada) ? { conexao: marcada, como: 'informado' } : { conexao: null, como: marcada === 'nao_sei' ? 'nao_sei' : null };
+    const loc = API.user && API.user.location_id ? Number(API.user.location_id) : null;
+    await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: 'menu',
+      location_id: loc, conexao: con.conexao, conexao_como: con.como, ip_publico: ip || null, ...extra });
+    return { ping, down, up };
+  }
+
+  // (23/12/2026) Automático: a conta do tipo Local faz um teste sozinha toda vez que entra, em segundo plano, sem avisar na
+  //   tela; fica no histórico como "automático, ao entrar". Entrar = um login novo, ou abrir o sistema de novo com o mesmo
+  //   login depois de 1 hora (recarregar a página ou abrir outra aba não conta). Nos dados móveis não faz. Se a pessoa (ou a
+  //   ORCIM) começar um teste no meio, o automático para e dá a vez. Se a medição falhar, tenta mais uma vez 1 minuto depois.
+  let auto = null; let manual = null; // manual: o teste que a pessoa começou na tela (enquanto ele roda, o automático não começa)
+  const pararAuto = () => { if (auto) { auto.cancelado = true; auto.ctl.abort(); auto.fases.forEach((c) => c.abort()); auto = null; } };
+  const HORA = 3600e3;
+  function automatico({ espera = 8000, repetir = 60000 } = {}) {
+    const u = API.user;
+    if (!u || !API.token || API.inPreview || window.UX_PREVIEW || !Roles.ehUsuarioDoLocal(u)) return;
+    const marca = API.token.slice(-16); // o login de agora
+    const jaFez = () => { try { const x = JSON.parse(localStorage.getItem('ti_auto') || '{}'); return x.marca === marca && Date.now() - x.em < HORA; } catch { return false; } };
+    if (jaFez()) return;
+    const tentar = async (vez) => {
+      if (!API.token || API.token.slice(-16) !== marca) return; // saiu nesse meio tempo
+      if (auto || remotoRodando || L || (manual && !manual.cancelado) || tipoDetectado() === 'movel') return;
+      if (vez === 1) {
+        if (jaFez()) return; // outra aba, aberta junto, já começou
+        try { localStorage.setItem('ti_auto', JSON.stringify({ marca, em: Date.now() })); } catch { /* sem armazenamento */ }
+      }
+      const t = { cancelado: false, ctl: new AbortController(), fases: [], cfg: CFG_AUTO };
+      auto = t;
+      try {
+        if (await semTela(t, { origem: 'auto' })) document.dispatchEvent(new CustomEvent('teste:automatico'));
+      } catch (e) {
+        if (t.cancelado) return;
+        console.warn('[teste-internet] automático', e);
+        if (vez === 1) setTimeout(() => tentar(2), repetir);
+      } finally {
+        t.fases.forEach((c) => c.abort());
+        if (auto === t) auto = null;
+      }
+    };
+    setTimeout(() => tentar(1), espera);
+  }
+
   async function remoto(d) {
     if (!d || !d.pedido_id) return;
     const contar = (status, erro) => API.post(`/consulta/online/pedido/${d.pedido_id}`, { status, erro }).catch(() => {});
     if (remotoRodando || L) { contar('falhou', 'A pessoa já está com um teste de internet rodando.'); return; }
-    remotoRodando = true;
+    remotoRodando = true; pararAuto();
     const quem = d.por_nome ? `A TI (${esc(d.por_nome)})` : 'A TI';
     avisoRemoto(`<span class="spinner-border spinner-border-sm text-info mt-1"></span><span><b>${quem} está testando a sua internet.</b><br>Leva uns 20 segundos. Pode continuar usando o sistema.</span>`);
     contar('rodando');
     const t = { cancelado: false, ctl: new AbortController(), fases: [], cfg: CFG_UNICO };
     try {
-      const ping = await medirResposta(t, () => {});
-      const down = await medirDown(t, () => {});
-      const up = await medirUp(t, () => {});
-      const [, , , nivel] = veredito({ ping, down, up });
-      let ip = '';
-      try { const tr = await fetch(`${CF}/cdn-cgi/trace`, { cache: 'no-store' }).then((x) => x.text()); ip = ((/^ip=(.+)$/m.exec(tr) || [])[1] || '').trim(); } catch { /* sem o IP */ }
-      // a conexão: a que o navegador diz ou a que a pessoa marcou neste aparelho (Wi-Fi, cabo ou não sei)
-      let marcada = ''; try { marcada = localStorage.getItem('ti_conexao') || ''; } catch { /* sem armazenamento */ }
-      const det = tipoDetectado();
-      const con = det ? { conexao: det, como: 'detectado' } : ['wifi', 'cabo'].includes(marcada) ? { conexao: marcada, como: 'informado' } : { conexao: null, como: marcada === 'nao_sei' ? 'nao_sei' : null };
-      const loc = API.user && API.user.location_id ? Number(API.user.location_id) : null;
-      await API.post('/consulta/internet', { down_mbps: down, up_mbps: up, ping_ms: ping, nivel, aparelho: aparelho(), origem: 'menu', pedido_id: d.pedido_id,
-        location_id: loc, conexao: con.conexao, conexao_como: con.como, ip_publico: ip || null });
+      const { down, up } = await semTela(t, { pedido_id: d.pedido_id });
       avisoRemoto(`<i class="bi bi-check-circle-fill text-success mt-1"></i><span><b>Teste de internet feito.</b><br>Download ${num(down)} Mbps · upload ${num(up)} Mbps. O resultado foi para a TI.</span>`, 8000);
     } catch (e) {
       console.warn('[teste-internet] teste pedido pela TI', e);
@@ -638,6 +683,6 @@ const TesteInternet = (() => {
 
   // o que a aba informa para a lista "Quem está online" (aparelho, conexão, se está à vista)
   const presenca = () => ({ aparelho: aparelho(), conexao: tipoDetectado() || null, visivel: document.visibilityState !== 'hidden' });
-  return { abrir, ligar, remoto, presenca, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, APARELHO, num, nivelDe: (r) => veredito(r)[3] };
+  return { abrir, ligar, remoto, automatico, presenca, corpoHtml, botoesHtml, notaHtml, NIVEL, CONEXAO, REDE, APARELHO, num, nivelDe: (r) => veredito(r)[3] };
 })();
 window.TesteInternet = TesteInternet;

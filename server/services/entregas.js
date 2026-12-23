@@ -16,6 +16,7 @@ const regrasArquivo = require('../uploadRules');
 const InvCat = require('./invCategorias');
 const inventario = require('./inventario');
 const { etiquetaLimpa, etiquetaRepetida } = require('./etiquetas');
+const selo = require('./entregaSelo'); // (23/12/2026) o código de verificação do comprovante
 const { isManager, isMaster, isClient, ehEquipeOrcim, ehContaPessoal, canAccessEntity, locaisPermitidos } = require('../middleware/auth');
 
 const PASTA = path.join(config.uploadsDir, 'entregas');
@@ -78,6 +79,30 @@ function ler(req) {
   return comp;
 }
 
+// o arquivo da rubrica: a que veio agora, ou a que a mesma pessoa deu há pouco para o mesmo técnico, no mesmo local
+async function rubricaDe(q, comp, user, locId) {
+  if (comp.assinatura) return `${crypto.randomBytes(16).toString('hex')}.png`;
+  if (!comp.assinaturaDe) return null;
+  const a = (await q(`SELECT assinatura FROM entregas WHERE id = $1 AND assinatura IS NOT NULL AND anulada_em IS NULL AND entregue_por = $2 AND location_id IS NOT DISTINCT FROM $3
+    AND lower(recebeu_nome) = lower($4) AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA})`, [comp.assinaturaDe, user.id, locId, comp.recebeu.nome])).rows[0];
+  if (!a) throw erro(422, 'Essa assinatura não vale mais para esta entrega. Peça para a pessoa assinar de novo.', { campo: 'assinatura' });
+  return a.assinatura;
+}
+// os nomes daquele dia: ficam escritos no comprovante, mesmo que o local ou a pessoa mude de nome depois
+async function nomesDoDia(q, entId, locId) {
+  const r = (await q('SELECT (SELECT name FROM entities WHERE id = $1) AS empresa, (SELECT name FROM locations WHERE id = $2) AS local', [entId || null, locId || null])).rows[0];
+  return { empresa: r.empresa || null, local: r.local || null };
+}
+// muda os arquivos de lugar e fecha o comprovante com o código; se algo falhar, nada fica pela metade
+async function guardarESelar(q, id, mudar) {
+  const mudados = [];
+  const desfazer = () => mudados.forEach((p) => { try { fs.unlinkSync(p); } catch { /* já saiu */ } });
+  try {
+    for (const [de, para] of mudar) { fs.mkdirSync(path.dirname(para), { recursive: true }); fs.renameSync(de, para); mudados.push(para); }
+  } catch (x) { desfazer(); console.error('[entrega] arquivos:', x.message); throw erro(500, 'Não deu para guardar as fotos no servidor. A entrega não foi registrada: tente de novo.'); }
+  try { return { hash: await selo.selar(q, id), desfazer }; } catch (x) { desfazer(); throw x; }
+}
+
 // ---------------- gravar (dentro da transação da entrega) ----------------
 //   ids: os itens do inventário que receberam a entrega (vazio = consumível ou inventário desligado)
 //   Devolve { id, fotos, etiquetas, recebeu, rubrica, desfazer() } ou null (nada para guardar)
@@ -108,20 +133,19 @@ async function gravar(q, { ticket, m, ids = [], comp, user }) {
     comp.unidades.filter((u) => !par.has(u) && u.fotos.length).forEach((u) => par.set(u, livres.length ? tira(livres[0]) : itens[0]));
   }
 
-  let rubrica = null;
-  if (comp.assinatura) rubrica = `${crypto.randomBytes(16).toString('hex')}.png`;
-  else if (comp.assinaturaDe) {
-    // a mesma pessoa assinou agora há pouco, para o mesmo técnico, no mesmo local
-    const a = (await q(`SELECT assinatura FROM entregas WHERE id = $1 AND assinatura IS NOT NULL AND entregue_por = $2 AND location_id IS NOT DISTINCT FROM $3
-      AND lower(recebeu_nome) = lower($4) AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA})`, [comp.assinaturaDe, user.id, locId, comp.recebeu.nome])).rows[0];
-    if (!a) throw erro(422, 'Essa rubrica não vale mais para esta entrega. Peça para a pessoa assinar de novo.', { campo: 'assinatura' });
-    rubrica = a.assinatura;
-  }
-  const e = (await q(`INSERT INTO entregas (ticket_id, ticket_material_id, entity_id, location_id, item_nome, quantity, recebeu_nome, recebeu_cargo, recebeu_telefone, assinatura, entregue_por)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-  [ticket.id, m.id, ticket.entity_id || null, locId, m.name, m.quantity || 1, comp.recebeu.nome, comp.recebeu.cargo, comp.recebeu.telefone, rubrica, user.id])).rows[0];
-  await q('UPDATE ticket_materials SET entrega_id = $2 WHERE id = $1', [m.id, e.id]);
+  const rubrica = await rubricaDe(q, comp, user, locId);
   const lida = new Map([...par].map(([u, a]) => [String(a.id), u]));
+  const nomes = await nomesDoDia(q, ticket.entity_id, locId);
+  const lista = itens.length ? itens.map((a) => {
+    const u = lida.get(String(a.id)); const lido = u && u.etiqueta;
+    return { nome: a.name, qtd: a.controle === 'quantidade' ? Number(m.quantity) || 1 : 1, un: m.unit || 'un', etiqueta: lido || etiquetaLimpa(a.asset_tag), como: lido ? u.como : null, asset_id: String(a.id) };
+  }) : [{ nome: m.name, qtd: Number(m.quantity) || 1, un: m.unit || 'un', etiqueta: comTag.map((u) => u.etiqueta).join(', ') || null, como: comTag.length ? comTag[0].como : null, asset_id: null }];
+  const e = (await q(`INSERT INTO entregas (ticket_id, ticket_material_id, entity_id, location_id, item_nome, quantity, recebeu_nome, recebeu_cargo, recebeu_telefone, assinatura, entregue_por,
+      itens, empresa_nome, local_nome, entregue_por_nome, pedido_num)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16) RETURNING id`,
+  [ticket.id, m.id, ticket.entity_id || null, locId, m.name, m.quantity || 1, comp.recebeu.nome, comp.recebeu.cargo, comp.recebeu.telefone, rubrica, user.id,
+    JSON.stringify(lista), nomes.empresa, nomes.local, user.name || null, String(ticket.id)])).rows[0];
+  await q('UPDATE ticket_materials SET entrega_id = $2 WHERE id = $1', [m.id, e.id]);
   for (const a of itens) {
     const u = lida.get(String(a.id));
     await q('INSERT INTO entrega_itens (entrega_id, asset_id, etiqueta, etiqueta_como) VALUES ($1,$2,$3,$4)', [e.id, a.id, u && u.etiqueta ? u.etiqueta : null, u && u.etiqueta ? u.como : null]);
@@ -142,21 +166,20 @@ async function gravar(q, { ticket, m, ids = [], comp, user }) {
       mudar.push([f.path, path.join(config.uploadsDir, ...sub, nome)]);
     }
   }
-  const mudados = [];
-  const desfazer = () => mudados.forEach((p) => { try { fs.unlinkSync(p); } catch { /* já saiu */ } });
-  try {
-    for (const [de, para] of mudar) { fs.mkdirSync(path.dirname(para), { recursive: true }); fs.renameSync(de, para); mudados.push(para); }
-  } catch (x) { desfazer(); console.error('[entrega] arquivos:', x.message); throw erro(500, 'Não deu para guardar as fotos no servidor. A entrega não foi registrada: tente de novo.'); }
-  return { id: String(e.id), fotos: nFotos, etiquetas: comTag.map((u) => u.etiqueta), recebeu: comp.recebeu, rubrica: !!rubrica, desfazer };
+  const { hash, desfazer } = await guardarESelar(q, e.id, mudar);
+  return { id: String(e.id), hash, fotos: nFotos, etiquetas: comTag.map((u) => u.etiqueta), recebeu: comp.recebeu, rubrica: !!rubrica, desfazer };
 }
 
+// o começo do código, em dois blocos fáceis de ditar: 9F2C-41AB
+const codigoCurto = (h) => (h ? `${h.slice(0, 4)}-${h.slice(4, 8)}`.toUpperCase() : null);
 // o que vai na conversa do chamado (sem telefone: todos do chamado leem)
 function resumo(g) {
   if (!g) return '';
   const p = [];
-  if (g.recebeu.nome) p.push(`recebido por ${g.recebeu.nome}${g.recebeu.cargo ? ` (${g.recebeu.cargo})` : ''}${g.rubrica ? ', com rubrica' : ''}`);
+  if (g.recebeu.nome) p.push(`recebido por ${g.recebeu.nome}${g.recebeu.cargo ? ` (${g.recebeu.cargo})` : ''}${g.rubrica ? ', com assinatura' : ''}`);
   if (g.etiquetas.length) p.push(`etiqueta${g.etiquetas.length > 1 ? 's' : ''} ${g.etiquetas.join(', ')}`);
   if (g.fotos) p.push(`${g.fotos} foto${g.fotos > 1 ? 's' : ''}`);
+  if (g.hash) p.push(`código ${codigoCurto(g.hash)}`);
   return p.length ? ` · ${p.join(' · ')}` : '';
 }
 
@@ -212,13 +235,13 @@ async function quemRecebe(ticket, m, loc) {
 async function ultimaRubrica(user, locId) {
   if (!locId) return null;
   return (await query(`SELECT id, recebeu_nome AS nome, recebeu_cargo AS cargo, recebeu_telefone AS telefone, created_at AS quando FROM entregas
-    WHERE entregue_por = $1 AND location_id = $2 AND assinatura IS NOT NULL AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA}) ORDER BY created_at DESC LIMIT 1`, [user.id, locId])).rows[0] || null;
+    WHERE entregue_por = $1 AND location_id = $2 AND assinatura IS NOT NULL AND anulada_em IS NULL AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA}) ORDER BY created_at DESC LIMIT 1`, [user.id, locId])).rows[0] || null;
 }
 
 // ---------------- mostrar ----------------
 const veDadosDeQuemRecebeu = (u) => ehEquipeOrcim(u) || isMaster(u) || isManager(u);
 const SELECT = `SELECT e.id, e.ticket_id, e.ticket_material_id, e.item_nome, e.quantity, e.created_at AS quando, l.name AS local, u.name AS entregue_por,
-    e.recebeu_nome, e.recebeu_cargo, e.recebeu_telefone, (e.assinatura IS NOT NULL) AS tem_rubrica,
+    e.recebeu_nome, e.recebeu_cargo, e.recebeu_telefone, (e.assinatura IS NOT NULL) AS tem_rubrica, e.hash, e.anulada_em,
     COALESCE((SELECT json_agg(json_build_object('asset_id', i.asset_id, 'nome', a.name, 'etiqueta', i.etiqueta, 'como', i.etiqueta_como) ORDER BY i.asset_id) FROM entrega_itens i JOIN assets a ON a.id = i.asset_id WHERE i.entrega_id = e.id), '[]') AS itens,
     COALESCE((SELECT json_agg(json_build_object('id', p.id, 'asset_id', p.asset_id) ORDER BY p.id) FROM asset_photos p WHERE p.entrega_id = e.id), '[]') AS fotos_item,
     COALESCE((SELECT json_agg(json_build_object('id', x.id, 'ticket_id', x.ticket_id) ORDER BY x.id) FROM ticket_attachments x WHERE x.entrega_id = e.id), '[]') AS fotos_chamado
@@ -231,11 +254,15 @@ const doMaterial = async (mid, user) => (await query(`${SELECT} WHERE e.ticket_m
 // o arquivo da rubrica: { erro, status } ou { arquivo }
 async function rubrica(id, user) {
   const e = /^\d+$/.test(String(id)) ? (await query('SELECT entity_id, location_id, assinatura FROM entregas WHERE id = $1', [id])).rows[0] : null;
-  if (!e || !e.assinatura) return { status: 404, erro: 'Rubrica não encontrada.' };
+  if (!e || !e.assinatura) return { status: 404, erro: 'Assinatura não encontrada.' };
   const locais = locaisPermitidos(user);
   if (!veDadosDeQuemRecebeu(user) || !canAccessEntity(user, e.entity_id) || (locais !== null && !locais.includes(Number(e.location_id)))) return { status: 403, erro: 'Acesso negado.' };
   const arquivo = path.join(PASTA, path.basename(e.assinatura));
-  return fs.existsSync(arquivo) ? { arquivo } : { status: 404, erro: 'O arquivo da rubrica não está no servidor.' };
+  return fs.existsSync(arquivo) ? { arquivo } : { status: 404, erro: 'O arquivo da assinatura não está no servidor.' };
 }
 
-module.exports = { receber, descartar, ler, gravar, resumo, preparo, doItem, doMaterial, rubrica };
+module.exports = {
+  receber, descartar, ler, gravar, resumo, preparo, doItem, doMaterial, rubrica,
+  // para a entrega sem chamado (services/entregaAvulsa.js)
+  PASTA, erro, limpa, rubricaDe, nomesDoDia, guardarESelar, quemRecebe, ultimaRubrica, veDadosDeQuemRecebeu, codigoCurto,
+};

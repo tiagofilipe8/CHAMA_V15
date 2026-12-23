@@ -54,6 +54,7 @@ Views.consultaInternet = async function consultaInternet(el) {
               ${locs.map((l) => `<option value="${l.id}">${esc(nomeLoc(l))}</option>`).join('')}
             </select>` : ''}
         </div>
+        <div class="seg ci-quem" role="group" aria-label="Quem fez o teste">${[['', 'Todos'], ['pessoa', 'Feitos por alguém'], ['auto', 'Automáticos']].map(([k, n]) => `<button type="button" data-quem="${k}" class="${k ? '' : 'active'}" aria-pressed="${!k}">${n}</button>`).join('')}</div>
         <div id="ci-rede"></div>
         <div class="ci-resumo" id="ci-resumo"></div>
         <div id="ci-lista">${esqueleto('mini')}</div>
@@ -92,7 +93,7 @@ Views.consultaInternet = async function consultaInternet(el) {
             <small class="d-block text-muted">${r.confirmado_ti ? `<i class="bi bi-patch-check-fill ci-rede-conf"></i> confirmada pela TI${r.confirmado_por_nome ? ` (${esc(r.confirmado_por_nome)})` : ''}` : 'aprendida no primeiro teste'} · desde ${diaCurto(r.primeiro_visto)} · vista por último ${diaHora(r.ultimo_visto)} · ${r.testes} ${Number(r.testes) === 1 ? 'teste' : 'testes'}</small></div>
           ${d.equipe ? `<div class="ci-rede-acoes">${r.confirmado_ti ? '' : `<button type="button" class="btn btn-sm btn-outline-success" data-rede-ok="${r.id}"><i class="bi bi-check2"></i> Confirmar</button>`}<button type="button" class="btn btn-sm btn-outline-danger" data-rede-x="${r.id}"><i class="bi bi-x-lg"></i> Esquecer</button></div>` : ''}
         </div>`).join('')
-      : '<small class="text-muted d-block">Ainda sem rede registrada. O primeiro teste de quem é deste posto, no Wi-Fi ou no cabo, registra a rede; os próximos comparam com ela.</small>'}
+      : '<small class="text-muted d-block">Ainda sem rede registrada. O primeiro teste que alguém deste local fizer nesta tela, no Wi-Fi ou no cabo, registra a rede; os próximos, e os automáticos, comparam com ela.</small>'}
     </div>`;
     box.querySelectorAll('[data-rede-ok]').forEach((b) => b.addEventListener('click', async () => {
       try { await API.post(`/consulta/rede/${b.dataset.redeOk}/confirmar`, {}); toast('Rede do posto confirmada.', 'success'); pintarRede(); } catch (e) { toast(e.message || 'Não deu para confirmar.', 'danger'); }
@@ -108,10 +109,10 @@ Views.consultaInternet = async function consultaInternet(el) {
   async function carregarLista() {
     pintarRede();
     const fl = el.querySelector('#ci-f-loc');
-    const qs = fl && fl.value ? `?location_id=${encodeURIComponent(fl.value)}` : '';
+    const qs = fl && fl.value ? `?location_id=${encodeURIComponent(fl.value)}` : ''; const quem = (el.querySelector('[data-quem].active') || { dataset: {} }).dataset.quem || '';
     let unicos = []; let lotes = [];
     try {
-      [unicos, lotes] = await Promise.all([API.get(`/consulta/internet${qs}`), API.get(`/consulta/internet/lotes${qs}`).catch(() => [])]);
+      [unicos, lotes] = await Promise.all([API.get(`/consulta/internet${qs}${quem ? `${qs ? '&' : '?'}quem=${quem}` : ''}`), quem === 'auto' ? [] : API.get(`/consulta/internet/lotes${qs}`).catch(() => [])]);
     } catch (e) {
       el.querySelector('#ci-lista').innerHTML = `<div class="text-danger small">${esc(e.message || 'Não deu para carregar o histórico.')}</div>`; return;
     }
@@ -146,7 +147,7 @@ Views.consultaInternet = async function consultaInternet(el) {
       return `<tr class="${r.desconsiderado ? 'ci-descons' : ''} ${lote ? 'ci-lote' : ''}" data-chave="${chave(r)}" ${tit}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small>${lote ? '<span class="tg tg-blue ci-lote-tag" title="Teste de 15 minutos: várias rodadas curtas"><i class="bi bi-hourglass-split"></i> 15 min</span>' : ''}</td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
-          <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : r.origem === 'orcim' ? `<small class="d-block text-muted"><i class="bi bi-broadcast"></i> pedido pela TI${r.pedido_por_nome ? ` (${esc(r.pedido_por_nome)})` : ''}</small>` : ''}</td>
+          <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'auto' ? '<small class="d-block text-muted">automático, ao entrar</small>' : r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : r.origem === 'orcim' ? `<small class="d-block text-muted"><i class="bi bi-broadcast"></i> pedido pela TI${r.pedido_por_nome ? ` (${esc(r.pedido_por_nome)})` : ''}</small>` : ''}</td>
           <td class="text-nowrap" data-rot="Aparelho"><span class="ci-ap" title="${esc(ap[2])}"><i class="bi ${ap[0]}"></i> ${ap[1]}</span></td>
           <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${comoRot[r.conexao_como] || 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
@@ -233,6 +234,10 @@ Views.consultaInternet = async function consultaInternet(el) {
   }
   el.querySelector('#ci-f-loc')?.addEventListener('change', carregarLista);
 
+  el.querySelectorAll('[data-quem]').forEach((b) => b.addEventListener('click', () => { el.querySelectorAll('[data-quem]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregarLista(); }));
+  // o automático terminou com esta tela aberta: entra na lista
+  const chegouAuto = () => { if (document.body.contains(el.querySelector('#ci-lista'))) carregarLista(); else document.removeEventListener('teste:automatico', chegouAuto); };
+  document.addEventListener('teste:automatico', chegouAuto);
   const ctl = TesteInternet.ligar(el.querySelector('.ci-teste'), { localDoTeste, origem: 'menu', aoGravar: carregarLista });
   // saiu da tela no meio do teste: para
   const sair = () => { if (!location.hash.startsWith('#/consulta/internet')) { ctl.cancelar(); window.removeEventListener('hashchange', sair); } };

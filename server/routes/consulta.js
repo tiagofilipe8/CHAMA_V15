@@ -58,6 +58,7 @@ router.get('/internet', async (req, res) => {
   let where = 'WHERE t.lote_id IS NULL' + escopo(req.user, params);
   if (req.query.entity_id) { params.push(req.query.entity_id); where += ` AND t.entity_id = $${params.length}`; }
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
+  if (req.query.quem === 'auto') where += " AND t.origem = 'auto'"; else if (req.query.quem === 'pessoa') where += " AND t.origem <> 'auto'";
   const { rows } = await query(
     `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.rede_resultado, t.provedor, t.created_at,
             t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name, t.editado_em, ed.name AS editado_por_nome,
@@ -94,7 +95,9 @@ router.post('/internet', async (req, res) => {
     entId = Number(l.entity_id);
   }
   // é a rede do posto? quem é do posto (o usuário do local ou quem tem o cadastro nele) ensina a rede na primeira vez
-  const confiavel = !!locId && (ehUsuarioDoLocal(u) || (isClient(u) && Number(u.location_id) === locId));
+  // (23/12/2026) o automático (conta de local, ao entrar) só confere: não ensina a rede, porque a conta pode ter entrado de casa
+  const auto = b.origem === 'auto' && ehUsuarioDoLocal(u);
+  const confiavel = !auto && !!locId && (ehUsuarioDoLocal(u) || (isClient(u) && Number(u.location_id) === locId));
   const r = await rede.avaliar({ locId, ip: b.ip_publico, conexao: b.conexao, confiavel });
   // (14/12/2026) teste pedido pela ORCIM (Quem está online): vale só com o pedido feito para esta pessoa
   const pedido = b.pedido_id ? pedidos.get(String(b.pedido_id)) : null;
@@ -103,7 +106,7 @@ router.post('/internet', async (req, res) => {
     `INSERT INTO testes_internet (user_id, entity_id, location_id, down_mbps, up_mbps, ping_ms, nivel, aparelho, origem, conexao, conexao_como, desconsiderado, rede_resultado, provedor, pedido_por)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id, created_at, location_id, conexao, desconsiderado, rede_resultado, provedor`,
     [u.id, entId, locId, Number(b.down_mbps).toFixed(2), Number(b.up_mbps).toFixed(2), Math.round(Number(b.ping_ms)), b.nivel,
-      APARELHOS.includes(b.aparelho) ? b.aparelho : null, doPedido ? 'orcim' : b.origem === 'chamado' ? 'chamado' : 'menu',
+      APARELHOS.includes(b.aparelho) ? b.aparelho : null, doPedido ? 'orcim' : auto ? 'auto' : b.origem === 'chamado' ? 'chamado' : 'menu',
       b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null),
       b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor, doPedido ? doPedido.por : null]);
   if (doPedido) {

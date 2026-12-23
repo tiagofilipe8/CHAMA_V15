@@ -94,7 +94,7 @@ const Ajuda = (() => {
       ['visitas-ver', 'Ver quando a TI vem', 'As visitas marcadas para o seu local.'],
     ],
     '#/consulta/internet': [
-      ['ci-testar', 'Testar a internet', 'Medir agora e ver os testes gravados com a data.'],
+      ['ci-testar', 'Testar a internet', 'Medir agora e ver os testes gravados com a data. A conta do local faz um sozinha ao entrar.'],
     ],
     '#/consulta/sefaz': [
       ['cs-sefaz', 'A SEFAZ MG está no ar?', 'O que cada cor quer dizer e os sites oficiais.'],
@@ -111,9 +111,9 @@ const Ajuda = (() => {
     '#/pedidos': [
       ['pedidos-lista', 'Ler a lista de pedidos', 'Cada chamado numa linha: abra para ver os itens.'],
       ['pedidos-atender', 'Atender um pedido', 'Dizer de onde sai: estoque do local, separar da ORCIM ou comprar.', 'equipe'],
-      ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Preço, fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.', 'equipe'],
-      ['pedidos-entregar', 'Levar na rota e entregar', 'O separado vai na rota do local; na parada, fotos, etiqueta, quem recebeu e a rubrica.'],
-      ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista.', 'equipe'],
+      ['pedidos-receber', 'Receber o que chegou na ORCIM', 'Fornecedor e nota; se for equipamento, série e etiqueta de cada unidade.', 'equipe'],
+      ['pedidos-entregar', 'Levar na rota e entregar', 'O separado vai na rota do local; na parada, fotos, etiqueta, quem recebeu e a assinatura.'],
+      ['pedidos-preco', 'Achar os itens sem preço', 'O filtro "Sem preço" no topo da lista (só o administrador vê preço).', 'mestre'],
     ],
     '#/inventario-teste/orcim': [
       ['orcim-registrar2', 'Registrar um item no Estoque da ORCIM', 'O botão Registrar item no topo, com o catálogo em 3 abas.'],
@@ -137,6 +137,16 @@ const Ajuda = (() => {
     '#/relatorios': [
       ['rel-pdf', 'Gerar um relatório em PDF', 'Escolher o período e baixar.'],
       ['rel-autoatendimento', 'Ver quem resolveu sem abrir chamado', 'O Antes de abrir, os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.'],
+    ],
+    '#/entregas/nova': [
+      ['entrega-nova', 'Registrar uma entrega', 'Local, itens pela etiqueta ou pelo nome, fotos e a assinatura com o dedo.', 'inventory.manage'],
+    ],
+    '#/entregas': [
+      ['entrega-lista', 'Achar uma entrega', 'Pelo item, pela etiqueta, por quem recebeu ou pelo código do comprovante.'],
+      ['entrega-codigo', 'Conferir o código', 'O que é o código do comprovante e o que quer dizer quando ele não confere.'],
+    ],
+    '#/relatorio-entregas': [
+      ['entrega-relatorio', 'Tirar o relatório de entregas', 'Escolher o período e o local e baixar o PDF.'],
     ],
     '#/relatorio-ocorrencias': [
       ['rel-ocorrencias', 'Tirar o relatório de ocorrências', 'Escolher o período e o local e baixar o PDF.', 'equipe'],
@@ -198,7 +208,7 @@ const Ajuda = (() => {
     'tickets-calendario': 'Filtrar por posto, ver as entregas e os chamados sem data, ao lado.',
     'rotas-levar': 'O que está separado já vai marcado; o que falta separar você marca se for levar.',
     'pedidos-atender': 'Cotar, escolher a loja e marcar como comprado.',
-    'pedidos-receber': 'Preço, fornecedor e nota do que chegou.',
+    'pedidos-receber': 'Fornecedor e nota do que chegou.',
     'auto-ler': 'Quem resolveu sem abrir chamado, os pedidos incluídos em outros chamados e os observadores.',
     'rel-autoatendimento': 'O Antes de abrir, os pedidos incluídos em outros chamados e os observadores.',
     'usu-locais': 'Supervisor, folguista ou comprador: para onde pede entrega.',

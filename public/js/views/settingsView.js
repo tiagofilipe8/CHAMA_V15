@@ -8,7 +8,7 @@ const CARGO_DESC = {
   admin: 'Governa tudo.',
   moderator: 'Coordena a equipe: faz a triagem, escolhe o técnico e também atende.',
   technician: 'Atende os chamados, faz a triagem e muda a situação de qualquer chamado.',
-  get manager() { return `Acompanha a própria empresa: chamados, painel${Inv.ligado() ? ', custos e estoque' : ' e custos'}. Quem atende é a ORCIM.`; },
+  get manager() { return `Acompanha a própria empresa: chamados, painel${Inv.ligado() ? ' e estoque' : ''}. Quem atende é a ORCIM.`; },
   user: 'Abre chamados e acompanha os seus.',
 };
 // De onde a pessoa é: ORCIM (equipe de TI, atende todas as empresas) ou uma empresa cliente
@@ -2626,7 +2626,7 @@ Views.adminRoles = async function adminRoles(el) {
           <b>Por empresa</b>: Gestor e Usuário são pessoas de cada empresa cliente e só veem a própria empresa.</p>
       </div>
       ${Inv.ligado() ? '' : `<div class="alert alert-info small mb-3"><i class="bi bi-pause-circle me-1"></i> <b>O inventário está desligado.</b> As permissões dele continuam aqui e valem de novo quando ele voltar.
-        Enquanto isso, <b>ver</b>, <b>cadastrar</b> e <b>ver preços</b> do inventário decidem só quem vê os Pedidos, quem compra e entrega e quem vê os preços.</div>`}
+        Enquanto isso, <b>ver</b> e <b>cadastrar</b> do inventário decidem só quem vê os Pedidos e quem compra e entrega.</div>`}
 
       <div class="card panel-card mb-3 preview-card">
         <div class="card-body">

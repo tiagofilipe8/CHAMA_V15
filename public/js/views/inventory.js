@@ -5,7 +5,8 @@
 // INV_TYPES, INV_STATUS, INV_ICONES, invEstado e Item.titulo ficam em /js/item.js (usados em todas as telas)
 const INV_COM_ACESSO = ['COMPUTER', 'NOTEBOOK']; // AnyDesk e acesso mestre
 const invMoeda = (v) => (v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
-const invVeSegredos = () => Roles.can(API.user || {}, 'inventory.secrets');
+const invVeSegredos = () => Roles.can(API.user || {}, 'inventory.secrets'); // senhas
+const invVePreco = () => Roles.can(API.user || {}, 'values.view'); // (23/12/2026) preço e orçamento: só o Administrador Mestre
 window.invMoeda = invMoeda;
 
 // <img> nao envia Authorization — usa ?token= na URL
@@ -76,7 +77,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
           <div class="form-text mt-1" id="a-controle-dica"></div></div>
         <div class="col-md-3 col-6 mb-2 ${a?.controle === 'quantidade' ? '' : 'd-none'}" id="a-qtd-box"><label class="form-label small" for="a-qtd">Quantidade</label>
           <input class="form-control" id="a-qtd" type="number" min="0" step="1" inputmode="numeric" value="${a?.quantity ?? 1}"></div>
-        ${invVeSegredos() ? `<div class="col-md-4 col-6 mb-2"><label class="form-label small" for="a-price">Preço (R$) <span class="text-muted" id="a-price-un">${a?.controle === 'quantidade' ? 'por unidade' : ''}</span> <i class="bi bi-lock" title="Só gestores, técnicos e o admin mestre veem"></i></label>
+        ${invVePreco() ? `<div class="col-md-4 col-6 mb-2"><label class="form-label small" for="a-price">Preço (R$) <span class="text-muted" id="a-price-un">${a?.controle === 'quantidade' ? 'por unidade' : ''}</span> <i class="bi bi-lock" title="Só gestores, técnicos e o admin mestre veem"></i></label>
           <input class="form-control" id="a-price" type="number" min="0" step="0.01" value="${a?.price ?? ''}" placeholder="0,00"></div>` : ''}
       </div>
       <div class="inv-acesso ${INV_COM_ACESSO.includes(a?.type || 'COMPUTER') ? '' : 'd-none'}" id="a-acesso">
@@ -403,9 +404,9 @@ async function openAssetModal(asset, cb, padrao = {}) {
         } else if (!await Item.confirmarTransferencia({ nome: a.name, de: deTxt, para: paraTxt })) return;
       }
     }
+    const pr = m.querySelector('#a-price'); // o campo só existe para quem vê preço
+    if (pr) body.price = pr.value === '' ? null : Number(pr.value);
     if (invVeSegredos()) {
-      const pr = m.querySelector('#a-price');
-      if (pr) body.price = pr.value === '' ? null : Number(pr.value);
       const apagar = m.querySelector('#a-apagar-senhas')?.checked;
       const pw = (sel) => { const el = m.querySelector(sel); return el && el.value !== '' ? el.value : undefined; };
       if (apagar) { body.anydesk_password = ''; body.master_user = ''; body.master_password = ''; }
@@ -463,7 +464,7 @@ Views.inventory = async function inventory(el) {
           <option value="">Todos os estados</option>
           ${Object.entries(INV_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
         </select>
-        ${invVeSegredos() ? `<select class="form-select form-select-sm" id="inv-ordem" title="Ordem dos locais"><option value="nome">Locais por nome</option><option value="valor">Locais por valor (maior primeiro)</option></select>` : ''}
+        ${invVePreco() ? `<select class="form-select form-select-sm" id="inv-ordem" title="Ordem dos locais"><option value="nome">Locais por nome</option><option value="valor">Locais por valor (maior primeiro)</option></select>` : ''}
         ${Roles.can(user, 'inventory.manage') ? `<span class="ms-auto d-flex gap-2">
           <button class="btn btn-outline-secondary btn-sm" id="btn-agents"><i class="bi bi-cpu"></i> Agentes</button>
           <button class="btn btn-primary btn-sm" id="btn-new-asset"><i class="bi bi-plus-lg"></i> Novo equipamento</button>
@@ -514,7 +515,7 @@ Views.inventory = async function inventory(el) {
         ${manutVencida ? '<i class="bi bi-tools text-danger" title="Manutenção vencida"></i>' : ''}
         ${a.agent_status === 'ONLINE' ? '<i class="bi bi-wifi text-success" title="Agente online"></i>' : ''}
       </span>
-      ${invVeSegredos() ? `<span class="iv-preco">${a.price !== null && a.price !== undefined ? (a.controle === 'quantidade' ? `${invMoeda(Number(a.price) * Number(a.quantity || 0))}<small class="d-block text-muted">${invMoeda(a.price)}/un</small>` : invMoeda(a.price)) : ''}</span>` : ''}
+      ${invVePreco() ? `<span class="iv-preco">${a.price !== null && a.price !== undefined ? (a.controle === 'quantidade' ? `${invMoeda(Number(a.price) * Number(a.quantity || 0))}<small class="d-block text-muted">${invMoeda(a.price)}/un</small>` : invMoeda(a.price)) : ''}</span>` : ''}
     </a>`;
   };
 
@@ -549,7 +550,7 @@ Views.inventory = async function inventory(el) {
       L.tipos.get(a.type).push(a); L.n += a.controle === 'quantidade' ? Number(a.quantity || 0) : 1;
       if (!['DISPOSED', 'LOST', 'BROKEN'].includes(a.status)) L.valor += Number(a.price || 0) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1);
     });
-    const ordem = [...locais.entries()].sort((x, y) => (prefs.ordem === 'valor' && invVeSegredos() ? y[1].valor - x[1].valor : 0)
+    const ordem = [...locais.entries()].sort((x, y) => (prefs.ordem === 'valor' && invVePreco() ? y[1].valor - x[1].valor : 0)
       || (x[1].nome === 'Sem local definido') - (y[1].nome === 'Sem local definido') || !!x[1].pessoas - !!y[1].pessoas || x[1].nome.localeCompare(y[1].nome));
     // empresa -> locais (subcategoria) -> categorias. A empresa principal (Grupo Beija-flor) vem primeiro.
     const empresas = new Map();
@@ -560,7 +561,7 @@ Views.inventory = async function inventory(el) {
     });
     const principal = (E) => (/beija/i.test(E.nome) ? 0 : 1);
     const ordemEmp = [...empresas.values()].sort((x, y) => principal(x) - principal(y)
-      || (prefs.ordem === 'valor' && invVeSegredos() ? y.valor - x.valor : 0) || x.nome.localeCompare(y.nome));
+      || (prefs.ordem === 'valor' && invVePreco() ? y.valor - x.valor : 0) || x.nome.localeCompare(y.nome));
     const blocoLocal = ([k, L]) => {
       const aberto = prefs.abertos[k] !== false;
       return `<details class="card panel-card iv-local mb-2" data-k="${esc(k)}" ${aberto ? 'open' : ''}>
@@ -568,7 +569,7 @@ Views.inventory = async function inventory(el) {
           <i class="bi bi-chevron-right iv-seta"></i><i class="bi ${L.pessoas ? 'bi-people-fill' : 'bi-geo-alt-fill'} iv-pin"></i>
           <b>${esc(L.nome)}</b>
           <span class="iv-chips">${[...L.tipos.entries()].map(([tp, it]) => `<span class="iv-chip" title="${esc(INV_TYPES[tp] || tp)}"><i class="bi ${INV_ICONES[tp] || 'bi-box'}"></i>${it.length}</span>`).join('')}</span>
-          <span class="iv-local-n">${L.n} item(ns)${invVeSegredos() && L.valor ? ` · ${invMoeda(L.valor)}` : ''}</span>
+          <span class="iv-local-n">${L.n} item(ns)${invVePreco() && L.valor ? ` · ${invMoeda(L.valor)}` : ''}</span>
         </summary>
         ${[...L.tipos.entries()].sort((x, y) => (INV_TYPES[x[0]] || '').localeCompare(INV_TYPES[y[0]] || '')).map(([tp, itens]) => `
           <div class="iv-tipo">
@@ -583,7 +584,7 @@ Views.inventory = async function inventory(el) {
         <summary class="iv-emp-cab">
           <i class="bi bi-chevron-right iv-seta"></i><span class="iv-emp-ico"><i class="bi bi-building"></i></span>
           <b>${esc(E.nome)}</b>
-          <span class="iv-emp-n">${E.locais.length} local(is) · ${E.n} item(ns)${invVeSegredos() && E.valor ? ` · <b>${invMoeda(E.valor)}</b>` : ''}</span>
+          <span class="iv-emp-n">${E.locais.length} local(is) · ${E.n} item(ns)${invVePreco() && E.valor ? ` · <b>${invMoeda(E.valor)}</b>` : ''}</span>
         </summary>
         <div class="iv-emp-corpo">${E.locais.map(blocoLocal).join('')}</div>
       </details>`;
@@ -648,7 +649,7 @@ function invLogHtml(a) {
     if (m.kind === 'transfer' || (m.kind === 'withdraw' && de !== para)) partes.push(`${esc(de || '—')} → ${esc(para || '—')}`);
     else if (para) partes.push(`<b>Onde:</b> ${esc(para)}`);
     if (m.note) partes.push(`<i>${esc(m.note)}</i>`);
-    if (m.price !== undefined && m.price !== null && invVeSegredos()) partes.push(invMoeda(m.price));
+    if (m.price !== undefined && m.price !== null && invVePreco()) partes.push(invMoeda(m.price));
     eventos.push({ quando: m.created_at, icone: tipo[0], titulo: tipo[1], detalhe: partes.join(' · '), quem: m.user_name || '—', mov: m.kind });
   });
   eventos.sort((x, y) => String(y.quando).localeCompare(String(x.quando)));
@@ -717,7 +718,7 @@ Views.assetDetail = async function assetDetail(id, el) {
           <div class="row"><div class="col-6"><b>Nome:</b> ${esc(a.name||'—')}</div><div class="col-6"><b>Etiqueta da ORCIM:</b> ${a.asset_tag ? `<span class="it-chip it-etq"><i class="bi bi-upc"></i>${esc(String(a.asset_tag).toUpperCase())}</span>` : faltaEtq ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> falta</span>' : '—'}</div></div>
           ${a.entity_id !== null ? `<div class="row"><div class="col-6"><b>Cliente:</b> ${esc(a.entity_name||'—')}</div><div class="col-6"><b>Etiqueta da ${esc(a.entity_name || 'empresa')}:</b> ${a.etiqueta_empresa ? `<span class="it-chip it-etq it-etq-emp"><i class="bi bi-tag-fill"></i>${esc(String(a.etiqueta_empresa).toUpperCase())}</span>` : '—'}</div></div>` : ''}
           <div class="row"><div class="col-6"><b>Categoria:</b> ${INV_TYPES[a.type]||a.type}</div><div class="col-6"><b>Estado:</b> ${invEstado(a.status)}</div></div>
-          <div class="row"><div class="col-6"><b>Onde fica:</b> ${Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false }) || '—'}</div>${invVeSegredos() ? `<div class="col-6"><b>Preço:</b> ${a.controle === 'quantidade' ? `${invMoeda(a.price)} por unidade · ${a.quantity} un = <b>${invMoeda(Number(a.price || 0) * Number(a.quantity || 0))}</b>` : invMoeda(a.price)}</div>` : ''}</div>
+          <div class="row"><div class="col-6"><b>Onde fica:</b> ${Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false }) || '—'}</div>${invVePreco() ? `<div class="col-6"><b>Preço:</b> ${a.controle === 'quantidade' ? `${invMoeda(a.price)} por unidade · ${a.quantity} un = <b>${invMoeda(Number(a.price || 0) * Number(a.quantity || 0))}</b>` : invMoeda(a.price)}</div>` : ''}</div>
           ${a.controle === 'quantidade' ? `<div class="row"><div class="col-6"><b>Quantidade:</b> ${a.quantity} un <small class="text-muted">(sem etiqueta, contado por quantidade)</small></div></div>` : ''}
           <div class="row"><div class="col-6"><b>Fabricante:</b> ${esc(a.manufacturer||'—')}</div><div class="col-6"><b>Modelo:</b> ${esc(a.model||'—')}</div></div>
           <div class="row"><div class="col-6"><b>N° Série / TAG:</b> ${esc(a.serial_number||'—')}</div></div>

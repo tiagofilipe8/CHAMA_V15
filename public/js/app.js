@@ -73,6 +73,17 @@ function buildNav(u) {
   if (atendimento.length === 1) items.push({ ...atendimento[0], g: 'g-solto' });
   else grupo('Atendimento', 'g-atend', atendimento);
 
+  // (23/12/2026) Entregas: registrar uma entrega sem chamado, ver todas com o código conferido e tirar o relatório.
+  //   A equipe da ORCIM vê tudo; o Gestor vê as da empresa dele; o Usuário vê as dele em Meus pedidos
+  const entregas = [];
+  const equipe = ['admin', 'moderator', 'technician'].includes(u.role);
+  if (equipe && can('inventory.manage')) entregas.push({ href: '#/entregas/nova', icon: 'bi-box-arrow-in-down', label: 'Nova entrega' });
+  if (equipe || Roles.isManager(u)) {
+    entregas.push({ href: '#/entregas', icon: 'bi-clipboard-check', label: 'Entregas feitas' });
+    if (can('dashboard.view')) entregas.push({ href: '#/relatorio-entregas', icon: 'bi-file-earmark-pdf', label: 'Relatório de entregas' });
+  }
+  grupo('Entregas', 'g-entregas', entregas);
+
   // Equipamentos: só o estilo jogo e as suas subcategorias (as mesmas abas do topo da tela: Inventário,
   //   Estoque da ORCIM e Relatório; os Pedidos e a Manutenção ficam em Atendimento desde 21/12/2026). As telas antigas (Inventário da Empresa, Estoque de T.I., Pedidos,
   //   Itens em manutenção, Estoque da ORCIM e Relatório de inventário) saíram do menu, mas continuam abrindo pelos links.
@@ -168,6 +179,9 @@ function pageTitleFromPath(h) {
     '/causas': 'Causas e notas',
     '/relatorios': 'Relatórios em PDF',
     '/relatorio-ocorrencias': 'Relatório de ocorrências',
+    '/entregas': 'Entregas feitas',
+    '/entregas/nova': 'Nova entrega',
+    '/relatorio-entregas': 'Relatório de entregas',
     '/autoatendimento': 'Autoatendimento',
     '/urgencia': 'Score de urgência',
     '/ocorrencias': 'Ocorrências',
@@ -208,6 +222,7 @@ function pageTitleFromPath(h) {
   if (path.startsWith('/chat/')) return 'Chat';
   if (path.startsWith('/inventory/')) return 'Equipamento';
   if (/^\/rotas\/\d+$/.test(path)) return 'Rota';
+  if (/^\/entregas\/\d+$/.test(path)) return 'Comprovante de entrega';
   return map[path] || 'Sistema';
 }
 
@@ -228,6 +243,9 @@ function pageDescFromPath() {
     '/causas': 'Por que abrem e por que fecham os chamados, e a nota de cada local e usuário com a TI.',
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
     '/relatorio-ocorrencias': 'O que deu errado, onde, quem causou e se parou a operação. Pronto para baixar em PDF.',
+    '/entregas': 'O que foi entregue em cada local, quem recebeu e quem assinou. Cada entrega tem um código que mostra se algo mudou depois.',
+    '/entregas/nova': 'Registre o que você entregou, com fotos e a assinatura de quem recebeu. O comprovante sai com um código.',
+    '/relatorio-entregas': `As entregas do período por local e por técnico, com o código de cada uma${Roles.can(u, 'values.view') ? ' e o valor' : ''}. Pronto para baixar em PDF.`,
     '/autoatendimento': `Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados${Inv.ligado() ? ', o equipamento reserva' : ''} e os observadores.`,
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
     '/ocorrencias': 'O que deu errado nos locais: quem causou, o que aconteceu e o que foi feito. Ligue a um chamado pelo número ou abra um na hora.',
@@ -469,6 +487,7 @@ function moduloAtual() {
   if (p.startsWith('/admin')) return ['Cadastros', 'tg-violet', 'bi-folder2-open'];
   if (p === '/perfil') return ['Minha conta', 'tg-gray', 'bi-person'];
   if (p.startsWith('/feedback')) return ['Feedback', 'tg-amber', 'bi-megaphone'];
+  if (p.startsWith('/entregas') || p.startsWith('/relatorio-entregas')) return ['Entregas', 'tg-green', 'bi-clipboard-check'];
   if (p.startsWith('/causas') || p.startsWith('/relatorio') || p.startsWith('/autoatendimento')) return ['Relatórios', 'tg-pink', 'bi-file-earmark-bar-graph'];
   return ['Atendimento', 'tg-blue', 'bi-headset'];
 }
@@ -487,6 +506,7 @@ function migalhasDoCaminho() {
     Cadastros: can('users.manage') ? '#/admin/users' : null,
     Sistema: Roles.isMaster(u) ? '#/admin/settings' : ['moderator', 'technician'].includes(u.role) ? '#/avisos' : null,
     Relatórios: '#/relatorios',
+    Entregas: '#/entregas',
     Feedback: '#/feedback',
     Chat: '#/chat',
     'Minha conta': '#/perfil',
@@ -510,6 +530,8 @@ function migalhasDoCaminho() {
     lista.push({ txt: 'Configurar pop-up de avisos', href: '#/avisos' }, { txt: 'Relatório de votos' });
   } else if (path === '/feedback/relatorio') {
     lista.push({ txt: 'Menu de feedback', href: '#/feedback' }, { txt: 'Relatório' });
+  } else if (/^\/entregas\/\d/.test(path)) {
+    lista.push({ txt: 'Entregas feitas', href: '#/entregas' }, { txt: migalhaExtra || 'Comprovante' });
   } else if (/^\/rotas\//.test(path)) {
     lista.push({ txt: 'Rotas', href: '#/rotas' }, { txt: migalhaExtra || pageTitleFromPath() });
   } else {
@@ -637,7 +659,7 @@ function activeNav() {
     const target = href.replace(/^#/, '');
     a.classList.toggle('active',
       target === '/dashboard' ? path === target
-        : path === target || path.startsWith(target + '/') || (!exato && path.startsWith(target + '?')));
+        : path === target || (path.startsWith(target + '/') && !(target === '/entregas' && path.startsWith('/entregas/nova'))) || (!exato && path.startsWith(target + '?')));
   });
   const cta = document.querySelector('#side-nav .nav-cta');
   if (cta) cta.classList.toggle('active', /^\/new($|\?)/.test(path));
@@ -659,6 +681,10 @@ const routes = [
   { re: /^#\/causas$/, view: () => Views.causas },
   { re: /^#\/relatorios$/, view: () => Views.relatorios },
   { re: /^#\/relatorio-ocorrencias$/, view: () => (el) => Views.relatorios(el, { so: 'oc' }) },
+  { re: /^#\/relatorio-entregas$/, view: () => (el) => Views.relatorios(el, { so: 'en' }) },
+  { re: /^#\/entregas$/, view: () => Views.entregas },
+  { re: /^#\/entregas\/nova(\?.*)?$/, view: () => Views.entregaNova },
+  { re: /^#\/entregas\/(\d+)(\?.*)?$/, view: (m) => (el) => Views.entregaUma(m[1], el) },
   { re: /^#\/autoatendimento$/, view: () => Views.autoatendimento },
   { re: /^#\/urgencia$/, view: () => Views.urgencia },
   { re: /^#\/ocorrencias$/, view: () => Views.ocorrencias },
@@ -1164,6 +1190,7 @@ async function boot() {
   renderPreviewBar();
   renderNav();
   connectSocket();
+  TesteInternet.automatico(); // (23/12/2026) conta de local: um teste de internet sozinho, em segundo plano, ao entrar
   loadBell();
   if (window.CHAT_LIGADO) Chat.carregarBolinha();
   carregarAlertaUrgencia();

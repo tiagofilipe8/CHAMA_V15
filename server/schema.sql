@@ -1751,7 +1751,8 @@ CREATE TABLE IF NOT EXISTS user_locations (
 -- =====================================================================
 -- CONSULTA OPERACIONAL (09/12/2026): grupo novo no menu, o que o posto confere antes de chamar a TI.
 --   testes_internet: cada teste de velocidade (no menu Teste de internet ou no Abrir chamado), com a data, o local e quem fez.
---     nivel: ruim (muito lenta) | media (lenta) | boa | rapida; aparelho: computador | celular; origem: menu | chamado
+--     nivel: ruim (muito lenta) | media (lenta) | boa | rapida; aparelho: computador | celular; origem: menu | chamado | orcim |
+--     auto (23/12/2026: a conta de local faz um sozinha ao entrar)
 --   sefaz_checagens: a cada 5 min, a situação da NF-e de MG no Portal Nacional (portal_nfe_mg) e se os servidores
 --     da SEFAZ MG respondem (nfce_mg, nfe_mg). situacao: ok | lento | falha | sem_leitura. Guarda 7 dias.
 -- =====================================================================
@@ -2241,3 +2242,38 @@ CREATE INDEX IF NOT EXISTS idx_entrega_itens_asset ON entrega_itens(asset_id);
 ALTER TABLE ticket_materials ADD COLUMN IF NOT EXISTS entrega_id BIGINT REFERENCES entregas(id) ON DELETE SET NULL;
 ALTER TABLE asset_photos ADD COLUMN IF NOT EXISTS entrega_id BIGINT REFERENCES entregas(id) ON DELETE SET NULL;
 ALTER TABLE ticket_attachments ADD COLUMN IF NOT EXISTS entrega_id BIGINT REFERENCES entregas(id) ON DELETE SET NULL;
+
+-- =====================================================================
+-- (23/12/2026) Categoria Entregas: a entrega também sem chamado, com código de verificação (SHA-256) e relatório.
+--   itens: o que foi entregue, como estava escrito na hora [{ nome, qtd, un, etiqueta, como, asset_id }]
+--   empresa_nome, local_nome, entregue_por_nome, pedido_num: os nomes daquele dia (entram na conta do código)
+--   hash: o código; hash_texto: o texto que deu origem a ele (ver server/services/entregaSelo.js)
+--   valor: posto à mão pelo Administrador Mestre (vazio = o preço do pedido ou dos itens). Fora do código.
+--   anulada_em: entrega registrada por engano. Continua na lista, riscada, e sai das contas do relatório.
+-- =====================================================================
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS itens JSONB;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS empresa_nome TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS local_nome TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS entregue_por_nome TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS pedido_num TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS observacao TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS hash TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS hash_texto TEXT;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS valor NUMERIC(12,2);
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS anulada_em TIMESTAMPTZ;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS anulada_por BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE entregas ADD COLUMN IF NOT EXISTS anulada_motivo TEXT;
+CREATE INDEX IF NOT EXISTS idx_entregas_hash ON entregas(hash text_pattern_ops);
+CREATE INDEX IF NOT EXISTS idx_entregas_quando ON entregas(created_at DESC);
+-- fotos do que não tem ficha no inventário nem chamado (as outras ficam em asset_photos e ticket_attachments)
+CREATE TABLE IF NOT EXISTS entrega_fotos (
+  id            BIGSERIAL PRIMARY KEY,
+  entrega_id    BIGINT NOT NULL REFERENCES entregas(id) ON DELETE CASCADE,
+  item          INTEGER NOT NULL DEFAULT 0,   -- a posição do item em entregas.itens
+  file_name     TEXT NOT NULL,
+  storage_path  TEXT NOT NULL,
+  mime_type     TEXT,
+  file_size     BIGINT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_entrega_fotos_entrega ON entrega_fotos(entrega_id);

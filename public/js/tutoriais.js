@@ -11,8 +11,9 @@
 (() => {
   //   passos pode ser uma função: monta na hora, conforme o perfil de quem vê
   // (22/12/2026) inventário desligado: o passo com semInv: false sai; com semInv: 'texto', a frase muda (titSemInv muda o título)
-  const doInventario = (ps) => (Inv.ligado() ? ps : ps.filter((p) => p.semInv !== false)
-    .map((p) => (p.semInv ? { ...p, texto: p.semInv, titulo: p.titSemInv || p.titulo } : p)));
+  //   (23/12/2026) semPreco: a frase para quem não vê preço (só o Administrador Mestre vê)
+  const doInventario = (lista) => { const ps = Roles.can(API.user || {}, 'values.view') ? lista : lista.map((p) => (p.semPreco ? { ...p, texto: p.semPreco, titulo: p.titSemPreco || p.titulo, semInv: undefined } : p)); return (Inv.ligado() ? ps : ps.filter((p) => p.semInv !== false)
+    .map((p) => (p.semInv ? { ...p, texto: p.semInv, titulo: p.titSemInv || p.titulo } : p))); };
   const def = (id, passos) => Ajuda.registrar(id, (nome) => Tutorial.rodar(nome, doInventario(typeof passos === 'function' ? passos() : passos)));
   const daEquipe = () => ['admin', 'moderator', 'technician'].includes((API.user || {}).role);
   // telas de exemplo (exemplo.js): a lista vazia ganha um registro de mentira enquanto o tutorial está aberto
@@ -407,20 +408,20 @@
     { alvo: '#pd-resumo', titulo: 'Filtros', texto: 'Clique numa etapa, num tipo ou em <b>Sem preço</b> para ver só aquilo.' },
   ]);
   def('pedidos-atender', [
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="cotar"]', '.pd-prox', '#pd-lista'], titulo: 'Cotar ou Temos em estoque', texto: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado. Se já tem no Estoque da ORCIM, use <b>Temos em estoque</b>.',
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="cotar"]', '.pd-prox[data-prox="atender"]', '.pd-prox', '#pd-lista'], titulo: 'Cotar ou Temos em estoque', titSemPreco: 'Atender', semPreco: '<b>Atender</b> pergunta de onde sai o item: do estoque ou de uma compra. A cotação e o preço ficam com o Administrador Mestre; quando já foi comprado, marque <b>Já comprado</b>.', texto: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado. Se já tem no Estoque da ORCIM, use <b>Temos em estoque</b>.',
       titSemInv: 'Cotar', semInv: '<b>Cotar</b> abre as cotações: loja, modelo e preço (cole o link e o preço vem sozinho, quando a loja deixa). <b>Comprar esta</b> marca o item como comprado.' },
-    { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Três caminhos', texto: '<b>Tem no estoque do local</b> (dá baixa e quem pediu pega lá), <b>Separar para a rota</b> (sai do Estoque da ORCIM na hora) ou <b>Comprar</b> (entra no inventário com o preço).',
+    { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Três caminhos', texto: '<b>Tem no estoque do local</b> (dá baixa e quem pediu pega lá), <b>Separar para a rota</b> (sai do Estoque da ORCIM na hora) ou <b>Comprar</b> (entra no inventário).',
       titSemInv: 'Atalhos', semInv: 'Já comprou ou já entregou e só falta registrar? Os ícones ao lado marcam <b>Já comprado</b> ou <b>Já entregue</b> sem cotação e sem preço.' },
   ]);
   def('pedidos-receber', [
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Recebido', texto: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', semInv: 'Quando o que foi comprado chega na ORCIM: preço, fornecedor e nota.', falta: 'O botão aparece nos itens comprados.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="receber"]', '#pd-lista'], titulo: 'Recebido', texto: 'Quando o que foi comprado chega na ORCIM: fornecedor e nota; se for equipamento, uma ficha por unidade (nº de série obrigatório; a etiqueta pode ficar para depois).', semInv: 'Quando o que foi comprado chega na ORCIM: fornecedor e nota.', falta: 'O botão aparece nos itens comprados.' },
     { alvo: ['.pd-acc[open] .pd-itens', '#pd-lista'], titulo: 'Depois', texto: 'O item fica <b>Separado para rota</b> e vai na próxima rota do local.' },
   ]);
   def('pedidos-entregar', [
     { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['.pd-prox[data-prox="verrota"]', '.pd-prox[data-prox="montar"]', '#pd-lista'], titulo: 'Separado → rota', texto: 'O item separado mostra a rota que vai levar (<b>Rota N</b>) ou <b>Montar rota</b>.' },
     { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'Na rota', texto: 'Ao <b>Iniciar rota</b>, fica a caminho do local; na parada, <b>Entregar</b> ou <b>Não entregue</b>. Quem pediu também pode confirmar com <b>Recebi</b>.' },
-    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'O que registrar', texto: 'Em <b>Entregar</b>: tire <b>fotos</b> do item, toque em <b>Ler código</b> para a câmera ler a etiqueta (ou digite), confira <b>quem recebeu</b> (o gerente do local já vem escrito) e peça a <b>rubrica</b> na tela. Nada é obrigatório.', semInv: 'Em <b>Entregar</b>: tire <b>fotos</b> do item, confira <b>quem recebeu</b> (o gerente do local já vem escrito) e peça a <b>rubrica</b> na tela. Nada é obrigatório.' },
-    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['[data-entrega-ver]', '[data-entrega-juntar]', '#pd-lista'], titulo: 'Depois', texto: '<b>Ver a entrega</b> mostra o que foi registrado, que também fica na ficha do item. Entregou sem registrar? <b>Juntar fotos e rubrica</b> põe depois.', semInv: '<b>Ver a entrega</b> mostra o que foi registrado. Entregou sem registrar? <b>Juntar fotos e rubrica</b> põe depois.' },
+    { ir: '#/rotas', alvo: '#ro-corpo', titulo: 'O que registrar', texto: 'Em <b>Entregar</b>: tire <b>fotos</b> do item, toque em <b>Ler código</b> para a câmera ler a etiqueta (ou digite), confira <b>quem recebeu</b> (o gerente do local já vem escrito) e peça a <b>assinatura</b> na tela. Nada é obrigatório.', semInv: 'Em <b>Entregar</b>: tire <b>fotos</b> do item, confira <b>quem recebeu</b> (o gerente do local já vem escrito) e peça a <b>assinatura</b> na tela. Nada é obrigatório.' },
+    { ir: telaEx('pedido', '#/pedidos'), antes: abrirPedidos, alvo: ['[data-entrega-ver]', '[data-entrega-juntar]', '#pd-lista'], titulo: 'Depois', texto: '<b>Ver a entrega</b> mostra o que foi registrado, que também fica na ficha do item. Entregou sem registrar? <b>Juntar fotos e assinatura</b> põe depois.', semInv: '<b>Ver a entrega</b> mostra o que foi registrado. Entregou sem registrar? <b>Juntar fotos e assinatura</b> põe depois.' },
   ]);
   def('pedidos-preco', [
     { ir: telaEx('pedido', '#/pedidos'), alvo: ['[data-sem-preco]', '#pd-resumo'], titulo: 'Sem preço', texto: 'Mostra só o que ainda não tem preço. O preço também entra no <b>Recebido</b>.', falta: 'O filtro aparece quando tem item sem preço.' },
@@ -471,6 +472,26 @@
     { alvo: '#rl-pdf', titulo: 'Baixar PDF', texto: 'O relatório pronto para mandar ou imprimir.' },
   ]);
   // (23/12/2026) o relatório de ocorrências
+  // ---------- Entregas (23/12/2026) ----------
+  def('entrega-nova', [
+    { ir: '#/entregas/nova', alvo: '#et-local', titulo: 'Local', texto: 'Escolha onde você entregou. Se houver item de pedido esperando neste local, ele aparece aqui: use o <b>Entregar</b> dele, para o pedido mudar de etapa junto.' },
+    { alvo: '.et-busca', titulo: 'Itens', texto: '<b>Ler código</b> lê a etiqueta com a câmera e o item entra sozinho. Também dá para escrever o nome. O que não está no inventário entra assim mesmo, só no comprovante.' },
+    { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: 'Assinatura', texto: 'A pessoa assina com o dedo. No celular, <b>Tela cheia</b> dá mais espaço. Fotos, nome e assinatura não são obrigatórios.' },
+    { alvo: '#et-ok', titulo: 'Registrar', texto: 'O comprovante abre na hora, com o código da entrega, pronto para imprimir ou salvar em PDF.' },
+  ]);
+  def('entrega-lista', [
+    { ir: '#/entregas', alvo: '#et-busca', titulo: 'Busca', texto: 'Procure pelo item, pela etiqueta, por quem recebeu, pelo número do chamado ou pelo código do comprovante.' },
+    { alvo: ['#et-chips .tb-grupo', '.ds-filtros'], titulo: 'Filtros', texto: 'Período, local, técnico e se foi assinada.' },
+  ]);
+  def('entrega-codigo', [
+    { ir: '#/entregas', alvo: ['.et-l-prova', '#et-lista'], titulo: 'O código', texto: 'Cada entrega ganha um código calculado com os itens, as fotos, quem recebeu e a assinatura. Abra a entrega para ver se ele confere.' },
+    { alvo: ['.et-linha', '#et-lista'], titulo: 'Quando não confere', texto: 'Alguém mudou o registro depois da entrega, e a tela diz o que mudou. O QR do papel abre esta mesma conferência.' },
+  ]);
+  def('entrega-relatorio', [
+    { ir: '#/relatorio-entregas', alvo: '.rl-filtros', titulo: 'Período e local', texto: 'Escolha o período, a empresa e o local. A prévia embaixo muda na hora.' },
+    { alvo: '#rl-pdf', titulo: 'Baixar PDF', texto: 'Na janela de impressão, escolha <b>Salvar como PDF</b>.' },
+  ]);
+
   def('rel-ocorrencias', [
     { ir: '#/relatorio-ocorrencias', alvo: '.rl-filtros', titulo: 'Período e local', texto: 'Escolha o período, a empresa e o local. A prévia embaixo muda na hora.' },
     { alvo: ['#rl-doc', '#rl-previa'], titulo: 'O que o relatório mostra', texto: 'Quantas foram, quantas pararam a operação, o que causou, onde mais aconteceu, quem causou e a lista completa. Pedidos e chamados abertos por engano ficam fora da conta.' },
@@ -530,6 +551,7 @@
     { alvo: '.ti-conexao', titulo: 'Wi-Fi ou cabo', texto: 'Só vale a rede do posto: o <b>Wi-Fi</b> ou o <b>cabo</b>. No celular Android o sistema vê sozinho; no computador, marque Wi-Fi, cabo ou <b>Não sei</b>. Nos dados móveis (4G/5G) o teste não vale. O relatório separa os testes no celular e no computador/notebook.' },
     { alvo: ['[data-ti="lote"]', '.ci-teste'], titulo: 'Teste de 15 minutos', texto: 'Para internet que cai ou fica lenta de vez em quando: faz 30 testes curtos em 15 minutos. Deixe a janela da Central aberta até o fim. Se a média ficar ruim, o sistema sugere abrir o chamado de internet, já com o resumo.' },
     { alvo: '.ci-hist', titulo: 'Fica gravado', texto: 'Cada teste entra em <b>Testes feitos</b> com a data, o local, quem fez e a conexão (Wi-Fi ou cabo). Assim dá para comparar a internet do local em dias diferentes.' },
+    { alvo: '.ci-quem', titulo: 'Testes automáticos', texto: 'A conta do local faz um teste sozinha toda vez que entra, em segundo plano. Aqui você separa os <b>Automáticos</b> dos <b>Feitos por alguém</b>.' },
     { alvo: ['.ci-rede-box', '.ci-hist'], titulo: 'É a rede do posto?', texto: 'A Central confere se o teste foi feito na <b>rede do posto</b>, pelo IP e pela operadora. O primeiro teste de quem é do posto registra a rede; fora dela, o teste não conta. A TI confirma ou esquece a rede registrada.' },
   ]);
   def('cs-sefaz', [

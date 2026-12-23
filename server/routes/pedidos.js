@@ -63,7 +63,7 @@ router.get('/', async (req, res) => {
      WHERE ${conds.join(' AND ')}
      ORDER BY t.created_at DESC LIMIT 300`, params);
   // preço só para quem pode ver (gestor, técnico, admin mestre)
-  const vePreco = has(req.user, 'inventory.secrets');
+  const vePreco = has(req.user, 'values.view');
   res.json(rows.map((r) => ({
     ...r, number: `#${r.id}`,
     materiais: vePreco ? r.materiais : (r.materiais || []).map(({ price, cotacoes, ...m }) => m),

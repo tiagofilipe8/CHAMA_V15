@@ -292,7 +292,7 @@ router.get('/causas', async (req, res) => {
   const periodoFech = faixa('COALESCE(t.resolved_at, t.closed_at, t.updated_at)');
 
   // custos de material (só para quem vê preços): filtros próprios, sem a tabela de chamados
-  const veCusto = has(user, 'inventory.secrets');
+  const veCusto = has(user, 'values.view');
   const pMat = [];
   let fMov = ' AND m.to_entity_id IS NOT NULL'; let fAst = ' AND a.entity_id IS NOT NULL';
   const ents = entityIdsOf(user);

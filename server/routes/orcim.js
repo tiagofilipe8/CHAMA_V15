@@ -16,12 +16,12 @@ router.use(requireAuth);
 const InvCat = require('../services/invCategorias');
 const ESTADOS_ORCIM = ['STOCK', 'ORDERED', 'REPAIR', 'BROKEN'];
 const podeOrcim = (u) => has(u, 'inventory.manage') && entityIdsOf(u) === null;
-const veSegredos = (u) => has(u, 'inventory.secrets');
+const vePreco = (u) => has(u, 'values.view'); // (23/12/2026) dinheiro: só o Administrador Mestre
 const UN = "(CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)";
 
 router.use((req, res, next) => (podeOrcim(req.user) ? next() : res.status(403).json({ error: 'Só a equipe da ORCIM mexe no Estoque da ORCIM.' })));
 
-const limpar = (a, u) => { if (veSegredos(u)) return a; const { price, ...r } = a; return r; };
+const limpar = (a, u) => { if (vePreco(u)) return a; const { price, ...r } = a; return r; };
 
 async function carregar(id) {
   const { rows } = await query('SELECT * FROM assets WHERE id = $1 AND entity_id IS NULL', [id]);
@@ -95,7 +95,7 @@ router.get('/', async (req, res) => {
      LEFT JOIN users ur ON ur.id = t.requester_id
      WHERE x.asset_id IS NULL OR a.entity_id IS NOT NULL
      ORDER BY x.desde DESC NULLS LAST`);
-  const ver = veSegredos(req.user);
+  const ver = vePreco(req.user);
   res.json({
     itens: rows.map((a) => limpar(a, req.user)),
     de_chamados: cham.rows.map((a) => limpar(a, req.user)),
@@ -139,7 +139,7 @@ router.post('/procurar', async (req, res) => {
 // Registrar item no Estoque da ORCIM
 router.post('/', async (req, res) => {
   const b = req.body || {};
-  if (b.price !== undefined && b.price !== '' && b.price !== null && !veSegredos(req.user)) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+  if (b.price !== undefined && b.price !== '' && b.price !== null && !vePreco(req.user)) return res.status(403).json({ error: 'Só o Administrador Mestre informa preço.' });
   const { out, erro } = lerCorpo({ status: 'STOCK', type: 'OTHER', ...b });
   if (erro) return res.status(422).json({ error: erro });
   if (!out.name) return res.status(422).json({ error: 'Informe o nome do item.' });
@@ -168,7 +168,7 @@ router.patch('/:id', async (req, res) => {
   const atual = await carregar(req.params.id);
   if (!atual) return res.status(404).json({ error: 'Item não está no Estoque da ORCIM.' });
   const b = req.body || {};
-  if (b.price !== undefined && !veSegredos(req.user)) return res.status(403).json({ error: 'Seu perfil não pode mudar preço.' });
+  if (b.price !== undefined && !vePreco(req.user)) return res.status(403).json({ error: 'Só o Administrador Mestre muda preço.' });
   const { out, erro } = lerCorpo(b, atual);
   if (erro) return res.status(422).json({ error: erro });
   if (out.name === null) return res.status(422).json({ error: 'O nome não pode ficar vazio.' });

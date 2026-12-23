@@ -82,7 +82,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <div class="ig-busca"><i class="bi bi-search"></i><input class="form-control form-control-sm" id="ig-q" placeholder="Buscar item, etiqueta ou série em todos os locais" value="${esc(prefs.q)}"></div>
         <select class="form-select form-select-sm" id="ig-ent"><option value="">Todas as empresas</option></select>
         <select class="form-select form-select-sm" id="ig-estado"><option value="">Todos os estados</option>${Object.entries(INV_STATUS).map(([k, v]) => `<option value="${k}" ${prefs.estado === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-        ${invVeSegredos() ? `<select class="form-select form-select-sm" id="ig-preco" aria-label="Preço"><option value="">Com e sem preço</option><option value="com" ${prefs.preco === 'com' ? 'selected' : ''}>Com preço</option><option value="sem" ${prefs.preco === 'sem' ? 'selected' : ''}>Sem preço</option></select>` : ''}
+        ${invVePreco() ? `<select class="form-select form-select-sm" id="ig-preco" aria-label="Preço"><option value="">Com e sem preço</option><option value="com" ${prefs.preco === 'com' ? 'selected' : ''}>Com preço</option><option value="sem" ${prefs.preco === 'sem' ? 'selected' : ''}>Sem preço</option></select>` : ''}
         <span class="ig-tam" role="group" aria-label="Tamanho dos quadrados">${['p', 'm', 'g'].map((t) => `<button type="button" data-tam="${t}" class="${prefs.tam === t ? 'on' : ''}">${t.toUpperCase()}</button>`).join('')}</span>
       </div>
     </section>
@@ -519,7 +519,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (prefs.estado) base = base.filter((a) => a.status === prefs.estado);
     if (prefs.grupo) base = base.filter((a) => grupo(a) === prefs.grupo);
     // (16/12/2026) com ou sem preço (só para quem vê os valores)
-    if (prefs.preco && invVeSegredos()) base = base.filter((a) => (prefs.preco === 'sem') === (a.price === null || a.price === undefined || a.price === ''));
+    if (prefs.preco && invVePreco()) base = base.filter((a) => (prefs.preco === 'sem') === (a.price === null || a.price === undefined || a.price === ''));
     // Estoque da ORCIM: primeiro a situação (livre, separado p/ chamados, em conserto, chegando), depois as categorias
     const contaSitu = {};
     let situ = '';
@@ -646,7 +646,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         · ${a.rota ? `${numRota(a.rota)} ${esc(diaRota(a.rota.data))}${a.rota.tecnico ? ` · ${esc(a.rota.tecnico)}` : ''}` : `<span class="text-muted">${a._situ === 'chegando' ? 'ainda não chegou' : 'sem rota marcada'}</span>`}</div>` : ''}
       ${foraPosto ? `<div class="ig-det-info"><i class="bi bi-tools"></i> Fora do posto: ${esc((MANUT_ETAPAS[a.manut_status] || [''])[0])}</div>` : ''}
       ${noEstoque && a.status !== 'STOCK' ? `<div class="ig-det-info"><i class="bi bi-truck"></i> Ainda não chegou: ${a.status === 'ORDERED' ? 'comprado, a caminho da ORCIM' : 'na ORCIM, separado para vir para cá'}</div>` : ''}
-      <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVeSegredos() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
+      <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVePreco() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
       <div class="ig-det-bt">
         ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${esc(codRota(a.rota))}</a>` : ''}`
     : `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>`}
@@ -861,7 +861,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       [a.cpu_info, a.memory_info, a.hd_info].filter(Boolean).join(' · '),
       a.description || '',
     ].filter(Boolean);
-    const valor = a.price != null && invVeSegredos() ? invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1)) : '';
+    const valor = a.price != null && invVePreco() ? invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1)) : '';
     // como o painel da direita do inventário do Dragon's Dogma 2: nome em cima; ícone grande à esquerda com a
     // quantidade embaixo; descrição à direita; e uma fileira de informações curtas no pé
     tip.innerHTML = `<div class="ig-tip-cab"><b>${esc(a.name)}</b></div>

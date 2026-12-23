@@ -38,10 +38,12 @@ const PERMISSIONS = [
   { key: 'dashboard.view', group: 'Painel e equipamentos', label: 'Ver o painel' },
   { key: 'inventory.view', group: 'Painel e equipamentos', label: 'Ver o inventário' },
   { key: 'inventory.manage', group: 'Painel e equipamentos', label: 'Cadastrar e editar equipamentos', help: 'Inclui devolver itens ao estoque. Transferir entre locais é a permissão de baixo, em Estoque de T.I.' },
-  { key: 'inventory.secrets', group: 'Painel e equipamentos', label: 'Ver preço e senhas dos equipamentos', help: 'Preço, senha do AnyDesk e acesso mestre da Orcim. Quem vê uma senha fica registrado no histórico.' },
+  { key: 'inventory.secrets', group: 'Painel e equipamentos', label: 'Ver senhas dos equipamentos', help: 'Senha do AnyDesk e acesso mestre da Orcim. Quem vê uma senha fica registrado no histórico.' },
+  // (23/12/2026) preço, cotação e orçamento são só do Administrador Mestre: travada desligada em todos os perfis (FIXAS)
+  { key: 'values.view', group: 'Painel e equipamentos', label: 'Ver preços, cotações e orçamento', help: 'Só o Administrador Mestre: preços, cotações, totais e custos no sistema todo. Não dá para liberar para outro perfil.' },
   // Estoque de T.I.
   { key: 'stock.withdraw', group: 'Estoque de T.I.', label: 'Ver o estoque e dar baixa nos itens', help: 'Pegar um item do estoque do posto, dizendo o motivo. Fica registrado no histórico do item.' },
-  { key: 'stock.report', group: 'Estoque de T.I.', label: 'Relatório de inventário e custos', help: 'Valor do inventário, retiradas do estoque por motivo e custo dos equipamentos.' },
+  { key: 'stock.report', group: 'Estoque de T.I.', label: 'Relatório de inventário', help: 'Quantidade de itens e retiradas do estoque por motivo e por local. Os valores em dinheiro são só do Administrador Mestre.' },
   { key: 'stock.transfer', group: 'Estoque de T.I.', label: 'Transferir itens entre locais', help: 'Mudar um item de um posto para outro (ou de empresa). Só a equipe da ORCIM: nem gestores, nem usuários.' },
   // Cadastros da própria empresa
   { key: 'users.manage', group: 'Cadastros da empresa', label: 'Usuários', help: 'Criar e editar os acessos das pessoas. Quem cadastra é a ORCIM: o Gestor não.' },
@@ -88,10 +90,11 @@ const MASTER_ONLY = [
 ];
 
 // Quem é da ORCIM faz o trabalho de TI; quem é da empresa cliente acompanha (02/12/2026, marco perfis_orcim_empresa):
-//   - Moderador: coordena (triagem e técnico) e também atende; vê custos, preço e senhas
-//   - Técnico: atende, faz a triagem e muda a situação de qualquer chamado; vê custos
-//   - Gestor: acompanha a empresa (painel, score, rotas, causas e notas, custos, estoque e dar baixa);
-//     não faz triagem, não escolhe técnico, não muda a situação nem fecha, não vê preço/senhas e não mexe em equipamentos
+//   - Moderador: coordena (triagem e técnico) e também atende; vê senhas
+//   - Técnico: atende, faz a triagem e muda a situação de qualquer chamado
+//   - Gestor: acompanha a empresa (painel, score, rotas, causas e notas, estoque e dar baixa);
+//     não faz triagem, não escolhe técnico, não muda a situação nem fecha, não vê senhas e não mexe em equipamentos
+//   (23/12/2026) dinheiro (preço, cotação, orçamento, custo): só o Administrador Mestre, no sistema todo
 const DEFAULTS = {
   moderator: [
     'ticket.create', 'ticket.view_all', 'ticket.triage', 'ticket.assign', 'ticket.take', 'ticket.work',
@@ -129,12 +132,13 @@ const ALL_KEYS = PERMISSIONS.map((p) => p.key);
 // Travadas pelo lado de cada perfil (03/12/2026): não dependem das caixas da tela, valem sempre.
 //   - a equipe da ORCIM (Moderador e Técnico) sempre vê os chamados de todas as empresas: o menu "Chamados"
 //   - quem é da empresa cliente (Gestor e Usuário) nunca vê as outras empresas nem transfere itens entre locais
+//   - (23/12/2026) preços, cotações e orçamento: só o Administrador Mestre
 //   Na tela "Perfis e permissões" essas caixas aparecem travadas, com o cadeado.
 const FIXAS = {
-  moderator: { 'ticket.view_all': true },
-  technician: { 'ticket.view_all': true },
-  manager: { 'ticket.view_all': false, 'stock.transfer': false },
-  user: { 'ticket.view_all': false, 'stock.transfer': false },
+  moderator: { 'ticket.view_all': true, 'values.view': false },
+  technician: { 'ticket.view_all': true, 'values.view': false },
+  manager: { 'ticket.view_all': false, 'stock.transfer': false, 'values.view': false },
+  user: { 'ticket.view_all': false, 'stock.transfer': false, 'values.view': false },
 };
 
 function roleKeyOf(user) {

@@ -25,6 +25,10 @@ const REL_GRUPOS = [
     ['entregues', 'Entregues'],
     ['pendentes', 'Ainda não entregues'],
   ] },
+  // (23/12/2026) as entregas registradas, com o código de cada uma (o mesmo relatório do menu Entregas)
+  { id: 'en', titulo: 'Entregas', icon: 'bi-clipboard-check', req: 'entregas', secoes: [
+    ['comprovantes', 'O que foi entregue, onde e quem recebeu'],
+  ] },
   { id: 'po', titulo: 'Locais', icon: 'bi-geo-alt', secoes: [
     ['problemas', 'Maiores problemas de cada local'],
     ['estrelas', 'Estrelas dos locais (sobe ou desce?)', 'notas'],
@@ -57,7 +61,7 @@ const REL_FOGO = (() => {
     <g class="rl-fogo-a">${desenha(q1)}</g><g class="rl-fogo-b">${desenha(q2)}</g></svg>`;
 })();
 
-// so = 'oc': a tela Relatório de ocorrências (um relatório só, com a prévia pronta; as escolhas dela ficam separadas)
+// so = 'oc' ou 'en': a tela Relatório de ocorrências ou Relatório de entregas (um relatório só, com a prévia pronta; as escolhas dela ficam separadas)
 Views.relatorios = async function relatorios(el, { so = '' } = {}) {
   const user = API.user || {};
   if (!Roles.canSeeDashboard(user)) {
@@ -66,8 +70,9 @@ Views.relatorios = async function relatorios(el, { so = '' } = {}) {
     return;
   }
   const can = (p) => Roles.can(user, p);
-  const pode = { notas: can('ticket.rating'), valores: can('inventory.secrets'), inventario: can('stock.report') && Inv.ligado(), ligado: Inv.ligado(), orcim: ['admin', 'moderator', 'technician'].includes(user.role) }; // ligado: o inventário (22/12/2026)
+  const pode = { notas: can('ticket.rating'), valores: can('values.view'), inventario: can('stock.report') && Inv.ligado(), ligado: Inv.ligado(), orcim: ['admin', 'moderator', 'technician'].includes(user.role), entregas: Entrega.veEntregas() }; // ligado: o inventário (22/12/2026)
   if (so === 'oc' && !pode.orcim) { el.innerHTML = emptyState('Só a equipe da ORCIM', 'O relatório de ocorrências traz o nome de quem causou: só a equipe da ORCIM vê.', 'ic-equipe'); return; }
+  if (so === 'en' && !pode.entregas) { el.innerHTML = EntregaTela.semAcesso(); return; }
   const disponivel = (g, s) => (!g.req || pode[g.req]) && (!s[2] || pode[s[2]]);
 
   const hoje = new Date();
@@ -91,6 +96,7 @@ Views.relatorios = async function relatorios(el, { so = '' } = {}) {
   // (22/12/2026) a seção nova já vem marcada, uma vez, para quem tinha uma escolha guardada
   if (!so && !prefs.viu_fluxo) { if (Array.isArray(prefs.secoes)) marcadas.add('fluxo'); prefs.viu_fluxo = true; }
   if (!so && !prefs.viu_oc && pode.orcim) { if (Array.isArray(prefs.secoes)) marcadas.add('ocorrencias'); prefs.viu_oc = true; }
+  if (!so && !prefs.viu_en && pode.entregas) { if (Array.isArray(prefs.secoes)) marcadas.add('comprovantes'); prefs.viu_en = true; }
   let atualizarFluxo = () => {}; // o cartão do gráfico segue o período, a empresa e o local (ligado depois de desenhar a tela)
   let atualizarPrevia = () => {}; // no relatório único, a prévia segue os filtros
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify({ ...prefs, secoes: [...marcadas] })); } catch { /* sem armazenamento */ } atualizarFluxo(); atualizarPrevia(); };
@@ -125,7 +131,7 @@ Views.relatorios = async function relatorios(el, { so = '' } = {}) {
       </div>`}
 
       ${so ? `<div class="card panel-card mb-3"><div class="card-body rl-acoes">
-        <p class="m-0"><i class="bi ic-equipe" aria-hidden="true"></i> Uso interno da ORCIM: traz o nome de quem causou.</p>
+        ${so === 'oc' ? '<p class="m-0"><i class="bi ic-equipe" aria-hidden="true"></i> Uso interno da ORCIM: traz o nome de quem causou.</p>' : pode.valores ? '<p class="m-0"><i class="bi bi-lock" aria-hidden="true"></i> Este PDF sai com os valores, que só o Administrador Mestre vê. Confira antes de enviar.</p>' : ''}
         <button type="button" class="btn btn-primary" id="rl-pdf"><i class="bi bi-file-earmark-pdf"></i> Baixar PDF</button>
         <span class="small text-muted" id="rl-dica">Escolha <b>Salvar como PDF</b> no destino da impressão.</span>
       </div></div>` : `<div class="card panel-card mb-3">
@@ -147,7 +153,7 @@ Views.relatorios = async function relatorios(el, { so = '' } = {}) {
               </fieldset>`;
             }).join('')}
           </div>
-          ${!pode.valores ? '<div class="small text-muted mt-2"><i class="bi bi-lock"></i> Seu perfil não vê preços: os valores em dinheiro ficam fora do relatório.</div>' : ''}
+          ${!pode.valores ? '<div class="small text-muted mt-2"><i class="bi bi-lock"></i> Os valores em dinheiro são só do Administrador Mestre: ficam fora deste relatório.</div>' : ''}
           <div class="rl-acoes mt-3">
             <button type="button" class="btn btn-outline-secondary" id="rl-ver"><i class="bi bi-eye"></i> Ver prévia</button>
             <button type="button" class="btn btn-primary" id="rl-pdf"><i class="bi bi-file-earmark-pdf"></i> Baixar PDF</button>
@@ -485,6 +491,27 @@ const RelDoc = (() => {
             x.pessoa_nome ? `${esc(x.pessoa_nome)}${x.pessoa_cargo ? `<small class="rl-mut d-block">${esc(x.pessoa_cargo)}</small>` : ''}` : '—', `<span class="rl-grav rl-grav-${esc(x.gravidade)}">${esc((GRAV[x.gravidade] || ['—'])[0])}</span>`, x.ticket_id ? `#${x.ticket_id}` : 'sem chamado']), { classe: 'rl-tab-oc' })}${nota}`);
   };
 
+  // (23/12/2026) Entregas: o que foi entregue, onde, por quem e se tem assinatura. O valor só vem para o Administrador Mestre
+  S.comprovantes = (d, r, bs) => {
+    const t = (d.en_resumo || [])[0] || {}; const v = (d.en_total || [])[0] || {}; const L = d.en_lista || []; const vv = !!(r.pode && r.pode.valores);
+    const semReg = ((d.en_sem || [])[0] || {}).n || 0;
+    const serie = Object.fromEntries((d.en_serie || []).map((x) => [String(x.balde).slice(0, 10), Number(x.n) || 0]));
+    const nomes = (x) => (x.itens || []).map((i) => `${i.qtd > 1 ? `${num(i.qtd)} ` : ''}${esc(i.nome)}${i.etiqueta ? ` <span class="rl-mut">(${esc(i.etiqueta)})</span>` : ''}`).join('<br>');
+    const notas = [semReg ? `${num(semReg)} ${semReg === 1 ? 'item de pedido foi marcado como entregue' : 'itens de pedidos foram marcados como entregues'} sem registrar a entrega: não ${semReg === 1 ? 'está' : 'estão'} nesta conta.` : '',
+      t.anuladas ? `${num(t.anuladas)} ${t.anuladas === 1 ? 'entrega anulada ficou' : 'entregas anuladas ficaram'} de fora.` : '', vv && v.sem_valor ? `${num(v.sem_valor)} ${v.sem_valor === 1 ? 'entrega está' : 'entregas estão'} sem valor.` : ''].filter(Boolean).map((x) => `<p class="rl-nota">${x}</p>`).join('');
+    const de = (n) => (t.total ? `${num(n)} de ${num(t.total)}` : '0');
+    return sec('comprovantes', 'bi-clipboard-check', 'Entregas', 'As entregas registradas, com quem recebeu. O código mostra se o registro mudou depois: confira em Entregas feitas.',
+      !t.total ? `<p class="rl-vazio">Nenhuma entrega registrada no período.</p>${notas}`
+        : kpis([[num(t.total), t.total === 1 ? 'entrega' : 'entregas'], [num(t.itens), 'itens entregues'], [de(t.com_rubrica), 'assinadas', t.com_rubrica < t.total ? 'medio' : 'bom'], [de(t.com_foto), 'com foto', t.com_foto < t.total ? 'medio' : 'bom'], vv ? [moeda(v.valor), 'valor entregue'] : null])
+        + colunas(bs, [{ nome: 'Entregas', cor: 'var(--rl-c1)', valores: serie }], { altura: 160 })
+        + `<div class="rl-2col"><div><h3>Entregas por local</h3>${barras((d.en_locais || []).map((x) => ({ rot: x.posto, v: x.total, extra: vv && x.valor ? moeda(x.valor) : '' })), { max: 15 })}</div>
+          <div><h3>Entregas por técnico</h3>${barras((d.en_tecnicos || []).map((x) => ({ rot: x.tecnico, v: x.total, extra: `${num(x.com_rubrica)} ${x.com_rubrica === 1 ? 'assinada' : 'assinadas'}` })), { cor: 'var(--rl-c2)', max: 15 })}</div></div>`
+        + `<h3>Todas as entregas${t.total > L.length ? ` (as ${num(L.length)} mais recentes)` : ''}</h3>${tabela([['Nº'], ['Quando'], ['Local'], ['O que foi entregue'], ['Quem recebeu'], ['Quem entregou'], ['Assinada'], ['Código'], ...(vv ? [['Valor', 'rl-num']] : [])],
+          L.map((x) => [x.id, dataHoraBR(x.quando), ondeTxt(x), `${nomes(x)}${x.ticket_id ? `<small class="rl-mut d-block">chamado #${x.ticket_id}</small>` : ''}`,
+            x.recebeu_nome ? `${esc(x.recebeu_nome)}${x.recebeu_cargo ? `<small class="rl-mut d-block">${esc(x.recebeu_cargo)}</small>` : ''}` : '—', esc(x.tecnico || '—'), x.tem_rubrica ? 'Sim' : '<b class="rl-ruim-t">Não</b>', x.hash ? `<span class="en-num">${Entrega.codigo(x.hash)}</span>` : '—',
+            ...(vv ? [x.valor === null || x.valor === undefined ? '—' : moeda(x.valor)] : [])]), { classe: 'rl-tab-en' })}${notas}`);
+  };
+
   S.req_posto = (d, r) => {
     const L = d.req_posto || [];
     const postos = new Map();
@@ -705,7 +732,7 @@ const RelDoc = (() => {
     return `
       <header class="rl-capa">
         <div class="rl-capa-marca">${id.logo ? `<img src="${esc(id.logo)}" alt="">` : '<i class="bi bi-headset"></i>'}<span>${esc(id.app_name || 'Central de Serviços')}</span></div>
-        <h1>${ordem.length === 1 && ordem[0] === 'ocorrencias' ? 'Relatório de ocorrências' : 'Relatório da T.I.'}</h1>
+        <h1>${ordem.length === 1 && ordem[0] === 'ocorrencias' ? 'Relatório de ocorrências' : ordem.length === 1 && ordem[0] === 'comprovantes' ? 'Relatório de entregas' : 'Relatório da T.I.'}</h1>
         <div class="rl-capa-per"><i class="bi bi-calendar3"></i> ${dataBR(r.periodo.de)} a ${dataBR(r.periodo.ate)} <span>· ${r.periodo.dias} dia(s) · gráficos por ${nomeBalde(r.periodo)}</span></div>
         <div class="rl-capa-onde"><i class="bi bi-geo-alt"></i> ${esc(onde)}</div>
         ${unico ? '' : `<div class="rl-capa-indice">${grupos.map((g) => `<span><i class="bi ${g.icon}"></i> ${esc(g.titulo)}</span>`).join('')}</div>`}
@@ -725,7 +752,7 @@ const RelDoc = (() => {
     document.body.classList.add('imprimindo-relatorio');
     const tituloAntes = document.title;
     const filtro = [r.filtro.empresa, r.filtro.posto].filter(Boolean).join(' ');
-    document.title = `${doc.querySelectorAll('.rl-sec').length === 1 && doc.querySelector('[data-sec="ocorrencias"]') ? 'Relatorio de ocorrencias' : 'Relatorio TI'} ${r.periodo.de} a ${r.periodo.ate}${filtro ? ` ${filtro}` : ''}`;
+    document.title = `${doc.querySelectorAll('.rl-sec').length === 1 && doc.querySelector('[data-sec="ocorrencias"]') ? 'Relatorio de ocorrencias' : doc.querySelectorAll('.rl-sec').length === 1 && doc.querySelector('[data-sec="comprovantes"]') ? 'Relatorio de entregas' : 'Relatorio TI'} ${r.periodo.de} a ${r.periodo.ate}${filtro ? ` ${filtro}` : ''}`;
     const limpar = () => {
       document.body.classList.remove('imprimindo-relatorio');
       caixa.remove();

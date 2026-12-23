@@ -1,6 +1,7 @@
 const express = require('express');
 const { query } = require('../db');
 const { requireAuth, scopeConditions, has, entityIdsOf, ehEquipeOrcim } = require('../middleware/auth');
+const avulsa = require('../services/entregaAvulsa');
 const inventario = require('../services/inventario');
 
 // ---------------------------------------------------------------------
@@ -10,8 +11,9 @@ const inventario = require('../services/inventario');
 //   Cada seção só vem para quem tem a permissão dela:
 //     - tudo precisa de dashboard.view
 //     - notas dos postos e causas de fechamento: ticket.rating
-//     - valores em dinheiro: inventory.secrets
+//     - valores em dinheiro: values.view (só o Administrador Mestre, desde 23/12/2026)
 //     - inventário e Estoque de T.I.: stock.report
+//     - entregas com comprovante (23/12/2026): a equipe da ORCIM e o Gestor, só da empresa dele; o valor é só do Administrador Mestre
 //     - ocorrências (23/12/2026): só a equipe da ORCIM, porque traz o nome de quem causou
 //   (07/12/2026) Autoatendimento e pedidos junto: o checklist "Antes de abrir" (quem resolveu sem abrir chamado, por
 //     categoria e por pessoa, os passos com "Não consegui" e por que pularam), os pedidos incluídos em outros chamados
@@ -29,6 +31,7 @@ const SECOES = [
   'inv_ativo', 'inv_periodo', 'estoque',
   'antes_abrir', 'incluidos', 'reserva', 'observadores',
   'ocorrencias',
+  'comprovantes',
 ];
 
 const UN = "(CASE WHEN a.controle = 'quantidade' THEN a.quantity ELSE 1 END)";
@@ -54,10 +57,11 @@ router.get('/', async (req, res) => {
   const pedidas = String(req.query.secoes || '').split(',').filter((s) => SECOES.includes(s));
   const querSecao = (s) => !pedidas.length || pedidas.includes(s);
   const veNota = has(user, 'ticket.rating');
-  const veValor = has(user, 'inventory.secrets');
+  const veValor = has(user, 'values.view');
   const comInv = await inventario.ligado(); // (22/12/2026) desligado: sem inventário, estoque, reserva e manutenção
   const veInv = comInv && has(user, 'stock.report');
   const veOc = ehEquipeOrcim(user);
+  const veEnt = avulsa.podeVer(user);
   const entityId = /^\d+$/.test(String(req.query.entity_id || '')) ? req.query.entity_id : null;
   const locationId = /^\d+$/.test(String(req.query.location_id || '')) ? req.query.location_id : null;
 
@@ -432,6 +436,29 @@ router.get('/', async (req, res) => {
       ${DE_O} LEFT JOIN users u ON u.id = o.criado_por WHERE ${ERRADO} ORDER BY o.ocorrido_em DESC, o.id DESC LIMIT 400`, pO);
   }
 
+  // ===================== Entregas com comprovante (23/12/2026) =====================
+  if (veEnt && querSecao('comprovantes')) {
+    const pE = [per.de, per.ate]; let fE = '';
+    if (ents !== null) { pE.push(ents.map(String)); fE += ` AND e.entity_id::text = ANY($${pE.length}::text[])`; }
+    if (entityId) { pE.push(entityId); fE += ` AND e.entity_id = $${pE.length}`; }
+    if (locationId) { pE.push(locationId); fE += ` AND e.location_id = $${pE.length}`; }
+    const W_E = `e.created_at >= $1::date AND e.created_at < ($2::date + 1)${fE}`; const VALE = `${W_E} AND e.anulada_em IS NULL`;
+    const V_E = veValor ? `COALESCE(sum(${avulsa.VALOR}), 0)::float` : 'NULL::float';
+    const NOMES_E = "COALESCE(e.empresa_nome, en.name) AS empresa, COALESCE(e.local_nome, l.name, 'Sem local') AS posto";
+    q('en_resumo', `SELECT count(*) FILTER (WHERE e.anulada_em IS NULL)::int AS total, COALESCE(sum(e.quantity) FILTER (WHERE e.anulada_em IS NULL), 0)::int AS itens,
+        count(*) FILTER (WHERE e.anulada_em IS NULL AND e.assinatura IS NOT NULL)::int AS com_rubrica, count(*) FILTER (WHERE e.anulada_em IS NULL AND (${avulsa.FOTOS}) > 0)::int AS com_foto,
+        count(*) FILTER (WHERE e.anulada_em IS NOT NULL)::int AS anuladas ${avulsa.DE} WHERE ${W_E}`, pE);
+    q('en_total', `SELECT ${V_E} AS valor, ${veValor ? `count(*) FILTER (WHERE ${avulsa.VALOR} IS NULL)::int` : '0'} AS sem_valor ${avulsa.DE} WHERE ${VALE}`, pE);
+    q('en_serie', `SELECT ${balde('e.created_at')} AS balde, count(*)::int AS n ${avulsa.DE} WHERE ${VALE} GROUP BY 1`, pE);
+    q('en_locais', `SELECT ${NOMES_E}, count(*)::int AS total, sum(e.quantity)::int AS itens, count(e.assinatura)::int AS com_rubrica, ${V_E} AS valor ${avulsa.DE} WHERE ${VALE} GROUP BY 1, 2 ORDER BY total DESC, posto`, pE);
+    q('en_tecnicos', `SELECT COALESCE(e.entregue_por_nome, u.name, 'Sem nome') AS tecnico, count(*)::int AS total, sum(e.quantity)::int AS itens, count(e.assinatura)::int AS com_rubrica ${avulsa.DE} WHERE ${VALE} GROUP BY 1 ORDER BY total DESC, tecnico`, pE);
+    q('en_lista', `SELECT e.id, e.created_at AS quando, ${NOMES_E}, ${avulsa.ITENS} AS itens, e.ticket_id, e.recebeu_nome, e.recebeu_cargo, COALESCE(e.entregue_por_nome, u.name) AS tecnico, (e.assinatura IS NOT NULL) AS tem_rubrica,
+        (${avulsa.FOTOS})::int AS fotos, e.hash${veValor ? `, (${avulsa.VALOR})::float AS valor` : ''} ${avulsa.DE} WHERE ${VALE} ORDER BY e.created_at DESC, e.id DESC LIMIT 400`, pE);
+    // pedidos entregues sem nada registrado: sem isto o relatório parece completo e não é
+    q('en_sem', `SELECT count(*)::int AS n FROM ticket_materials m JOIN tickets t ON t.id = m.ticket_id
+      WHERE m.status = 'entregue' AND m.entrega_id IS NULL AND (m.etapas->>'entregue')::timestamptz >= $1::date AND (m.etapas->>'entregue')::timestamptz < ($2::date + 1)${fE.replaceAll('e.entity_id', 't.entity_id').replaceAll('e.location_id', 'COALESCE(m.location_id, t.location_id)')}`, pE);
+  }
+
   try {
     const nomes = Object.keys(tarefas);
     const valores = await Promise.all(nomes.map((n) => tarefas[n]));
@@ -443,7 +470,7 @@ router.get('/', async (req, res) => {
     if (locationId) filtro.posto = (await query('SELECT name FROM locations WHERE id = $1', [locationId])).rows[0]?.name || null;
     res.json({
       periodo: per, filtro, gerado_em: new Date().toISOString(), gerado_por: user.name,
-      pode: { notas: veNota, valores: veValor, inventario: veInv, orcim: veOc },
+      pode: { notas: veNota, valores: veValor, inventario: veInv, orcim: veOc, entregas: veEnt },
       dados,
     });
   } catch (err) {

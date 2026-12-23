@@ -36,7 +36,8 @@ const ESTADOS = ['OPERATING', 'REPAIR', 'BROKEN', 'ORDERED', 'READY', 'STOCK', '
 const InvCat = require('../services/invCategorias');
 const { etiquetaLimpa, etiquetaRepetida } = require('../services/etiquetas'); // (23/12/2026) a mesma regra na entrega de pedidos
 const entregas = require('../services/entregas');
-const veSegredos = (u) => has(u, 'inventory.secrets');
+const veSegredos = (u) => has(u, 'inventory.secrets'); // senhas
+const vePreco = (u) => has(u, 'values.view'); // (23/12/2026) dinheiro: só o Administrador Mestre
 // (21/12/2026) endereços de rede (IP, MAC) do equipamento: só a equipe da ORCIM
 const veRede = (u) => ehEquipeOrcim(u);
 const CAMPOS_REDE = ['ip_address', 'mac_address', 'ip', 'mac'];
@@ -48,7 +49,7 @@ function limpar(a, user) {
   out.tem_senha_anydesk = !!a.anydesk_password_enc;
   out.tem_acesso_mestre = !!(a.master_user_enc || a.master_password_enc);
   delete out.anydesk_password_enc; delete out.master_user_enc; delete out.master_password_enc;
-  if (!veSegredos(user)) delete out.price;
+  if (!vePreco(user)) delete out.price;
   // (21/12/2026) IP e MAC só para a equipe da ORCIM, nunca para o pessoal da empresa
   if (!veRede(user)) { delete out.ip_address; delete out.mac_address; }
   return out;
@@ -312,7 +313,7 @@ router.get('/assets/:id', requireInv, async (req, res) => {
     photos: photos.rows,
     entregas: entregues,
     history: mascararHistorico(history.rows, req.user),
-    movements: movs.map((m) => (veSegredos(req.user) ? m : { ...m, price: undefined })),
+    movements: movs.map((m) => (vePreco(req.user) ? m : { ...m, price: undefined })),
     agent: semRede(agent.rows[0], req.user) || null,
     tickets: tickets.rows,
     maintenances: maints.rows,
@@ -334,7 +335,7 @@ async function movimentacoes(assetId) {
 
 // Preço no histórico: só para quem pode ver
 function mascararHistorico(rows, user) {
-  const segredo = veSegredos(user); const rede = veRede(user);
+  const segredo = vePreco(user); const rede = veRede(user);
   if (segredo && rede) return rows;
   const tapa = (h) => ({ ...h, old_value: h.old_value ? '•••' : '', new_value: h.new_value ? '•••' : '' });
   return rows.map((h) => ((h.field === 'price' && !segredo) || (CAMPOS_REDE.includes(h.field) && !rede) ? tapa(h) : h));
@@ -358,8 +359,9 @@ router.post('/assets', requireInv, async (req, res) => {
   if (!ESTADOS.includes(st)) return res.status(422).json({ error: 'Estado inválido' });
   if (location_id && !(await localDaEmpresa(location_id, entId))) return res.status(422).json({ error: 'Esse local não é da empresa escolhida.' });
   const b = req.body || {};
-  const querSegredo = ['price', 'anydesk_password', 'master_user', 'master_password'].some((k) => b[k] !== undefined && b[k] !== null && b[k] !== '');
-  if (querSegredo && !veSegredos(user)) return res.status(403).json({ error: 'Seu perfil não pode informar preço nem senhas.' });
+  const informou = (k) => b[k] !== undefined && b[k] !== null && b[k] !== '';
+  if (['anydesk_password', 'master_user', 'master_password'].some(informou) && !veSegredos(user)) return res.status(403).json({ error: 'Seu perfil não pode informar senhas.' });
+  if (informou('price') && !vePreco(user)) return res.status(403).json({ error: 'Só o Administrador Mestre informa preço.' });
   if (!precoValido(b.price)) return res.status(422).json({ error: 'Preço inválido.' });
   const ctl = lerControle(b, null);
   if (ctl.erro) return res.status(422).json({ error: ctl.erro });
@@ -423,7 +425,9 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
   if (b.status !== undefined && !ESTADOS.includes(String(b.status))) return res.status(422).json({ error: 'Estado inválido' });
   if (b.type !== undefined && !InvCat.existe(String(b.type))) return res.status(422).json({ error: 'Categoria inválida' });
   const segredos = ['anydesk_password', 'master_user', 'master_password'].filter((k) => b[k] !== undefined);
-  if ((segredos.length || b.price !== undefined) && !veSegredos(req.user)) return res.status(403).json({ error: 'Seu perfil não pode mudar preço nem senhas.' });
+  if (segredos.length && !veSegredos(req.user)) return res.status(403).json({ error: 'Seu perfil não pode mudar senhas.' });
+  if (b.price !== undefined && !vePreco(req.user)) return res.status(403).json({ error: 'Só o Administrador Mestre muda preço.' });
+  if (!vePreco(req.user)) delete b.preco_proprio; // quem recebe o item sem ver o preço não mexe em como ele é calculado
   if (!precoValido(b.price)) return res.status(422).json({ error: 'Preço inválido.' });
   const entDestino = b.entity_id !== undefined ? b.entity_id : asset.entity_id;
   const locDestino = b.location_id !== undefined ? b.location_id : (String(entDestino) !== String(asset.entity_id) ? null : asset.location_id);
@@ -685,6 +689,8 @@ router.delete('/assets/:assetId/photos/:photoId', requireInv, async (req, res) =
   if (!canAccessEntity(req.user, rows[0].entity_id)) return res.status(403).json({ error: 'Acesso negado' });
   const { rows: p } = await query('SELECT * FROM asset_photos WHERE id=$1', [req.params.photoId]);
   if (!p.length) return res.status(404).json({ error: 'Foto não encontrada' });
+  // (23/12/2026) a foto do comprovante faz parte do código da entrega: tirar daqui deixaria o comprovante sem conferir
+  if (p[0].entrega_id) return res.status(422).json({ error: 'Esta foto é do comprovante de uma entrega e não pode ser excluída.' });
   try { fs.unlinkSync(path.join(config.uploadsDir, 'assets', String(req.params.assetId), path.basename(p[0].storage_path))); } catch {}
   await query('DELETE FROM asset_photos WHERE id=$1', [req.params.photoId]);
   await query(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value) VALUES ($1,$2,'PhotoRemoved','photo',$3)`, [req.params.assetId, req.user.id, p[0].caption||p[0].file_name]);

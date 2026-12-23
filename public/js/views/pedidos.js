@@ -66,6 +66,7 @@ const PedidoUI = (() => {
     chegou: { nome: 'Montar rota', ic: 'bi-signpost-split', cls: 'btn-outline-primary', acao: 'montar', dica: 'Separado, mas nenhuma rota marcada passa no local: montar uma' },
     rota: { nome: 'Resolver entrega', ic: 'bi-truck', cls: 'btn-outline-secondary', acao: 'atender', dica: 'A rota deste item já fechou: diga se foi entregue ou não' },
   };
+  const ATENDER = { nome: 'Atender', ic: 'bi-box-seam', cls: 'btn-primary', acao: 'atender', get dica() { return comInv() ? 'Dizer de onde sai: temos em estoque ou já foi comprado' : 'Marcar como comprado'; } };
   // categoria da linha no inventário (a do pedido ou a padrão do tipo do material)
   const catDaLinha = (m) => (m.asset_type && INV_TYPES[m.asset_type] ? m.asset_type : InvCat.padraoDoTipo(m.tipo || 'periferico'));
   // (15/12/2026) cotação de mais de uma unidade: "Mesmo preço para todos" (padrão) ou um preço por unidade, num acordeão
@@ -170,9 +171,11 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
     // o botão diz qual é a próxima etapa (Atender abre a janela; Entregue já faz a mudança).
     //   Separado: se já tem rota marcada que passa no local, o botão leva a ela (ao iniciar a rota, fica a caminho do local)
     const ddmm = (d) => (d ? `${String(d).slice(8, 10)}/${String(d).slice(5, 7)}` : '');
-    const px = ['chegou', 'rota'].includes(st) && m.rota
+    let px = ['chegou', 'rota'].includes(st) && m.rota
       ? { nome: `Rota ${m.rota.id} · ${ddmm(m.rota.data)}`, ic: 'bi-truck', cls: 'btn-outline-primary', acao: 'verrota', dica: st === 'rota' ? `A caminho na rota ${m.rota.id}: a entrega se confirma na parada` : `Vai na rota ${m.rota.id} de ${ddmm(m.rota.data)}: ao iniciar a rota, fica a caminho do local` }
       : PROXIMA[st];
+    // (23/12/2026) cotação e preço são só do Administrador Mestre: para o resto da equipe o botão principal é Atender
+    if (px === PROXIMA.solicitado && !vePreco) px = ATENDER;
     // quem não é da equipe (Gestor) não abre nem monta rota: vê só em qual rota o item vai (ou que espera uma)
     let pxv = px;
     if (pxv && pxv.acao === 'verrota' && !ehEquipe()) pxv = { ...pxv, info: true };
@@ -182,9 +185,9 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       : `<button type="button" class="btn btn-sm ${pxv.cls} pd-prox" data-prox="${pxv.acao}" title="${esc(pxv.dica)}">
         <i class="bi ${pxv.ic || 'bi-arrow-right'}"></i> ${esc(pxv.nome)}</button>`;
     return `<div class="pd-item pd-editavel ${editando.has(String(m.id)) ? 'editando' : ''}" data-t="${t.id}" data-mat="${m.id}">
-      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}${st === 'solicitado' && !bloqueado && Number(m.quantity) >= 2 && !m.origem_orcim && !m.origem_local ? icoItem('pd-separar', 'bi-scissors', 'Separar unidades (cotar e comprar à parte)', 'neutro') : ''}</span>
+      <span class="pd-qtd">${m.quantity} ${esc(m.unit || 'un')}${st === 'solicitado' && !bloqueado ? icoItem('pd-editar-qtd pd-ico-qtd', ICO_QTD, 'Editar quantidade') : ''}${st === 'solicitado' && !bloqueado && Number(m.quantity) >= 2 && !m.origem_orcim && !m.origem_local ? icoItem('pd-separar', 'bi-scissors', vePreco ? 'Separar unidades (cotar e comprar à parte)' : 'Separar unidades (comprar à parte)', 'neutro') : ''}</span>
       <span class="pd-nome">${Item.titulo(comoItem, { estado: false, local: false, etapa: false, depois: tipoESugestao + noInventario })}${comprovante}</span>
-      <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil', 'Editar preço, tipo e previsão', 'neutro')}</span>
+      <span class="pd-info">${resumo}${bloqueado ? '' : icoItem('pd-editar', 'bi-pencil', vePreco ? 'Editar preço, tipo e previsão' : 'Editar a previsão', 'neutro')}</span>
       <span class="pd-etapa">${pedidoTag(st)}${m.origem_local ? '<small>do estoque do local</small>' : m.origem_orcim && st !== 'entregue' && st !== 'cancelado' ? '<small>sai do Estoque da ORCIM</small>' : ''}</span>
       ${st !== 'cancelado' ? (() => {
         const ps = EtapasPedido.passos(m); const at = EtapasPedido.atual(m, ps);
@@ -196,7 +199,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
       })() : ''}
       ${st === 'solicitado' && !bloqueado ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">
           ${icoItem('pd-cancelar', 'bi-x-lg', 'Cancelar item', 'perigo')}<span class="pd-ico-sep" aria-hidden="true"></span>
-          ${comInv() ? icoItem('pd-estoque', 'bi-boxes', 'Temos em estoque', 'estoque') : ''}${icoItem('pd-comprado-rapido', 'bi-cart-check', 'Já comprado (sem cotação)', 'comprado')}${icoItem('pd-entregue-rapido', 'bi-check2-circle', 'Já entregue', 'entregue')}</span>${botao}</span>`
+          ${comInv() ? icoItem('pd-estoque', 'bi-boxes', 'Temos em estoque', 'estoque') : ''}${icoItem('pd-comprado-rapido', 'bi-cart-check', vePreco ? 'Já comprado (sem cotação)' : 'Já comprado', 'comprado')}${icoItem('pd-entregue-rapido', 'bi-check2-circle', 'Já entregue', 'entregue')}</span>${botao}</span>`
     : voltarPara(m) ? `<span class="pd-botoes"><span class="pd-icones" role="group" aria-label="Ações do item">${icoItem('pd-voltar', 'bi-arrow-counterclockwise', `Voltar para ${voltarPara(m).nome}`, 'neutro')}</span>${botao}</span>` : botao}
       ${campos}
     </div>`;
@@ -250,14 +253,14 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
               <small class="pd-opc-nota">Sai do Estoque da ORCIM agora e fica separado para a rota de ${esc(locNome)}.</small>` : ''}
           </div>`}
           <div class="pd-opc">
-            <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>cote, escolha o orçamento e marque como comprado</small></span></div>
+            <div class="pd-opc-cab"><i class="bi bi-cart3"></i><span><b>Comprar</b><small>${vePreco ? 'cote, escolha o orçamento e marque como comprado' : 'a cotação é com o Administrador Mestre; aqui, marque quando já foi comprado'}</small></span></div>
             ${vePreco && cotJan.length ? `<div class="pd-jan-cots">${cotJan.map((c, i) => `<div class="pd-jan-cot ${c.escolhida ? 'on' : ''}">
                 <span class="pd-jan-cot-tx"><b>${esc(c.loja || 'Sem loja')}</b>${c.modelo ? `<small>${esc(c.modelo)}</small>` : ''}${c.por_nome ? `<small class="pd-cot-por-jan"><i class="bi bi-person" aria-hidden="true"></i> por ${esc(c.por_nome)}${c.em ? ` · ${esc(fmt.dateTime(c.em))}` : ''}</small>` : ''}</span>
                 <span class="pd-jan-cot-preco">${c.preco != null ? (Array.isArray(c.precos_un) && c.precos_un.length ? `${invMoeda(somaUns(c.precos_un.map(Number)))}<small class="d-block text-muted fw-normal">${c.precos_un.length} preços</small>` : invMoeda(c.preco)) : '<span class="text-muted">sem preço</span>'}</span>
                 ${c.preco != null ? `<button type="button" class="btn btn-sm btn-outline-success" data-acao="comprar-cot" data-i="${i}"><i class="bi bi-cart-check"></i> Comprar esta</button>` : '<span></span>'}
               </div>`).join('')}</div>` : vePreco ? '<div class="pd-opc-nao">Nenhuma cotação ainda.</div>' : ''}
             ${vePreco ? `<button type="button" class="btn btn-sm btn-primary" data-acao="cotar"><i class="bi bi-cash-coin"></i> ${cotJan.length ? 'Ver e editar as cotações' : 'Fazer as cotações'}</button>` : ''}
-            <details class="pd-jan-direto"><summary>Já comprei sem cotação</summary>
+            <details class="pd-jan-direto"${vePreco ? '' : ' open'}><summary>${vePreco ? 'Já comprei sem cotação' : 'Já foi comprado'}</summary>
               <div class="pd-opc-campos">
                 ${vePreco ? `<label>Preço de cada unidade<input type="number" min="0" step="0.01" class="form-control form-control-sm" data-preco value="${m.price ?? ''}" placeholder="0,00"></label>` : ''}
                 <label>Previsão de chegada no local<input type="date" class="form-control form-control-sm" data-prev value="${m.previsao ? String(m.previsao).slice(0, 10) : ''}"></label>
@@ -265,7 +268,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
               <button type="button" class="btn btn-sm btn-outline-primary" data-acao="comprar"><i class="bi bi-cart-check"></i> Marcar como comprado</button>
             </details>
           </div>
-        </div>        </div>` : `
+        </div>` : `
         <div class="pd-at-tit">Próximo passo</div>
         <div class="pd-opcoes">
           ${st === 'comprado' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-box-arrow-in-down"></i><span><b>Chegou na ORCIM?</b><small>confira e receba: fica separado para a rota de ${esc(locNome)}</small></span></div>
@@ -469,7 +472,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
           fs.querySelectorAll('[data-f]').forEach((i) => { const v = i.value.trim(); corpo[i.dataset.f] = v ? (i.type === 'date' ? v : v.toUpperCase()) : null; });
           if (precoIn) {
             const idx = fsets.indexOf(fs);
-            if (diferentes) { corpo.price = valsUn[idx]; corpo.preco_proprio = true; } else corpo.preco_proprio = false;
+            if (diferentes) { corpo.price = valsUn[idx]; corpo.preco_proprio = true; } else if (vePreco) corpo.preco_proprio = false;
           }
           try { await API.patch(`/inventory/assets/${fs.dataset.id}`, corpo); } catch (err) { fs.classList.add('erro'); throw err; }
         }
@@ -767,7 +770,7 @@ window.PedidoUI = PedidoUI;
 Views.pedidos = async function pedidos(el) {
   const user = API.user || {};
   const podeMudar = Roles.can(user, 'inventory.manage') || Roles.can(user, 'ticket.work') || Roles.isMaster(user);
-  const vePreco = Roles.can(user, 'inventory.secrets');
+  const vePreco = Roles.can(user, 'values.view');
   let prefs = { situacao: 'pendentes', posto: '', etapa: '', grupo: '', semPreco: false };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('pedidos_prefs') || '{}') }; } catch { /* padrão */ }
   const salvar = () => { try { localStorage.setItem('pedidos_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ } };

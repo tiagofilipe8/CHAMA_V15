@@ -1223,7 +1223,7 @@ router.get('/:id', async (req, res) => {
     history: events.rows,
     watchers: watchers.rows.map((w) => ({ id: w.id, name: w.name, location_name: w.location_name, papel: papelObservador(w),
       active: w.active, created_at: w.created_at, added_by: w.added_by, added_by_name: w.added_by_name })),
-    materials: has(req.user, 'inventory.secrets') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
+    materials: has(req.user, 'values.view') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
     manutencoes: inventario.ligadoAgora() ? manuts : [],
     antes_de_abrir: antesDeAbrir,
     attachments: atts.rows,
@@ -2224,7 +2224,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
     novo.status = b.status;
   }
   if (b.price !== undefined) {
-    if (!has(user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+    if (!has(user, 'values.view')) return res.status(403).json({ error: 'Só o Administrador Mestre informa preço e cotação.' });
     const p = b.price === null || b.price === '' ? null : Number(String(b.price).replace(',', '.'));
     if (p !== null && (!Number.isFinite(p) || p < 0 || p >= 1e10)) return res.status(422).json({ error: 'Preço inválido.' });
     novo.price = p;
@@ -2232,7 +2232,7 @@ async function atualizarItemPedido(req, res, forcar = {}) {
   // (04/12/2026) cotações (equipamento): várias lojas com o preço de cada unidade; a marcada como escolhida vira o preço
   novo.cotacoes = Array.isArray(atual.cotacoes) ? atual.cotacoes : [];
   if (b.cotacoes !== undefined) {
-    if (!has(user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+    if (!has(user, 'values.view')) return res.status(403).json({ error: 'Só o Administrador Mestre informa preço e cotação.' });
     if (!Array.isArray(b.cotacoes) || b.cotacoes.length > 8) return res.status(422).json({ error: 'Até 8 cotações por item.' });
     const lista = [];
     // (17/12/2026) quem fez cada cotação: a tela manda o id de cada uma; a que já existe mantém o autor (e a data),
@@ -2519,7 +2519,7 @@ const paginaDeBloqueio = (status, html) => [202, 403, 429, 503].includes(status)
   || /suspicious-traffic|validateCaptcha|captcha|robot check|Digite os caracteres|account-verification/i.test(String(html).slice(0, 200000));
 const leiturasLink = new Map(); // user -> [horários] (no máximo 20 por minuto)
 router.post('/cotacao/ler-link', async (req, res) => {
-  if (!has(req.user, 'inventory.secrets')) return res.status(403).json({ error: 'Seu perfil não pode informar preço.' });
+  if (!has(req.user, 'values.view')) return res.status(403).json({ error: 'Só o Administrador Mestre informa preço e cotação.' });
   const agoraMs = Date.now();
   const recentes = (leiturasLink.get(String(req.user.id)) || []).filter((x) => agoraMs - x < 60000);
   if (recentes.length >= 20) return res.status(429).json({ error: 'Muitos links lidos em pouco tempo. Espere um minuto.' });
@@ -3177,6 +3177,7 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
     }
     const { rows } = await query('SELECT * FROM ticket_attachments WHERE id=$1 AND ticket_id=$2', [req.params.attId, req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Anexo não encontrado.' });
+    if (rows[0].entrega_id) return res.status(422).json({ error: 'Esta foto é do comprovante de uma entrega e não pode ser excluída.' });
     try { fs.unlinkSync(path.join(config.uploadsDir, 'tickets', String(req.params.id), path.basename(rows[0].storage_path))); } catch {}
     await query('DELETE FROM ticket_attachments WHERE id=$1', [req.params.attId]);
     await query(

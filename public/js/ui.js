@@ -329,15 +329,16 @@ function resumoPerfil(perms) {
   if (Inv.ligado()) {
     linha(tem('inventory.view'), 'vê o inventário', 'ver o inventário');
     linha(tem('inventory.manage'), 'cadastra e edita equipamentos', tem('inventory.view') ? 'mexer nos equipamentos' : '');
-    linha(tem('inventory.secrets'), 'vê preço e senhas', tem('inventory.view') ? 'ver preço e senhas' : '');
+    linha(tem('inventory.secrets'), 'vê as senhas dos equipamentos', tem('inventory.view') ? 'ver as senhas' : '');
+    linha(tem('values.view'), 'vê preços, cotações e orçamento', tem('inventory.view') ? 'ver preços e cotações' : '');
     linha(tem('stock.withdraw'), 'dá baixa no estoque');
     linha(tem('stock.transfer'), 'transfere itens entre locais');
   } else { // (22/12/2026) desligado: estas permissões só valem para os pedidos e os preços
     linha(tem('inventory.view'), 'vê os pedidos', 'ver os pedidos');
-    linha(tem('inventory.manage'), 'cota, compra e entrega os pedidos');
-    linha(tem('inventory.secrets'), 'vê os preços', tem('inventory.view') ? 'ver os preços' : '');
+    linha(tem('inventory.manage'), 'compra e entrega os pedidos');
+    linha(tem('values.view'), 'vê preços, cotações e orçamento', tem('inventory.view') ? 'ver preços e cotações' : '');
   }
-  linha(tem('stock.report'), 'vê o relatório de custos');
+  linha(tem('stock.report'), tem('values.view') ? 'vê o relatório de custos' : 'vê o relatório de inventário');
   const cad = [['users.manage', 'usuários'], ['locations.manage', 'localizações'], ['materials.manage', 'materiais']].filter(([k]) => tem(k)).map(([, n]) => n);
   if (cad.length) pode.push(`cadastra ${cad.join(', ').replace(/, ([^,]*)$/, ' e $1')}`);
   else nao.push('cadastrar usuários, locais e materiais');

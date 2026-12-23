@@ -151,7 +151,7 @@ window.Jogo = Jogo;
 Views.jogoPedidos = async function jogoPedidos(el) {
   const user = API.user || {};
   const podeMudar = Roles.can(user, 'inventory.manage') || Roles.can(user, 'ticket.work') || Roles.isMaster(user);
-  const vePreco = Roles.can(user, 'inventory.secrets');
+  const vePreco = Roles.can(user, 'values.view');
   const ETAPAS = [
     ['solicitado', 'Pedido', 'bi-hourglass-split', 'sol'], ['comprado', 'Comprado', 'bi-cart-check', 'cmp'], ['chegou', 'Separado', 'bi-bag-check', 'orc'],
     ['rota', 'A caminho', 'bi-signpost-split', 'rot'], ['entregue', 'Entregue', 'bi-check2-circle', 'ok'],
@@ -476,7 +476,7 @@ Views.jogoRelatorio = async function jogoRelatorio(el) {
       <div class="ig-filtros-corpo">
         <span class="ig-tam ig-sit" role="group" aria-label="Período">${[[30, '30 dias'], [90, '90 dias'], [365, '1 ano']].map(([n, t]) => `<button type="button" data-dias="${n}">${t}</button>`).join('')}</span>
         <span class="ig-tam ig-sit" role="group" aria-label="O que somar"><button type="button" data-escopo="inventario">Inventário todo</button><button type="button" data-escopo="estoque">Só o estoque</button></span>
-        <span class="ig-tam ig-sit${invVeSegredos() ? '' : ' d-none'}" role="group" aria-label="Preço"><button type="button" data-preco="">Com e sem preço</button><button type="button" data-preco="com">Com preço</button><button type="button" data-preco="sem">Sem preço</button></span>
+        <span class="ig-tam ig-sit${invVePreco() ? '' : ' d-none'}" role="group" aria-label="Preço"><button type="button" data-preco="">Com e sem preço</button><button type="button" data-preco="com">Com preço</button><button type="button" data-preco="sem">Sem preço</button></span>
         <select class="form-select form-select-sm" id="jr-ent"><option value="">Todas as empresas</option>${ents.map((e) => `<option value="${e.id}" ${String(e.id) === String(prefs.ent) ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
       </div></section>
     <div id="jr-corpo">${spinner()}</div></div>`;
