@@ -12,9 +12,75 @@ const EntregaTela = (() => {
   const semAcesso = () => emptyState('Entregas', 'Esta parte é da equipe da ORCIM e do Gestor. O que você recebeu está em Meus pedidos.', 'bi-clipboard-check', { href: '#/meus-pedidos?aba=entrega', label: 'Abrir Meus pedidos', icon: 'bi-bag-check' });
   const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const nomes = (itens) => (itens || []).map((i) => `${i.qtd > 1 ? `${i.qtd} ${i.un && i.un !== 'un' ? `${i.un} ` : ''}` : ''}${i.nome}`);
+  // ---- achar o chamado: na Nova entrega e no comprovante de uma entrega já registrada ----
+  const CABE = 4; const ETAPA = { rota: 'na rota', chegou: 'separado', comprado: 'comprado', solicitado: 'pedido' };
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  // cx: onde desenhar. o: { lista (sem buscar), local, prefixo dos ids, aoEscolher(id) }
+  function buscaDeChamado(cx, o) {
+    const daqui = o.lista || []; const p = o.prefixo;
+    cx.innerHTML = `<div class="iv-busca et-ch-busca"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" id="${p}cq" maxlength="80" autocomplete="off" placeholder="Número, assunto ou item" aria-label="Procurar o chamado desta entrega" aria-controls="${p}cs"></div>
+      <p class="et-ch-dica" id="${p}cd">${daqui.length ? (o.local ? 'Chamados deste local' : 'Chamados em aberto') : `Nenhum chamado em aberto${o.local ? ' neste local' : ''}. Procure pelo número ou pelo assunto.`}</p><div class="et-achados" id="${p}cs" aria-live="polite"></div>`;
+    const lista = cx.querySelector(`#${p}cs`); const campo = cx.querySelector(`#${p}cq`); let vez = 0; let tempo = null;
+    const pintar = (l, todos) => {
+      lista.innerHTML = `${l.map((c, k) => { const n = c.esperando.length; return `<button type="button" class="et-achado et-ch-op ${!todos && k >= CABE ? 'd-none' : ''}" data-ch="${c.id}" data-ux-rotulo="Escolher chamado">${ingresso(c.id)}<span><b>${esc(c.titulo)}</b><small>${n ? `${plural(n, 'item espera', 'itens esperam')}: ${esc(c.esperando.slice(0, 3).join(', '))}${n > 3 ? ` e mais ${n - 3}` : ''}` : `${esc(LABELS.status[c.status] || '')} · sem item esperando`}${c.local ? ` · ${esc(c.local)}` : ''}</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>`; }).join('')}
+        ${!todos && l.length > CABE ? `<button type="button" class="btn btn-sm btn-link et-mais" data-mais>+ ${plural(l.length - CABE, 'chamado', 'chamados')}</button>` : ''}`;
+      lista.querySelectorAll('[data-ch]').forEach((b) => b.addEventListener('click', () => o.aoEscolher(b.dataset.ch)));
+      lista.querySelector('[data-mais]')?.addEventListener('click', (e) => { const h = lista.querySelectorAll('.et-ch-op.d-none'); h.forEach((x) => x.classList.remove('d-none')); e.currentTarget.remove(); h[0].focus({ preventScroll: true }); });
+    };
+    pintar(daqui);
+    const buscar = async () => {
+      vez += 1; const minha = vez; const t = campo.value.trim(); cx.querySelector(`#${p}cd`)?.classList.toggle('d-none', !!t);
+      if (!t.replace('#', '')) { pintar(daqui); return; }
+      try { const r = await API.get(`/entregas/chamados?q=${encodeURIComponent(t)}${o.local ? `&location_id=${o.local}` : ''}`); if (minha !== vez || !lista.isConnected) return; if (r.length) pintar(r, true); else lista.innerHTML = '<p class="et-nada">Não achei nenhum chamado. Confira o número ou o assunto.</p>'; } catch (e) { if (minha === vez && lista.isConnected) lista.innerHTML = `<p class="et-nada">${esc(e.message)}</p>`; }
+    };
+    campo.addEventListener('input', () => { limparErroCampo(campo); clearTimeout(tempo); tempo = setTimeout(buscar, 280); });
+    campo.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); clearTimeout(tempo); buscar().then(() => { if (campo.isConnected && campo.value.trim()) lista.querySelector('[data-ch]')?.click(); }); });
+  }
+  const cabecalhoDoChamado = (c, tirar) => `<div class="et-ch-cab">${ingresso(c.id)}<div class="et-ch-tx"><b>${esc(c.titulo)}</b><small>${[LABELS.status[c.status], c.quem ? `pedido por ${c.quem}` : '', c.local].filter(Boolean).map(esc).join(' · ')}</small></div>
+      ${tirar ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-ch-tirar aria-label="${tirar} (#${c.id})" title="${tirar}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}</div>`;
+  const feitosDoChamado = (itens) => (itens.length ? `<ul class="et-feitos" aria-label="Já entregues">${itens.map((i) => `<li><i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>${i.qtd} ${esc(i.un)} · ${esc(i.nome)}<small>${i.assinada ? 'Entregue e assinado' : 'Entregue'}${i.quando ? ` em ${esc(fmt.date(i.quando))}` : ''}</small></span></li>`).join('')}</ul>` : '');
+
+  // ---- o chamado de uma entrega já registrada: escolher (se ainda não tem) e marcar o que ela levou. Devolve true se gravou ----
+  function ligarChamado(e) {
+    return new Promise((resolve) => {
+      let gravou = false; const fixo = !!e.ticket_id; const m = document.createElement('div'); m.className = 'modal fade'; m.tabIndex = -1; m.setAttribute('aria-labelledby', 'lg-t');
+      m.innerHTML = `<div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="lg-t">${fixo ? 'Marcar itens entregues' : 'Ligar a um chamado'}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body"><div id="lg-cx">${spinner()}</div></div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="button" class="btn btn-primary" id="lg-ok" disabled>${fixo ? 'Marcar como entregue' : 'Ligar ao chamado'}</button></div></div></div>`;
+      document.body.appendChild(m); const bm = new bootstrap.Modal(m); const $ = (s) => m.querySelector(s); let c = null; const marcados = () => [...m.querySelectorAll('.et-marca input:checked')].map((x) => x.closest('.et-marca').dataset.item);
+      m.addEventListener('hidden.bs.modal', () => { m.remove(); resolve(gravou); });
+      const falhou = (x) => { $('#lg-cx').innerHTML = emptyState('Não foi possível carregar', x.message, 'bi-exclamation-triangle'); };
+      async function escolher() {
+        c = null; $('#lg-ok').disabled = true;
+        try { const l = await API.get(`/entregas/chamados${e.location_id ? `?location_id=${e.location_id}` : ''}`); buscaDeChamado($('#lg-cx'), { lista: l, local: e.location_id, prefixo: 'lg-', aoEscolher: abrir }); $('#lg-cq').focus(); } catch (x) { falhou(x); }
+      }
+      async function abrir(id) {
+        try { c = (await API.get(`/entregas/preparo?ticket_id=${id}`)).chamado; } catch (x) { if (fixo) falhou(x); else showError(x); return; }
+        const ab = c.itens.filter((i) => !i.entregue);
+        $('#lg-cx').innerHTML = `<div class="et-ch">${cabecalhoDoChamado(c, fixo ? '' : 'Escolher outro chamado')}
+          ${ab.length ? `<div class="et-marcar" role="group" aria-labelledby="lg-mt"><div class="et-marcar-cab"><span id="lg-mt">${c.pode_entregar ? 'Marque o que foi entregue' : 'Itens do chamado'}</span>${c.pode_entregar && ab.length > 1 ? '<button type="button" class="btn btn-sm btn-link" data-todos></button>' : ''}</div>
+            ${ab.map((i) => `<div class="et-marca" data-item="${i.id}"><label class="et-marca-cab"><input type="checkbox" class="form-check-input" ${c.pode_entregar ? '' : 'disabled'}><span><b>${i.qtd} ${esc(i.un)} · ${esc(i.nome)}</b><small>${[i.detalhe, ETAPA[i.status], i.para ? `para ${i.para}` : ''].filter(Boolean).map(esc).join(' · ')}</small></span></label></div>`).join('')}</div>` : ''}
+          ${feitosDoChamado(c.itens.filter((i) => i.entregue))}<p class="et-ch-nota" id="lg-n" aria-live="polite"></p></div>
+          <p class="et-lig-cod"><i class="bi bi-shield-check" aria-hidden="true"></i> O comprovante e o código não mudam: valem para o que foi assinado.</p>`;
+        const contar = () => {
+          const n = marcados().length; const t = $('[data-todos]'); if (t) t.textContent = n === ab.length ? 'Desmarcar todos' : 'Marcar todos';
+          m.querySelectorAll('.et-marca').forEach((b) => b.classList.toggle('on', b.querySelector('input').checked)); $('#lg-ok').disabled = fixo && !n;
+          $('#lg-n').textContent = n ? `${plural(n, 'item marcado passa', 'itens marcados passam')} para Entregue no chamado.${e.itens.some((i) => i.asset_id) ? ' O que você escreveu na entrega já está no inventário, então eles não entram de novo.' : ''}` : ab.length ? 'Nenhum item marcado: o pedido não muda.' : c.itens.length ? 'Os itens deste chamado já foram entregues.' : 'Este chamado não tem item pedido.';
+        };
+        $('[data-ch-tirar]')?.addEventListener('click', escolher); m.querySelectorAll('.et-marca input').forEach((x) => x.addEventListener('change', contar));
+        $('[data-todos]')?.addEventListener('click', () => { const on = marcados().length < ab.length; m.querySelectorAll('.et-marca input').forEach((x) => { x.checked = on; }); contar(); });
+        contar(); ($('.et-marca input:not(:disabled)') || $('#lg-ok')).focus();
+      }
+      $('#lg-ok').addEventListener('click', async () => {
+        const b = $('#lg-ok'); if (!c || b.disabled) return; b.disabled = true; const n = marcados();
+        try { await API.post(`/entregas/${e.id}/chamado`, { ticket_id: c.id, pedidos: n }); gravou = true; toast(`${fixo ? '' : `Entrega ligada ao chamado #${c.id}. `}${n.length ? `${plural(n.length, 'item passou', 'itens passaram')} para Entregue.` : ''}`.trim(), 'success'); bm.hide(); } catch (x) { b.disabled = false; showError(x); if (x.data && x.data.mudou) abrir(c.id); }
+      });
+      m.addEventListener('shown.bs.modal', () => (fixo ? abrir(e.ticket_id) : escolher()), { once: true }); bm.show();
+    });
+  }
   // o que ficou no meio do caminho (trocou de tela sem registrar): volta igual, menos a assinatura
   let rascunho = null;
-  return { registra, semAcesso, moeda, nomes, rascunho: () => rascunho, guardar: (r) => { rascunho = r; } };
+  return { registra, semAcesso, moeda, nomes, ETAPA, plural, buscaDeChamado, cabecalhoDoChamado, feitosDoChamado, ligarChamado, rascunho: () => rascunho, guardar: (r) => { rascunho = r; } };
 })();
 
 // ===================== Nova entrega =====================
@@ -131,37 +197,16 @@ Views.entregaNova = async function entregaNova(el) {
   });
 
   // ---- o chamado da entrega: escolher um e marcar os itens que foram entregues ----
-  const CABE = 4; const ST = { rota: 'na rota', chegou: 'separado', comprado: 'comprado', solicitado: 'pedido' };
-  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-  function linhasDeChamado(cx, lista, todos) {
-    cx.innerHTML = `${lista.map((c, k) => { const n = c.esperando.length; return `<button type="button" class="et-achado et-ch-op ${!todos && k >= CABE ? 'd-none' : ''}" data-ch="${c.id}" data-ux-rotulo="Escolher chamado">${ingresso(c.id)}<span><b>${esc(c.titulo)}</b><small>${n ? `${plural(n, 'item espera', 'itens esperam')}: ${esc(c.esperando.slice(0, 3).join(', '))}${n > 3 ? ` e mais ${n - 3}` : ''}` : 'Sem item esperando'}${c.local ? ` · ${esc(c.local)}` : ''}</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>`; }).join('')}
-      ${!todos && lista.length > CABE ? `<button type="button" class="btn btn-sm btn-link et-mais" data-mais>+ ${plural(lista.length - CABE, 'chamado', 'chamados')}</button>` : ''}`;
-    cx.querySelectorAll('[data-ch]').forEach((b) => b.addEventListener('click', () => escolherChamado(b.dataset.ch)));
-    cx.querySelector('[data-mais]')?.addEventListener('click', (e) => { const h = cx.querySelectorAll('.et-ch-op.d-none'); h.forEach((x) => x.classList.remove('d-none')); e.currentTarget.remove(); h[0].focus({ preventScroll: true }); });
-  }
+  const { ETAPA: ST, plural } = EntregaTela;
   function desenharChamado() {
     const cx = $('#et-chamado'); const c = prep.chamado;
-    if (!c) {
-      const espera1 = prep.chamados || [];
-      cx.innerHTML = `<div class="iv-busca et-ch-busca"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" id="et-cq" maxlength="80" autocomplete="off" placeholder="Número, assunto ou item" aria-label="Procurar o chamado desta entrega" aria-controls="et-cs"></div>
-        ${espera1.length ? `<p class="et-ch-dica" id="et-cd">${st.local ? 'Esperando entrega neste local' : 'Esperando entrega'}</p>` : ''}<div class="et-achados" id="et-cs" aria-live="polite"></div>`;
-      const lista = $('#et-cs'); linhasDeChamado(lista, espera1); let vezC = 0; let tempo = null; const campo = $('#et-cq');
-      const buscar = async () => {
-        vezC += 1; const minha = vezC; const t = campo.value.trim(); $('#et-cd')?.classList.toggle('d-none', !!t);
-        if (!t.replace('#', '')) { linhasDeChamado(lista, espera1); return; }
-        try { const r = await API.get(`/entregas/chamados?q=${encodeURIComponent(t)}${st.local ? `&location_id=${st.local}` : ''}`); if (minha !== vezC || !lista.isConnected) return; if (r.length) linhasDeChamado(lista, r, true); else lista.innerHTML = '<p class="et-nada">Não achei nenhum chamado. Confira o número, ou siga sem ele.</p>'; } catch (e) { if (minha === vezC && lista.isConnected) lista.innerHTML = `<p class="et-nada">${esc(e.message)}</p>`; }
-      };
-      campo.addEventListener('input', () => { limparErroCampo(campo); clearTimeout(tempo); tempo = setTimeout(buscar, 280); });
-      campo.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); clearTimeout(tempo); buscar().then(() => { if (campo.isConnected && campo.value.trim()) lista.querySelector('[data-ch]')?.click(); }); });
-      return;
-    }
+    if (!c) { EntregaTela.buscaDeChamado(cx, { lista: prep.chamados, local: st.local, prefixo: 'et-', aoEscolher: escolherChamado }); return; }
     const feitos = c.itens.filter((i) => i.entregue); const ab = c.itens.filter((i) => !i.entregue);
     const detalhe = (i) => [i.detalhe, ST[i.status], i.para ? `para ${i.para}` : '', i.destino === 'estoque' ? 'vai para o Estoque de T.I. do local' : i.destino === 'nenhum' ? 'consumível' : '', st.local && i.location_id && i.location_id !== st.local ? `era para ${i.local}: passa para este local` : ''].filter(Boolean).map(esc).join(' · ');
-    cx.innerHTML = `<div class="et-ch"><div class="et-ch-cab">${ingresso(c.id)}<div class="et-ch-tx"><b>${esc(c.titulo)}</b><small>${[LABELS.status[c.status], c.quem ? `pedido por ${c.quem}` : '', c.local].filter(Boolean).map(esc).join(' · ')}</small></div>
-          <button type="button" class="btn btn-sm btn-outline-secondary" data-ch-tirar aria-label="Tirar o chamado #${c.id} da entrega" title="Tirar o chamado"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+    cx.innerHTML = `<div class="et-ch">${EntregaTela.cabecalhoDoChamado(c, 'Tirar o chamado')}
         ${ab.length ? `<div class="et-marcar" role="group" aria-labelledby="et-mt"><div class="et-marcar-cab"><span id="et-mt">${c.pode_entregar ? 'Marque o que foi entregue' : 'Itens do chamado'}</span>${c.pode_entregar && ab.length > 1 ? '<button type="button" class="btn btn-sm btn-link" data-todos></button>' : ''}</div>
           ${ab.map((i) => `<div class="et-marca" data-item="${i.id}"><label class="et-marca-cab"><input type="checkbox" class="form-check-input" ${c.pode_entregar ? '' : 'disabled'}><span><b>${i.qtd} ${esc(i.un)} · ${esc(i.nome)}</b><small>${detalhe(i)}</small></span></label><div class="et-marca-corpo"></div></div>`).join('')}</div>` : ''}
-        ${feitos.length ? `<ul class="et-feitos" aria-label="Já entregues">${feitos.map((i) => `<li><i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>${i.qtd} ${esc(i.un)} · ${esc(i.nome)}<small>${i.assinada ? 'Entregue e assinado' : 'Entregue'}${i.quando ? ` em ${esc(fmt.date(i.quando))}` : ''}</small></span></li>`).join('')}</ul>` : ''}
+        ${EntregaTela.feitosDoChamado(feitos)}
         <p class="et-ch-nota" id="et-cn" aria-live="polite"></p></div>`;
     cx.querySelector('[data-ch-tirar]').addEventListener('click', async () => { if (await podeLargar()) { largarChamado(); mexer(); await atualizar(); $('#et-cq')?.focus({ preventScroll: true }); } });
     cx.querySelectorAll('.et-marca').forEach((b) => { const i = ab.find((x) => x.id === b.dataset.item); b.querySelector('input').addEventListener('change', (e) => { marcar(i, e.target.checked); mexer(); }); marcar(i, !!(st.marcados[i.id] || {}).on); });
@@ -333,9 +378,9 @@ Views.entregas = async function entregas(el) {
         EntregaTela.registra() ? { href: '#/entregas/nova', label: 'Nova entrega', icon: 'bi-plus-lg' } : null);
       return;
     }
-    lista.innerHTML = `<div class="et-lista">${L.map((e) => { const it = EntregaTela.nomes(e.itens); return `<a class="et-linha ${e.anulada_em ? 'anulada' : ''}" href="#/entregas/${e.id}" data-ux-rotulo="Abrir entrega">
+    lista.innerHTML = `<div class="et-lista">${L.map((e) => { const it = EntregaTela.nomes([...e.itens, ...(e.depois || [])]); return `<a class="et-linha ${e.anulada_em ? 'anulada' : ''}" href="#/entregas/${e.id}" data-ux-rotulo="Abrir entrega">
         <span class="et-l-quando">${esc(new Date(e.quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }))}<small>${esc(new Date(e.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}</small></span>
-        <span class="et-l-item"><b>${it.length ? `${esc(it.slice(0, 2).join(', '))}${it.length > 2 ? ` e mais ${it.length - 2}` : ''}` : 'Sem item escrito'}</b><small><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(e.local || 'Sem local')}${e.ticket_id ? ` · chamado #${esc(e.ticket_id)}` : ''}</small></span>
+        <span class="et-l-item"><b>${it.length ? `${esc(it.slice(0, 2).join(', '))}${it.length > 2 ? ` e mais ${it.length - 2}` : ''}` : 'Sem item escrito'}</b><small><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(e.local || 'Sem local')}${e.ticket_id ? ` · chamado #${esc(e.ticket_id)}` : EntregaTela.registra() && !e.anulada_em ? ' · sem chamado' : ''}</small></span>
         <span class="et-l-quem">${e.recebeu_nome ? esc(e.recebeu_nome) : '<span class="text-muted">Sem nome</span>'}<small>entregue por ${esc(e.entregue_por || 'sem nome')}</small></span>
         <span class="et-l-prova">${e.anulada_em ? '<span class="tg tg-red">Anulada</span>' : `<span class="et-prova ${e.tem_rubrica ? '' : 'falta'}">${e.tem_rubrica ? '<i class="bi bi-vector-pen" aria-hidden="true"></i> Assinada' : 'Sem assinatura'}</span><span class="et-prova ${e.fotos ? '' : 'falta'}" title="${e.fotos === 1 ? '1 foto' : `${e.fotos} fotos`}"><i class="bi bi-camera" aria-hidden="true"></i> ${e.fotos}</span>`}<small class="en-num">${e.hash ? Entrega.codigo(e.hash) : 'sem código'}</small></span>
         ${dados.ve_valor ? `<span class="et-l-valor">${e.valor === null || e.valor === undefined ? '<small>sem valor</small>' : EntregaTela.moeda(e.valor)}</span>` : ''}
@@ -370,8 +415,9 @@ Views.entregaUma = async function entregaUma(id, el) {
       ${e.anulada_em ? `<p class="et-anulada"><b>ENTREGA ANULADA</b> em ${esc(fmt.dateTime(e.anulada_em))}${e.anulada_por ? ` por ${esc(e.anulada_por)}` : ''}: ${esc(e.anulada_motivo || '')}</p>` : ''}
       <dl class="et-doc-dados">${lin('Local', `${esc(e.local || 'Não informado')}${e.empresa ? `<small>${esc(e.empresa)}</small>` : ''}`)}${lin('Entregue por', esc(e.entregue_por || '—'))}
         ${lin('Recebido por', e.recebeu_nome ? `${esc(e.recebeu_nome)}<small>${[e.recebeu_cargo, e.recebeu_telefone ? Entrega.fone(e.recebeu_telefone) : ''].filter(Boolean).map(esc).join(' · ')}</small>` : 'Não informado')}
-        ${lin('Chamado', e.ticket_id ? `<a href="#/tickets/${e.ticket_id}">#${esc(e.ticket_id)}</a>${e.chamado_titulo ? `<small>${esc(e.chamado_titulo)}</small>` : ''}` : '')}</dl>
+        ${lin('Chamado', e.ticket_id ? `<a href="#/tickets/${e.ticket_id}">#${esc(e.ticket_id)}</a>${e.chamado_titulo ? `<small>${esc(e.chamado_titulo)}</small>` : ''}${e.ligado_depois ? '<small>Ligado depois da entrega</small>' : ''}` : '')}</dl>
       ${e.itens.length ? `<table class="rl-tab ds-sem-pilha"><thead><tr><th>Item</th><th>Etiqueta</th><th class="rl-num">Quantidade</th></tr></thead><tbody>${e.itens.map((i) => `<tr><td>${i.asset_id && Inv.ligado() ? `<a href="#/inventory/${i.asset_id}">${esc(i.nome)}</a>` : esc(i.nome)}</td><td>${i.etiqueta ? `<span class="en-num">${esc(i.etiqueta)}</span>` : '—'}</td><td class="rl-num">${esc(i.qtd)} ${esc(i.un || 'un')}</td></tr>`).join('')}</tbody></table>` : `<p class="et-doc-obs">${fotos.length ? 'Sem item escrito. Veja as fotos abaixo.' : 'Sem item escrito.'}</p>`}
+      ${(e.depois || []).length ? `<p class="et-doc-obs"><b>Itens do chamado marcados depois da entrega</b> (não entram no código): ${e.depois.map((i) => `${i.qtd} ${esc(i.un)} · ${esc(i.nome)}`).join(', ')}</p>` : ''}
       ${e.observacao ? `<p class="et-doc-obs"><b>Observação:</b> ${esc(e.observacao)}</p>` : ''}
       ${fotos.length ? `<div class="et-doc-fotos">${fotos.map((f, i) => `<button type="button" data-foto="${i}" aria-label="Ver a foto ${i + 1}"><img src="${esc(f.src)}" alt="Foto ${i + 1} da entrega"></button>`).join('')}</div>` : ''}
       <div class="et-doc-ass">${e.tem_rubrica ? `<img src="${Entrega.urlRubrica(e.id)}" alt="Assinatura de ${esc(e.recebeu_nome || 'quem recebeu')}">` : '<span class="et-sem-ass">Sem assinatura</span>'}<div>${esc(e.recebeu_nome || 'Quem recebeu')}</div></div>
@@ -383,6 +429,9 @@ Views.entregaUma = async function entregaUma(id, el) {
       <div class="et-acoes"><button type="button" class="btn btn-primary" id="et-pdf"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Imprimir ou PDF</button>
         ${EntregaTela.registra() ? `<a class="btn btn-outline-secondary" href="#/entregas/nova${e.location_id ? `?local=${e.location_id}` : ''}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Outra entrega</a>` : ''}
         ${e.pode_anular ? '<button type="button" class="btn btn-link et-anular" id="et-anular">Anular entrega</button>' : ''}</div>
+      ${e.pode_ligar ? `<section class="card panel-card et-lig" aria-labelledby="et-lt"><div class="card-body"><h6 id="et-lt">Chamado</h6>
+        ${e.ticket_id ? `<a class="et-lig-ch" href="#/tickets/${e.ticket_id}">${ingresso(e.ticket_id)}<span>${esc(e.chamado_titulo || 'Abrir o chamado')}</span></a>${e.chamado_faltam ? `<p>${EntregaTela.plural(e.chamado_faltam, 'item dele ainda espera', 'itens dele ainda esperam')}.</p><button type="button" class="btn btn-outline-primary" data-ligar><i class="bi bi-check2-square" aria-hidden="true"></i> Marcar itens entregues</button>` : ''}${e.pode_tirar ? '<button type="button" class="btn btn-sm btn-link" data-desligar>Tirar o chamado</button>' : ''}`
+          : '<p>Esta entrega não está ligada a nenhum chamado.</p><button type="button" class="btn btn-outline-primary" data-ligar><i class="bi bi-link-45deg" aria-hidden="true"></i> Ligar a um chamado</button>'}</div></section>` : ''}
       ${o ? `<form class="card panel-card et-valor" id="et-valor" novalidate><div class="card-body"><h6><i class="bi bi-lock-fill" aria-hidden="true"></i> Valor e orçamento</h6><p>Só o Administrador Mestre vê. Não sai no comprovante.</p>
         <label class="form-label" for="et-v">Valor da entrega</label><div class="input-group"><span class="input-group-text">R$</span><input class="form-control" id="et-v" inputmode="decimal" autocomplete="off" value="${e.valor === null || e.valor === undefined ? '' : Number(e.valor).toFixed(2).replace('.', ',')}" placeholder="Sem valor"><button type="submit" class="btn btn-outline-primary">Salvar</button></div>
         <small>${o.posto !== null ? 'Escrito pelo administrador.' : e.valor === null || e.valor === undefined ? 'Nem o pedido nem o item têm preço.' : o.preco_pedido !== null ? 'Vem do preço do pedido.' : 'Vem do preço dos itens no inventário.'}</small>
@@ -404,6 +453,11 @@ Views.entregaUma = async function entregaUma(id, el) {
     ev.preventDefault(); const i = $('#et-v'); const t = i.value.trim().replace(/[^\d,.]/g, ''); const v = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
     if (t && !Number.isFinite(Number(v))) { erroCampo(i, 'Escreva só o número, como 350,00.'); return; }
     try { await API.request('PUT', `/entregas/${e.id}/valor`, { valor: v === '' ? null : v }); toast('Valor salvo.', 'success'); Views.entregaUma(id, el); } catch (x) { if (x.data && x.data.campo) erroCampo(i, x.message); else showError(x); }
+  });
+  $('[data-ligar]')?.addEventListener('click', async () => { if (await EntregaTela.ligarChamado(e)) Views.entregaUma(id, el); });
+  $('[data-desligar]')?.addEventListener('click', async () => {
+    if (!(await confirmDialog({ title: `Tirar o chamado #${e.ticket_id}?`, body: 'A entrega continua registrada, só deixa de aparecer nesse chamado.', confirmText: 'Tirar o chamado', danger: true }))) return;
+    try { await API.request('DELETE', `/entregas/${e.id}/chamado`); toast('Chamado tirado da entrega.', 'success'); Views.entregaUma(id, el); } catch (x) { showError(x); }
   });
   $('#et-anular')?.addEventListener('click', async () => {
     const motivo = await confirmDialog({ title: `Anular a entrega ${e.id}`, danger: true, confirmText: 'Anular entrega',

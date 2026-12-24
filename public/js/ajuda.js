@@ -143,6 +143,7 @@ const Ajuda = (() => {
     ],
     '#/entregas': [
       ['entrega-lista', 'Achar uma entrega', 'Pelo item, pela etiqueta, por quem recebeu ou pelo código do comprovante.'],
+      ['entrega-chamado', 'Ligar uma entrega a um chamado', 'Quando ela foi registrada sem o chamado, ou faltou marcar um item.', 'inventory.manage'],
       ['entrega-codigo', 'Conferir o código', 'O que é o código do comprovante e o que quer dizer quando ele não confere.'],
     ],
     '#/relatorio-entregas': [

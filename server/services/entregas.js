@@ -273,10 +273,13 @@ const doItem = async (assetId, user) => (await query(`${SELECT} WHERE EXISTS (SE
 const doMaterial = async (mid, user) => (await query(`${SELECT} WHERE e.id = COALESCE((SELECT entrega_id FROM ticket_materials WHERE id = $1), (SELECT max(id) FROM entregas WHERE ticket_material_id = $1))`, [mid])).rows.map((e) => paraQuem(e, user))[0] || null;
 
 // (24/12/2026) as entregas de um chamado: o que foi entregue, quando, a quem e se foi assinado. Sem telefone, porque todos do chamado veem
+// (24/12/2026) itens do chamado marcados depois de a entrega estar pronta: não estão no comprovante assinado (nem no código dele)
+const DEPOIS = "mz.entrega_id = e.id AND mz.id IS DISTINCT FROM e.ticket_material_id AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(e.itens, '[]'::jsonb)) y WHERE y->>'material_id' = mz.id::text)";
+const ITENS_DEPOIS = `COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', mz.name, 'qtd', mz.quantity, 'un', COALESCE(mz.unit, 'un')) ORDER BY mz.id) FROM ticket_materials mz WHERE ${DEPOIS}), '[]'::jsonb)`;
 const doChamado = async (ticketId) => (await query(`SELECT e.id, e.created_at AS quando, COALESCE(e.entregue_por_nome, u.name) AS entregue_por, COALESCE(e.local_nome, l.name) AS local,
     e.recebeu_nome, e.recebeu_cargo, (e.assinatura IS NOT NULL) AS assinada, e.hash, e.anulada_em,
-    CASE WHEN e.itens IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', x->>'nome', 'qtd', COALESCE((x->>'qtd')::int, 1), 'un', COALESCE(x->>'un', 'un')) ORDER BY n) FROM jsonb_array_elements(e.itens) WITH ORDINALITY AS y(x, n)), '[]'::jsonb)
-      ELSE jsonb_build_array(jsonb_build_object('nome', e.item_nome, 'qtd', e.quantity, 'un', 'un')) END AS itens,
+    (CASE WHEN e.itens IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', x->>'nome', 'qtd', COALESCE((x->>'qtd')::int, 1), 'un', COALESCE(x->>'un', 'un')) ORDER BY n) FROM jsonb_array_elements(e.itens) WITH ORDINALITY AS y(x, n)), '[]'::jsonb)
+      ELSE jsonb_build_array(jsonb_build_object('nome', e.item_nome, 'qtd', e.quantity, 'un', 'un')) END) || ${ITENS_DEPOIS} AS itens,
     ((SELECT count(*) FROM asset_photos p WHERE p.entrega_id = e.id) + (SELECT count(*) FROM ticket_attachments x WHERE x.entrega_id = e.id) + (SELECT count(*) FROM entrega_fotos f WHERE f.entrega_id = e.id))::int AS fotos
   FROM entregas e LEFT JOIN locations l ON l.id = e.location_id LEFT JOIN users u ON u.id = e.entregue_por WHERE e.ticket_id = $1 ORDER BY e.created_at DESC, e.id DESC LIMIT 50`, [ticketId])).rows;
 
@@ -293,5 +296,5 @@ async function rubrica(id, user) {
 module.exports = {
   receber, descartar, ler, gravar, resumo, preparo, doItem, doMaterial, doChamado, rubrica,
   // para a entrega sem chamado (services/entregaAvulsa.js)
-  PASTA, erro, limpa, lerUnidades, fichasDoItem, contaPorUnidade, rubricaDe, nomesDoDia, guardarESelar, quemRecebe, ultimaRubrica, veDadosDeQuemRecebeu, codigoCurto,
+  PASTA, erro, limpa, lerUnidades, fichasDoItem, contaPorUnidade, rubricaDe, nomesDoDia, guardarESelar, quemRecebe, ultimaRubrica, veDadosDeQuemRecebeu, codigoCurto, DEPOIS, ITENS_DEPOIS,
 };

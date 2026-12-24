@@ -46,7 +46,7 @@ async function semLocal(user) {
 
 // ---------------- o chamado da entrega ----------------
 const ESPERANDO = "('rota', 'chegou', 'comprado', 'solicitado')";
-//   sem texto: os que têm item esperando (neste local, se já foi escolhido); com texto: pelo número, pelo assunto ou por quem pediu
+//   sem texto: primeiro os que têm item esperando, depois os outros em aberto (do local, se já foi escolhido); com texto: pelo número, pelo assunto ou por quem pediu
 async function chamados(texto, locId, user) {
   const t = limpa(texto, 80); const num = t && /^#?\d{1,12}$/.test(t) ? t.replace('#', '') : null; const loc = numero(locId);
   const p = []; const v = (x) => { p.push(x); return `$${p.length}`; };
@@ -54,7 +54,7 @@ async function chamados(texto, locId, user) {
   let onde; let ordem = 't.id DESC';
   if (num) { const n = v(num); onde = `(t.id::text = ${n} OR t.id::text LIKE ${n} || '%')`; ordem = `(t.id::text = ${n}) DESC, t.id DESC`; }
   else if (t) { const c = v(`%${t.replace(/[\\%_]/g, '\\$&')}%`); onde = `(t.title ILIKE ${c} OR COALESCE(t.contato_nome, u.name) ILIKE ${c} OR EXISTS (SELECT 1 FROM ticket_materials m WHERE m.ticket_id = t.id AND m.name ILIKE ${c}))`; ordem = `${doLocal()} DESC, (t.status < 5) DESC, t.id DESC`; }
-  else onde = doLocal();
+  else { const esperam = doLocal(); onde = `(${esperam} OR (t.status < 5${loc ? ` AND t.location_id = ${v(loc)}` : ''}))`; ordem = `${esperam} DESC, t.id DESC`; }
   const { rows } = await query(`SELECT t.id, t.title, t.status, t.entity_id, t.requester_id, t.assigned_user_id, l.name AS local, COALESCE(t.contato_nome, u.name) AS quem,
       COALESCE((SELECT array_agg(w.user_id) FROM ticket_watchers w WHERE w.ticket_id = t.id), '{}') AS watcher_ids,
       COALESCE((SELECT array_agg(m.name ORDER BY m.id) FROM ticket_materials m WHERE m.ticket_id = t.id AND m.status IN ${ESPERANDO}), '{}') AS esperando
@@ -248,12 +248,73 @@ async function contarNoChamado(ticket, ped, f, user) {
   const nomes = [...f.pedidos.map((m) => `${m.quantity} ${m.unit || 'un'} · ${m.name}`), ...f.lista.filter((i) => !i.material_id).map((i) => `${i.qtd} ${i.un || 'un'} · ${i.nome}`)];
   const como = f.assinou ? 'entregue e assinado' : 'entregue, sem assinatura';
   const texto = `${nomes.length ? `${nomes.slice(0, 12).join(', ')}${nomes.length > 12 ? ` e mais ${nomes.length - 12}` : ''}: ${como}` : `${como[0].toUpperCase()}${como.slice(1)}`}${f.loc.name ? ` em ${f.loc.name}` : ''}${f.recebeu.nome ? ` · recebido por ${f.recebeu.nome}${f.recebeu.cargo ? ` (${f.recebeu.cargo})` : ''}` : ''}${f.fotos ? ` · ${f.fotos} foto${f.fotos > 1 ? 's' : ''}` : ''} · código ${f.codigo}${f.avisos.length ? ` · o Estoque da ORCIM não tinha ${f.avisos.join(', ')} no sistema: confira lá` : ''} · entregue por ${user.name}`;
+  await avisarChamado(ticket, ped, texto, f.pedidos.length, user);
+}
+async function avisarChamado(ticket, ped, texto, n, user) {
   await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [ticket.id, user.id, `Entrega — ${texto}`]);
   if (ticket.requester_id && String(ticket.requester_id) !== String(user.id)) {
-    if (f.pedidos.length) await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos', 'item');
+    if (n) await notify.createInApp(ticket.requester_id, `Seu pedido #${ticket.id}: entregue`, texto, ticket.id, '#/meus-pedidos', 'item');
     else await notify.createInApp(ticket.requester_id, `Entrega no seu chamado #${ticket.id}`, texto, ticket.id);
   }
   await ped.avisarTelas(ticket.id);
+}
+
+// ---------------- (24/12/2026) ligar um chamado a uma entrega já registrada ----------------
+//   Também marca os itens do chamado que ela levou: passam para Entregue, com esta entrega. O comprovante assinado não muda (o
+//   código dele continua conferindo): o chamado aparece como "ligado depois da entrega". Quem ligou fica no Histórico do chamado.
+const LIGADO_DEPOIS = 'e.ticket_id IS NOT NULL AND e.pedido_num IS NULL AND e.ticket_material_id IS NULL';
+async function paraMudar(q, id) {
+  const e = (await q(`SELECT e.*, (${LIGADO_DEPOIS}) AS ligado_depois FROM entregas e WHERE e.id = $1 FOR UPDATE`, [numero(id) || 0])).rows[0];
+  if (!e) throw erro(404, 'Entrega não encontrada.');
+  if (e.anulada_em) throw erro(409, 'Esta entrega foi anulada. Registre outra.');
+  return e;
+}
+async function ligarChamado(id, corpo, user, ped) {
+  if (!podeRegistrar(user)) throw erro(403, 'Só a equipe da ORCIM liga um chamado à entrega.');
+  const ids = [...new Set((Array.isArray(corpo.pedidos) ? corpo.pedidos : []).slice(0, 60).map(numero).filter(Boolean))];
+  let ticket = null;
+  const feito = await withTransaction(async (q) => {
+    const e = await paraMudar(q, id); const novo = !e.ticket_id;
+    if (!novo && numero(corpo.ticket_id) && String(corpo.ticket_id) !== String(e.ticket_id)) throw erro(409, `Esta entrega já é do chamado #${e.ticket_id}.`, { campo: 'chamado', mudou: true });
+    ticket = await acharChamado(e.ticket_id || corpo.ticket_id, user, ped);
+    if (e.entity_id && String(ticket.entity_id) !== String(e.entity_id)) throw erro(422, `O chamado #${ticket.id} é de outra empresa (${ticket.entity_name}).`, { campo: 'chamado' });
+    if (!novo && !ids.length) throw erro(422, 'Marque o que foi entregue.', { campo: 'chamado' });
+    if (ids.length && !ped.podeEntregarPedido(user, ticket)) throw erro(403, 'Seu perfil não entrega os itens deste chamado.');
+    // o que foi escrito na entrega já entrou no inventário: o item do pedido só muda de etapa, para não entrar duas vezes
+    const jaEntrou = (await q('SELECT 1 FROM entrega_itens WHERE entrega_id = $1 LIMIT 1', [e.id])).rows.length > 0;
+    const pedidos = []; const avisos = [];
+    for (const mid of ids) {
+      const m = (await q('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2 FOR UPDATE', [mid, ticket.id])).rows[0];
+      if (!m || ['entregue', 'cancelado'].includes(m.status)) throw erro(409, m ? `${m.name} já foi ${m.status === 'entregue' ? 'entregue' : 'cancelado'}. Desmarque e tente de novo.` : 'Um dos itens marcados saiu do chamado. Escolha o chamado de novo.', { campo: 'chamado', mudou: true });
+      const soEtapa = jaEntrou && !(m.asset_ids || []).length;
+      const r = await ped.entregarItem(q, ticket, m, { destino: soEtapa ? 'nenhum' : destinoDe(m, 'inventario'), orcim: !soEtapa && !!m.origem_orcim && entityIdsOf(user) === null, tolera: true, localId: e.location_id, etiquetas: [] }, user);
+      const f = await E.fichasDoItem(q, { ticket, m, ids: r.fichas, unidades: [], user });
+      for (const a of f.itens) if (!(await q('SELECT 1 FROM entrega_itens WHERE entrega_id = $1 AND asset_id = $2', [e.id, a.id])).rows.length) await q('INSERT INTO entrega_itens (entrega_id, asset_id) VALUES ($1,$2)', [e.id, a.id]);
+      pedidos.push(m); if (r.faltouNaOrcim) avisos.push(m.name);
+    }
+    if (ids.length) await q('UPDATE ticket_materials SET entrega_id = $2 WHERE id = ANY($1::bigint[])', [ids, e.id]);
+    if (novo) await q('UPDATE entregas SET ticket_id = $2, entity_id = COALESCE(entity_id, $3) WHERE id = $1', [e.id, ticket.id, ticket.entity_id]);
+    return { e, novo, pedidos, avisos };
+  });
+  const { e, novo, pedidos, avisos } = feito; const como = e.assinatura ? 'entregue e assinado' : 'entregue, sem assinatura';
+  const nomes = pedidos.map((m) => `${m.quantity} ${m.unit || 'un'} · ${m.name}`);
+  const texto = `${novo ? 'ligada a este chamado depois' : 'itens marcados depois'}${nomes.length ? `. ${nomes.slice(0, 12).join(', ')}${nomes.length > 12 ? ` e mais ${nomes.length - 12}` : ''}: ${como}` : `: ${como}`}${e.local_nome ? ` em ${e.local_nome}` : ''}${e.recebeu_nome ? ` · recebido por ${e.recebeu_nome}` : ''}${e.hash ? ` · código ${E.codigoCurto(e.hash)}` : ''}${avisos.length ? `. Sem saldo no Estoque da ORCIM: ${avisos.join(', ')}. Confira lá` : ''}`;
+  await avisarChamado(ticket, ped, texto, pedidos.length, user).catch((x) => console.error('[entregas] aviso no chamado:', x.message));
+  return { ok: true, chamado: String(ticket.id), pedidos: pedidos.length };
+}
+// só o que foi ligado depois e não mudou item nenhum: o chamado escrito na hora da entrega faz parte do código
+async function tirarChamado(id, user, ped) {
+  if (!podeRegistrar(user)) throw erro(403, 'Só a equipe da ORCIM muda o chamado da entrega.');
+  const t = await withTransaction(async (q) => {
+    const e = await paraMudar(q, id);
+    if (!e.ticket_id) throw erro(409, 'Esta entrega não está ligada a nenhum chamado.', { mudou: true });
+    if (!e.ligado_depois) throw erro(409, 'O chamado foi escrito na hora da entrega e faz parte do código. Se estiver errado, anule e registre outra.');
+    if ((await q('SELECT 1 FROM ticket_materials WHERE entrega_id = $1 LIMIT 1', [e.id])).rows.length) throw erro(409, 'Itens deste chamado já passaram para Entregue por esta entrega, e isso não volta. O chamado fica.');
+    await q('UPDATE entregas SET ticket_id = NULL WHERE id = $1', [e.id]);
+    return { id: String(e.ticket_id), codigo: e.hash ? E.codigoCurto(e.hash) : null };
+  });
+  await query("INSERT INTO ticket_messages (ticket_id, user_id, kind, content) VALUES ($1, $2, 'system', $3)", [t.id, user.id, `Entrega — saiu deste chamado: tinha sido ligada por engano${t.codigo ? ` · código ${t.codigo}` : ''}`]);
+  await ped.avisarTelas(t.id);
 }
 
 // o item vai para o local da entrega. Devolve o id do registro que ficou lá
@@ -321,12 +382,13 @@ async function cadastrar(q, i, { loc, destino, user }) {
 
 // ---------------- mostrar ----------------
 // o valor: o que o administrador escreveu; senão o preço do pedido; senão o preço dos itens no inventário
-const VALOR = `COALESCE(e.valor, tm.price * e.quantity, (SELECT sum(COALESCE(CASE WHEN a.preco_proprio THEN a.price END, mx.price, a.price) * COALESCE((x->>'qtd')::int, 1)) FROM jsonb_array_elements(COALESCE(e.itens, '[]'::jsonb)) x LEFT JOIN assets a ON a.id = NULLIF(x->>'asset_id', '')::bigint LEFT JOIN ticket_materials mx ON mx.id = NULLIF(x->>'material_id', '')::bigint))`;
+const PRECO_DEPOIS = `(SELECT sum(mz.price * COALESCE(mz.quantity, 1)) FROM ticket_materials mz WHERE ${E.DEPOIS})`;
+const VALOR = `COALESCE(e.valor, tm.price * e.quantity + COALESCE(${PRECO_DEPOIS}, 0), (SELECT sum(v) FROM (SELECT COALESCE(CASE WHEN a.preco_proprio THEN a.price END, mx.price, a.price) * COALESCE((x->>'qtd')::int, 1) AS v FROM jsonb_array_elements(COALESCE(e.itens, '[]'::jsonb)) x LEFT JOIN assets a ON a.id = NULLIF(x->>'asset_id', '')::bigint LEFT JOIN ticket_materials mx ON mx.id = NULLIF(x->>'material_id', '')::bigint UNION ALL SELECT ${PRECO_DEPOIS}) soma))`;
 const DE = 'FROM entregas e LEFT JOIN ticket_materials tm ON tm.id = e.ticket_material_id LEFT JOIN locations l ON l.id = e.location_id LEFT JOIN entities en ON en.id = e.entity_id LEFT JOIN users u ON u.id = e.entregue_por';
 const FOTOS = '(SELECT count(*) FROM asset_photos p WHERE p.entrega_id = e.id) + (SELECT count(*) FROM ticket_attachments x WHERE x.entrega_id = e.id) + (SELECT count(*) FROM entrega_fotos f WHERE f.entrega_id = e.id)';
 const ITENS = "COALESCE(e.itens, jsonb_build_array(jsonb_build_object('nome', e.item_nome, 'qtd', e.quantity, 'un', 'un')))";
 const campos = (user) => `e.id, e.ticket_id, e.ticket_material_id, e.created_at AS quando, e.quantity, ${ITENS} AS itens, e.location_id, e.entity_id, COALESCE(e.local_nome, l.name) AS local, COALESCE(e.empresa_nome, en.name) AS empresa,
-  e.entregue_por AS tecnico_id, COALESCE(e.entregue_por_nome, u.name) AS entregue_por, e.recebeu_nome, e.recebeu_cargo, (e.assinatura IS NOT NULL) AS tem_rubrica, (${FOTOS})::int AS fotos, e.hash, e.anulada_em, e.observacao
+  e.entregue_por AS tecnico_id, COALESCE(e.entregue_por_nome, u.name) AS entregue_por, e.recebeu_nome, e.recebeu_cargo, (e.assinatura IS NOT NULL) AS tem_rubrica, (${FOTOS})::int AS fotos, e.hash, e.anulada_em, e.observacao, ${E.ITENS_DEPOIS} AS depois, (${LIGADO_DEPOIS}) AS ligado_depois
   ${veValor(user) ? `, (${VALOR})::float AS valor` : ''}`;
 
 // o que a pessoa pode ver: a ORCIM tudo; o Gestor só a empresa dele
@@ -372,6 +434,9 @@ async function uma(id, user, base) {
     query('SELECT id, item FROM entrega_fotos WHERE entrega_id = $1 ORDER BY id', [id]),
   ]);
   const { valor_posto: valorPosto, ...x } = e;
+  // quem registra pode ligar um chamado, ou marcar mais itens do que já está ligado
+  const mexe = podeRegistrar(user) && !e.anulada_em;
+  const faltam = mexe && e.ticket_id && Number(e.chamado_status) !== 7 ? (await query(`SELECT count(*)::int AS n FROM ticket_materials WHERE ticket_id = $1 AND status IN ${ESPERANDO}`, [e.ticket_id])).rows[0].n : 0;
   // os itens do chamado que esta entrega levou (um, pela janela do pedido, ou vários, pela Nova entrega)
   const doPedido = veValor(user) ? (await query('SELECT id, name, price, quantity, cotacoes FROM ticket_materials WHERE entrega_id = $1 OR id = $2 ORDER BY id', [id, e.ticket_material_id])).rows : [];
   const comPreco = doPedido.filter((m) => m.price !== null); const varios = doPedido.length > 1;
@@ -380,6 +445,7 @@ async function uma(id, user, base) {
       ...doItem.rows.map((f) => ({ url: `/api/inventory/assets/${f.asset_id}/photos/${f.id}/file`, asset_id: String(f.asset_id) })),
       ...doChamado.rows.map((f) => ({ url: `/api/tickets/${f.ticket_id}/attachments/${f.id}/file`, asset_id: null })),
       ...soltas.rows.map((f) => ({ url: `/api/entregas/foto/${f.id}`, item: f.item }))],
+    pode_ligar: mexe, chamado_faltam: faltam, pode_tirar: mexe && e.ligado_depois && !e.depois.length,
     conferencia: await selo.conferir(id), pode_anular: isMaster(user) && !e.anulada_em, ve_valor: veValor(user),
   };
   // o QR do comprovante leva para esta página, com o código que saiu no papel: se um dia forem diferentes, a tela avisa
@@ -412,4 +478,4 @@ async function anular(id, motivo, user) {
   if (!r.rows.length) throw erro(409, 'Esta entrega não existe ou já foi anulada.');
 }
 
-module.exports = { podeVer, podeRegistrar, preparo, chamados, procurar, registrar, lista, uma, foto, porValor, anular, VALOR, ITENS, FOTOS, DE };
+module.exports = { podeVer, podeRegistrar, preparo, chamados, procurar, registrar, lista, uma, foto, porValor, anular, ligarChamado, tirarChamado, VALOR, ITENS, FOTOS, DE };

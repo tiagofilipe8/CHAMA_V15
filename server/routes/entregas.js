@@ -57,6 +57,9 @@ router.get('/:id(\\d+)', seguro(async (req, res) => {
   const e = await avulsa.uma(req.params.id, req.user, `${req.protocol}://${req.get('host')}`);
   return e ? res.json(e) : res.status(404).json({ error: 'Entrega não encontrada.' });
 }));
+// (24/12/2026) o chamado de uma entrega já registrada: { ticket_id, pedidos: [ids dos itens entregues] }
+router.post('/:id(\\d+)/chamado', soEquipe, seguro(async (req, res) => res.json(await avulsa.ligarChamado(req.params.id, req.body || {}, req.user, ped))));
+router.delete('/:id(\\d+)/chamado', soEquipe, seguro(async (req, res) => { await avulsa.tirarChamado(req.params.id, req.user, ped); res.json({ ok: true }); }));
 router.put('/:id(\\d+)/valor', seguro(async (req, res) => { await avulsa.porValor(req.params.id, (req.body || {}).valor, req.user); res.json({ ok: true }); }));
 router.post('/:id(\\d+)/anular', seguro(async (req, res) => { await avulsa.anular(req.params.id, (req.body || {}).motivo, req.user); res.json({ ok: true }); }));
 

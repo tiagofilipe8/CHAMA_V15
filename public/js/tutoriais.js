@@ -475,7 +475,7 @@
   // ---------- Entregas (23/12/2026) ----------
   def('entrega-nova', [
     { ir: '#/entregas/nova', alvo: '#et-local', titulo: 'Local', texto: 'Escolha onde você entregou. Não precisa montar rota.' },
-    { alvo: '#et-chamado', titulo: 'Chamado', texto: 'É opcional. Toque num chamado que espera entrega, ou procure pelo número. Depois <b>marque os itens entregues</b>: eles passam para Entregue, e o chamado mostra <b>Entregue e assinado</b>.' },
+    { alvo: '#et-chamado', titulo: 'Chamado', texto: 'É opcional. Toque num chamado da lista (os que esperam entrega vêm primeiro), ou procure pelo número. Depois <b>marque os itens entregues</b>: eles passam para Entregue, e o chamado mostra <b>Entregue e assinado</b>.' },
     { alvo: '.et-busca', titulo: 'Outros itens e fotos', texto: 'Para o que não está em chamado nenhum. Tire a foto do que entregou. <b>Ler código</b> lê a etiqueta com a câmera, ou escreva o nome do item. O que ainda não existe é cadastrado no <b>inventário da empresa</b>, em uso.' },
     { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: 'Assinatura', texto: 'A pessoa assina com o dedo. No celular, <b>Tela cheia</b> dá mais espaço. Nada nesta tela é obrigatório.' },
     { alvo: '#et-ok', titulo: 'Registrar', texto: 'O comprovante abre na hora, com o código da entrega, pronto para imprimir ou salvar em PDF.' },
@@ -483,6 +483,10 @@
   def('entrega-lista', [
     { ir: '#/entregas', alvo: '#et-busca', titulo: 'Busca', texto: 'Procure pelo item, pela etiqueta, por quem recebeu, pelo número do chamado ou pelo código do comprovante.' },
     { alvo: ['#et-chips .tb-grupo', '.ds-filtros'], titulo: 'Filtros', texto: 'Período, local, técnico e se foi assinada.' },
+  ]);
+  def('entrega-chamado', [
+    { ir: '#/entregas', alvo: ['.et-linha', '#et-lista'], titulo: 'Abra a entrega', texto: 'A lista diz <b>sem chamado</b> nas que ainda não foram ligadas a nenhum.' },
+    { alvo: ['.et-lig', '.et-linha', '#et-lista'], titulo: 'Ligar a um chamado', texto: 'No comprovante, o cartão <b>Chamado</b> tem o botão <b>Ligar a um chamado</b>. Escolha o chamado e marque os itens que foram entregues: eles passam para Entregue. O código da entrega não muda.' },
   ]);
   def('entrega-codigo', [
     { ir: '#/entregas', alvo: ['.et-l-prova', '#et-lista'], titulo: 'O código', texto: 'Cada entrega ganha um código calculado com os itens, as fotos, quem recebeu e a assinatura. Abra a entrega para ver se ele confere.' },
