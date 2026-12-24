@@ -492,6 +492,9 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
 .et-achado > .bi { color: var(--ds-link, var(--primary)); font-size: var(--fs-16); }
 button.et-achado:is(:hover, :focus-visible) { background: var(--ds-hover); border-color: var(--ds-hover-borda); color: var(--ds-hover-texto, var(--text)); }
 .et-achado.nao small { color: var(--ds-perigo-texto); } .et-assim { border-style: dashed; }
+.et-dica { margin: 0 0 var(--ds-esp-4); font-size: var(--fs-14); color: var(--ds-texto-fraco); }
+.et-soltas { margin-top: var(--ds-esp-4); }
+.et-mais { margin-top: var(--ds-esp-2); padding-left: 0; }
 .et-nada { margin: 0; font-size: var(--fs-14); color: var(--ds-texto-fraco); }
 .et-fim { margin-top: var(--ds-esp-6, 32px); display: flex; justify-content: flex-end; }
 

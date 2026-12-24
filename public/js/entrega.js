@@ -48,6 +48,9 @@ const Entrega = (() => {
     const caixa = () => { const p = tracos.flat(); const xs = p.map((q) => q.x); const ys = p.map((q) => q.y); return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }; };
     return {
       // um toque sem querer não conta como rubrica
+      // guardar e pôr de volta: o quadro é redesenhado quando troca o local
+      tracos: () => tracos.map((t) => t.map((p) => ({ x: p.x, y: p.y }))),
+      por: (l) => { tracos.push(...l); pintar(cx, window.devicePixelRatio || 1); aoMudar(); },
       vazia: () => { if (!tracos.length) return true; const c = caixa(); return c.w + c.h < 14; },
       limpar: () => { tracos.length = 0; pintar(cx, window.devicePixelRatio || 1); aoMudar(); },
       fim: () => obs.disconnect(),
@@ -106,12 +109,11 @@ const Entrega = (() => {
     campo('telefone').addEventListener('blur', (e) => { e.target.value = fone(e.target.value); });
     marcarSug();
     return {
-      campo, usarMesma, ehMesma: () => mesma, fim: () => { rub.fim(); document.documentElement.classList.remove('en-assinando'); },
+      campo, usarMesma, ehMesma: () => mesma, tracos: () => (mesma ? [] : rub.tracos()), porTracos: (l) => rub.por(l), fim: () => { rub.fim(); document.documentElement.classList.remove('en-assinando'); },
       valores: () => ({ nome: campo('nome').value.trim(), cargo: campo('cargo').value.trim(), telefone: campo('telefone').value.replace(/\D/g, '') }),
       ler() {
         const recebeu = this.valores(); const tem = !mesma && !rub.vazia();
         if (recebeu.telefone && !/^\d{10,11}$/.test(recebeu.telefone)) { erroCampo(campo('telefone'), 'Escreva o DDD e o número.'); return null; }
-        if (tem && !recebeu.nome) { erroCampo(campo('nome'), 'Escreva o nome de quem assinou.'); return null; }
         return { recebeu, assinatura_de: mesma ? p.ultima.id : undefined, imagem: tem ? () => rub.imagem() : null };
       },
     };
@@ -205,7 +207,7 @@ const Entrega = (() => {
         const assinou = quem.ler(); if (!assinou) return;
         const { recebeu } = assinou;
         const unidades = $$('.en-un').map((b) => { const e = $('[data-etq]', b); const usa = e && destino !== 'nenhum'; return { etiqueta: usa ? e.value.trim().toUpperCase() : '', como: usa && e.dataset.como === 'camera' ? 'camera' : 'digitada' }; });
-        if (depois && !fotos.flat().length && !unidades.some((x) => x.etiqueta) && !recebeu.nome) { toast('Ponha uma foto, a etiqueta ou quem recebeu.', 'warning'); return; }
+        if (depois && !fotos.flat().length && !unidades.some((x) => x.etiqueta) && !recebeu.nome && !assinou.imagem) { toast('Ponha uma foto, a etiqueta, quem recebeu ou a assinatura.', 'warning'); return; }
         const fd = new FormData();
         fd.append('dados', JSON.stringify({ destino, unidades, recebeu, assinatura_de: assinou.assinatura_de }));
         fotos.forEach((l, i) => l.forEach((f) => fd.append(`foto_${i}`, f.blob, extFoto(f))));

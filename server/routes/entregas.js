@@ -2,7 +2,7 @@
 // Entregas (23/12/2026)
 //   Comprovante das entregas dos pedidos (a rubrica; o resto sai junto da ficha do item e do pedido) e a categoria Entregas:
 //     GET  /api/entregas                lista (período, local, empresa, busca pelo nome, pela etiqueta ou pelo código)
-//     GET  /api/entregas/preparo        o que a Nova entrega precisa do local (quem recebe, última rubrica, pedidos esperando)
+//     GET  /api/entregas/preparo        o que a Nova entrega precisa do local, ou sem local (quem recebe, última rubrica, pedidos esperando)
 //     GET  /api/entregas/procurar       itens do inventário pela etiqueta ou pelo nome
 //     POST /api/entregas                registra a entrega sem chamado (fotos + rubrica + dados)
 //     GET  /api/entregas/:id            o comprovante, com o código já conferido
@@ -46,7 +46,7 @@ const soEquipe = (req, res, next) => (avulsa.podeRegistrar(req.user) ? next() : 
 
 router.get('/', seguro(async (req, res) => res.json(await avulsa.lista(req.query, req.user))));
 router.get('/preparo', soEquipe, seguro(async (req, res) => res.json(await avulsa.preparo(req.query.location_id, req.user))));
-router.get('/procurar', soEquipe, seguro(async (req, res) => res.json(await avulsa.procurar(req.query.q, req.query.location_id))));
+router.get('/procurar', soEquipe, seguro(async (req, res) => res.json(await avulsa.procurar(req.query.q, req.query.location_id, req.user))));
 router.post('/', soEquipe, entregas.receber, async (req, res) => {
   try { res.status(201).json(await avulsa.registrar(req, req.user)); } catch (e) { falhou(res, e); } finally { entregas.descartar(req); }
 });

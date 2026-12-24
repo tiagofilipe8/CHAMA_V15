@@ -474,9 +474,9 @@
   // (23/12/2026) o relatório de ocorrências
   // ---------- Entregas (23/12/2026) ----------
   def('entrega-nova', [
-    { ir: '#/entregas/nova', alvo: '#et-local', titulo: 'Local', texto: 'Escolha onde você entregou. Se houver item de pedido esperando neste local, ele aparece aqui: use o <b>Entregar</b> dele, para o pedido mudar de etapa junto.' },
-    { alvo: '.et-busca', titulo: 'Itens', texto: '<b>Ler código</b> lê a etiqueta com a câmera e o item entra sozinho. Também dá para escrever o nome. O que não está no inventário entra assim mesmo, só no comprovante.' },
-    { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: 'Assinatura', texto: 'A pessoa assina com o dedo. No celular, <b>Tela cheia</b> dá mais espaço. Fotos, nome e assinatura não são obrigatórios.' },
+    { ir: '#/entregas/nova', alvo: '#et-local', titulo: 'Local', texto: 'Escolha onde você entregou. Se houver item de pedido para este local, ele aparece aqui: use o <b>Entregar</b> dele, e o pedido muda para Entregue junto. Não precisa montar rota.' },
+    { alvo: '.et-busca', titulo: 'Itens e fotos', texto: 'Tire a foto do que entregou. <b>Ler código</b> lê a etiqueta com a câmera, ou escreva o nome do item. O que ainda não existe é cadastrado no <b>inventário da empresa</b>, em uso.' },
+    { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: 'Assinatura', texto: 'A pessoa assina com o dedo. No celular, <b>Tela cheia</b> dá mais espaço. Nada nesta tela é obrigatório.' },
     { alvo: '#et-ok', titulo: 'Registrar', texto: 'O comprovante abre na hora, com o código da entrega, pronto para imprimir ou salvar em PDF.' },
   ]);
   def('entrega-lista', [

@@ -496,7 +496,7 @@ const RelDoc = (() => {
     const t = (d.en_resumo || [])[0] || {}; const v = (d.en_total || [])[0] || {}; const L = d.en_lista || []; const vv = !!(r.pode && r.pode.valores);
     const semReg = ((d.en_sem || [])[0] || {}).n || 0;
     const serie = Object.fromEntries((d.en_serie || []).map((x) => [String(x.balde).slice(0, 10), Number(x.n) || 0]));
-    const nomes = (x) => (x.itens || []).map((i) => `${i.qtd > 1 ? `${num(i.qtd)} ` : ''}${esc(i.nome)}${i.etiqueta ? ` <span class="rl-mut">(${esc(i.etiqueta)})</span>` : ''}`).join('<br>');
+    const nomes = (x) => (x.itens || []).map((i) => `${i.qtd > 1 ? `${num(i.qtd)} ` : ''}${esc(i.nome)}${i.etiqueta ? ` <span class="rl-mut">(${esc(i.etiqueta)})</span>` : ''}`).join('<br>') || '<span class="rl-mut">Sem item escrito</span>';
     const notas = [semReg ? `${num(semReg)} ${semReg === 1 ? 'item de pedido foi marcado como entregue' : 'itens de pedidos foram marcados como entregues'} sem registrar a entrega: não ${semReg === 1 ? 'está' : 'estão'} nesta conta.` : '',
       t.anuladas ? `${num(t.anuladas)} ${t.anuladas === 1 ? 'entrega anulada ficou' : 'entregas anuladas ficaram'} de fora.` : '', vv && v.sem_valor ? `${num(v.sem_valor)} ${v.sem_valor === 1 ? 'entrega está' : 'entregas estão'} sem valor.` : ''].filter(Boolean).map((x) => `<p class="rl-nota">${x}</p>`).join('');
     const de = (n) => (t.total ? `${num(n)} de ${num(t.total)}` : '0');

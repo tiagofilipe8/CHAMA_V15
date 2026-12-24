@@ -13,7 +13,7 @@ async function transferir(q, { item, ent, loc, destino, qtd, userId, nota }) {
   const estado = destino === 'uso' ? 'OPERATING' : destino === 'separado' ? 'READY' : 'STOCK';
   const porQtd = item.controle === 'quantidade';
   const n = porQtd ? qtd : 1;
-  const texto = nota || `Transferido do Estoque da ORCIM para ${ent.name} · ${loc.name} (${destino === 'uso' ? 'em uso' : destino === 'separado' ? 'separado para a rota' : 'Estoque de T.I.'})`;
+  const texto = nota || `Transferido do Estoque da ORCIM para ${ent.name} · ${loc.name || 'sem local'} (${destino === 'uso' ? 'em uso' : destino === 'separado' ? 'separado para a rota' : 'Estoque de T.I.'})`;
   const custo = item.price == null ? null : Number(item.price) * n;
   let alvo = item.id;
   const tudo = !porQtd || n === Number(item.quantity);
@@ -41,7 +41,7 @@ async function transferir(q, { item, ent, loc, destino, qtd, userId, nota }) {
   await q(`INSERT INTO stock_movements (asset_id, kind, user_id, from_entity_id, to_entity_id, from_location_id, to_location_id, price, note, quantity)
            VALUES ($1,'transfer',$2,NULL,$3,NULL,$4,$5,$6,$7)`, [alvo, userId, ent.id, loc.id, custo, texto, n]);
   await q(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'OrcimTransfer','entity_id','Estoque da ORCIM',$3)`,
-    [alvo, userId, `${porQtd ? `${n} un · ` : ''}${ent.name} · ${loc.name}`]);
+    [alvo, userId, `${porQtd ? `${n} un · ` : ''}${ent.name} · ${loc.name || 'sem local'}`]);
   return alvo;
 }
 

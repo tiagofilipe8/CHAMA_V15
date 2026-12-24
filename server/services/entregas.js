@@ -35,7 +35,7 @@ const upload = multer({
   limits: { fileSize: 12 * 1024 * 1024, files: 41, fieldSize: 200 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = regrasArquivo.extensao(file.originalname);
-    if (!/^(foto_\d{1,2}|assinatura)$/.test(file.fieldname) || !IMAGEM.includes(ext)) return cb(erro(422, 'Só fotos (JPG, PNG ou WebP) entram na entrega.'));
+    if (!/^(foto_\d{1,2}|foto_geral|assinatura)$/.test(file.fieldname) || !IMAGEM.includes(ext)) return cb(erro(422, 'Só fotos (JPG, PNG ou WebP) entram na entrega.'));
     cb(null, true);
   },
 }).any();
@@ -74,8 +74,7 @@ function ler(req) {
     assinatura: files.find((f) => f.fieldname === 'assinatura') || null,
     assinaturaDe: /^\d+$/.test(String(d.assinatura_de || '')) ? String(d.assinatura_de) : null,
   };
-  if ((comp.assinatura || comp.assinaturaDe) && !comp.recebeu.nome) throw erro(422, 'Escreva o nome de quem assinou.', { campo: 'nome' });
-  comp.vazio = !unidades.some((u) => u.etiqueta || u.fotos.length) && !comp.recebeu.nome && !comp.assinatura;
+  comp.vazio = !unidades.some((u) => u.etiqueta || u.fotos.length) && !comp.recebeu.nome && !comp.assinatura && !comp.assinaturaDe;
   return comp;
 }
 
@@ -84,7 +83,7 @@ async function rubricaDe(q, comp, user, locId) {
   if (comp.assinatura) return `${crypto.randomBytes(16).toString('hex')}.png`;
   if (!comp.assinaturaDe) return null;
   const a = (await q(`SELECT assinatura FROM entregas WHERE id = $1 AND assinatura IS NOT NULL AND anulada_em IS NULL AND entregue_por = $2 AND location_id IS NOT DISTINCT FROM $3
-    AND lower(recebeu_nome) = lower($4) AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA})`, [comp.assinaturaDe, user.id, locId, comp.recebeu.nome])).rows[0];
+    AND lower(recebeu_nome) IS NOT DISTINCT FROM lower($4::text) AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA})`, [comp.assinaturaDe, user.id, locId, comp.recebeu.nome])).rows[0];
   if (!a) throw erro(422, 'Essa assinatura não vale mais para esta entrega. Peça para a pessoa assinar de novo.', { campo: 'assinatura' });
   return a.assinatura;
 }
@@ -105,9 +104,10 @@ async function guardarESelar(q, id, mudar) {
 
 // ---------------- gravar (dentro da transação da entrega) ----------------
 //   ids: os itens do inventário que receberam a entrega (vazio = consumível ou inventário desligado)
+//   sempre: a entrega feita pela janela gera o comprovante com o código mesmo sem nada preenchido (24/12/2026)
 //   Devolve { id, fotos, etiquetas, recebeu, rubrica, desfazer() } ou null (nada para guardar)
-async function gravar(q, { ticket, m, ids = [], comp, user }) {
-  if (!comp || comp.vazio) return null;
+async function gravar(q, { ticket, m, ids = [], comp, user, sempre = false }) {
+  if (!comp || (comp.vazio && !sempre)) return null;
   const locId = m.location_id || ticket.location_id || null;
   const itens = ids.length ? (await q('SELECT id, name, asset_tag, controle, entity_id FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id) FOR UPDATE', [ids])).rows : [];
   // cada etiqueta vai para a unidade que já tem ela; senão, para uma que ainda não tem nenhuma
@@ -235,7 +235,7 @@ async function quemRecebe(ticket, m, loc) {
 async function ultimaRubrica(user, locId) {
   if (!locId) return null;
   return (await query(`SELECT id, recebeu_nome AS nome, recebeu_cargo AS cargo, recebeu_telefone AS telefone, created_at AS quando FROM entregas
-    WHERE entregue_por = $1 AND location_id = $2 AND assinatura IS NOT NULL AND anulada_em IS NULL AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA}) ORDER BY created_at DESC LIMIT 1`, [user.id, locId])).rows[0] || null;
+    WHERE entregue_por = $1 AND location_id = $2 AND assinatura IS NOT NULL AND recebeu_nome IS NOT NULL AND anulada_em IS NULL AND created_at > now() - make_interval(hours => ${HORAS_MESMA_RUBRICA}) ORDER BY created_at DESC LIMIT 1`, [user.id, locId])).rows[0] || null;
 }
 
 // ---------------- mostrar ----------------

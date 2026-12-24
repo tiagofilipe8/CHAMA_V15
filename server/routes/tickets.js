@@ -2780,7 +2780,7 @@ async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu, comp =
                     status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
                     etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
       [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim, fora]);
-    prova = await entregas.gravar(q, { ticket, m, ids: ids.length ? ids : [entregue.somado_em].filter(Boolean), comp, user });
+    prova = await entregas.gravar(q, { ticket, m, ids: ids.length ? ids : [entregue.somado_em].filter(Boolean), comp, user, sempre: true });
   }); } catch (e) { if (prova) prova.desfazer(); throw e; }
   const posto = m.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [m.location_id])).rows[0]?.name : ticket.location_name;
   const onde = destino === 'estoque' ? 'Estoque de T.I.' : destino === 'inventario' ? 'Inventário da Empresa' : 'consumível';
@@ -2909,7 +2909,7 @@ router.get('/:id/materials/:mid/entrega', async (req, res) => {
 router.post('/:id/materials/:mid/comprovante', recebeComprovante, async (req, res) => {
   try {
     const comp = entregas.ler(req);
-    if (!comp || comp.vazio) return res.status(422).json({ error: 'Ponha pelo menos uma foto, a etiqueta ou quem recebeu.' });
+    if (!comp || comp.vazio) return res.status(422).json({ error: 'Ponha pelo menos uma foto, a etiqueta, quem recebeu ou a assinatura.' });
     const ticket = await loadTicket(req.params.id); let prova = null; let m;
     try {
       await withTransaction(async (q) => {
