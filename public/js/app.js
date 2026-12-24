@@ -244,7 +244,7 @@ function pageDescFromPath() {
     '/relatorios': 'Escolha o período e os relatórios, veja a prévia e baixe tudo num PDF formatado.',
     '/relatorio-ocorrencias': 'O que deu errado, onde, quem causou e se parou a operação. Pronto para baixar em PDF.',
     '/entregas': 'O que foi entregue em cada local, quem recebeu e quem assinou. Cada entrega tem um código que mostra se algo mudou depois.',
-    '/entregas/nova': 'Tire a foto, peça a assinatura e pronto. O comprovante sai com um código, e o item entra no inventário da empresa.',
+    '/entregas/nova': 'Escolha o chamado, marque o que entregou e peça a assinatura. O comprovante sai com um código, e nada é obrigatório.',
     '/relatorio-entregas': `As entregas do período por local e por técnico, com o código de cada uma${Roles.can(u, 'values.view') ? ' e o valor' : ''}. Pronto para baixar em PDF.`,
     '/autoatendimento': `Quem resolveu sem abrir chamado no "Antes de abrir", os pedidos incluídos em outros chamados${Inv.ligado() ? ', o equipamento reserva' : ''} e os observadores.`,
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',

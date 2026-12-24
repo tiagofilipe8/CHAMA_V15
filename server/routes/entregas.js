@@ -2,9 +2,10 @@
 // Entregas (23/12/2026)
 //   Comprovante das entregas dos pedidos (a rubrica; o resto sai junto da ficha do item e do pedido) e a categoria Entregas:
 //     GET  /api/entregas                lista (período, local, empresa, busca pelo nome, pela etiqueta ou pelo código)
-//     GET  /api/entregas/preparo        o que a Nova entrega precisa do local, ou sem local (quem recebe, última rubrica, pedidos esperando)
+//     GET  /api/entregas/preparo        o que a Nova entrega precisa do local e do chamado (quem recebe, última rubrica, itens do pedido)
+//     GET  /api/entregas/chamados       os chamados com item esperando entrega, ou a busca pelo número, pelo assunto ou por quem pediu
 //     GET  /api/entregas/procurar       itens do inventário pela etiqueta ou pelo nome
-//     POST /api/entregas                registra a entrega sem chamado (fotos + rubrica + dados)
+//     POST /api/entregas                registra a entrega (fotos + rubrica + dados), com ou sem chamado; os itens marcados do pedido passam para Entregue
 //     GET  /api/entregas/:id            o comprovante, com o código já conferido
 //     PUT  /api/entregas/:id/valor      só o Administrador Mestre
 //     POST /api/entregas/:id/anular     só o Administrador Mestre, com o motivo (nada é apagado)
@@ -14,6 +15,7 @@ const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const entregas = require('../services/entregas');
 const avulsa = require('../services/entregaAvulsa');
+const ped = require('./tickets'); // loadTicket, entregarItem e podeEntregarPedido: a entrega do item do chamado é a mesma da janela do pedido
 
 const router = express.Router();
 const falhou = (res, e) => {
@@ -45,10 +47,11 @@ router.use((req, res, next) => (avulsa.podeVer(req.user) ? next() : res.status(4
 const soEquipe = (req, res, next) => (avulsa.podeRegistrar(req.user) ? next() : res.status(403).json({ error: 'Só a equipe da ORCIM registra entregas.' }));
 
 router.get('/', seguro(async (req, res) => res.json(await avulsa.lista(req.query, req.user))));
-router.get('/preparo', soEquipe, seguro(async (req, res) => res.json(await avulsa.preparo(req.query.location_id, req.user))));
+router.get('/preparo', soEquipe, seguro(async (req, res) => res.json(await avulsa.preparo(req.query, req.user, ped))));
+router.get('/chamados', soEquipe, seguro(async (req, res) => res.json(await avulsa.chamados(req.query.q, req.query.location_id, req.user))));
 router.get('/procurar', soEquipe, seguro(async (req, res) => res.json(await avulsa.procurar(req.query.q, req.query.location_id, req.user))));
 router.post('/', soEquipe, entregas.receber, async (req, res) => {
-  try { res.status(201).json(await avulsa.registrar(req, req.user)); } catch (e) { falhou(res, e); } finally { entregas.descartar(req); }
+  try { res.status(201).json(await avulsa.registrar(req, req.user, ped)); } catch (e) { falhou(res, e); } finally { entregas.descartar(req); }
 });
 router.get('/:id(\\d+)', seguro(async (req, res) => {
   const e = await avulsa.uma(req.params.id, req.user, `${req.protocol}://${req.get('host')}`);

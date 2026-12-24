@@ -1180,7 +1180,7 @@ router.get('/:id', async (req, res) => {
            WHERE w.ticket_id = $1 ORDER BY w.created_at`, [id]),
     query(`SELECT m.id, m.name, m.unit, m.quantity, m.status, m.status_at, m.destino, m.asset_id, m.asset_ids, m.asset_type,
                   m.price, m.cotacoes, m.location_id, l.name AS location_name, u.name AS status_by_name, m.status_by,
-                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.entrega_id, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
+                  m.etapas, m.previsao, m.origem_orcim, m.origem_local, m.confirmado_por, m.entrega_id, (SELECT en.assinatura IS NOT NULL AND en.anulada_em IS NULL FROM entregas en WHERE en.id = m.entrega_id) AS entrega_assinada, m.tipo, m.sugestao, m.detalhe, m.metragem, m.para_asset_id,
                   m.para_user_id, COALESCE(up.name, m.para_nome) AS para_nome,
                   (SELECT json_build_object('id', r.id, 'data', to_char(r.data, 'YYYY-MM-DD'), 'status', r.status)
                      FROM route_plans r JOIN route_plan_stops s ON s.plan_id = r.id
@@ -1225,6 +1225,7 @@ router.get('/:id', async (req, res) => {
       active: w.active, created_at: w.created_at, added_by: w.added_by, added_by_name: w.added_by_name })),
     materials: has(req.user, 'values.view') ? mats.rows : mats.rows.map(({ price, cotacoes, ...m }) => m), // preço só para quem pode ver
     manutencoes: inventario.ligadoAgora() ? manuts : [],
+    entregas: await entregas.doChamado(ticket.id), // (24/12/2026) o que foi entregue e assinado neste chamado
     antes_de_abrir: antesDeAbrir,
     attachments: atts.rows,
     can: ticketAbilities(req.user, ticket),
@@ -2711,9 +2712,12 @@ async function entregaDaOrcim(q, ticket, m, destino, user, etiquetas = []) {
   const loc = locId ? (await q('SELECT id, name FROM locations WHERE id = $1 AND entity_id = $2', [locId, ticket.entity_id])).rows[0] : null;
   if (!loc) throw Object.assign(new Error('O pedido não tem posto de destino. Escolha o posto no pedido.'), { status: 422 });
   const ent = (await q('SELECT id, name FROM entities WHERE id = $1', [ticket.entity_id])).rows[0];
-  const achados = (await orcimEstoque.procurar([{ id: m.id, name: m.name }]))[m.id];
+  const achados = (await orcimEstoque.procurar([{ id: m.id, name: m.name }]))[m.id] || { itens: [], disponivel: 0 };
   const precisa = Math.max(Number(m.quantity) || 1, 1);
-  if (!achados || achados.disponivel < precisa) return null; // não tem o bastante: quem chamou decide
+  // (24/12/2026) os de etiqueta lida entram mesmo com outro nome no estoque
+  const daMao = etiquetas.length ? (await q("SELECT id, asset_tag FROM assets WHERE entity_id IS NULL AND status = 'STOCK' AND controle <> 'quantidade' AND upper(asset_tag) = ANY($1::text[])", [etiquetas])).rows
+    .filter((a) => !achados.itens.some((x) => String(x.id) === String(a.id))) : [];
+  if (achados.disponivel + daMao.length < precisa) return null; // não tem o bastante: quem chamou decide
   // tira o que o pedido tinha criado (comprado / chegou): o item de verdade vem da ORCIM
   const antigos = (m.asset_ids || []).map(String);
   if (antigos.length) {
@@ -2727,7 +2731,7 @@ async function entregaDaOrcim(q, ticket, m, destino, user, etiquetas = []) {
   const ids = []; let valor = 0; let temPreco = false; let falta = precisa;
   // (23/12/2026) o técnico leu a etiqueta: sai do estoque justamente o item que está na mão dele
   const lida = (a) => (a.asset_tag && etiquetas.includes(String(a.asset_tag).trim().toUpperCase()) ? 0 : 1);
-  for (const a of [...achados.itens].sort((x, y) => lida(x) - lida(y))) {
+  for (const a of [...achados.itens, ...daMao].sort((x, y) => lida(x) - lida(y))) {
     if (falta <= 0) break;
     const item = (await q("SELECT * FROM assets WHERE id = $1 AND entity_id IS NULL AND status = 'STOCK' FOR UPDATE", [a.id])).rows[0];
     if (!item) continue;
@@ -2745,43 +2749,62 @@ async function entregaDaOrcim(q, ticket, m, destino, user, etiquetas = []) {
   return { ids, unit: temPreco ? Math.round((valor / precisa) * 100) / 100 : null, loc };
 }
 
-// Conclui a entrega (Entregue): registra no inventário, grava a etapa, avisa quem precisa saber
-async function concluirEntrega(ticket, m, { destino, orcim, porQuemPediu, comp = null }, user) {
-  let ids = []; let unit = null; let daOrcim = false; let faltouNaOrcim = false;
+// (24/12/2026) O miolo da entrega de um item do pedido, dentro de uma transação aberta. Serve à janela do pedido (concluirEntrega)
+//   e à Nova entrega (services/entregaAvulsa.js), que entrega vários itens do mesmo chamado num comprovante só.
+//   localId: onde foi entregue de verdade (se não era o do pedido, o item passa a ser de lá)
+//   tolera: sem saldo no Estoque da ORCIM, entrega assim mesmo e avisa para conferir
+//   Devolve { ids, fichas (os ids mais o item do estoque onde a quantidade foi somada), destino, daOrcim, faltouNaOrcim, comInventario }
+async function entregarItem(q, ticket, item, { destino, orcim, tolera = false, localId = null, etiquetas = [] }, user) {
+  let m = item; let ids = []; let unit = null; let daOrcim = false; let faltouNaOrcim = false;
   // item já comprado é entregue ele mesmo (não tira do Estoque da ORCIM)
   if ((m.asset_ids || []).length) orcim = false;
   // (22/12/2026) inventário desligado: a entrega fica registrada no pedido e marcada, para saber o que não entrou no inventário
   const comInventario = await inventario.ligado();
   if (!comInventario) orcim = false;
-  let fora = false; let prova = null;
   // pedido para uma pessoa: fica em uso com ela (não vai para o estoque do posto); consumível continua só entregue
   const paraPessoa = !!(m.para_user_id || m.para_nome);
   if (paraPessoa && destino !== 'nenhum') destino = 'inventario';
+  // trava a linha: "Recebi" de quem pediu e a confirmação do técnico ao mesmo tempo não entregam duas vezes
+  const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
+  if (!agora || ['entregue', 'cancelado'].includes(agora.status) || agora.status !== m.status) {
+    throw Object.assign(new Error('Esse item já foi entregue ou mudou agora há pouco. Recarregue a página.'), { status: 409 });
+  }
+  if (localId && String(localId) !== String(m.location_id || ticket.location_id || '')) {
+    await q('UPDATE ticket_materials SET location_id = $2 WHERE id = $1', [m.id, localId]);
+    m = { ...m, location_id: localId };
+  }
+  // a etiqueta lida é de um item que está no Estoque da ORCIM: é ele que está sendo entregue, mesmo sem ter sido separado antes
+  if (comInventario && !orcim && !(m.asset_ids || []).length && etiquetas.length && entityIdsOf(user) === null) {
+    orcim = (await q("SELECT 1 FROM assets WHERE entity_id IS NULL AND status = 'STOCK' AND controle <> 'quantidade' AND upper(asset_tag) = ANY($1::text[]) LIMIT 1", [etiquetas])).rows.length > 0;
+  }
+  if (orcim && destino !== 'nenhum') {
+    const r = await entregaDaOrcim(q, ticket, m, destino, user, etiquetas);
+    if (r) { ids = r.ids; unit = r.unit; daOrcim = true; }
+    else if (!tolera) throw Object.assign(new Error(`O Estoque da ORCIM não tem a quantidade de "${m.name}".`), { status: 422 });
+    else faltouNaOrcim = true; // o item foi entregue: registra e avisa a TI para conferir o Estoque da ORCIM
+  }
+  const entregue = { ...m, status: 'entregue', destino };
+  if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, entregue, 'entregue', user);
+  if (paraPessoa && destino !== 'nenhum' && ids.length) {
+    await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
+      [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
+  }
+  const fora = !comInventario && destino !== 'nenhum' && !ids.length;
+  await q(`UPDATE ticket_materials SET fora_inventario = $8, status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
+                  status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
+                  etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
+    [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim, fora]);
+  return { ids, fichas: ids.length ? ids : [entregue.somado_em].filter(Boolean), destino, daOrcim, faltouNaOrcim, comInventario };
+}
+
+// Conclui a entrega (Entregue): registra no inventário, grava a etapa, avisa quem precisa saber
+async function concluirEntrega(ticket, m, { destino: pedidoDestino, orcim, porQuemPediu, comp = null }, user) {
+  let prova = null; let r = null;
   try { await withTransaction(async (q) => {
-    // trava a linha: "Recebi" de quem pediu e a confirmação do técnico ao mesmo tempo não entregam duas vezes
-    const agora = (await q('SELECT status FROM ticket_materials WHERE id = $1 FOR UPDATE', [m.id])).rows[0];
-    if (!agora || ['entregue', 'cancelado'].includes(agora.status) || agora.status !== m.status) {
-      throw Object.assign(new Error('Esse item já foi entregue ou mudou agora há pouco. Recarregue a página.'), { status: 409 });
-    }
-    if (orcim && destino !== 'nenhum') {
-      const r = await entregaDaOrcim(q, ticket, m, destino, user, comp ? comp.unidades.map((u) => u.etiqueta).filter(Boolean) : []);
-      if (r) { ids = r.ids; unit = r.unit; daOrcim = true; }
-      else if (!porQuemPediu) throw Object.assign(new Error(`O Estoque da ORCIM não tem a quantidade de "${m.name}".`), { status: 422 });
-      else faltouNaOrcim = true; // quem pediu recebeu: registra a entrega e avisa a TI para conferir o Estoque da ORCIM
-    }
-    const entregue = { ...m, status: 'entregue', destino };
-    if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, entregue, 'entregue', user);
-    if (paraPessoa && destino !== 'nenhum' && ids.length) {
-      await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
-        [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
-    }
-    fora = !comInventario && destino !== 'nenhum' && !ids.length;
-    await q(`UPDATE ticket_materials SET fora_inventario = $8, status = 'entregue', destino = $2, asset_ids = $3::bigint[], asset_id = $4, price = COALESCE(price, $5),
-                    status_at = now(), status_by = $6, confirmado_por = $6, origem_orcim = (origem_orcim OR $7),
-                    etapas = etapas || jsonb_build_object('entregue', now()) WHERE id = $1`,
-      [m.id, destino, ids, ids[0] || null, unit, user.id, daOrcim, fora]);
-    prova = await entregas.gravar(q, { ticket, m, ids: ids.length ? ids : [entregue.somado_em].filter(Boolean), comp, user, sempre: true });
+    r = await entregarItem(q, ticket, m, { destino: pedidoDestino, orcim, tolera: !!porQuemPediu, etiquetas: comp ? comp.unidades.map((u) => u.etiqueta).filter(Boolean) : [] }, user);
+    prova = await entregas.gravar(q, { ticket, m, ids: r.fichas, comp, user, sempre: true });
   }); } catch (e) { if (prova) prova.desfazer(); throw e; }
+  const { ids, destino, daOrcim, faltouNaOrcim, comInventario } = r;
   const posto = m.location_id ? (await query('SELECT name FROM locations WHERE id = $1', [m.location_id])).rows[0]?.name : ticket.location_name;
   const onde = destino === 'estoque' ? 'Estoque de T.I.' : destino === 'inventario' ? 'Inventário da Empresa' : 'consumível';
   const quem = porQuemPediu ? `${user.name} (quem pediu)` : user.name;
@@ -3192,6 +3215,9 @@ router.delete('/:id/attachments/:attId', async (req, res, next) => {
 
 module.exports = router;
 module.exports.criarChamado = criarChamado;
+// para a Nova entrega (services/entregaAvulsa.js)
+const avisarTelas = async (id) => { const t = await loadTicket(id); emitUpdate(t, await notify.summary(t)); }; // quem está com o chamado aberto vê na hora
+Object.assign(module.exports, { loadTicket, entregarItem, podeEntregarPedido, avisarTelas });
 module.exports.encerrarPeloUsuario = encerrarPeloUsuario;
 module.exports.enviarMensagem = enviarMensagem;
 module.exports.MOTIVOS_USUARIO = MOTIVOS_USUARIO;

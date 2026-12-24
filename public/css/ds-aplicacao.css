@@ -476,10 +476,31 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
 .et-tit, .et-form .en-sec h6 { float: none; width: auto; display: block; margin: 0 0 var(--ds-esp-2); padding: 0; font-size: var(--fs-16); font-weight: 600; color: var(--ds-texto); }
 .et-tit small { font-size: var(--fs-14); font-weight: 400; color: var(--ds-texto-fraco); }
 .et-volta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-esp-2); margin-bottom: var(--ds-esp-4); padding: var(--ds-esp-2) var(--ds-esp-3); border-radius: var(--ds-raio); background: var(--ds-hover); font-size: var(--fs-14); }
-.et-pedidos { margin-top: var(--ds-esp-3); padding: var(--ds-esp-3); border: 1px solid var(--ds-borda); border-radius: var(--ds-raio); font-size: var(--fs-14); }
-.et-pedidos > small { display: block; color: var(--ds-texto-fraco); }
-.et-pedido { display: flex; align-items: center; gap: var(--ds-esp-3); padding-top: var(--ds-esp-2); margin-top: var(--ds-esp-2); border-top: 1px solid var(--ds-borda); }
-.et-pedido > span:not(.ingresso) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .et-pedido small { display: block; color: var(--ds-texto-fraco); }
+/* o chamado da entrega (24/12/2026): escolher um e marcar os itens dele. O item marcado abre a etiqueta e as fotos */
+.et-ch-busca { max-width: none; } .et-ch-busca .form-control { padding-left: 34px; font-size: var(--fs-16); } .et-ch-busca > .bi { left: 12px; font-size: var(--fs-14); }
+.et-ch-dica { margin: var(--ds-esp-3) 0 0; font-size: var(--fs-14); color: var(--ds-texto-fraco); }
+.et-ch-op { justify-content: flex-start; } .et-ch-op > span:not(.ingresso) { flex: 1; } .et-ch-op b { font-weight: 600; }
+.et-ch { border: 1px solid var(--ds-borda); border-radius: var(--ds-raio-cartao); font-size: var(--fs-14); }
+.et-ch-cab { display: flex; align-items: flex-start; gap: var(--ds-esp-3); padding: var(--ds-esp-3); }
+.et-ch-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; } .et-ch-tx b { font-size: var(--fs-16); } .et-ch small { display: block; font-size: var(--fs-12); color: var(--ds-texto-fraco); }
+.et-marcar-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-esp-3); min-height: 40px; padding: 0 var(--ds-esp-3); border-top: 1px solid var(--ds-borda); font-weight: 600; } .et-marcar-cab .btn { padding-right: 0; }
+.et-marca { border-top: 1px solid var(--ds-borda); }
+.et-marca-cab { display: flex; align-items: flex-start; gap: var(--ds-esp-3); min-height: 48px; padding: var(--ds-esp-3); cursor: pointer; } .et-marca-cab > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .et-marca-cab b { font-weight: 600; }
+.et-marca-cab .form-check-input { flex: none; width: 22px; height: 22px; margin: 0; }
+.et-marca-cab:hover { background: var(--ds-hover); color: var(--ds-hover-texto, var(--text)); } .et-marca-cab:has(:disabled) { cursor: default; background: none; }
+.et-marca-corpo:not(:empty) { display: grid; gap: var(--ds-esp-4); padding: 0 var(--ds-esp-3) var(--ds-esp-4) calc(var(--ds-esp-3) * 2 + 22px); }
+.et-feitos { list-style: none; margin: 0; padding: 0; } .et-feitos li { display: flex; align-items: flex-start; gap: var(--ds-esp-3); padding: var(--ds-esp-3); border-top: 1px solid var(--ds-borda); color: var(--ds-texto-fraco); } .et-feitos li > span { min-width: 0; overflow-wrap: anywhere; }
+.et-feitos .bi { width: 22px; text-align: center; color: var(--ds-sucesso-texto); }
+.et-ch-nota { margin: 0; padding: var(--ds-esp-3); border-top: 1px solid var(--ds-borda); color: var(--ds-texto-fraco); }
+/* no chamado: o cartão das entregas e a etiqueta "Entregue e assinado" */
+.en-selo { white-space: nowrap; } .en-selo i { font-size: 1em; }
+.tdh-tags .en-selo { padding: 4px 10px; }
+.en-ch-lista, .en-ch-itens { list-style: none; margin: 0; padding: 0; }
+.en-ch-it { display: grid; gap: var(--ds-esp-2); padding: var(--ds-esp-4); font-size: var(--fs-14); } .en-ch-it + .en-ch-it { border-top: 1px solid var(--ds-borda); }
+.en-ch-cab { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-esp-2) var(--ds-esp-3); }
+.en-ch-itens li { font-weight: 600; overflow-wrap: anywhere; } .en-ch-itens .vazio { font-weight: 400; color: var(--ds-texto-fraco); }
+.en-ch-pe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-esp-2) var(--ds-esp-3); color: var(--ds-texto-fraco); }
+.en-ch-it.anulada .en-ch-itens li { text-decoration: line-through; font-weight: 400; }
 .et-itens { display: grid; gap: var(--ds-esp-3); } .et-itens:not(:empty) { margin-bottom: var(--ds-esp-4); }
 .et-item { padding: var(--ds-esp-3); border: 1px solid var(--ds-borda); border-radius: var(--ds-raio); }
 .et-item-cab { display: flex; align-items: flex-start; gap: var(--ds-esp-3); margin-bottom: var(--ds-esp-3); }

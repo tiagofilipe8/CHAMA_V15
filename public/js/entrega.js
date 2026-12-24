@@ -147,22 +147,43 @@ const Entrega = (() => {
   }
   const extFoto = (f) => `foto.${/png/.test(f.blob.type) ? 'png' : /webp/.test(f.blob.type) ? 'webp' : 'jpg'}`;
 
+  // ---------------- etiqueta e fotos de cada unidade (na janela e na Nova entrega) ----------------
+  //   unidades: [{ etiqueta }] como o pedido conhece. valores: o que já foi preenchido ([{ etiqueta, como }]), para redesenhar
+  const unidadesHtml = (unidades, id, { porUnidade, valores = [] }) => unidades.map((u, i) => `<div class="en-un" data-u="${i}" data-ler-caixa>
+        ${unidades.length > 1 ? `<div class="en-un-tit">Unidade ${i + 1} de ${unidades.length}</div>` : ''}
+        ${porUnidade ? `<div class="en-etq"><label class="form-label" for="${id}-e${i}">Etiqueta da ORCIM</label>
+          <div class="input-group"><input class="form-control inv-etq inv-upper" id="${id}-e${i}" data-etq maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="${u.etiqueta ? 'Leia para conferir' : 'Leia ou digite o número'}" value="${esc((valores[i] || {}).etiqueta || '')}"${(valores[i] || {}).como === 'camera' ? ' data-como="camera"' : ''}>${Leitor.botao('[data-etq]')}</div>
+          <small class="en-etq-nota" data-nota>${u.etiqueta ? `A deste item é a <b>${esc(u.etiqueta)}</b>.` : ''}</small></div>` : ''}
+        ${botoesFoto()}
+      </div>`).join('');
+  //   fotos: uma lista por unidade
+  function ligarUnidades(raiz, unidades, fotos, { total, aoMexer, dentroDe }) {
+    const etqs = unidades.map((u) => u.etiqueta).filter(Boolean).map((x) => x.toUpperCase());
+    // confere na hora com a etiqueta do item
+    const conferir = (b) => {
+      const i = b.querySelector('[data-etq]'); const v = i.value.trim().toUpperCase(); const n = b.querySelector('[data-nota]'); const minha = unidades[Number(b.dataset.u)].etiqueta;
+      n.className = 'en-etq-nota';
+      if (!v) n.innerHTML = minha ? `A deste item é a <b>${esc(minha)}</b>.` : '';
+      else if (etqs.includes(v)) { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Confere com o item do pedido.'; }
+      else if (etqs.length && etqs.length === unidades.length) { n.classList.add('nao'); n.innerHTML = `<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> O item deste pedido tem a etiqueta <b>${esc(etqs.join(', '))}</b>. Confira se pegou o item certo.`; }
+      else if (i.dataset.como === 'camera') { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Lida pela câmera.'; }
+      else n.innerHTML = '';
+    };
+    raiz.querySelectorAll('.en-un').forEach((b) => {
+      const e = b.querySelector('[data-etq]'); if (e && e.value) conferir(b);
+      e?.addEventListener('input', () => { limparErroCampo(e); conferir(b); aoMexer(); });
+      ligarFotos(b, fotos[Number(b.dataset.u)], { total, aoMexer, dentroDe });
+    });
+  }
+  const lerUnidades = (raiz) => [...raiz.querySelectorAll('.en-un')].map((b) => { const e = b.querySelector('[data-etq]'); return { etiqueta: e ? e.value.trim().toUpperCase() : '', como: e && e.dataset.como === 'camera' ? 'camera' : 'digitada' }; });
+
   // ---------------- a janela ----------------
   //   op: { ticketId, mid, depois (true = o item já foi entregue: só junta o comprovante) }. Devolve true quando registrou
   async function abrir({ ticketId, mid, depois = false }) {
     const url = `/tickets/${ticketId}/materials/${mid}`;
     const p = await API.get(`${url}/entrega/preparo`);
     const comDestino = !depois && p.inventario && !p.para_pessoa;
-    const etqs = p.unidades.map((u) => u.etiqueta).filter(Boolean).map((x) => x.toUpperCase());
     const id = `en${Date.now().toString(36)}`;
-    const un = (u, i, n) => `<div class="en-un" data-u="${i}" data-ler-caixa>
-        ${n > 1 ? `<div class="en-un-tit">Unidade ${i + 1} de ${n}</div>` : ''}
-        ${p.por_unidade ? `<div class="en-etq"><label class="form-label" for="${id}-e${i}">Etiqueta da ORCIM</label>
-          <div class="input-group"><input class="form-control inv-etq inv-upper" id="${id}-e${i}" data-etq maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="${u.etiqueta ? 'Leia para conferir' : 'Leia ou digite o número'}">${Leitor.botao('[data-etq]')}</div>
-          <small class="en-etq-nota" data-nota>${u.etiqueta ? `A deste item é a <b>${esc(u.etiqueta)}</b>.` : ''}</small></div>` : ''}
-        ${botoesFoto()}
-      </div>`;
-
     return new Promise((resolve) => {
       const m = document.createElement('div');
       m.className = 'modal fade en-modal'; m.setAttribute('aria-labelledby', `${id}-t`);
@@ -172,7 +193,7 @@ const Entrega = (() => {
           <div class="en-item"><b>${p.item.quantity} ${esc(p.item.unit)} · ${esc(p.item.nome)}</b>${p.item.detalhe ? ` <small>(${esc(p.item.detalhe)})</small>` : ''}
             <small class="en-item-onde"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(p.local ? p.local.name : 'Local do pedido')}${p.para_pessoa ? ` · para ${esc(p.para_pessoa)}` : ''}${p.sai_da_orcim ? ' · sai do Estoque da ORCIM' : ''}</small></div>
           ${comDestino ? `<fieldset class="en-sec"><legend>Para onde vai</legend><div class="en-destinos">${DESTINOS.map(([v, ic, n]) => `<label class="en-destino"><input type="radio" name="${id}-d" value="${v}" ${v === p.destino ? 'checked' : ''}><span><i class="bi ${ic}" aria-hidden="true"></i> ${n}</span></label>`).join('')}</div></fieldset>` : ''}
-          <section class="en-sec" aria-labelledby="${id}-s1"><h6 id="${id}-s1">${p.por_unidade ? 'Etiqueta e fotos do item' : 'Fotos do item'}</h6><div class="en-uns">${p.unidades.map((u, i) => un(u, i, p.unidades.length)).join('')}</div></section>
+          <section class="en-sec" aria-labelledby="${id}-s1"><h6 id="${id}-s1">${p.por_unidade ? 'Etiqueta e fotos do item' : 'Fotos do item'}</h6><div class="en-uns">${unidadesHtml(p.unidades, id, { porUnidade: p.por_unidade })}</div></section>
           ${quemHtml(p, id)}
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary" data-ok><i class="bi bi-check2-circle" aria-hidden="true"></i> ${depois ? 'Salvar comprovante' : 'Confirmar entrega'}</button></div>
@@ -184,19 +205,7 @@ const Entrega = (() => {
       let feito = false; let enviando = false; let sairMesmo = false; let mexeu = false; const mexer = () => { mexeu = true; };
       const quem = ligarQuem(m, p, mexer);
 
-      // etiqueta: confere na hora com a do item
-      const conferir = (b) => {
-        const i = $('[data-etq]', b); const v = i.value.trim().toUpperCase(); const n = $('[data-nota]', b); const minha = p.unidades[Number(b.dataset.u)].etiqueta;
-        n.className = 'en-etq-nota';
-        if (!v) n.innerHTML = minha ? `A deste item é a <b>${esc(minha)}</b>.` : '';
-        else if (etqs.includes(v)) { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Confere com o item do pedido.'; }
-        else if (etqs.length && etqs.length === p.unidades.length) { n.classList.add('nao'); n.innerHTML = `<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> O item deste pedido tem a etiqueta <b>${esc(etqs.join(', '))}</b>. Confira se pegou o item certo.`; }
-        else if (i.dataset.como === 'camera') { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Lida pela câmera.'; }
-      };
-      $$('.en-un').forEach((b) => {
-        $('[data-etq]', b)?.addEventListener('input', () => { mexeu = true; const e = $('[data-etq]', b); if (window.limparErroCampo) limparErroCampo(e); conferir(b); });
-        ligarFotos(b, fotos[Number(b.dataset.u)], { total: () => fotos.flat().length, aoMexer: mexer, dentroDe: m });
-      });
+      ligarUnidades(m, p.unidades, fotos, { total: () => fotos.flat().length, aoMexer: mexer, dentroDe: m });
       // consumível não tem etiqueta nem ficha
       const trocouDestino = () => { const d = $(`[name="${id}-d"]:checked`); const semFicha = !!d && d.value === 'nenhum'; $$('.en-etq').forEach((x) => x.classList.toggle('d-none', semFicha)); };
       $$(`[name="${id}-d"]`).forEach((r) => r.addEventListener('change', trocouDestino)); trocouDestino();
@@ -206,7 +215,7 @@ const Entrega = (() => {
         const destino = ($(`[name="${id}-d"]:checked`) || {}).value || p.destino;
         const assinou = quem.ler(); if (!assinou) return;
         const { recebeu } = assinou;
-        const unidades = $$('.en-un').map((b) => { const e = $('[data-etq]', b); const usa = e && destino !== 'nenhum'; return { etiqueta: usa ? e.value.trim().toUpperCase() : '', como: usa && e.dataset.como === 'camera' ? 'camera' : 'digitada' }; });
+        const unidades = lerUnidades(m).map((u) => (destino === 'nenhum' ? { etiqueta: '', como: 'digitada' } : u));
         if (depois && !fotos.flat().length && !unidades.some((x) => x.etiqueta) && !recebeu.nome && !assinou.imagem) { toast('Ponha uma foto, a etiqueta, quem recebeu ou a assinatura.', 'warning'); return; }
         const fd = new FormData();
         fd.append('dados', JSON.stringify({ destino, unidades, recebeu, assinatura_de: assinou.assinatura_de }));
@@ -272,13 +281,39 @@ const Entrega = (() => {
     const e = await API.get(`/tickets/${ticketId}/materials/${mid}/entrega`);
     const m = document.createElement('div'); m.className = 'modal fade en-modal'; m.setAttribute('aria-label', 'Comprovante da entrega');
     m.innerHTML = `<div class="modal-dialog modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Comprovante da entrega</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-body"><div class="en-item"><b>${e.quantity} un · ${esc(e.item_nome)}</b></div>${cartao(e, { pedido: false })}</div></div></div>`;
+      <div class="modal-body"><div class="en-item">${(e.lista && e.lista.length ? e.lista : [{ nome: e.item_nome, qtd: e.quantity }]).map((i) => `<b class="d-block">${i.qtd} ${esc(i.un || 'un')} · ${esc(i.nome)}</b>`).join('')}</div>${cartao(e, { pedido: false })}</div></div></div>`;
     document.body.appendChild(m); const bm = new bootstrap.Modal(m); m.addEventListener('hidden.bs.modal', () => m.remove()); bm.show();
   }
   // no item do pedido já entregue: ver o comprovante ou, para quem entrega, juntar um
   const podeJuntar = () => Roles.can(API.user || {}, 'inventory.manage');
-  const botaoDoItem = (m, ticketId) => (m.status !== 'entregue' ? '' : m.entrega_id ? `<button type="button" class="btn btn-sm btn-link en-ver" data-entrega-ver="${m.id}" data-t="${ticketId}"><i class="bi bi-receipt" aria-hidden="true"></i> Ver a entrega</button>`
+  const SELO = '<span class="tg tg-green en-selo"><i class="bi bi-vector-pen" aria-hidden="true"></i> Entregue e assinado</span>';
+  const botaoDoItem = (m, ticketId) => (m.status !== 'entregue' ? '' : m.entrega_id ? `${m.entrega_assinada ? SELO : ''}<button type="button" class="btn btn-sm btn-link en-ver" data-entrega-ver="${m.id}" data-t="${ticketId}"><i class="bi bi-receipt" aria-hidden="true"></i> Ver a entrega</button>`
     : podeJuntar() ? `<button type="button" class="btn btn-sm btn-link en-ver" data-entrega-juntar="${m.id}" data-t="${ticketId}"><i class="bi bi-camera" aria-hidden="true"></i> Juntar fotos e assinatura</button>` : '');
+  // ---------------- no chamado (24/12/2026): o que foi entregue, quem recebeu e se assinou ----------------
+  const SEM_ASSINATURA = '<span class="tg tg-gray">Entregue, sem assinatura</span>';
+  const valendo = (t) => (t.entregas || []).filter((e) => !e.anulada_em);
+  // ao lado da situação: só quando não falta mais nada do pedido
+  function seloDoChamado(t) {
+    const v = valendo(t); const ms = (t.materials || []).filter((m) => m.status !== 'cancelado'); if (!v.length || ms.some((m) => m.status !== 'entregue')) return '';
+    return (ms.length ? ms.every((m) => m.entrega_assinada) : v.some((e) => e.assinada)) ? SELO : '';
+  }
+  function cartaoDoChamado(t) {
+    if (!(t.entregas || []).length) return '';
+    const um = (e) => {
+      const quem = [e.recebeu_nome ? `Recebido por <b>${esc(e.recebeu_nome)}</b>${e.recebeu_cargo ? ` (${esc(e.recebeu_cargo)})` : ''}` : '', e.local ? `em ${esc(e.local)}` : ''].filter(Boolean).join(' ');
+      // unidades do mesmo item numa linha só (no comprovante cada uma tem a sua etiqueta)
+      const juntos = new Map(); e.itens.forEach((i) => { const k = `${i.nome}|${i.un}`; const j = juntos.get(k); if (j) j.qtd += Number(i.qtd) || 1; else juntos.set(k, { ...i, qtd: Number(i.qtd) || 1 }); });
+      const itens = juntos.size ? [...juntos.values()].map((i) => `<li>${i.qtd} ${esc(i.un || 'un')} · ${esc(i.nome)}</li>`).join('') : '<li class="vazio">Sem item escrito</li>';
+      return `<li class="en-ch-it ${e.anulada_em ? 'anulada' : ''}">
+        <div class="en-ch-cab">${e.anulada_em ? '<span class="tg tg-red">Entrega anulada</span>' : e.assinada ? SELO : SEM_ASSINATURA}<span>${esc(fmt.dateTime(e.quando))}</span></div>
+        <ul class="en-ch-itens">${itens}</ul>
+        ${quem ? `<div class="en-ch-quem">${quem}</div>` : ''}
+        <div class="en-ch-pe"><span>${[e.entregue_por ? `Entregue por ${esc(e.entregue_por)}` : '', e.fotos ? `${e.fotos} foto${e.fotos > 1 ? 's' : ''}` : '', e.hash ? `código <span class="en-num">${codigo(e.hash)}</span>` : ''].filter(Boolean).join(' · ')}</span>${veEntregas() ? `<a class="btn btn-sm btn-outline-secondary" href="#/entregas/${e.id}"><i class="bi bi-receipt" aria-hidden="true"></i> Ver o comprovante</a>` : ''}</div>
+      </li>`;
+    };
+    return `<section class="card panel-card mb-3 en-ch" aria-labelledby="en-ch-t"><div class="card-header"><span id="en-ch-t"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i> ${t.entregas.length > 1 ? `Entregas (${t.entregas.length})` : 'Entrega'}</span></div><ul class="en-ch-lista">${t.entregas.map(um).join('')}</ul></section>`;
+  }
+
   document.addEventListener('click', async (ev) => {
     const b = ev.target.closest && ev.target.closest('[data-entrega-ver], [data-entrega-juntar]'); if (!b) return;
     ev.preventDefault(); b.disabled = true;
@@ -288,6 +323,6 @@ const Entrega = (() => {
     } catch (e) { showError(e); } finally { b.disabled = false; }
   });
 
-  return { abrir, ver, cartao, botaoDoItem, codigo, comToken, urlRubrica, quemHtml, ligarQuem, botoesFoto, ligarFotos, extFoto, toque, fone, veEntregas };
+  return { abrir, ver, cartao, botaoDoItem, codigo, comToken, urlRubrica, quemHtml, ligarQuem, botoesFoto, ligarFotos, unidadesHtml, ligarUnidades, lerUnidades, seloDoChamado, cartaoDoChamado, extFoto, toque, fone, veEntregas };
 })();
 window.Entrega = Entrega;

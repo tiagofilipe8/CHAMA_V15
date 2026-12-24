@@ -35,7 +35,7 @@ const upload = multer({
   limits: { fileSize: 12 * 1024 * 1024, files: 41, fieldSize: 200 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = regrasArquivo.extensao(file.originalname);
-    if (!/^(foto_\d{1,2}|foto_geral|assinatura)$/.test(file.fieldname) || !IMAGEM.includes(ext)) return cb(erro(422, 'Só fotos (JPG, PNG ou WebP) entram na entrega.'));
+    if (!/^(foto_\d{1,2}|foto_geral|foto_p\d{1,2}_\d{1,2}|assinatura)$/.test(file.fieldname) || !IMAGEM.includes(ext)) return cb(erro(422, 'Só fotos (JPG, PNG ou WebP) entram na entrega.'));
     cb(null, true);
   },
 }).any();
@@ -51,6 +51,17 @@ function receber(req, res, next) {
 // apaga o que chegou e não foi usado
 const descartar = (req) => regrasArquivo.apagarGravados(req.files || []);
 
+// a etiqueta e as fotos de cada unidade. As fotos vêm em campos com o mesmo começo: foto_0, foto_1… (ou foto_p2_0, na Nova entrega)
+function lerUnidades(lista, files, comeco) {
+  const unidades = (Array.isArray(lista) ? lista : []).slice(0, 40).map((u, i) => ({
+    etiqueta: etiquetaLimpa(u && u.etiqueta), como: u && u.como === 'camera' ? 'camera' : 'digitada',
+    fotos: files.filter((f) => f.fieldname === `${comeco}${i}`),
+  }));
+  const vistas = new Set();
+  unidades.forEach((u) => { if (u.etiqueta && vistas.has(u.etiqueta)) throw erro(422, `A etiqueta ${u.etiqueta} foi usada em duas unidades. Cada uma tem a sua.`, { campo: 'etiqueta', etiqueta: u.etiqueta }); if (u.etiqueta) vistas.add(u.etiqueta); });
+  return unidades;
+}
+
 // Lê o comprovante do pedido (req). null = entrega sem comprovante (ex.: "Recebi" de quem pediu)
 function ler(req) {
   if (!req.is('multipart/form-data')) return null;
@@ -59,12 +70,7 @@ function ler(req) {
   try { d = JSON.parse(req.body.dados || '{}'); } catch { throw erro(422, 'Os dados da entrega chegaram incompletos. Tente de novo.'); }
   const ruim = regrasArquivo.conferirGravados(files);
   if (ruim) throw erro(422, ruim);
-  const unidades = (Array.isArray(d.unidades) ? d.unidades : []).slice(0, 40).map((u, i) => ({
-    etiqueta: etiquetaLimpa(u && u.etiqueta), como: u && u.como === 'camera' ? 'camera' : 'digitada',
-    fotos: files.filter((f) => f.fieldname === `foto_${i}`),
-  }));
-  const vistas = new Set();
-  unidades.forEach((u) => { if (u.etiqueta && vistas.has(u.etiqueta)) throw erro(422, `A etiqueta ${u.etiqueta} foi usada em duas unidades. Cada uma tem a sua.`); if (u.etiqueta) vistas.add(u.etiqueta); });
+  const unidades = lerUnidades(d.unidades, files, 'foto_');
   const r = d.recebeu || {};
   const telefone = String(r.telefone || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
   if (telefone && !/^\d{10,11}$/.test(telefone)) throw erro(422, 'O telefone precisa do DDD e do número (10 ou 11 dígitos).', { campo: 'telefone' });
@@ -102,18 +108,14 @@ async function guardarESelar(q, id, mudar) {
   try { return { hash: await selo.selar(q, id), desfazer }; } catch (x) { desfazer(); throw x; }
 }
 
-// ---------------- gravar (dentro da transação da entrega) ----------------
-//   ids: os itens do inventário que receberam a entrega (vazio = consumível ou inventário desligado)
-//   sempre: a entrega feita pela janela gera o comprovante com o código mesmo sem nada preenchido (24/12/2026)
-//   Devolve { id, fotos, etiquetas, recebeu, rubrica, desfazer() } ou null (nada para guardar)
-async function gravar(q, { ticket, m, ids = [], comp, user, sempre = false }) {
-  if (!comp || (comp.vazio && !sempre)) return null;
-  const locId = m.location_id || ticket.location_id || null;
+// ---------------- a ficha de cada unidade do item do pedido ----------------
+//   Põe as etiquetas no inventário e diz qual unidade é qual ficha. Devolve { itens, par (unidade → ficha), lista (linhas do comprovante), comTag }
+async function fichasDoItem(q, { ticket, m, ids = [], unidades, user }) {
   const itens = ids.length ? (await q('SELECT id, name, asset_tag, controle, entity_id FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id) FOR UPDATE', [ids])).rows : [];
   // cada etiqueta vai para a unidade que já tem ela; senão, para uma que ainda não tem nenhuma
   const livres = [...itens]; const par = new Map();
   const tira = (a) => { livres.splice(livres.indexOf(a), 1); return a; };
-  const comTag = comp.unidades.filter((u) => u.etiqueta);
+  const comTag = unidades.filter((u) => u.etiqueta);
   if (itens.length) {
     comTag.forEach((u) => { const a = livres.find((x) => etiquetaLimpa(x.asset_tag) === u.etiqueta); if (a) par.set(u, tira(a)); });
     for (const u of comTag.filter((x) => !par.has(x))) {
@@ -130,16 +132,27 @@ async function gravar(q, { ticket, m, ids = [], comp, user, sempre = false }) {
       await q("INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','asset_tag','',$3)", [a.id, user.id, `${u.etiqueta} (na entrega do pedido #${ticket.id})`]);
     }
     // unidade só com foto: fica na próxima livre (item contado por quantidade: todas no mesmo registro)
-    comp.unidades.filter((u) => !par.has(u) && u.fotos.length).forEach((u) => par.set(u, livres.length ? tira(livres[0]) : itens[0]));
+    unidades.filter((u) => !par.has(u) && u.fotos.length).forEach((u) => par.set(u, livres.length ? tira(livres[0]) : itens[0]));
   }
-
-  const rubrica = await rubricaDe(q, comp, user, locId);
   const lida = new Map([...par].map(([u, a]) => [String(a.id), u]));
-  const nomes = await nomesDoDia(q, ticket.entity_id, locId);
   const lista = itens.length ? itens.map((a) => {
     const u = lida.get(String(a.id)); const lido = u && u.etiqueta;
     return { nome: a.name, qtd: a.controle === 'quantidade' ? Number(m.quantity) || 1 : 1, un: m.unit || 'un', etiqueta: lido || etiquetaLimpa(a.asset_tag), como: lido ? u.como : null, asset_id: String(a.id) };
   }) : [{ nome: m.name, qtd: Number(m.quantity) || 1, un: m.unit || 'un', etiqueta: comTag.map((u) => u.etiqueta).join(', ') || null, como: comTag.length ? comTag[0].como : null, asset_id: null }];
+  return { itens, par, lista, comTag };
+}
+
+// ---------------- gravar (dentro da transação da entrega) ----------------
+//   ids: os itens do inventário que receberam a entrega (vazio = consumível ou inventário desligado)
+//   sempre: a entrega feita pela janela gera o comprovante com o código mesmo sem nada preenchido (24/12/2026)
+//   Devolve { id, fotos, etiquetas, recebeu, rubrica, desfazer() } ou null (nada para guardar)
+async function gravar(q, { ticket, m, ids = [], comp, user, sempre = false }) {
+  if (!comp || (comp.vazio && !sempre)) return null;
+  const locId = m.location_id || ticket.location_id || null;
+  const { itens, par, lista, comTag } = await fichasDoItem(q, { ticket, m, ids, unidades: comp.unidades, user });
+  const rubrica = await rubricaDe(q, comp, user, locId);
+  const lida = new Map([...par].map(([u, a]) => [String(a.id), u]));
+  const nomes = await nomesDoDia(q, ticket.entity_id, locId);
   const e = (await q(`INSERT INTO entregas (ticket_id, ticket_material_id, entity_id, location_id, item_nome, quantity, recebeu_nome, recebeu_cargo, recebeu_telefone, assinatura, entregue_por,
       itens, empresa_nome, local_nome, entregue_por_nome, pedido_num)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16) RETURNING id`,
@@ -183,14 +196,20 @@ function resumo(g) {
   return p.length ? ` · ${p.join(' · ')}` : '';
 }
 
+// equipamento é um por unidade, com etiqueta em cada; periférico e consumível são por quantidade. itens: as fichas que o pedido já tem
+function contaPorUnidade(m, itens = []) {
+  if (itens.length) return itens[0].controle !== 'quantidade';
+  const tipo = InvCat.existe(m.asset_type) ? m.asset_type : InvCat.doMaterial(m.tipo, null);
+  return !(m.tipo === 'consumivel' || ['periferico', 'consumivel'].includes(InvCat.grupo(tipo)));
+}
+
 // ---------------- o que a janela de entrega precisa saber ----------------
 async function preparo(ticket, m, user) {
   const comInv = await inventario.ligado();
   const locId = m.location_id || ticket.location_id || null;
   const ids = (m.asset_ids || []).map(String);
   const itens = ids.length ? (await query('SELECT id, name, asset_tag, controle FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id)', [ids])).rows : [];
-  const tipo = InvCat.existe(m.asset_type) ? m.asset_type : InvCat.doMaterial(m.tipo, null);
-  const porUnidade = itens.length ? itens[0].controle !== 'quantidade' : !(m.tipo === 'consumivel' || ['periferico', 'consumivel'].includes(InvCat.grupo(tipo)));
+  const porUnidade = contaPorUnidade(m, itens);
   const loc = locId ? (await query('SELECT id, name FROM locations WHERE id = $1', [locId])).rows[0] : null;
   const n = Math.min(Math.max(Number(m.quantity) || 1, 1), 40);
   return {
@@ -245,11 +264,21 @@ const SELECT = `SELECT e.id, e.ticket_id, e.ticket_material_id, e.item_nome, e.q
     COALESCE((SELECT json_agg(json_build_object('asset_id', i.asset_id, 'nome', a.name, 'etiqueta', i.etiqueta, 'como', i.etiqueta_como) ORDER BY i.asset_id) FROM entrega_itens i JOIN assets a ON a.id = i.asset_id WHERE i.entrega_id = e.id), '[]') AS itens,
     COALESCE((SELECT json_agg(json_build_object('id', p.id, 'asset_id', p.asset_id) ORDER BY p.id) FROM asset_photos p WHERE p.entrega_id = e.id), '[]') AS fotos_item,
     COALESCE((SELECT json_agg(json_build_object('id', x.id, 'ticket_id', x.ticket_id) ORDER BY x.id) FROM ticket_attachments x WHERE x.entrega_id = e.id), '[]') AS fotos_chamado
+    , e.itens AS lista
   FROM entregas e LEFT JOIN locations l ON l.id = e.location_id LEFT JOIN users u ON u.id = e.entregue_por`;
 const paraQuem = (e, user) => (veDadosDeQuemRecebeu(user) ? e : { ...e, recebeu_telefone: null, tem_rubrica: false, rubrica_oculta: e.tem_rubrica });
 const doItem = async (assetId, user) => (await query(`${SELECT} WHERE EXISTS (SELECT 1 FROM entrega_itens i WHERE i.entrega_id = e.id AND i.asset_id = $1) ORDER BY e.created_at DESC LIMIT 10`, [assetId])).rows
   .map((e) => paraQuem({ ...e, itens: e.itens.filter((i) => String(i.asset_id) === String(assetId)), fotos_item: e.fotos_item.filter((f) => String(f.asset_id) === String(assetId)) }, user));
-const doMaterial = async (mid, user) => (await query(`${SELECT} WHERE e.ticket_material_id = $1 ORDER BY e.created_at DESC LIMIT 1`, [mid])).rows.map((e) => paraQuem(e, user))[0] || null;
+// (24/12/2026) uma entrega pode ter vários itens do chamado: quem manda é o entrega_id do item
+const doMaterial = async (mid, user) => (await query(`${SELECT} WHERE e.id = COALESCE((SELECT entrega_id FROM ticket_materials WHERE id = $1), (SELECT max(id) FROM entregas WHERE ticket_material_id = $1))`, [mid])).rows.map((e) => paraQuem(e, user))[0] || null;
+
+// (24/12/2026) as entregas de um chamado: o que foi entregue, quando, a quem e se foi assinado. Sem telefone, porque todos do chamado veem
+const doChamado = async (ticketId) => (await query(`SELECT e.id, e.created_at AS quando, COALESCE(e.entregue_por_nome, u.name) AS entregue_por, COALESCE(e.local_nome, l.name) AS local,
+    e.recebeu_nome, e.recebeu_cargo, (e.assinatura IS NOT NULL) AS assinada, e.hash, e.anulada_em,
+    CASE WHEN e.itens IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', x->>'nome', 'qtd', COALESCE((x->>'qtd')::int, 1), 'un', COALESCE(x->>'un', 'un')) ORDER BY n) FROM jsonb_array_elements(e.itens) WITH ORDINALITY AS y(x, n)), '[]'::jsonb)
+      ELSE jsonb_build_array(jsonb_build_object('nome', e.item_nome, 'qtd', e.quantity, 'un', 'un')) END AS itens,
+    ((SELECT count(*) FROM asset_photos p WHERE p.entrega_id = e.id) + (SELECT count(*) FROM ticket_attachments x WHERE x.entrega_id = e.id) + (SELECT count(*) FROM entrega_fotos f WHERE f.entrega_id = e.id))::int AS fotos
+  FROM entregas e LEFT JOIN locations l ON l.id = e.location_id LEFT JOIN users u ON u.id = e.entregue_por WHERE e.ticket_id = $1 ORDER BY e.created_at DESC, e.id DESC LIMIT 50`, [ticketId])).rows;
 
 // o arquivo da rubrica: { erro, status } ou { arquivo }
 async function rubrica(id, user) {
@@ -262,7 +291,7 @@ async function rubrica(id, user) {
 }
 
 module.exports = {
-  receber, descartar, ler, gravar, resumo, preparo, doItem, doMaterial, rubrica,
+  receber, descartar, ler, gravar, resumo, preparo, doItem, doMaterial, doChamado, rubrica,
   // para a entrega sem chamado (services/entregaAvulsa.js)
-  PASTA, erro, limpa, rubricaDe, nomesDoDia, guardarESelar, quemRecebe, ultimaRubrica, veDadosDeQuemRecebeu, codigoCurto,
+  PASTA, erro, limpa, lerUnidades, fichasDoItem, contaPorUnidade, rubricaDe, nomesDoDia, guardarESelar, quemRecebe, ultimaRubrica, veDadosDeQuemRecebeu, codigoCurto,
 };

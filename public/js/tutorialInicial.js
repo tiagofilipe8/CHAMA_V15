@@ -48,7 +48,7 @@ const TutorialInicial = (() => {
     '#/causas': () => 'por que os chamados abrem e fecham, e as notas',
     '#/relatorios': () => 'relatórios da TI prontos para baixar em PDF',
     '#/relatorio-ocorrencias': () => 'o que deu errado, onde e quem causou, em PDF',
-    '#/entregas/nova': () => 'registrar o que você entregou, com fotos e a assinatura de quem recebeu',
+    '#/entregas/nova': () => 'registrar o que você entregou, marcar os itens do chamado e pegar a assinatura de quem recebeu',
     '#/entregas': (c) => (c.orcim ? 'todas as entregas, com o comprovante e o código de cada uma' : 'as entregas nos locais da sua empresa, com o comprovante de cada uma'),
     '#/relatorio-entregas': () => 'as entregas do período, prontas para baixar em PDF',
     '#/admin/entities': () => 'os dados da empresa',

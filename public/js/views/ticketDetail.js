@@ -605,6 +605,7 @@ Views.ticketDetail = function ticketDetail(id) {
           <div class="tdh-tags">
             ${ingresso(t.number)}
             ${badgeStatus(t.status)}
+            ${Entrega.seloDoChamado(t)}
             ${t.origem ? seloSgo(t) : ''}
             ${badgeImpact(t)}
             ${t.approval_status !== 'none' ? `<span class="badge bd-approval-${t.approval_status}">${LABELS.approval[t.approval_status]}</span>` : ''}
@@ -701,9 +702,10 @@ Views.ticketDetail = function ticketDetail(id) {
           ${(t.materials || []).length ? `
           <div class="card panel-card mb-3 td-pedido-card ${pedidoNovo ? 'atencao pisca-3' : ''}">
             <div class="card-header d-flex align-items-center flex-wrap gap-2"><span class="flex-grow-1"><i class="bi bi-box-seam me-1"></i> Materiais pedidos${pedidoNovo ? ' <span class="tl-novo"><i class="bi bi-bell-fill"></i> mudou</span>' : ''}</span>
-</div>
+              ${EntregaTela.registra() && t.status !== 7 && t.materials.some((m) => !['entregue', 'cancelado'].includes(m.status)) ? `<a class="btn btn-sm btn-outline-secondary" href="#/entregas/nova?chamado=${t.id}"><i class="bi bi-vector-pen" aria-hidden="true"></i> Registrar entrega</a>` : ''}</div>
             <div class="pd-itens" id="td-pedido">${t.materials.map((m) => PedidoUI.linhaItem(t, m, { podeMudar: !!(can.resolve || Roles.can(user, 'inventory.manage')), vePreco: Roles.can(user, 'values.view'), locais: [] })).join('')}</div>
           </div>` : ''}
+          ${Entrega.cartaoDoChamado(t)}
         </div>
 
         <div class="col-lg-4">

@@ -139,7 +139,7 @@ const Ajuda = (() => {
       ['rel-autoatendimento', 'Ver quem resolveu sem abrir chamado', 'O Antes de abrir, os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.'],
     ],
     '#/entregas/nova': [
-      ['entrega-nova', 'Registrar uma entrega', 'Foto, itens e a assinatura com o dedo. Nada é obrigatório, e o item vai para o inventário.', 'inventory.manage'],
+      ['entrega-nova', 'Registrar uma entrega', 'O chamado e os itens entregues, as fotos e a assinatura com o dedo. Nada é obrigatório.', 'inventory.manage'],
     ],
     '#/entregas': [
       ['entrega-lista', 'Achar uma entrega', 'Pelo item, pela etiqueta, por quem recebeu ou pelo código do comprovante.'],
