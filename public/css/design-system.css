@@ -1,0 +1,138 @@
+/* =====================================================================
+   ORCIM · Design System — tokens (21/12/2026)
+   ---------------------------------------------------------------------
+   As decisões de cor, letra, espaço, cantos, sombra, movimento e camadas
+   num lugar só. Toda tela nova usa estes nomes (var(--ds-...)) em vez de
+   valores soltos. Os tokens de superfície e texto apontam para as variáveis
+   do tema (claro, escuro e escuro quente), então mudam sozinhos com o tema.
+   O guia completo (com exemplos e as regras de uso) está em
+   docs/design-system/Design-System-ORCIM.pdf
+   Este arquivo só define variáveis: carregá-lo não muda nada na tela.
+   Os nomes valem no <html> e em qualquer bloco com data-bs-theme (um pedaço escuro dentro de
+   uma página clara também troca).
+   ===================================================================== */
+:root, [data-bs-theme] {
+  /* ---------- Marca ---------- */
+  --ds-marca: var(--primary);          /* azul da ORCIM (#015f92; no escuro #5aa9d6): ação principal, links, item ativo */
+  --ds-marca-forte: var(--primary-2);  /* ao passar o mouse / pressionado */
+  --ds-marca-suave: var(--primary-soft); /* fundo de item marcado */
+  --ds-marca-fundo: var(--primary);        /* a marca como FUNDO de letra branca (no escuro, um azul mais fechado) */
+  --ds-marca-fundo-forte: var(--primary-2);
+  --ds-escuro: #1a1a1a;         /* títulos e fundos escuros (login) */
+  --ds-menu: var(--side);       /* menu lateral */
+
+  /* ---------- Neutros (do mais claro ao mais escuro) ---------- */
+  --ds-n-0: #ffffff; --ds-n-50: #f8f8f8; --ds-n-100: #f0f0f0; --ds-n-200: #e2e2e2; --ds-n-300: #cdcdcd;
+  --ds-n-400: #a2a2a2; --ds-n-500: #696969; --ds-n-600: #545454; --ds-n-700: #383838; --ds-n-800: #292929; --ds-n-900: #1a1a1a;
+
+  /* ---------- Superfícies e texto (seguem o tema) ---------- */
+  --ds-fundo: var(--bg);            /* fundo da página */
+  --ds-cartao: var(--card);         /* cartões, janelas, campos */
+  --ds-apoio: var(--surface-2);     /* cabeçalho de tabela, caixas de apoio */
+  --ds-apoio-2: var(--surface-3);   /* trilhos, separadores fortes */
+  --ds-borda: var(--border);
+  --ds-texto: var(--text);          /* texto normal */
+  --ds-texto-forte: var(--ink);     /* títulos */
+  --ds-texto-fraco: var(--muted);   /* ajuda, datas, legendas */
+
+  /* ---------- Cores com significado (a mesma regra no sistema todo) ---------- */
+  /* cada uma tem: a cor, o fundo claro (para etiquetas e caixas) e o texto sobre esse fundo */
+  --ds-info: var(--c-blue);       --ds-info-fundo: var(--c-blue-bg);     --ds-info-texto: var(--c-blue-tx);      /* novo, informação, ORCIM */
+  --ds-gestao: var(--c-violet);   --ds-gestao-fundo: var(--c-violet-bg); --ds-gestao-texto: var(--c-violet-tx);  /* gestão, atribuído */
+  --ds-andamento: var(--c-teal);  --ds-andamento-fundo: var(--c-teal-bg); --ds-andamento-texto: var(--c-teal-tx); /* em andamento, posto */
+  --ds-atencao: var(--c-amber);   --ds-atencao-fundo: var(--c-amber-bg); --ds-atencao-texto: var(--c-amber-tx);  /* pendente, aguardando, ocorrência */
+  --ds-sucesso: var(--c-green);   --ds-sucesso-fundo: var(--c-green-bg); --ds-sucesso-texto: var(--c-green-tx);  /* resolvido, ativo, ok */
+  --ds-neutro: var(--c-gray);     --ds-neutro-fundo: var(--c-gray-bg);   --ds-neutro-texto: var(--c-gray-tx);    /* fechado, inativo, sem dado */
+  --ds-perigo: var(--c-red);      --ds-perigo-fundo: var(--c-red-bg);    --ds-perigo-texto: var(--c-red-tx);     /* atrasado, cancelado, erro */
+  --ds-alerta-botao: #b45309;     --ds-alerta-botao-forte: #92400e;    /* botão âmbar (registrar ocorrência) */
+
+  /* ---------- Urgência do chamado (escala própria, do azul ao vermelho) ---------- */
+  --ds-urg-requisicao: var(--u-req);   /* 1 · Requisição */
+  --ds-urg-prejudicada: var(--u-slow); /* 2 · Operação prejudicada */
+  --ds-urg-iminente: var(--u-soon);    /* 3 · Parada iminente */
+  --ds-urg-parada: var(--u-stop);      /* 4 · Operação parada */
+
+  /* ---------- Letras ---------- */
+  --ds-fonte: 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --ds-fs-12: var(--fs-12); /* legendas, etiquetas, ajuda */
+  --ds-fs-14: var(--fs-14); /* texto normal, campos, botões */
+  --ds-fs-16: var(--fs-16); /* títulos de cartão e de janela */
+  --ds-fs-20: var(--fs-20); /* título da página */
+  --ds-fs-24: var(--fs-24); /* números de destaque */
+  --ds-fs-32: var(--fs-32); /* números grandes do painel */
+  --ds-peso-normal: 400; --ds-peso-medio: 600; --ds-peso-forte: 700;   /* só estes três */
+  --ds-linha-titulo: 1.25; --ds-linha-texto: 1.5;
+
+  /* ---------- Espaço (base 4) ---------- */
+  --ds-esp-1: 4px; --ds-esp-2: 8px; --ds-esp-3: 12px; --ds-esp-4: 16px; --ds-esp-5: 24px; --ds-esp-6: 32px; --ds-esp-7: 48px;
+
+  /* ---------- Cantos ---------- */
+  --ds-raio-p: 6px;       /* etiquetas quadradas, miniaturas */
+  --ds-raio: 8px;         /* botões, campos, botões de escolha */
+  --ds-raio-cartao: 12px; /* cartões e faixas de filtro */
+  --ds-raio-janela: 16px; /* janelas */
+  --ds-raio-pilula: 999px;/* etiquetas, contadores */
+
+  /* ---------- Sombras (três níveis) ---------- */
+  --ds-sombra-1: 0 1px 2px rgba(23, 23, 23, .06), 0 1px 1px rgba(23, 23, 23, .04); /* cartão ao passar o mouse */
+  --ds-sombra-2: 0 6px 18px rgba(23, 23, 23, .12);                                 /* menus, balões, avisos */
+  --ds-sombra-3: 0 18px 48px rgba(23, 23, 23, .22);                                /* janelas */
+
+  /* ---------- Movimento ---------- */
+  --ds-rapido: 120ms; --ds-medio: 200ms; --ds-lento: 300ms; --ds-curva: cubic-bezier(.2, .8, .2, 1);
+
+  /* ---------- Camadas ---------- */
+  /* (21/12/2026) de baixo para cima: o que abre dentro da tela (sugestões, listas), a barra do topo, o menu lateral no
+     celular (e o escuro atrás dele), o botão flutuante, as janelas, os avisos e, por cima de tudo, os balões */
+  --ds-z-pop: 50; --ds-z-topo: 60; --ds-z-menu-fundo: 99; --ds-z-menu: 100; --ds-z-flutuante: 1040;
+  --ds-z-gaveta: 1045; --ds-z-janela: 1055; --ds-z-aviso: 1200; --ds-z-dica: 1300;
+
+  /* ---------- Passar o mouse, marcado e em atenção (seguem o tema; a letra continua legível) ---------- */
+  --ds-hover: color-mix(in srgb, var(--primary) 8%, var(--card));          /* fundo do que está sob o mouse (linha, item, cartão) */
+  --ds-hover-borda: color-mix(in srgb, var(--primary) 55%, var(--border));
+  --ds-hover-texto: var(--ink);                                              /* a letra sob o mouse: sempre a mais forte do tema */
+  --ds-selecionado: color-mix(in srgb, var(--primary) 14%, var(--card));    /* item marcado / ativo numa lista */
+  --ds-atencao-linha: #fffbeb;          /* linha ou cartão em atenção (sem técnico, com novidade) */
+  --ds-atencao-linha-forte: #fef3c7;    /* o mesmo, mais forte (o pico do piscar) */
+  --ds-atencao-linha-borda: #fcd34d;
+  --ds-atencao-anel: rgba(245, 158, 11, .28);
+  --ds-atencao-hover: color-mix(in srgb, #f59e0b 14%, var(--ds-hover));     /* em atenção e sob o mouse */
+
+  /* ---------- Gráficos: o que entra e o que sai (22/12/2026) ----------
+     o par foi validado para daltonismo e contraste (3:1 ou mais) no cartão claro e no escuro; a cor segue o assunto em todo gráfico */
+  --ds-graf-entra: #d97706; --ds-graf-sai: #015f92;
+
+  /* ---------- Foco e tamanhos de toque ---------- */
+  --ds-foco: 0 0 0 2px var(--card), 0 0 0 4px var(--primary);
+  --ds-alvo-p: 32px;      /* botão pequeno */
+  --ds-alvo: 38px;        /* botão e campo normais */
+  --ds-alvo-toque: 44px;  /* mínimo no celular */
+
+  /* ---------- Larguras ---------- */
+  --ds-janela-p: 480px; --ds-janela-m: 640px; --ds-janela-g: 880px;   /* janelas: pequena, média, grande */
+  --ds-conteudo: 1440px;                                               /* largura máxima do conteúdo */
+  /* Pontos de quebra (não dá para usar variável em @media; use estes números):
+       celular  até 575.98px · tablet até 767.98px · notebook até 991.98px · tela larga a partir de 1200px */
+}
+
+/* tema escuro: as sombras ficam mais fortes (fundo escuro precisa de mais contraste) e o foco usa a cor clara da marca */
+[data-bs-theme="dark"] {
+  /* o tom do tema escuro: o frio puxa para o azul; o quente (abaixo) para o café. Fundos e cinzas fixos do escuro recebem uma pitada dele */
+  --ds-tom: #4a7bb5;
+  --ds-graf-entra: #d97706; --ds-graf-sai: #3d94c9;
+  --ds-marca-fundo: var(--primary-fill); --ds-marca-fundo-forte: var(--primary-fill-2);
+  /* no escuro o hover e o marcado precisam de um pouco mais de cor para aparecer */
+  --ds-hover: color-mix(in srgb, var(--primary) 16%, var(--card));
+  --ds-hover-borda: color-mix(in srgb, var(--primary) 70%, var(--border));
+  --ds-selecionado: color-mix(in srgb, var(--primary) 24%, var(--card));
+  /* em atenção no escuro: âmbar misturado ao cartão (cor cheia, não transparente) */
+  --ds-atencao-linha: color-mix(in srgb, #f59e0b 11%, var(--card));
+  --ds-atencao-linha-forte: color-mix(in srgb, #f59e0b 22%, var(--card));
+  --ds-atencao-linha-borda: rgba(245, 158, 11, .5);
+  --ds-atencao-anel: rgba(245, 158, 11, .38);
+  --ds-sombra-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --ds-sombra-2: 0 8px 22px rgba(0, 0, 0, .45);
+  --ds-sombra-3: 0 20px 56px rgba(0, 0, 0, .6);
+}
+
+[data-bs-theme="dark"][data-tema="quente"] { --ds-tom: #9a7246; }
