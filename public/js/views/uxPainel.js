@@ -40,14 +40,12 @@ Views.uxPainel = async function uxPainel(el) {
     const add = (grupo, rota, nome, sub = true) => { const gg = grupos.find((x) => x.nome === grupo) || grupos[0]; if (!grupos.some((x) => x.itens.some((y) => y.rota === rota))) gg.itens.push({ rota, nome, sub }); };
     add('Atendimento', '#/tickets/:id', 'Um chamado (aberto)'); add('Atendimento', '#/team-tickets', 'Chamados da equipe'); add('Atendimento', '#/visitas', 'Visitas da TI');
     add('Atendimento', '#/rotas/nova', 'Montar rota'); add('Atendimento', '#/rotas/:id', 'Uma rota');
-    // (28/12/2026) telas em teste: a versão B logo depois da versão A
-    if (window.AB) grupos.forEach((x) => { x.itens = x.itens.flatMap((i) => (AB.temTeste(i.rota) ? [i, { rota: `${i.rota}?aba=${AB.ABA}`, nome: `${i.nome} (versão B)`, sub: true }] : [i])); });
     if (Inv.ligado()) add('Equipamentos', '#/inventory/:id', 'Um equipamento');
     add('Principal', '#/perfil', 'Minha conta', false); add('Principal', '#/privacidade', 'Política de privacidade', false);
     return grupos.filter((x) => x.itens.length);
   }
   const GRUPOS = telasDoMenu();
-  const nomeTela = (rota) => { for (const x of GRUPOS) { const i = x.itens.find((y) => y.rota === rota); if (i) return i.nome; } const t = window.pageTitleFromPath ? pageTitleFromPath(String(rota).replace(/:id/g, '1')) : rota; return t === 'Sistema' ? rota.replace(/^#/, '') : t; };
+  const nomeTela = (rota) => { if (/aba=versao-b/.test(rota)) return `${nomeTela(rota.split('?')[0])} (versão B, desativada)`; for (const x of GRUPOS) { const i = x.itens.find((y) => y.rota === rota); if (i) return i.nome; } const t = window.pageTitleFromPath ? pageTitleFromPath(String(rota).replace(/:id/g, '1')) : rota; return t === 'Sistema' ? rota.replace(/^#/, '') : t; };
 
   el.innerHTML = `<div class="ux-painel">
     <div class="ux-filtros">

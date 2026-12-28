@@ -82,7 +82,7 @@ const Ajuda = (() => {
       ['ocorrencias-chamado', 'Ligar a um chamado (ou abrir um)', 'Pelo número do chamado, ou abrir o chamado na hora já com a ocorrência.', 'equipe'],
     ],
     '#/rotas': [
-      ['rotas-montar', 'Montar uma rota', 'Os chamados, o que levar, a ordem, o dia e o técnico.', 'equipe'],
+      ['rotas-montar', 'Montar uma rota', 'Os locais e a ordem, o dia e o técnico, o que levar e agendar.', 'equipe'],
       ['rotas-mapa', 'Usar o mapa', 'Pôr e tirar locais da rota clicando no mapa.', 'equipe'],
       ['rotas-chamados', 'Escolher os chamados de cada parada', 'A lista de chamados do local: desmarque o que fica para outra visita.', 'equipe'],
       ['rotas-levar', 'Separar e conferir o que levar', 'Só vai o que está separado; dá para separar ali o que tem na ORCIM.', 'equipe'],

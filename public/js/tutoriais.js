@@ -328,49 +328,38 @@
   ]);
 
   // ---------- Rotas ----------
-  //   (28/12/2026) a versão B (em teste, testeAB.js) tem a montagem numa tela só: os passos mudam junto
-  const naB = () => !!(window.AB && AB.b());
-  def('rotas-montar', () => (naB() ? [
-    { ir: '#/rotas', alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Começa aqui. O cartão diz quantos chamados ainda não estão em nenhuma rota.' },
-    { ir: '#/rotas/nova', alvo: ['.rb-esq', '#ro-tela'], titulo: '1. Chamados e itens', texto: 'Os locais vêm do mais urgente para o menos, com os chamados abertos. <b>Marque o que vai atender</b> e o local entra na rota. A caixinha do local marca tudo de uma vez.' },
-    { alvo: ['.rb-itens', '.rb-itens-tx', '.rb-esq'], titulo: 'O que levar', texto: 'Os itens pedidos ficam embaixo do chamado. O que está separado já vem marcado; o que ainda não foi separado, marque se vai levar mesmo assim.' },
-    { alvo: ['.rb-filtros', '.rb-esq'], titulo: 'Achar mais rápido', texto: 'Busque pelo local, pelo chamado ou pelo item, ou veja só o que tem item para levar e o que está atrasado.' },
-    { alvo: ['#rb-rota'], titulo: '2. Sua rota', texto: 'A ordem mais curta é calculada sozinha, e as setas mudam. Se preferir, comece por <b>Sugerir pelos mais urgentes</b>. Depois, o dia e o técnico.' },
-    { alvo: ['#ro-salvar', '#rb-rota'], titulo: 'Agendar rota', texto: 'Quem é dos locais é avisado do dia, e quem abriu chamado marcado também.' },
-  ] : [
+  def('rotas-montar', [
     { ir: '#/rotas', alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Começa aqui.' },
-    { ir: '#/rotas/nova', alvo: ['.ro-passo-bt[data-ir="1"]', '#ro-dia'], titulo: '1. Dia e técnico', texto: 'Escolha o dia (hoje, amanhã ou outro) e o técnico. O dia mostra as rotas que já estão marcadas.' },
-    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: '2. Locais e ordem', texto: 'Os locais (pelo mapa ou pela lista, do mais urgente para o menos) e a ordem de visita. <b>Sugerir rota</b> escolhe pelos mais urgentes; <b>Mais curto</b> calcula a ordem.' },
-    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: 'Os chamados de cada parada', texto: 'Em cada parada da sua rota aparece a lista dos chamados abertos do local, todos marcados. <b>Desmarque</b> os que não vai atender nesta rota: os itens deles ficam fora do que levar.' },
+    { ir: '#/rotas/nova', alvo: ['.ro-col-locais', '#ro-tela'], titulo: '1. Locais e ordem', texto: 'Os locais com chamado aberto, do mais urgente para o menos. <b>Marque</b> os que entram na rota, na lista ou no mapa.' },
+    { alvo: ['.ro-varinha', '#ro-tela'], titulo: 'Sugerir rota', texto: 'Diga quantos locais cabem no dia e o sistema escolhe pelos mais urgentes que ficam no caminho. Depois é só ajustar.' },
+    { alvo: ['#ro-ordem', '.ro-col-rota'], titulo: 'Os chamados de cada parada', texto: 'Cada parada mostra os chamados abertos do local, todos marcados. <b>Desmarque</b> os que não vai atender nesta rota: os itens deles ficam fora do que levar.' },
+    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: '2. Dia e técnico', texto: 'Hoje, amanhã ou outro dia, e quem vai. A tela avisa se o técnico já tem rota nesse dia ou se um local já tem visita marcada.' },
     { alvo: '.ro-passo-bt[data-ir="3"]', titulo: '3. O que levar e agendar', texto: 'Confira o que vai em cada parada e clique em <b>Agendar rota</b>. Quem é dos locais é avisado, e quem abriu chamado marcado também.' },
-  ]));
-  def('rotas-chamados', () => [
+  ]);
+  def('rotas-chamados', [
     { ir: rotaEx, alvo: ['.ro-chk', '.ro-parada'], titulo: 'Os chamados da parada', texto: 'Cada parada tem a lista dos chamados abertos do local, com a urgência, o prazo e o score. Marcado = vai ser atendido nesta rota.', falta: 'Monte uma rota para ver os chamados de cada parada.' },
     { alvo: ['.ro-chk-item', '.ro-chk'], titulo: 'Desmarcar', texto: 'Desmarque o que fica para outra visita: ele fica riscado, os itens de pedido dele saem do <b>O que levar</b> e quem abriu não recebe o aviso desta rota.' },
-    ...(naB() ? [] : [{ alvo: ['.ro-chk-cab', '.ro-chk'], titulo: 'Quantos vão', texto: 'O topo diz quantos chamados vão (ex.: 2 de 3) e tem <b>Marcar todos</b> / <b>Desmarcar todos</b>. Muda até iniciar a rota e salva sozinho.' }]),
+    { alvo: ['.ro-chk-cab', '.ro-chk'], titulo: 'Quantos vão', texto: 'O topo diz quantos chamados vão (ex.: 2 de 3) e tem <b>Marcar todos</b> / <b>Desmarcar todos</b>. Muda até iniciar a rota e salva sozinho.' },
     { alvo: ['.ro-chk-abrir', '.ro-chk'], titulo: 'Abrir o chamado', texto: 'A setinha abre o chamado numa aba nova, sem perder a rota.' },
   ]);
-  def('rotas-mapa', () => (naB() ? [
-    { ir: '#/rotas/nova', antes: clicar('[data-rb-ver="mapa"]'), alvo: ['#ro-mapa', '.rb-esq'], titulo: 'O mapa', texto: 'Clique num local do mapa para pôr ou tirar da rota. A cor é a urgência do local.' },
-    { alvo: ['#rb-rota'], titulo: 'A ordem', texto: 'A rota aparece ao lado, já na ordem mais curta. Para mudar, use as setas ou arraste.' },
-  ] : [
-    { ir: '#/rotas/nova', antes: () => { clicar('[data-dia]')(); clicar('.ro-passo-bt[data-ir="2"]')(); }, alvo: ['#ro-mapa', '#ro-tela'], titulo: 'O mapa', texto: 'Clique num local do mapa para pôr ou tirar da rota. A cor é a urgência do local.' },
+  def('rotas-mapa', [
+    { ir: '#/rotas/nova', antes: clicar('.ro-passo-bt[data-ir="1"]'), alvo: ['#ro-mapa', '#ro-tela'], titulo: 'O mapa', texto: 'Clique num local do mapa para pôr ou tirar da rota. A cor é a urgência do local.' },
     { alvo: ['#ro-add', '#ro-ordem', '#ro-tela'], titulo: 'A lista', texto: 'Também dá para pôr pelo nome e arrastar para mudar a ordem.' },
-  ]));
+  ]);
   def('rotas-levar', [
-    { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '.rb-rota', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
-    { ir: rotaEx, alvo: ['.ro-levar-parada', '.rb-itens', '.ro-parada'], titulo: 'O que levar', texto: 'Em cada parada, o que vai: só o que está <b>Separado para rota</b> e é de um chamado marcado. Desmarque o que fica para outra rota.', falta: 'Abra uma rota para ver o que levar.' },
-    { alvo: ['.ro-separar', '.ro-lv-item.indisp', '.ro-levar-parada', '.rb-itens', '.ro-parada'], titulo: 'Separar ali mesmo', texto: 'Item ainda como Pedido que tem no Estoque da ORCIM mostra <b>Separar</b>: ele sai da ORCIM e já entra na rota.', titSemInv: 'O que falta separar', semInv: 'O que ainda não foi separado aparece desmarcado: marque se vai levar mesmo assim.' },
+    { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
+    { ir: rotaEx, alvo: ['.ro-levar-parada', '.ro-parada'], titulo: 'O que levar', texto: 'Em cada parada, o que vai: só o que está <b>Separado para rota</b> e é de um chamado marcado. Desmarque o que fica para outra rota.', falta: 'Abra uma rota para ver o que levar.' },
+    { alvo: ['.ro-separar', '.ro-lv-item.indisp', '.ro-levar-parada'], titulo: 'Separar ali mesmo', texto: 'Item ainda como Pedido que tem no Estoque da ORCIM mostra <b>Separar</b>: ele sai da ORCIM e já entra na rota.', titSemInv: 'O que falta separar', semInv: 'O que ainda não foi separado aparece desmarcado: marque se vai levar mesmo assim.' },
   ]);
   def('rotas-concluir', [
-    { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '.rb-rota', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
+    { ir: agendaEx('#/rotas'), alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Abra a rota', texto: 'Na agenda, clique na rota do dia.' },
     { ir: rotaEx, alvo: ['#ro-comecar', '.ro-cab'], titulo: 'Iniciar rota', texto: 'No dia, ao sair: os itens separados e marcados ficam <b>A caminho do local</b> e quem pediu é avisado. O gestor de cada local fica sabendo o que não vai hoje (inclusive os chamados desmarcados).', falta: 'Abra uma rota para ver o botão.' },
     { alvo: ['[data-entregue]', '.ro-paradas'], titulo: 'Em cada parada', texto: '<b>Entregar</b> abre a janela da entrega: para onde vai, etiqueta, fotos, quem recebeu e a rubrica. <b>Não entregue</b> pede o motivo: volta para separado e vai na próxima rota.', semInv: '<b>Entregar</b> abre a janela da entrega: fotos, quem recebeu e a rubrica. <b>Não entregue</b> pede o motivo: volta para separado e vai na próxima rota.' },
     { alvo: ['#ro-concluir', '.ro-cab'], titulo: 'Concluir', texto: 'No fim do dia, <b>Concluir rota</b>. A rota que passa do dia sem concluir fecha sozinha como <b>não concluída</b> e dá para reagendar.' },
   ]);
   def('rotas-reagendar', [
     { ir: '#/rotas', alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'Rota não concluída', texto: 'A rota que passou do dia sem concluir aparece como <b>Não concluída</b> e fica fechada.' },
-    { alvo: ['.ro-cartao', '.rb-nc', '#ro-corpo'], titulo: 'Reagendar', texto: 'Abra a rota e use <b>Reagendar para outro dia</b>: ela volta a ser agendada, quem é dos locais é avisado e fica no histórico da rota.' },
+    { alvo: ['.ro-cartao', '#ro-corpo'], titulo: 'Reagendar', texto: 'Abra a rota e use <b>Reagendar para outro dia</b>: ela volta a ser agendada, quem é dos locais é avisado e fica no histórico da rota.' },
   ]);
   def('rotas-agenda', [
     { ir: agendaEx('#/rotas'), alvo: ['[data-vista="lista"]', '#ro-corpo'], titulo: 'A agenda das rotas', texto: 'Em <b>Próximas</b>, as rotas de hoje e dos próximos dias; em <b>Mês</b>, o calendário. Cada rota mostra o dia, os locais e o técnico. Quem monta as rotas é a ORCIM.' },
