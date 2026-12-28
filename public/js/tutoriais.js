@@ -244,7 +244,7 @@
     { alvo: '#tb-filtros', titulo: 'Os outros filtros', texto: 'Urgência, empresa e local. O que está ligado fica colorido, e <b>Limpar filtros</b> tira todos.' },
   ]);
   def('tickets-assumir', [
-    { ir: listaEx('#/tickets'), alvo: ['#nav-chamados .nav-novos', '#tickets-body'], titulo: 'Os novos', texto: 'O número no menu (<b>N novos</b>) mostra os chamados que ainda não têm técnico. Eles aparecem sozinhos na lista quando alguém abre.' },
+    { ir: listaEx('#/tickets'), alvo: ['#nav-chamados .nav-novos', '#tickets-body'], titulo: 'Os novos', texto: 'O <b>número amarelo</b> no menu mostra os chamados que ainda não têm técnico. Eles aparecem sozinhos na lista quando alguém abre.' },
     { ir: chamadoEx((t) => Number(t.status) === 1 && !t.assigned_user_id, 'novo'), alvo: ['#act-take', '#act-assign', '.td-info'], titulo: 'Assumir ou passar', texto: '<b>Assumir</b> fica com você; <b>Escolher</b> passa para outro técnico, que é avisado.', falta: 'Os botões aparecem para quem pode pegar ou distribuir chamados.' },
     { alvo: ['[data-bs-target="#modal-edit"]', '.td-info'], titulo: 'Triagem', texto: 'Antes de começar, confira a categoria, a urgência, o local e o equipamento em <b>Triagem / editar</b>.', semInv: 'Antes de começar, confira a categoria, a urgência e o local em <b>Triagem / editar</b>.' },
   ]);
@@ -556,7 +556,7 @@
     { alvo: '.ti-conexao', titulo: 'Wi-Fi ou cabo', texto: 'Só vale a rede do posto: o <b>Wi-Fi</b> ou o <b>cabo</b>. No celular Android o sistema vê sozinho; no computador, marque Wi-Fi, cabo ou <b>Não sei</b>. Nos dados móveis (4G/5G) o teste não vale. O relatório separa os testes no celular e no computador/notebook.' },
     { alvo: ['[data-ti="lote"]', '.ci-teste'], titulo: 'Teste de 15 minutos', texto: 'Para internet que cai ou fica lenta de vez em quando: faz 30 testes curtos em 15 minutos. Deixe a janela da Central aberta até o fim. Se a média ficar ruim, o sistema sugere abrir o chamado de internet, já com o resumo.' },
     { alvo: '.ci-hist', titulo: 'Fica gravado', texto: 'Cada teste entra em <b>Testes feitos</b> com a data, o local, quem fez e a conexão (Wi-Fi ou cabo). Assim dá para comparar a internet do local em dias diferentes.' },
-    { alvo: '.ci-quem', titulo: 'Testes automáticos', texto: 'A conta do local faz um teste sozinha toda vez que entra, em segundo plano. Aqui você separa os <b>Automáticos</b> dos <b>Feitos por alguém</b>.' },
+    { alvo: '.ci-quem', titulo: 'Testes automáticos', texto: 'Cada conta faz um teste sozinha toda vez que entra, em segundo plano (no celular, só no Wi-Fi). Ele só conta para o local quando é feito na rede de lá. Aqui você separa os <b>Automáticos</b> dos <b>Feitos por alguém</b>.' },
     { alvo: ['.ci-rede-box', '.ci-hist'], titulo: 'É a rede do posto?', texto: 'A Central confere se o teste foi feito na <b>rede do posto</b>, pelo IP e pela operadora. O primeiro teste de quem é do posto registra a rede; fora dela, o teste não conta. A TI confirma ou esquece a rede registrada.' },
   ]);
   def('cs-sefaz', [

@@ -52,8 +52,10 @@ const Privacidade = (() => {
             Também contamos os cliques que não fizeram nada e os repetidos no mesmo lugar, que mostram onde a tela confunde.
             Não guardamos quem clicou, o endereço de internet (IP) nem o que você digita; só o tipo de perfil (por exemplo, Gestor), o tamanho da
             tela e se é celular ou computador. Só a equipe da ORCIM vê (Painel de UX).</li>
-          <li><b>Dos testes de internet:</b> a velocidade medida, a data, o local, o aparelho e a conta que fez. A conta do local faz um teste sozinha ao entrar, em segundo plano,
-            para a TI acompanhar a internet de cada local. O endereço da rede do local (IP) só a equipe da ORCIM vê. A medição usa os servidores da Cloudflare.</li>
+          <li><b>Dos testes de internet:</b> a velocidade medida, a data, o local, o aparelho e a conta que fez. Cada conta faz um teste sozinha ao entrar, em segundo plano,
+            para a TI acompanhar a internet de cada local; no celular, só no Wi-Fi. O automático da sua conta aparece para o gestor e os colegas sem o seu nome e só quando foi feito
+            na rede do local; se você entrou de outro lugar, só você e a equipe da ORCIM veem. O endereço da rede do local (IP) só a equipe da ORCIM vê.
+            A medição usa os servidores da Cloudflare, e a operadora é consultada no Registro.br.</li>
           <li><b>No seu aparelho (navegador):</b> a sessão de acesso, preferências (modo escuro, som), o último local escolhido, o nome e o
             WhatsApp do último chamado (para já vir preenchido) e se você já viu o tutorial e os avisos. Isso fica só no aparelho;
             não usamos cookies de propaganda nem de rastreamento.</li>

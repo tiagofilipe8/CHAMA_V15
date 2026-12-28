@@ -104,7 +104,7 @@ Views.dashboard = async function dashboard(el, opts = {}) {
   const calCard = `
     <a class="card panel-card dp-bloco dp-cal-link" href="#/tickets?vista=calendario">
       <span class="dp-cal-link-ico"><i class="bi bi-calendar3"></i></span>
-      <span class="dp-cal-link-tx"><b>Calendário de necessidade</b><small>O dia em que cada um precisa do chamado resolvido. Fica em Chamados › Calendário, com filtro por posto.</small></span>
+      <span class="dp-cal-link-tx"><b>Calendário de necessidade</b><small>O dia em que cada um precisa do chamado resolvido. Fica em ${Roles.can(API.user, 'ticket.view_all') ? 'Lista de chamados' : 'Chamados'} › Calendário, com filtro por posto.</small></span>
       <i class="bi bi-arrow-right"></i></a>`;
 
   // ---------------- 3. Prazos, manutenção, distribuição e tabela ----------------

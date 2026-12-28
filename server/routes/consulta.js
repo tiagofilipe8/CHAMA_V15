@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal, ehEquipeOrcim } = require('../middleware/auth');
+const { requireAuth, seesAll, isClient, isManager, entityIdsOf, locaisPermitidos, atendeLocal, ehUsuarioDoLocal, ehContaPessoal, ehEquipeOrcim } = require('../middleware/auth');
 const sefaz = require('../services/sefaz');
 const rede = require('../services/rede');
 const realtime = require('../services/realtime');
@@ -23,6 +23,15 @@ const CONEXOES = ['wifi', 'cabo', 'movel'];
 // o aparelho: celular, notebook, PC ou computador (PC ou notebook, quando o navegador não deixa saber)
 const APARELHOS = ['celular', 'notebook', 'pc', 'computador'];
 const numOk = (v, max) => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= max;
+
+// (28/12/2026) O teste automático (ao entrar) vale para todas as contas. A do local e a do setor ficam no posto e contam como
+//   antes. A de uma pessoa pode entrar de casa: só conta para o local quando a rede confere com a dele, e a operadora de
+//   fora não é guardada. Quem é da empresa vê esse teste sem o nome (senão viraria um registro da hora em que cada colega
+//   entrou) e só quando foi na rede do local; o próprio teste, a pessoa sempre vê. A equipe da ORCIM vê tudo.
+const NA_REDE = ['confirmada', 'mesma_operadora'];
+const foraDaConta = (conexao, rede_resultado, autoDePessoa) => conexao === 'movel' || rede_resultado === 'diferente' || (autoDePessoa && !NA_REDE.includes(rede_resultado));
+// em SQL (t = teste, u = quem fez, lu = o local do cadastro dele): automático da conta de uma pessoa (o mesmo que ehContaPessoal)
+const DE_PESSOA = "(t.origem = 'auto' AND NOT COALESCE(u.role = 'client' AND u.location_id IS NOT NULL AND (u.conta_setor OR trim(u.name) = trim(lu.name)), FALSE))";
 
 // filtro do que a pessoa pode ver (null = tudo)
 function escopo(u, params, a = 't') {
@@ -52,25 +61,38 @@ async function resolverLocal(u, b) {
 }
 const comoDaConexao = (b) => (b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null));
 
-// GET /api/consulta/internet?entity_id=&location_id=  (os 150 mais recentes)
+// GET /api/consulta/internet/automatico — a tela pergunta antes de fazer o teste sozinha (uma Central antiga não tem esta
+//   resposta: aí só a conta do local faz, como era)
+router.get('/internet/automatico', (_req, res) => res.json({ todas: true }));
+
+// GET /api/consulta/internet?entity_id=&location_id=&quem=auto|pessoa  (os últimos 7 dias e pelo menos os 150 mais recentes)
 router.get('/internet', async (req, res) => {
   const params = [];
   let where = 'WHERE t.lote_id IS NULL' + escopo(req.user, params);
   if (req.query.entity_id) { params.push(req.query.entity_id); where += ` AND t.entity_id = $${params.length}`; }
   if (req.query.location_id) { params.push(req.query.location_id); where += ` AND t.location_id = $${params.length}`; }
   if (req.query.quem === 'auto') where += " AND t.origem = 'auto'"; else if (req.query.quem === 'pessoa') where += " AND t.origem <> 'auto'";
+  let nome = 'u.name';
+  if (!ehEquipeOrcim(req.user)) {
+    params.push(req.user.id); const eu = `t.user_id = $${params.length}`;
+    where += ` AND (NOT ${DE_PESSOA} OR ${eu} OR t.rede_resultado IN ('${NA_REDE.join("', '")}'))`;
+    nome = `CASE WHEN ${DE_PESSOA} AND NOT COALESCE(${eu}, FALSE) THEN NULL ELSE u.name END`;
+  }
   const { rows } = await query(
-    `SELECT t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.rede_resultado, t.provedor, t.created_at,
-            t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, u.name AS user_name, t.editado_em, ed.name AS editado_por_nome,
+    `SELECT * FROM (SELECT row_number() OVER (ORDER BY t.created_at DESC) AS ordem, ${DE_PESSOA} AS de_pessoa, t.id, t.down_mbps, t.up_mbps, t.ping_ms, t.nivel, t.aparelho, t.origem, t.conexao, t.conexao_como, t.desconsiderado, t.rede_resultado, t.provedor, t.created_at,
+            t.location_id, l.name AS location_name, t.entity_id, e.name AS entity_name, ${nome} AS user_name, t.editado_em, ed.name AS editado_por_nome,
             pp.name AS pedido_por_nome
        FROM testes_internet t
        LEFT JOIN users pp ON pp.id = t.pedido_por
        LEFT JOIN locations l ON l.id = t.location_id
        LEFT JOIN entities e ON e.id = t.entity_id
        LEFT JOIN users u ON u.id = t.user_id
+       LEFT JOIN locations lu ON lu.id = u.location_id
        LEFT JOIN users ed ON ed.id = t.editado_por
-      ${where}
-      ORDER BY t.created_at DESC LIMIT 150`, params);
+      ${where}) x
+      WHERE x.ordem <= 150 OR x.created_at > now() - interval '7 days'
+      ORDER BY x.created_at DESC LIMIT 3000`, params);
+  rows.forEach((r) => { delete r.ordem; });
   res.json(rows);
 });
 
@@ -95,8 +117,8 @@ router.post('/internet', async (req, res) => {
     entId = Number(l.entity_id);
   }
   // é a rede do posto? quem é do posto (o usuário do local ou quem tem o cadastro nele) ensina a rede na primeira vez
-  // (23/12/2026) o automático (conta de local, ao entrar) só confere: não ensina a rede, porque a conta pode ter entrado de casa
-  const auto = b.origem === 'auto' && ehUsuarioDoLocal(u);
+  // (23/12/2026) o automático (ao entrar) só confere: não ensina a rede, porque a conta pode ter entrado de casa
+  const auto = b.origem === 'auto'; const autoDePessoa = auto && ehContaPessoal(u);
   const confiavel = !auto && !!locId && (ehUsuarioDoLocal(u) || (isClient(u) && Number(u.location_id) === locId));
   const r = await rede.avaliar({ locId, ip: b.ip_publico, conexao: b.conexao, confiavel });
   // (14/12/2026) teste pedido pela ORCIM (Quem está online): vale só com o pedido feito para esta pessoa
@@ -108,7 +130,7 @@ router.post('/internet', async (req, res) => {
     [u.id, entId, locId, Number(b.down_mbps).toFixed(2), Number(b.up_mbps).toFixed(2), Math.round(Number(b.ping_ms)), b.nivel,
       APARELHOS.includes(b.aparelho) ? b.aparelho : null, doPedido ? 'orcim' : auto ? 'auto' : b.origem === 'chamado' ? 'chamado' : 'menu',
       b.conexao || null, b.conexao ? (b.conexao_como === 'detectado' ? 'detectado' : 'informado') : (b.conexao_como === 'nao_sei' ? 'nao_sei' : null),
-      b.conexao === 'movel' || r.resultado === 'diferente', r.resultado, r.provedor, doPedido ? doPedido.por : null]);
+      foraDaConta(b.conexao, r.resultado, autoDePessoa), r.resultado, autoDePessoa && r.resultado === 'diferente' ? null : r.provedor, doPedido ? doPedido.por : null]);
   if (doPedido) {
     doPedido.status = 'pronto';
     doPedido.resultado = { teste_id: t.id, down_mbps: Number(b.down_mbps), up_mbps: Number(b.up_mbps), ping_ms: Math.round(Number(b.ping_ms)), nivel: b.nivel,
@@ -236,7 +258,9 @@ router.delete('/internet/lote/:id', async (req, res) => {
 router.patch('/internet/:id', async (req, res) => {
   if (!ehEquipeOrcim(req.user)) return res.status(403).json({ error: 'Só a equipe da ORCIM corrige um teste.' });
   const b = req.body || {};
-  const { rows: [t] } = await query('SELECT id, conexao, conexao_como, aparelho, rede_resultado FROM testes_internet WHERE id = $1', [req.params.id]);
+  const { rows: [t] } = await query(
+    `SELECT t.id, t.conexao, t.conexao_como, t.aparelho, t.rede_resultado, ${DE_PESSOA} AS de_pessoa FROM testes_internet t
+       LEFT JOIN users u ON u.id = t.user_id LEFT JOIN locations lu ON lu.id = u.location_id WHERE t.id = $1`, [req.params.id]);
   if (!t) return res.status(404).json({ error: 'Teste não encontrado.' });
   let { conexao, conexao_como: como, aparelho } = t;
   if (b.conexao !== undefined) {
@@ -247,9 +271,9 @@ router.patch('/internet/:id', async (req, res) => {
     aparelho = b.aparelho;
   }
   const { rows: [n] } = await query(
-    `UPDATE testes_internet SET conexao = $2, conexao_como = $3, aparelho = $4, desconsiderado = (COALESCE($2::text, '') = 'movel' OR COALESCE(rede_resultado, '') = 'diferente'),
+    `UPDATE testes_internet SET conexao = $2, conexao_como = $3, aparelho = $4, desconsiderado = $6,
             editado_por = $5, editado_em = now() WHERE id = $1 RETURNING id, conexao, conexao_como, aparelho, desconsiderado`,
-    [t.id, conexao, como, aparelho, req.user.id]);
+    [t.id, conexao, como, aparelho, req.user.id, foraDaConta(conexao, t.rede_resultado, t.de_pessoa)]);
   res.json(n);
 });
 

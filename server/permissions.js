@@ -130,7 +130,7 @@ const AJUSTE_ORCIM_EMPRESA = {
 const ALL_KEYS = PERMISSIONS.map((p) => p.key);
 
 // Travadas pelo lado de cada perfil (03/12/2026): não dependem das caixas da tela, valem sempre.
-//   - a equipe da ORCIM (Moderador e Técnico) sempre vê os chamados de todas as empresas: o menu "Chamados"
+//   - a equipe da ORCIM (Moderador e Técnico) sempre vê os chamados de todas as empresas: o menu "Lista de chamados"
 //   - quem é da empresa cliente (Gestor e Usuário) nunca vê as outras empresas nem transfere itens entre locais
 //   - (23/12/2026) preços, cotações e orçamento: só o Administrador Mestre
 //   Na tela "Perfis e permissões" essas caixas aparecem travadas, com o cadeado.

@@ -13,7 +13,7 @@ const TesteInternet = (() => {
   //   curta e leve: 3 s de cada, até ~15 MB e ~5 MB, já em pedaços pequenos.
   const CFG_UNICO = { tempo: 7000, aquecer: 1500, limiteDown: 120e6, limiteUp: 40e6, nivelDown: 0, nivelUp: 0, pings: 8 };
   const CFG_RODADA = { tempo: 3000, aquecer: 1000, limiteDown: 15e6, limiteUp: 5e6, nivelDown: 2, nivelUp: 1, pings: 5 };
-  // (23/12/2026) o automático (conta de local, ao entrar): 4 s de cada, até ~40 MB e ~12 MB
+  // (23/12/2026) o automático (ao entrar): 4 s de cada, até ~40 MB e ~12 MB
   const CFG_AUTO = { tempo: 4000, aquecer: 1000, limiteDown: 40e6, limiteUp: 12e6, nivelDown: 1, nivelUp: 1, pings: 6 };
   const agora = () => performance.now();
   const id = () => Math.random().toString(36).slice(2);
@@ -603,22 +603,31 @@ const TesteInternet = (() => {
     return { ping, down, up };
   }
 
-  // (23/12/2026) Automático: a conta do tipo Local faz um teste sozinha toda vez que entra, em segundo plano, sem avisar na
-  //   tela; fica no histórico como "automático, ao entrar". Entrar = um login novo, ou abrir o sistema de novo com o mesmo
-  //   login depois de 1 hora (recarregar a página ou abrir outra aba não conta). Nos dados móveis não faz. Se a pessoa (ou a
-  //   ORCIM) começar um teste no meio, o automático para e dá a vez. Se a medição falhar, tenta mais uma vez 1 minuto depois.
+  // (23/12/2026) Automático: a conta faz um teste sozinha toda vez que entra, em segundo plano, sem avisar na tela; fica no
+  //   histórico como "automático, ao entrar". Entrar = um login novo, ou abrir o sistema de novo com o mesmo login depois
+  //   de 1 hora (recarregar a página ou abrir outra aba não conta). Se a pessoa (ou a ORCIM) começar um teste no meio, o
+  //   automático para e dá a vez. Se a medição falhar, tenta mais uma vez 1 minuto depois.
+  //   (28/12/2026) Era só a conta do local; agora são todas. O teste gasta uns 50 MB: no celular e no tablet, só quando o
+  //   aparelho confirma que está no Wi-Fi (o iPhone não diz, então não faz), e nunca com a economia de dados ligada.
   let auto = null; let manual = null; // manual: o teste que a pessoa começou na tela (enquanto ele roda, o automático não começa)
   const pararAuto = () => { if (auto) { auto.cancelado = true; auto.ctl.abort(); auto.fases.forEach((c) => c.abort()); auto = null; } };
   const HORA = 3600e3;
+  const semGastar = () => {
+    const t = tipoDetectado(); if (t === 'movel' || (rede() || {}).saveData) return false;
+    const portatil = aparelho() === 'celular' || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // o iPad se apresenta como Mac
+    return !portatil || !!t;
+  };
   function automatico({ espera = 8000, repetir = 60000 } = {}) {
     const u = API.user;
-    if (!u || !API.token || API.inPreview || window.UX_PREVIEW || !Roles.ehUsuarioDoLocal(u)) return;
+    if (!u || !API.token || API.inPreview || window.UX_PREVIEW) return;
     const marca = API.token.slice(-16); // o login de agora
     const jaFez = () => { try { const x = JSON.parse(localStorage.getItem('ti_auto') || '{}'); return x.marca === marca && Date.now() - x.em < HORA; } catch { return false; } };
     if (jaFez()) return;
     const tentar = async (vez) => {
       if (!API.token || API.token.slice(-16) !== marca) return; // saiu nesse meio tempo
-      if (auto || remotoRodando || L || (manual && !manual.cancelado) || tipoDetectado() === 'movel') return;
+      // a Central ainda sem esta novidade gravaria o teste da pessoa como se fosse feito no posto
+      if (vez === 1 && (jaFez() || !semGastar() || (!Roles.ehUsuarioDoLocal(u) && !(await API.get('/consulta/internet/automatico').then((x) => x.todas, () => false))))) return;
+      if (auto || remotoRodando || L || (manual && !manual.cancelado) || !semGastar()) return;
       if (vez === 1) {
         if (jaFez()) return; // outra aba, aberta junto, já começou
         try { localStorage.setItem('ti_auto', JSON.stringify({ marca, em: Date.now() })); } catch { /* sem armazenamento */ }

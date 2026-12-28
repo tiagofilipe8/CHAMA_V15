@@ -2602,7 +2602,7 @@ Views.adminRoles = async function adminRoles(el) {
   const fixas = data.fixas || {};
   const fixa = (rk, pk) => (fixas[rk] || {})[pk];
   const motivoFixa = (rk, pk) => (fixa(rk, pk)
-    ? (pk === 'ticket.view_all' ? 'Travada: a equipe da ORCIM sempre vê os chamados de todas as empresas (o menu Chamados).' : 'Travada para este perfil.')
+    ? (pk === 'ticket.view_all' ? 'Travada: a equipe da ORCIM sempre vê os chamados de todas as empresas (o menu Lista de chamados).' : 'Travada para este perfil.')
     : (pk === 'ticket.view_all' ? 'Travada: quem é da empresa cliente só vê a própria empresa.' : 'Travada: só a equipe da ORCIM transfere itens entre locais.'));
   const saved = JSON.parse(JSON.stringify(data.matrix));
   const matrix = JSON.parse(JSON.stringify(data.matrix));

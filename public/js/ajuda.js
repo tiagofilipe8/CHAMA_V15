@@ -94,7 +94,7 @@ const Ajuda = (() => {
       ['visitas-ver', 'Ver quando a TI vem', 'As visitas marcadas para o seu local.'],
     ],
     '#/consulta/internet': [
-      ['ci-testar', 'Testar a internet', 'Medir agora e ver os testes gravados com a data. A conta do local faz um sozinha ao entrar.'],
+      ['ci-testar', 'Testar a internet', 'Medir agora e ver os testes gravados com a data. Cada conta faz um sozinha ao entrar no sistema.'],
     ],
     '#/consulta/sefaz': [
       ['cs-sefaz', 'A SEFAZ MG está no ar?', 'O que cada cor quer dizer e os sites oficiais.'],

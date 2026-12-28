@@ -569,3 +569,38 @@ button.et-achado:is(:hover, :focus-visible) { background: var(--ds-hover); borde
 /* (23/12/2026) Teste de internet: o filtro "quem fez" (alguém ou o automático da conta do local) */
 .ci-quem { margin-bottom: var(--ds-esp-3, 12px); }
 @media (max-width: 575.98px) { .ci-quem { display: flex; } .ci-quem button { flex: 1 1 auto; } .ci-tab td[data-rot="Quem"] small { white-space: normal; } }
+/* (28/12/2026) Lista comprida: 50 por vez, com o botão contornado e quanto já apareceu */
+.ds-mais { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--ds-esp-2) var(--ds-esp-3); padding-top: var(--ds-esp-3); }
+.ds-mais small { color: var(--muted); font-size: var(--fs-12); }
+#ci-lista tr[data-chave]:focus { outline: none; }
+/* (28/12/2026) A lista se ajusta ao espaço que tem, não à largura da janela: aperta (o aparelho vira só o ícone) e, quando nem assim
+   cabe, cada teste vira um cartão, como no celular. Antes a coluna Resultado sumia da borda nos notebooks. */
+.ci-grid { grid-template-columns: minmax(0, clamp(300px, 23vw, 380px)) minmax(0, 1fr); }
+@media (max-width: 1199.98px) { .ci-grid { grid-template-columns: minmax(0, 1fr); } }
+#ci-lista { container: testes / inline-size; }
+#ci-lista .ci-tab td[data-rot="Quem"] small { white-space: normal; }
+@container testes (max-width: 860px) { .ci-th-ap, .ci-tab .ci-ap { font-size: 0 !important; } .ci-tab .ci-ap .bi { font-size: var(--fs-16); } }
+@media (min-width: 576px) {
+  @container testes (max-width: 623.98px) {
+    .ci-tab > thead { display: none; } .ci-tab, .ci-tab > tbody { display: block; width: 100%; }
+    .ci-tab > tbody > tr { display: grid; grid-template-columns: 6.75rem minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--ds-esp-2); border: 1px solid var(--border); border-radius: var(--ds-raio-cartao); padding: var(--ds-esp-2) var(--ds-esp-3); margin-bottom: var(--ds-esp-2); }
+    .ci-tab > tbody > tr > td { display: block; border: 0; padding: 0 !important; text-align: left !important; background: transparent; }
+    .ci-tab > tbody > tr > td::before { content: attr(data-rot); display: block; font-size: var(--fs-12); font-weight: 600; color: var(--muted); }
+    .ci-tab > tbody > tr > td .ci-ap, .ci-tab > tbody > tr > td .ci-ap .bi { font-size: inherit !important; }
+    .ci-tab:not(.ci-tab-loc) > tbody > tr > td[data-rot="Resultado"] { grid-column: span 2; }
+    .ci-tab > tbody > tr.ci-lote-filhos { display: block; padding: 0; border: 0; } .ci-tab > tbody > tr.ci-lote-filhos > td::before { content: none; }
+  }
+  @container testes (max-width: 729.98px) {
+    .ci-tab-loc > thead { display: none; } .ci-tab-loc, .ci-tab-loc > tbody { display: block; width: 100%; }
+    .ci-tab-loc > tbody > tr { display: grid; grid-template-columns: 8.75rem minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--ds-esp-2); border: 1px solid var(--border); border-radius: var(--ds-raio-cartao); padding: var(--ds-esp-2) var(--ds-esp-3); margin-bottom: var(--ds-esp-2); }
+    .ci-tab-loc > tbody > tr > td { display: block; border: 0; padding: 0 !important; text-align: left !important; background: transparent; }
+    .ci-tab-loc > tbody > tr > td::before { content: attr(data-rot); display: block; font-size: var(--fs-12); font-weight: 600; color: var(--muted); }
+    .ci-tab-loc > tbody > tr > td .ci-ap, .ci-tab-loc > tbody > tr > td .ci-ap .bi { font-size: inherit !important; }
+    .ci-tab-loc > tbody > tr.ci-lote-filhos { display: block; padding: 0; border: 0; } .ci-tab-loc > tbody > tr.ci-lote-filhos > td::before { content: none; }
+  }
+}
+/* o cartão "Testar agora" estreito: os dois botões na largura toda, um embaixo do outro */
+@media (max-width: 575.98px) { .ci-tab td:has(> [data-testar]) { grid-column: 1 / -1; } .ci-tab td > [data-testar] { width: 100%; } } /* Quem está online, no celular */
+.ci-teste { container: testar / inline-size; }
+@container testar (max-width: 340px) { .ci-botoes { flex-direction: column; align-items: stretch; } }
+#ci-lista .ci-tab td[data-rot="Resultado"] > * { white-space: nowrap; } /* o lápis desce para a linha de baixo quando não cabe ao lado da etiqueta */

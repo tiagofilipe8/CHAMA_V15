@@ -105,6 +105,7 @@ Views.consultaInternet = async function consultaInternet(el) {
     }));
   }
 
+  const POR_VEZ = 50; let mostrar = POR_VEZ; // a lista cresce com os automáticos: 50 por vez
   let linhas = []; // as linhas mostradas (para o lápis da ORCIM achar o teste)
   async function carregarLista() {
     pintarRede();
@@ -127,7 +128,7 @@ Views.consultaInternet = async function consultaInternet(el) {
     const semana = naSemana.filter((r) => !r.desconsiderado);
     const fora = naSemana.length - semana.length;
     el.querySelector('#ci-resumo').innerHTML = semana.length || fora
-      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste válido' : 'testes válidos'} nos últimos 7 dias${fora ? ` (${fora} fora da média: dados móveis ou fora da rede do posto)` : ''}</span>
+      ? `<span><b>${semana.length}</b> ${semana.length === 1 ? 'teste válido' : 'testes válidos'} nos últimos 7 dias${fora ? ` (${fora} fora da média: dados móveis ou sem ser na rede do local)` : ''}</span>
          ${semana.length ? `<span class="ci-resumo-cont">${conta(semana)}</span>` : ''}
          <span>média: <b>${TesteInternet.num(media(semana, 'down_mbps'))}</b> Mbps de download, <b>${TesteInternet.num(media(semana, 'up_mbps'))}</b> de upload, <b>${Math.round(media(semana, 'ping_ms'))}</b> ms de resposta</span>`
       : '';
@@ -137,34 +138,39 @@ Views.consultaInternet = async function consultaInternet(el) {
     const comoRot = { detectado: 'detectado', informado: 'informado', corrigido: 'corrigido' };
     const chave = (r) => `${r.tipo === 'lote' ? 'l' : 't'}${r.id}`;
     const N = TesteInternet.num;
+    // automático de uma pessoa que a rede não confirmou: a velocidade vale para ver, mas não entra na média do local
+    const semConferir = (r) => r.desconsiderado && r.origem === 'auto' && r.conexao !== 'movel' && r.rede_resultado !== 'diferente';
     const linha = (r) => {
       const lote = r.tipo === 'lote';
       const semDado = lote && !r.rodadas_ok;
-      const [rot, cor] = lote && r.status === 'rodando' ? ['Em andamento', 'tg-blue'] : r.desconsiderado ? ['Desconsiderado', 'tg-gray'] : semDado ? ['Sem internet', 'tg-red'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']);
+      const [rot, cor] = lote && r.status === 'rodando' ? ['Em andamento', 'tg-blue'] : r.desconsiderado && !semConferir(r) ? ['Desconsiderado', 'tg-gray'] : semDado ? ['Sem internet', 'tg-red'] : (TesteInternet.NIVEL[r.nivel] || ['—', 'tg-gray']);
       const cx = TesteInternet.CONEXAO[r.conexao]; const rd = TesteInternet.REDE[r.rede_resultado]; const ap = TesteInternet.APARELHO[r.aparelho] || TesteInternet.APARELHO.computador;
-      const tit = r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : '';
+      const tit = semConferir(r) ? 'title="Não dá para saber se foi na rede do local: fica fora da média"' : r.desconsiderado ? `title="${r.conexao === 'movel' ? 'Feito nos dados móveis (4G/5G)' : 'Feito fora da rede conhecida do posto'}: não vale para a internet do posto e fica fora da média"` : '';
       const total = lote ? r.rodadas_ok + r.falhas : 0;
-      return `<tr class="${r.desconsiderado ? 'ci-descons' : ''} ${lote ? 'ci-lote' : ''}" data-chave="${chave(r)}" ${tit}>
+      return `<tr class="${r.desconsiderado && !semConferir(r) ? 'ci-descons' : ''} ${lote ? 'ci-lote' : ''}" data-chave="${chave(r)}" ${tit}>
           <td class="text-nowrap" data-rot="Quando">${new Date(r.created_at).toLocaleDateString('pt-BR')}<small class="d-block text-muted">${soHora(r.created_at)}</small>${lote ? '<span class="tg tg-blue ci-lote-tag" title="Teste de 15 minutos: várias rodadas curtas"><i class="bi bi-hourglass-split"></i> 15 min</span>' : ''}</td>
           ${variosLocais ? `<td data-rot="Local">${r.location_name ? esc(r.location_name) : '<span class="text-muted">—</span>'}${variasEmpresas && r.entity_name ? `<small class="d-block text-muted">${esc(r.entity_name)}</small>` : ''}</td>` : ''}
-          <td data-rot="Quem">${esc(r.user_name || '—')}${r.origem === 'auto' ? '<small class="d-block text-muted">automático, ao entrar</small>' : r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : r.origem === 'orcim' ? `<small class="d-block text-muted"><i class="bi bi-broadcast"></i> pedido pela TI${r.pedido_por_nome ? ` (${esc(r.pedido_por_nome)})` : ''}</small>` : ''}</td>
+          <td data-rot="Quem">${esc(r.user_name || (r.de_pessoa ? 'Uma pessoa do local' : '—'))}${r.origem === 'auto' ? '<small class="d-block text-muted">automático, ao entrar</small>' : r.origem === 'chamado' ? '<small class="d-block text-muted">no Abrir chamado</small>' : r.origem === 'orcim' ? `<small class="d-block text-muted"><i class="bi bi-broadcast"></i> pedido pela TI${r.pedido_por_nome ? ` (${esc(r.pedido_por_nome)})` : ''}</small>` : ''}</td>
           <td class="text-nowrap" data-rot="Aparelho"><span class="ci-ap" title="${esc(ap[2])}"><i class="bi ${ap[0]}"></i> ${ap[1]}</span></td>
           <td data-rot="Conexão e rede">${cx ? `<span class="ci-con ci-con-${r.conexao}"><i class="bi ${cx[0]}"></i> ${cx[2]}</span> <small class="text-muted">${comoRot[r.conexao_como] || 'informado'}</small>` : r.conexao_como === 'nao_sei' ? '<span class="ci-con ci-con-nao-sei"><i class="bi bi-question-circle"></i> Não sabe</span>' : '<span class="text-muted">—</span>'}
             ${rd ? `<span class="ci-rede ci-rede-${rd[3]}"><i class="bi ${rd[0]}"></i> ${rd[1]}</span>${r.provedor ? `<small class="ci-rede-prov text-muted" title="${esc(r.provedor)}">${esc(r.provedor)}</small>` : ''}` : ''}</td>
           <td class="text-end text-nowrap" data-rot="Velocidade (Mbps)">${semDado ? '<span class="text-muted">—</span>' : `<span title="download (receber)${lote ? ', média' : ''}"><i class="bi bi-arrow-down"></i> <b>${N(Number(r.down_mbps))}</b></span><small class="d-block text-muted" title="upload (enviar)${lote ? ', média' : ''}"><i class="bi bi-arrow-up"></i> ${N(Number(r.up_mbps))}</small>${lote ? `<small class="d-block text-muted" title="download: o menor e o maior das rodadas">${N(Number(r.down_min))} a ${N(Number(r.down_max))}</small>` : ''}`}</td>
           <td class="text-end text-nowrap" data-rot="Resposta (ms)">${semDado ? '—' : r.ping_ms}${lote && !semDado ? `<small class="d-block text-muted" title="a maior resposta das rodadas">máx ${r.ping_max}</small>` : ''}</td>
-          <td class="text-nowrap" data-rot="Resultado"><span class="tg ${cor}">${rot}</span>${orcim ? `<button type="button" class="btn btn-link btn-sm ci-editar" data-editar="${chave(r)}" title="Corrigir ou excluir este teste (equipe da ORCIM)" aria-label="Corrigir ou excluir este teste"><i class="bi bi-pencil"></i></button>` : ''}
+          <td data-rot="Resultado"><span class="tg ${cor}">${rot}</span>${semConferir(r) ? '<small class="d-block text-muted">fora da média</small>' : ''}${orcim ? `<button type="button" class="btn btn-link btn-sm ci-editar" data-editar="${chave(r)}" title="Corrigir ou excluir este teste (equipe da ORCIM)" aria-label="Corrigir ou excluir este teste"><i class="bi bi-pencil"></i></button>` : ''}
             ${lote && r.falhas ? `<small class="d-block text-danger">${r.falhas} sem internet</small>${r.falhas >= 2 && r.rodadas_ok ? '<small class="d-block text-danger">instável</small>' : ''}` : ''}
             ${lote && r.status === 'interrompido' ? '<small class="d-block text-muted">parou antes do fim</small>' : ''}
             ${lote ? `<button type="button" class="btn btn-link btn-sm ci-lote-abrir" data-lote="${r.id}" aria-expanded="false"><i class="bi bi-chevron-down"></i> ${total} ${total === 1 ? 'rodada' : 'rodadas'}</button>` : ''}
             ${r.editado_em ? `<small class="d-block text-muted" title="${esc(`corrigido por ${r.editado_por_nome || 'ORCIM'} em ${diaHora(r.editado_em)}`)}">corrigido</small>` : ''}</td></tr>`;
     };
     el.querySelector('#ci-lista').innerHTML = rows.length ? `
-      <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab">
-        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th>Aparelho</th><th>Conexão e rede</th><th class="text-end">Velocidade<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
-        <tbody>${rows.map(linha).join('')}</tbody>
-      </table></div>`
-      : '<div class="ci-vazio"><i class="bi bi-speedometer2"></i><span>Nenhum teste ainda. Faça o primeiro ao lado: fica gravado aqui com a data e o local.</span></div>';
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0 ci-tab ${variosLocais ? 'ci-tab-loc' : ''}">
+        <thead><tr><th>Quando</th>${variosLocais ? '<th>Local</th>' : ''}<th>Quem</th><th class="ci-th-ap">Aparelho</th><th>Conexão e rede</th><th class="text-end">Velocidade<small class="d-block">Mbps</small></th><th class="text-end">Resposta<small class="d-block">ms</small></th><th>Resultado</th></tr></thead>
+        <tbody>${rows.slice(0, mostrar).map(linha).join('')}</tbody>
+      </table></div>
+      ${rows.length > mostrar ? `<div class="ds-mais"><button type="button" class="btn btn-sm btn-outline-secondary" id="ci-mais">Mostrar mais ${Math.min(POR_VEZ, rows.length - mostrar)}</button><small>${mostrar} de ${rows.length} testes</small></div>` : ''}`
+      : `<div class="ci-vazio"><i class="bi bi-speedometer2"></i><span>${quem === 'auto' ? 'Nenhum teste automático ainda. Cada conta faz um sozinha ao entrar no sistema.' : 'Nenhum teste ainda. Faça o primeiro ao lado: fica gravado aqui com a data e o local.'}</span></div>`;
+    const mais = el.querySelector('#ci-mais');
+    if (mais) mais.addEventListener('click', async () => { const de = mostrar; mostrar += POR_VEZ; mais.disabled = true; await carregarLista(); const p = el.querySelectorAll('#ci-lista tr[data-chave]')[de]; if (p) { p.tabIndex = -1; p.focus({ preventScroll: true }); } });
     el.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); editarTeste(linhas.find((x) => chave(x) === b.dataset.editar)); }));
     // o acordeão: a linha do teste de 15 minutos abre e mostra as rodadas
     const abrirFechar = async (id) => {
@@ -232,9 +238,9 @@ Views.consultaInternet = async function consultaInternet(el) {
     });
     modal.show();
   }
-  el.querySelector('#ci-f-loc')?.addEventListener('change', carregarLista);
+  el.querySelector('#ci-f-loc')?.addEventListener('change', () => { mostrar = POR_VEZ; carregarLista(); });
 
-  el.querySelectorAll('[data-quem]').forEach((b) => b.addEventListener('click', () => { el.querySelectorAll('[data-quem]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); carregarLista(); }));
+  el.querySelectorAll('[data-quem]').forEach((b) => b.addEventListener('click', () => { el.querySelectorAll('[data-quem]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); mostrar = POR_VEZ; carregarLista(); }));
   // o automático terminou com esta tela aberta: entra na lista
   const chegouAuto = () => { if (document.body.contains(el.querySelector('#ci-lista'))) carregarLista(); else document.removeEventListener('teste:automatico', chegouAuto); };
   document.addEventListener('teste:automatico', chegouAuto);

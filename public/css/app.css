@@ -3570,7 +3570,7 @@ label.ro-lv-item { cursor: pointer; }
 
 /* Em atendimento: a bolinha verde é redonda (não pega a largura dos ícones do menu) */
 .nav-atend-num .dp-pulso { width: 8px; height: 8px; min-width: 8px; padding: 0; font-size: 0; }
-/* Atendimento > Chamados: "N novos" esperando técnico */
+/* Atendimento > Lista de chamados: quantos novos esperando técnico */
 .nav-novos { margin-left: auto; font-size: var(--fs-12); font-weight: 700; background: #f59e0b; color: #282828; border-radius: var(--ds-raio-pilula); padding: 1px 7px; white-space: nowrap; }
 .nav-novos.d-none { display: none !important; }
 

@@ -54,7 +54,7 @@ function buildNav(u) {
   // Atendimento: Chamados primeiro (a tela de trabalho, com os "N novos"), o Painel (a visão do momento),
   //   o Score de urgência (onde tem "incêndio" de operação parada) e as Rotas
   const atendimento = [];
-  const ticketsLabel = can('ticket.view_all') ? 'Chamados' : 'Chamados da empresa';
+  const ticketsLabel = can('ticket.view_all') ? 'Lista de chamados' : 'Chamados da empresa';
   if (!listaJaEMinha) atendimento.push({ chamados: true, href: '#/tickets', icon: 'bi-journal-text', label: ticketsLabel });
   if (client && can('ticket.view_company')) atendimento.push({ href: '#/team-tickets', icon: 'bi-people', label: 'Chamados da equipe' });
   if (can('dashboard.view')) atendimento.push({ href: '#/dashboard', icon: 'bi-speedometer2', label: 'Painel' });
@@ -165,7 +165,7 @@ function pageTitleFromPath(h) {
   if (path === '/meus-pedidos' && /aba=manut/.test(h || location.hash)) return 'Pedidos de manutenção';
   const map = {
     '/dashboard': 'Painel de chamados',
-    '/tickets': 'Chamados',
+    '/tickets': Roles.can(API.user, 'ticket.view_all') ? 'Lista de chamados' : 'Chamados',
     '/team-tickets': 'Chamados da equipe',
     '/mine': 'Meus chamados',
     '/watching': 'Meus chamados',
@@ -305,7 +305,8 @@ function pageDescFromPath() {
 let alertaParada = 0;
 let alertaNovos = 0;
 function pintarAlertaUrgencia() {
-  // Atendimento > Chamados: quantos chamados novos (ainda sem técnico) estão esperando
+  // Atendimento > Lista de chamados: quantos chamados novos (ainda sem técnico) estão esperando. Só o número, para o nome
+  //   do menu caber; "novos" fica para o leitor de tela e para o título ao passar o mouse
   const nv = document.querySelector('#nav-chamados .nav-novos');
   if (nv) {
     nv.classList.toggle('d-none', !alertaNovos);
@@ -426,7 +427,7 @@ function renderNav() {
       html += it.atend
         ? `<a class="nav-item nav-atend" id="nav-atend" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-atend-num"></span></a>`
         : it.chamados
-          ? `<a class="nav-item" id="nav-chamados" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-novos d-none" title="Chamados novos esperando técnico"><b></b><span></span></span></a>`
+          ? `<a class="nav-item" id="nav-chamados" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span><span class="nav-novos d-none" title="Chamados novos esperando técnico"><b></b><span class="visually-hidden"></span></span></a>`
           : `<a class="nav-item ${it.g || ''}${it.sub ? ' nav-sub' : ''}${it.cor ? ` ${it.cor}` : ''}" href="${it.href}"><i class="bi ${it.icon}"></i><span>${it.label}</span></a>`;
     }
   });
@@ -515,7 +516,7 @@ function migalhasDoCaminho() {
   lista.push({ txt: grupo, href: hrefGrupo, icon: icone, cor });
   let m;
   if ((m = path.match(/^\/tickets\/(\d+)/))) {
-    lista.push({ txt: can('ticket.view_all') ? 'Chamados' : 'Meus chamados', href: '#/tickets' });
+    lista.push({ txt: can('ticket.view_all') ? 'Lista de chamados' : 'Meus chamados', href: '#/tickets' });
     lista.push({ txt: migalhaExtra || `Chamado #${m[1]}` });
   } else if ((m = path.match(/^\/inventory\/(\d+)/))) {
     lista.push({ txt: 'Inventário da empresa', href: '#/inventario-teste/inventario' });
@@ -1190,7 +1191,7 @@ async function boot() {
   renderPreviewBar();
   renderNav();
   connectSocket();
-  TesteInternet.automatico(); // (23/12/2026) conta de local: um teste de internet sozinho, em segundo plano, ao entrar
+  TesteInternet.automatico(); // (28/12/2026) toda conta: um teste de internet sozinho, em segundo plano, ao entrar
   loadBell();
   if (window.CHAT_LIGADO) Chat.carregarBolinha();
   carregarAlertaUrgencia();
