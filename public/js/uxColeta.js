@@ -9,10 +9,11 @@ const UxColeta = (() => {
   let fila = [];
   let tela = null; let desde = Date.now(); let pausada = false;
   // a tela (números viram :id) e, quando tem, a aba aberta (Meus pedidos > Entrega e Manutenção, Abertos por mim...)
+  //   (28/12/2026) tela em teste A/B: a versão B vai como aba (versao-b), separada da A (testeAB.js)
   const rotaDe = () => {
     const [cam, qs] = (location.hash || '#/').split('?'); const caminho = cam.slice(0, 120);
     const aba = new URLSearchParams(qs || '').get('aba');
-    return { caminho, rota: caminho.replace(/\/\d+(?=\/|$)/g, '/:id') + (aba && /^[\w-]{1,30}$/.test(aba) ? `?aba=${aba}` : '') };
+    return { caminho, rota: caminho.replace(/\/\d+(?=\/|$)/g, '/:id') + (aba && /^[\w-]{1,30}$/.test(aba) ? `?aba=${aba}` : (window.AB ? AB.marca(cam) : '')) };
   };
   // (16/12/2026) o zoom do navegador (0,8 = 80%): no computador, a janela de fora dividida pela de dentro; no celular, 1
   const zoom = () => { if (innerWidth < 768 || !outerWidth) return 1; const z = outerWidth / innerWidth; return z > 0.3 && z < 4 ? Math.round(z * 20) / 20 : 1; };
@@ -106,6 +107,8 @@ const UxColeta = (() => {
     iniciar() { embrulhar(); abrirVisita(); },
     erro,
     enviar,
+    // trocou de versão (A | B) sem sair da tela: fecha a visita de uma e abre a da outra
+    trocouVersao() { fecharVisita(); abrirVisita(); },
     get desligada() { return desligada; },
   };
 })();

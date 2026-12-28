@@ -252,7 +252,8 @@ function pageDescFromPath() {
     '/rotas': ['admin', 'moderator', 'technician'].includes(u.role)
       ? 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.'
       : 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Quem monta as rotas é a ORCIM.',
-    '/rotas/nova': 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
+    '/rotas/nova': window.AB && AB.b() ? 'Marque os chamados e os itens que vai levar. A rota se monta ao lado, com a ordem, o dia e o técnico.'
+      : 'Escolha o dia e o técnico, depois quantos e quais locais e a ordem, e por fim o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/consulta/internet': 'Mede a internet deste aparelho agora. Cada teste fica gravado com a data e o local.',
     '/consulta/online': 'Quem está com o sistema aberto agora. Dá para testar a internet do navegador da pessoa daqui.',
@@ -691,7 +692,7 @@ const routes = [
   { re: /^#\/ocorrencias$/, view: () => Views.ocorrencias },
   { re: /^#\/rotas(\?.*)?$/, view: () => Views.rotas },
   { re: /^#\/rotas\/nova(\?.*)?$/, view: () => Views.rotaNova },
-  { re: /^#\/rotas\/(\d+)$/, view: (m) => (el) => Views.rota(m[1], el) },
+  { re: /^#\/rotas\/(\d+)(\?.*)?$/, view: (m) => (el) => Views.rota(m[1], el) },
   { re: /^#\/visitas$/, view: () => Views.visitas },
   { re: /^#\/consulta\/internet$/, view: () => Views.consultaInternet },
   { re: /^#\/consulta\/sefaz$/, view: () => Views.consultaSefaz },
@@ -1265,6 +1266,7 @@ async function boot() {
   // (14/12/2026) primeiro acesso de quem tem conta própria: confere o e-mail e o WhatsApp (antes dos outros pop-ups)
   if (window.UxColeta) UxColeta.iniciar();
   if (window.UxCalor) UxCalor.ligarBotao();
+  if (window.AB) AB.ligarBotao();
   if (window.UX_PREVIEW) return;
   if (window.ConferirDados) ConferirDados.talvez();
   if (window.TutorialInicial) TutorialInicial.talvezPerguntar();
