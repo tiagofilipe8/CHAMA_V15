@@ -18,7 +18,7 @@ async function transferir(q, { item, ent, loc, destino, qtd, userId, nota }) {
   let alvo = item.id;
   const tudo = !porQtd || n === Number(item.quantity);
   const igual = porQtd && destino === 'estoque' ? (await q(
-    `SELECT id FROM assets WHERE entity_id = $1 AND location_id = $2 AND controle = 'quantidade' AND status = 'STOCK' AND upper(name) = upper($3) ORDER BY id LIMIT 1`,
+    `SELECT id FROM assets WHERE entity_id = $1 AND location_id = $2 AND controle = 'quantidade' AND status = 'STOCK' AND responsible_user_id IS NULL AND dono_nome IS NULL AND upper(name) = upper($3) ORDER BY id LIMIT 1`,
     [ent.id, loc.id, item.name])).rows[0] : null;
   if (igual) {
     await q(`UPDATE assets SET price = CASE WHEN $3::numeric IS NULL THEN price WHEN price IS NULL OR quantity = 0 THEN $3::numeric

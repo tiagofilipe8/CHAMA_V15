@@ -17,6 +17,7 @@ const InvCat = require('./invCategorias');
 const inventario = require('./inventario');
 const { etiquetaLimpa, etiquetaRepetida } = require('./etiquetas');
 const selo = require('./entregaSelo'); // (23/12/2026) o código de verificação do comprovante
+const ComQuem = require('./comQuem'); // (28/12/2026) o setor e a pessoa com quem o item fica
 const { isManager, isMaster, isClient, ehEquipeOrcim, ehContaPessoal, canAccessEntity, locaisPermitidos } = require('../middleware/auth');
 
 const PASTA = path.join(config.uploadsDir, 'entregas');
@@ -54,7 +55,7 @@ const descartar = (req) => regrasArquivo.apagarGravados(req.files || []);
 // a etiqueta e as fotos de cada unidade. As fotos vêm em campos com o mesmo começo: foto_0, foto_1… (ou foto_p2_0, na Nova entrega)
 function lerUnidades(lista, files, comeco) {
   const unidades = (Array.isArray(lista) ? lista : []).slice(0, 40).map((u, i) => ({
-    etiqueta: etiquetaLimpa(u && u.etiqueta), como: u && u.como === 'camera' ? 'camera' : 'digitada',
+    etiqueta: etiquetaLimpa(u && u.etiqueta), como: u && u.como === 'camera' ? 'camera' : 'digitada', modelo: (limpa(u && u.modelo, 120) || '').toUpperCase() || null,
     fotos: files.filter((f) => f.fieldname === `${comeco}${i}`),
   }));
   const vistas = new Set();
@@ -80,7 +81,7 @@ function ler(req) {
     assinatura: files.find((f) => f.fieldname === 'assinatura') || null,
     assinaturaDe: /^\d+$/.test(String(d.assinatura_de || '')) ? String(d.assinatura_de) : null,
   };
-  comp.vazio = !unidades.some((u) => u.etiqueta || u.fotos.length) && !comp.recebeu.nome && !comp.assinatura && !comp.assinaturaDe;
+  comp.vazio = !unidades.some((u) => u.etiqueta || u.modelo || u.fotos.length) && !comp.recebeu.nome && !comp.assinatura && !comp.assinaturaDe;
   return comp;
 }
 
@@ -110,8 +111,9 @@ async function guardarESelar(q, id, mudar) {
 
 // ---------------- a ficha de cada unidade do item do pedido ----------------
 //   Põe as etiquetas no inventário e diz qual unidade é qual ficha. Devolve { itens, par (unidade → ficha), lista (linhas do comprovante), comTag }
-async function fichasDoItem(q, { ticket, m, ids = [], unidades, user }) {
-  const itens = ids.length ? (await q('SELECT id, name, asset_tag, controle, entity_id FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id) FOR UPDATE', [ids])).rows : [];
+//   (28/12/2026) também o nome e o modelo que o técnico escreveu, e com quem ficou (com), que vai em cada linha do comprovante
+async function fichasDoItem(q, { ticket, m, ids = [], unidades, user, com = null, nome = null }) {
+  const itens = ids.length ? (await q('SELECT id, name, model, asset_tag, controle, entity_id FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id) FOR UPDATE', [ids])).rows : [];
   // cada etiqueta vai para a unidade que já tem ela; senão, para uma que ainda não tem nenhuma
   const livres = [...itens]; const par = new Map();
   const tira = (a) => { livres.splice(livres.indexOf(a), 1); return a; };
@@ -131,14 +133,18 @@ async function fichasDoItem(q, { ticket, m, ids = [], unidades, user }) {
       await q('UPDATE assets SET asset_tag = $2 WHERE id = $1', [a.id, u.etiqueta]);
       await q("INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','asset_tag','',$3)", [a.id, user.id, `${u.etiqueta} (na entrega do pedido #${ticket.id})`]);
     }
-    // unidade só com foto: fica na próxima livre (item contado por quantidade: todas no mesmo registro)
-    unidades.filter((u) => !par.has(u) && u.fotos.length).forEach((u) => par.set(u, livres.length ? tira(livres[0]) : itens[0]));
+    // unidade só com foto ou modelo: fica na próxima livre (item contado por quantidade: todas no mesmo registro)
+    unidades.filter((u) => !par.has(u) && (u.fotos.length || u.modelo)).forEach((u) => par.set(u, livres.length ? tira(livres[0]) : itens[0]));
   }
   const lida = new Map([...par].map(([u, a]) => [String(a.id), u]));
+  const nota = ` (na entrega do pedido #${ticket.id})`; const fica = { ...(com && com.setor ? { setor: com.setor } : {}), ...(com && com.pessoa ? { pessoa: com.pessoa } : {}) };
+  const outroNome = nome && ComQuem.chave(nome) !== ComQuem.chave(m.name) ? nome : null;
+  for (const a of itens) { const u = lida.get(String(a.id)); await ComQuem.completarFicha(q, a, { nome: outroNome, modelo: u ? u.modelo : null }, user, nota); }
+  const semFicha = (unidades.find((u) => u.modelo) || {}).modelo || null;
   const lista = itens.length ? itens.map((a) => {
     const u = lida.get(String(a.id)); const lido = u && u.etiqueta;
-    return { nome: a.name, qtd: a.controle === 'quantidade' ? Number(m.quantity) || 1 : 1, un: m.unit || 'un', etiqueta: lido || etiquetaLimpa(a.asset_tag), como: lido ? u.como : null, asset_id: String(a.id) };
-  }) : [{ nome: m.name, qtd: Number(m.quantity) || 1, un: m.unit || 'un', etiqueta: comTag.map((u) => u.etiqueta).join(', ') || null, como: comTag.length ? comTag[0].como : null, asset_id: null }];
+    return { nome: a.name, qtd: a.controle === 'quantidade' ? Number(m.quantity) || 1 : 1, un: m.unit || 'un', etiqueta: lido || etiquetaLimpa(a.asset_tag), como: lido ? u.como : null, asset_id: String(a.id), ...(a.model ? { modelo: a.model } : {}), ...fica };
+  }) : [{ nome: outroNome || m.name, qtd: Number(m.quantity) || 1, un: m.unit || 'un', etiqueta: comTag.map((u) => u.etiqueta).join(', ') || null, como: comTag.length ? comTag[0].como : null, asset_id: null, ...(semFicha ? { modelo: semFicha } : {}), ...fica }];
   return { itens, par, lista, comTag };
 }
 
@@ -149,7 +155,7 @@ async function fichasDoItem(q, { ticket, m, ids = [], unidades, user }) {
 async function gravar(q, { ticket, m, ids = [], comp, user, sempre = false }) {
   if (!comp || (comp.vazio && !sempre)) return null;
   const locId = m.location_id || ticket.location_id || null;
-  const { itens, par, lista, comTag } = await fichasDoItem(q, { ticket, m, ids, unidades: comp.unidades, user });
+  const { itens, par, lista, comTag } = await fichasDoItem(q, { ticket, m, ids, unidades: comp.unidades, user, com: await ComQuem.doPedido(q, m) });
   const rubrica = await rubricaDe(q, comp, user, locId);
   const lida = new Map([...par].map(([u, a]) => [String(a.id), u]));
   const nomes = await nomesDoDia(q, ticket.entity_id, locId);
@@ -208,7 +214,7 @@ async function preparo(ticket, m, user) {
   const comInv = await inventario.ligado();
   const locId = m.location_id || ticket.location_id || null;
   const ids = (m.asset_ids || []).map(String);
-  const itens = ids.length ? (await query('SELECT id, name, asset_tag, controle FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id)', [ids])).rows : [];
+  const itens = ids.length ? (await query('SELECT id, name, model, asset_tag, controle FROM assets WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id)', [ids])).rows : [];
   const porUnidade = contaPorUnidade(m, itens);
   const loc = locId ? (await query('SELECT id, name FROM locations WHERE id = $1', [locId])).rows[0] : null;
   const n = Math.min(Math.max(Number(m.quantity) || 1, 1), 40);
@@ -217,7 +223,7 @@ async function preparo(ticket, m, user) {
     local: loc || null, inventario: comInv, por_unidade: comInv && porUnidade,
     destino: m.destino || (m.tipo === 'consumivel' ? 'nenhum' : 'inventario'), para_pessoa: m.para_nome || null,
     sai_da_orcim: comInv && !!m.origem_orcim && !ids.length, entregue: m.status === 'entregue',
-    unidades: comInv && porUnidade ? Array.from({ length: itens.length || n }, (_, i) => ({ etiqueta: (itens[i] && itens[i].asset_tag) || null })) : [{ etiqueta: null }],
+    unidades: comInv && porUnidade ? Array.from({ length: itens.length || n }, (_, i) => ({ etiqueta: (itens[i] && itens[i].asset_tag) || null, modelo: (itens[i] && itens[i].model) || null })) : [{ etiqueta: null, modelo: (itens[0] && itens[0].model) || null }],
     sugestoes: await quemRecebe(ticket, m, loc), ultima: await ultimaRubrica(user, locId),
   };
 }
@@ -278,7 +284,7 @@ const DEPOIS = "mz.entrega_id = e.id AND mz.id IS DISTINCT FROM e.ticket_materia
 const ITENS_DEPOIS = `COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', mz.name, 'qtd', mz.quantity, 'un', COALESCE(mz.unit, 'un')) ORDER BY mz.id) FROM ticket_materials mz WHERE ${DEPOIS}), '[]'::jsonb)`;
 const doChamado = async (ticketId) => (await query(`SELECT e.id, e.created_at AS quando, COALESCE(e.entregue_por_nome, u.name) AS entregue_por, COALESCE(e.local_nome, l.name) AS local,
     e.recebeu_nome, e.recebeu_cargo, (e.assinatura IS NOT NULL) AS assinada, e.hash, e.anulada_em,
-    (CASE WHEN e.itens IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', x->>'nome', 'qtd', COALESCE((x->>'qtd')::int, 1), 'un', COALESCE(x->>'un', 'un')) ORDER BY n) FROM jsonb_array_elements(e.itens) WITH ORDINALITY AS y(x, n)), '[]'::jsonb)
+    (CASE WHEN e.itens IS NOT NULL THEN COALESCE((SELECT jsonb_agg(jsonb_build_object('nome', x->>'nome', 'qtd', COALESCE((x->>'qtd')::int, 1), 'un', COALESCE(x->>'un', 'un'), 'modelo', x->>'modelo', 'setor', x->>'setor', 'pessoa', x->>'pessoa') ORDER BY n) FROM jsonb_array_elements(e.itens) WITH ORDINALITY AS y(x, n)), '[]'::jsonb)
       ELSE jsonb_build_array(jsonb_build_object('nome', e.item_nome, 'qtd', e.quantity, 'un', 'un')) END) || ${ITENS_DEPOIS} AS itens,
     ((SELECT count(*) FROM asset_photos p WHERE p.entrega_id = e.id) + (SELECT count(*) FROM ticket_attachments x WHERE x.entrega_id = e.id) + (SELECT count(*) FROM entrega_fotos f WHERE f.entrega_id = e.id))::int AS fotos
   FROM entregas e LEFT JOIN locations l ON l.id = e.location_id LEFT JOIN users u ON u.id = e.entregue_por WHERE e.ticket_id = $1 ORDER BY e.created_at DESC, e.id DESC LIMIT 50`, [ticketId])).rows;

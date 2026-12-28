@@ -166,16 +166,16 @@ const ItemJanela = (() => {
 
   function abaResumo(a) {
     const qtd = a.controle === 'quantidade';
-    const onde = Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false, vezes: false });
+    const onde = Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false, vezes: false, pessoa: false });
     const tagOrc = a.asset_tag ? `<span class="it-chip it-etq"><i class="bi bi-upc"></i>${esc(String(a.asset_tag).toUpperCase())}</span>`
       : !qtd && !['DISPOSED', 'LOST'].includes(a.status) ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> falta</span>' : '';
     const tagEmp = a.etiqueta_empresa ? `<span class="it-chip it-etq it-etq-emp"><i class="bi bi-tag-fill"></i>${esc(String(a.etiqueta_empresa).toUpperCase())}</span>` : '';
-    const comQuem = a.responsible_name ? `<i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc((fmtWhatsapp(a.dono_contato) || a.dono_contato))}` : ''}` : '';
+    const comQuem = a.responsible_name ? `<i class="bi bi-person-fill"></i> ${esc(Item.comQuem(a))}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc((fmtWhatsapp(a.dono_contato) || a.dono_contato))}` : ''}` : '';
     const preco = invVePreco() && a.price !== null && a.price !== undefined
       ? (qtd ? `${invMoeda(a.price)} por unidade · ${invMoeda(Number(a.price) * Number(a.quantity || 0))}` : invMoeda(a.price)) : '';
     const tickets = (a.tickets || []).slice(0, 6);
     return `<div class="ij-campos">
-        ${campo('Onde fica', onde || (a.entity_id !== null ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> sem local nem pessoa</span> <small class="ij-sub">use Editar para dizer onde fica</small>' : ''))}
+        ${campo('Onde fica', onde || (a.responsible_name ? '<span class="text-muted">sem local</span>' : a.entity_id !== null ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> sem local nem pessoa</span> <small class="ij-sub">use Editar para dizer onde fica</small>' : ''))}
         ${campo(a.location_id ? 'Com quem está' : 'Fica com', comQuem)}
         ${campo('Empresa', esc(a.entity_name || (a.entity_id === null ? 'Estoque da ORCIM' : '')))}
         ${campo('Estado', invEstado(a.status))}

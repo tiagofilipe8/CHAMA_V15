@@ -250,7 +250,13 @@ const Item = {
       : `<span class="${classe}" title="${esc(titulo)}">${html}</span>`;
   },
 
-  // Só os selos (sem ícone e nome). op: { estado, local, etiqueta, etapa, semEtiqueta }
+  // com quem o item está, do maior para o menor: "Setor · Pessoa" (28/12/2026)
+  comQuem(a) {
+    const r = Item.campo(a, 'responsible_name') || ''; const p = a.dono_nome ? `${a.dono_nome} · ` : '';
+    return p && r.startsWith(p) ? `${r.slice(p.length)} · ${a.dono_nome}` : r;
+  },
+
+  // Só os selos (sem ícone e nome). op: { estado, local, etiqueta, etapa, semEtiqueta, pessoa (false: sem quem está com ele) }
   tags(a, op = {}) {
     const o = { estado: true, local: true, etiqueta: true, etapa: true, semEtiqueta: false, ...op };
     const st = Item.campo(a, 'status', 'asset_status');
@@ -268,9 +274,8 @@ const Item = {
     if (o.local) {
       const orcim = a.entity_id === null && !a.location_id;
       const nome = orcim ? 'Estoque da ORCIM' : Item.campo(a, 'location_name', 'asset_location_name', 'posto');
-      // sem local, mas fica com uma pessoa: selo com o nome dela
-      const dono = !nome && !orcim && Item.campo(a, 'responsible_name');
-      if (dono) partes.push(`<span class="it-chip it-dono" title="Fica com ${esc(dono)}"><i class="bi bi-person-fill"></i>${esc(dono)}</span>`);
+      // com um setor ou uma pessoa: o selo vem depois do local, que continua contando o item
+      const dono = !orcim && o.pessoa !== false && Item.comQuem(a);
       if (nome) {
         const empresa = Item.campo(a, 'entity_name', 'empresa');
         // ainda não chegou (na ORCIM ou comprado): o posto é o destino, "→ Posto X"
@@ -279,6 +284,7 @@ const Item = {
           orcim ? 'Abrir o Estoque da ORCIM' : vem ? `Vai para ${nome}${empresa ? ` (${empresa})` : ''}: ainda não chegou (${st === 'READY' ? 'está na ORCIM' : 'comprado, a caminho da ORCIM'})`
             : `Ver os itens de ${nome}${empresa ? ` (${empresa})` : ''}`, `it-chip it-local${orcim ? ' it-orcim' : ''}${vem ? ' it-vem' : ''}`));
       }
+      if (dono) partes.push(`<span class="it-chip it-dono" title="Fica com ${esc(dono)}"><i class="bi bi-person-fill"></i>${esc(dono)}</span>`);
     }
     if (o.etiqueta) {
       const qtd = a.controle === 'quantidade';
@@ -375,7 +381,8 @@ Item.confirmarTransferencia = ({ nome, de, para }) => confirmDialog({
 
 // Transferir entre pessoas: sugere trocar o nome do dono e o telefone de contato e pede confirmação dupla.
 //   Devolve { nome, telefone } ou null (desistiu).
-Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise((resolve) => {
+//   extra: HTML com uma escolha a mais (name="ig-dest"), devolvida em destino
+Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre, extra = '' }) => new Promise((resolve) => {
   const md = document.createElement('div');
   md.className = 'modal fade';
   md.innerHTML = `<div class="modal-dialog modal-dialog-centered"><div class="modal-content">
@@ -386,7 +393,7 @@ Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise
       <label class="form-label small fw-semibold mb-1">Nome do dono</label>
       <input class="form-control form-control-sm mb-2" data-nome maxlength="120" value="${esc(para)}" ${nomeLivre ? '' : 'disabled title="Pessoa cadastrada: o nome vem do cadastro"'}>
       <label class="form-label small fw-semibold mb-1">Telefone de contato</label>
-      <input class="form-control form-control-sm" data-tel maxlength="40" value="${esc(telefone || '')}" placeholder="(31) 99999-9999">
+      <input class="form-control form-control-sm" data-tel maxlength="40" value="${esc(telefone || '')}" placeholder="(31) 99999-9999">${extra}
     </div>
     <div class="modal-body d-none" data-passo="2">
       <div class="aviso-org forte"><i class="bi bi-exclamation-triangle"></i> <span data-resumo></span></div>
@@ -397,7 +404,7 @@ Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise
   const bm = new bootstrap.Modal(md);
   let passo = 1; let r = null;
   const p1 = md.querySelector('[data-passo="1"]'); const p2 = md.querySelector('[data-passo="2"]');
-  const ok = md.querySelector('[data-ok]'); const voltar = md.querySelector('[data-voltar]');
+  const ok = md.querySelector('[data-ok]'); const voltar = md.querySelector('[data-voltar]'); const destino = () => md.querySelector('input[name="ig-dest"]:checked')?.value || '';
   ok.addEventListener('click', () => {
     const n = md.querySelector('[data-nome]').value.trim() || para;
     const tel = md.querySelector('[data-tel]').value.trim();
@@ -409,7 +416,7 @@ Item.transferirPessoa = ({ nome, de, para, telefone, nomeLivre }) => new Promise
       ok.textContent = 'Sim, transferir'; ok.classList.replace('btn-primary', 'btn-danger'); voltar.textContent = 'Voltar';
       return;
     }
-    r = { nome: n, telefone: tel }; bm.hide();
+    r = { nome: n, telefone: tel, destino: destino() }; bm.hide();
   });
   voltar.addEventListener('click', () => {
     if (passo === 2) { passo = 1; p2.classList.add('d-none'); p1.classList.remove('d-none'); ok.textContent = 'Continuar'; ok.classList.replace('btn-danger', 'btn-primary'); voltar.textContent = 'Cancelar'; return; }

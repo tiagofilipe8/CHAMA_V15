@@ -475,12 +475,18 @@
   // (23/12/2026) o relatório de ocorrências
   // ---------- Entregas (23/12/2026) ----------
   def('entrega-nova', [
-    { ir: '#/entregas/nova', alvo: '#et-local', titulo: 'Local', texto: 'Escolha onde você entregou. Não precisa montar rota.' },
-    { alvo: '#et-chamado', titulo: 'Chamado', texto: 'É opcional. Toque num chamado da lista (os que esperam entrega vêm primeiro), ou procure pelo número. Depois <b>marque os itens entregues</b>: eles passam para Entregue, e o chamado mostra <b>Entregue e assinado</b>.' },
-    { alvo: '#et-varios', titulo: 'Marcar vários itens', texto: 'Quando o chamado não tem item pedido, ou para entregar algo a mais: toque em <b>todos os itens entregues</b> no catálogo, acerte as quantidades e ponha tudo na entrega de uma vez.' },
-    { alvo: '.et-busca', titulo: 'Pela etiqueta ou pelo nome', texto: '<b>Ler código</b> lê a etiqueta com a câmera, ou escreva o nome do item. O que ainda não existe é cadastrado no <b>inventário da empresa</b>, em uso.' },
-    { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: 'Assinatura', texto: 'A pessoa assina com o dedo. No celular, <b>Tela cheia</b> dá mais espaço. Nada nesta tela é obrigatório.' },
-    { alvo: '#et-ok', titulo: 'Registrar', texto: 'O comprovante abre na hora, com o código da entrega, pronto para imprimir ou salvar em PDF.' },
+    { ir: '#/entregas/nova', alvo: '#et-local', titulo: '1. Local', texto: 'Escolha onde você entregou. Não precisa montar rota.' },
+    { alvo: '#et-chamado', titulo: '1. Chamado', texto: 'Os chamados abertos do local aparecem em cartões, com quem pediu e os itens que esperam. Toque no chamado desta entrega, ou em <b>Sem chamado</b>: dá para ligar depois.' },
+    { alvo: ['#et-pedidos .et-marcar', '#et-t2'], titulo: '2. Itens entregues', texto: 'Os itens pedidos no chamado já vêm na lista. <b>Marque o que entregou</b>: o item abre etiqueta, nome, modelo e fotos, e passa para Entregue no chamado quando você registrar.' },
+    { alvo: '.et-busca', titulo: '2. Pela etiqueta ou pelo nome', texto: '<b>Ler código</b> lê a etiqueta com a câmera, ou escreva o nome. Se a etiqueta já está no inventário, o nome e o modelo se preenchem sozinhos. O que ainda não existe é cadastrado.' },
+    { alvo: '#et-varios', titulo: '2. Marcar vários itens', texto: 'Toque em <b>todos os itens entregues</b> no catálogo, acerte as quantidades e ponha tudo na entrega de uma vez.' },
+    { alvo: '#et-fica', titulo: '3. Com quem fica', texto: 'O padrão é <b>o local</b>. Dá para escolher um setor, uma pessoa, ou um setor e uma pessoa dele. O item continua contando no local. Vale para todos, e em cada item há <b>Mudar só neste</b>.' },
+    { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: '4. Quem recebeu', texto: 'Quem vai ficar com o item já vem sugerido; sem ninguém, o gerente ou quem pediu. A pessoa assina com o dedo: no celular, <b>Tela cheia</b> dá mais espaço. Nada nesta tela é obrigatório.' },
+    { alvo: '#et-ok', titulo: 'Registrar', texto: 'O comprovante abre na hora, com o código da entrega, pronto para imprimir ou salvar em PDF. Os itens entram no inventário e o chamado se atualiza.' },
+  ]);
+  def('entrega-completar', [
+    { ir: '#/entregas', alvo: ['.et-linha', '#et-lista'], titulo: 'Abra a entrega', texto: 'Quando falta a etiqueta ou o modelo de um item, o comprovante mostra o cartão <b>Completar a ficha</b>, com o link de cada um.' },
+    { ir: '#/inventario-teste/inventario', alvo: ['#ig-comp:not([hidden])', '.ig-filtros'], titulo: 'Completar', texto: 'No Inventário da empresa, o botão <b>Completar</b> junta os que faltam em todos os locais. Ele só aparece quando há algum. Abra o item e preencha no aviso amarelo.' },
   ]);
   def('entrega-lista', [
     { ir: '#/entregas', alvo: '#et-busca', titulo: 'Busca', texto: 'Procure pelo item, pela etiqueta, por quem recebeu, pelo número do chamado ou pelo código do comprovante.' },

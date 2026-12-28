@@ -53,13 +53,11 @@ async function openAssetModal(asset, cb, padrao = {}) {
       <div class="row" id="a-estado-row">
         <div class="col-md-3 mb-2"><label class="form-label small">Estado</label><select class="form-select" id="a-status">${Object.entries(INV_STATUS).map(([k,v])=>`<option value="${k}" ${(a?.status||padrao.status||'OPERATING')===k?'selected':''}>${v}</option>`).join('')}</select></div>
         <div class="col-md-4 mb-2"><label class="form-label small">Empresa *</label><select class="form-select" id="a-entity">${ents.filter(e=>e.active).map(e=>`<option value="${e.id}" ${String(a ? a.entity_id : padrao.entity_id)===String(e.id)?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>
-        <div class="col-md-5 mb-2"><div class="a-onde-cab"><label class="form-label small mb-0">Onde fica</label>
-            <span class="seg seg-mini" role="group" aria-label="Onde fica o item"><button type="button" data-onde="local"><i class="bi bi-geo-alt"></i> Num local</button><button type="button" data-onde="pessoa"><i class="bi bi-person"></i> Com uma pessoa</button></span></div>
-          <div data-onde-box="local"><select class="form-select" id="a-loc"><option value="">— escolha o local —</option></select></div>
-          <div data-onde-box="pessoa" class="d-none"><select class="form-select" id="a-dono"><option value="">— escolha a pessoa —</option></select>
-            <input class="form-control mt-1 d-none" id="a-dono-nome" maxlength="120" placeholder="Nome de quem fica com o item" value="${esc(a?.dono_nome || '')}">
-            <input class="form-control mt-1" id="a-dono-tel" maxlength="40" placeholder="Telefone de contato (opcional)" value="${esc(a?.dono_telefone || '')}"></div>
-          <div class="form-text text-warning-emphasis d-none" id="a-onde-trava"><i class="bi bi-lock"></i> Só a equipe da ORCIM transfere este item para outro local ou pessoa.</div></div>
+        <div class="col-md-5 mb-2"><label class="form-label small" for="a-loc">Local</label><select class="form-select" id="a-loc"><option value="">Sem local</option></select></div>
+        <div class="col-md-4 mb-2"><label class="form-label small" for="a-dono">Com quem fica <span class="text-muted">(opcional)</span></label><select class="form-select" id="a-dono"><option value="">Com o local</option></select></div>
+        <div class="col-md-4 mb-2 d-none" id="a-dono-nome-col"><label class="form-label small" for="a-dono-nome" id="a-dono-nome-rot">Nome da pessoa</label><input class="form-control" id="a-dono-nome" maxlength="120" autocomplete="off" list="a-dono-lista" value="${esc(a?.dono_nome || '')}"><datalist id="a-dono-lista"></datalist></div>
+        <div class="col-md-4 mb-2 d-none" id="a-dono-tel-col"><label class="form-label small" for="a-dono-tel">Telefone <span class="text-muted">(opcional)</span></label><input class="form-control" id="a-dono-tel" maxlength="40" placeholder="(31) 99999-9999" value="${esc(a?.dono_telefone || '')}"></div>
+        <div class="col-12 form-text text-warning-emphasis mt-0 mb-2 d-none" id="a-onde-trava"><i class="bi bi-lock" aria-hidden="true"></i> Só a equipe da ORCIM transfere este item para outro local ou pessoa.</div>
       </div>
       ${isEdit && a.controle === 'quantidade' && Number(a.quantity) > 1 ? `<div class="inv-sep d-none" id="a-sep">
         <label class="inv-sep-tit" for="a-sep-n"><i class="bi bi-layers-half" aria-hidden="true"></i> Esta pilha tem ${Number(a.quantity)} unidades. Quantas mudam?</label>
@@ -101,7 +99,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
         <div id="a-mais-corpo">
           ${isEdit && (a.purchase_date || a.fornecedor || a.nota_fiscal) ? `<div class="inv-lote-info d-none" id="a-lote-info"><i class="bi bi-receipt" aria-hidden="true"></i> Última compra registrada: ${[a.purchase_date ? String(a.purchase_date).slice(0, 10).split('-').reverse().join('/') : '', a.fornecedor ? esc(a.fornecedor) : '', a.nota_fiscal ? `NF ${esc(a.nota_fiscal)}` : ''].filter(Boolean).join(' · ')}. A compra completa de cada lote fica no Pedido.</div>` : ''}
       <div class="row">
-        <div class="col-md-4 mb-2" id="a-dept-col"><label class="form-label small">Setor</label><input class="form-control inv-upper" id="a-dept" value="${esc(up(a?.department).toUpperCase())}"></div>
+        <div class="col-md-4 mb-2" id="a-dept-col"><label class="form-label small">Sala ou setor <span class="text-muted">(anotação)</span></label><input class="form-control inv-upper" id="a-dept" value="${esc(up(a?.department).toUpperCase())}"></div>
         <div class="col-md-4 mb-2" data-lote><label class="form-label small">Data de compra</label><input class="form-control" id="a-purchase" type="date" value="${a?.purchase_date ? a.purchase_date.slice(0,10):''}"></div>
         <div class="col-md-4 mb-2" data-lote><label class="form-label small">Garantia até</label><input class="form-control" id="a-warranty" type="date" value="${a?.warranty_expiration ? a.warranty_expiration.slice(0,10):''}"></div>
       </div>
@@ -178,12 +176,13 @@ async function openAssetModal(asset, cb, padrao = {}) {
     try { locs = ent ? await API.get(`/locations?entity_id=${ent}&active=true`) : []; } catch {}
     const atual = selLoc.value || (a && String(a.entity_id) === String(ent) ? String(a.location_id || '')
       : !a && padrao.location_id && String(padrao.entity_id) === String(ent) ? String(padrao.location_id) : '');
-    selLoc.innerHTML = '<option value="">— escolha o local —</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('');
+    // o local de agora continua na lista mesmo se ela não vier: salvar não pode tirar o item de lá
+    if (a && a.location_id && String(a.entity_id) === String(ent) && !locs.some((l) => String(l.id) === String(a.location_id))) locs.unshift({ id: a.location_id, name: a.location_name || 'Local de agora' });
+    selLoc.innerHTML = '<option value="">Sem local</option>' + locs.map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('');
     selLoc.value = locs.some((l) => String(l.id) === atual) ? atual : '';
   };
-  // Onde fica: num local (posto) OU com uma pessoa (usuário cadastrado ou só o nome) — um ou outro
-  const comPessoa = !!(a && !a.location_id && (a.responsible_user_id || a.dono_nome)) || !!(!a && padrao.pessoa && (padrao.pessoa.uid || padrao.pessoa.nome));
-  let onde = comPessoa ? 'pessoa' : 'local';
+  // Onde fica: num local e, se for o caso, com um setor ou uma pessoa de lá (28/12/2026: um não tira o outro; sem local, só com a pessoa)
+  const tinhaDono = !!(a && (a.responsible_user_id || a.dono_nome));
   // transferir (de local, de pessoa, entre local e pessoa) é só da equipe da ORCIM (permissão "Transferir itens entre locais")
   const podeTransferir = Roles.can(user, 'stock.transfer');
   const travado = isEdit && !podeTransferir && !!(a.location_id || a.responsible_user_id || a.dono_nome);
@@ -191,13 +190,17 @@ async function openAssetModal(asset, cb, padrao = {}) {
   const selDono = m.querySelector('#a-dono');
   const inDonoNome = m.querySelector('#a-dono-nome');
   const OUTRA = '__nome';
+  const contaEscolhida = () => pessoasLista.find((x) => String(x.id) === selDono.value) || null;
+  // o nome: de quem não tem conta, ou da pessoa dentro do setor escolhido
   const pintarOnde = () => {
-    m.querySelectorAll('[data-onde]').forEach((b) => b.classList.toggle('active', b.dataset.onde === onde));
-    m.querySelectorAll('[data-onde-box]').forEach((b) => b.classList.toggle('d-none', b.dataset.ondeBox !== onde));
-    inDonoNome.classList.toggle('d-none', selDono.value !== OUTRA);
+    const c = contaEscolhida(); const setor = !!(c && c.conta_setor); const livre = selDono.value === OUTRA;
+    m.querySelector('#a-dono-nome-col').classList.toggle('d-none', !livre && !setor); m.querySelector('#a-dono-tel-col').classList.toggle('d-none', !selDono.value);
+    m.querySelector('#a-dono-nome-rot').innerHTML = setor ? 'Pessoa do setor <span class="text-muted">(opcional)</span>' : 'Nome da pessoa';
+    m.querySelector('#a-dono-lista').innerHTML = setor ? (c.pessoas_setor || []).map((n) => `<option value="${esc(n)}">`).join('') : '';
   };
-  m.querySelectorAll('[data-onde]').forEach((b) => b.addEventListener('click', () => { onde = b.dataset.onde; pintarOnde(); }));
   selDono.addEventListener('change', () => {
+    // trocou de conta: o nome de antes era de outro
+    if (selDono.value !== String(a?.responsible_user_id || (a?.dono_nome ? OUTRA : ''))) inDonoNome.value = ''; else inDonoNome.value = a?.dono_nome || '';
     pintarOnde();
     if (selDono.value === OUTRA) inDonoNome.focus();
     // pessoa cadastrada: sugere o telefone do cadastro
@@ -206,7 +209,6 @@ async function openAssetModal(asset, cb, padrao = {}) {
     if (p && p.phone && !tel.value.trim()) tel.value = p.phone;
   });
   if (travado) {
-    m.querySelectorAll('[data-onde]').forEach((b) => { b.disabled = true; });
     m.querySelector('#a-loc').disabled = true; selDono.disabled = true; inDonoNome.disabled = true;
     m.querySelector('#a-onde-trava').classList.remove('d-none');
   }
@@ -217,21 +219,19 @@ async function openAssetModal(asset, cb, padrao = {}) {
     pessoasLista = pessoas;
     const novaPessoa = !a && padrao.pessoa && String(padrao.entity_id || '') === String(ent) ? padrao.pessoa : null;
     if (novaPessoa && !novaPessoa.uid && novaPessoa.nome && !inDonoNome.value) inDonoNome.value = novaPessoa.nome;
-    const atual = selDono.value || (a?.dono_nome ? OUTRA : String(a?.responsible_user_id || '')) || (novaPessoa ? (novaPessoa.uid ? String(novaPessoa.uid) : OUTRA) : '');
+    const atual = selDono.value || (a?.responsible_user_id ? String(a.responsible_user_id) : a?.dono_nome ? OUTRA : '') || (novaPessoa ? (novaPessoa.uid ? String(novaPessoa.uid) : OUTRA) : '');
     // quem já estava com o item continua na lista, mesmo que seja de outra empresa
     if (a?.responsible_user_id && !pessoas.some((p) => String(p.id) === String(a.responsible_user_id))) pessoas.unshift({ id: a.responsible_user_id, name: a.responsible_name || `Usuário ${a.responsible_user_id}` });
-    selDono.innerHTML = '<option value="">— escolha a pessoa —</option>'
-      + (pessoas.length ? `<optgroup label="Cadastrados">${pessoas.map((p) => `<option value="${p.id}">${esc(p.name)}${p.location_name ? ` (${esc(p.location_name)})` : ''}</option>`).join('')}</optgroup>` : '')
-      + `<option value="${OUTRA}">✎ Outra pessoa (escrever o nome)</option>`;
+    const grupo = (rot, l) => (l.length ? `<optgroup label="${rot}">${l.map((p) => `<option value="${p.id}">${esc(p.name)}${p.location_name ? ` (${esc(p.location_name)})` : ''}</option>`).join('')}</optgroup>` : '');
+    selDono.innerHTML = `<option value="">Com o local</option><option value="${OUTRA}">Escrever um nome…</option>${grupo('Setores', pessoas.filter((p) => p.conta_setor))}${grupo('Pessoas', pessoas.filter((p) => !p.conta_setor))}`;
     selDono.value = [...selDono.options].some((o) => o.value === atual) ? atual : '';
     pintarOnde();
   };
   const nomeEtqEmp = () => { const s = m.querySelector('#a-entity'); const o = s.options[s.selectedIndex]; m.querySelector('#a-tag-emp-nome').textContent = o ? o.textContent : 'empresa'; };
   nomeEtqEmp();
   m.querySelector('#a-entity').addEventListener('change', nomeEtqEmp);
-  m.querySelector('#a-entity').addEventListener('change', () => { selLoc.value = ''; if (selDono.value !== OUTRA) selDono.value = ''; carregarLocais(); carregarPessoas(); });
-  carregarLocais();
-  carregarPessoas();
+  m.querySelector('#a-entity').addEventListener('change', () => { selLoc.value = ''; if (selDono.value !== OUTRA) selDono.value = ''; listas = Promise.all([carregarLocais(), carregarPessoas()]); });
+  let listas = Promise.all([carregarLocais(), carregarPessoas()]); // salvar espera as listas
   pintarOnde();
   // AnyDesk e acesso mestre: só para computador e notebook
   m.querySelector('#a-type').addEventListener('change', (e) => {
@@ -297,14 +297,14 @@ async function openAssetModal(asset, cb, padrao = {}) {
   const sepBox = m.querySelector('#a-sep');
   const sepN = m.querySelector('#a-sep-n');
   let sepMexeu = false;
+  const chaveDono = (uid, nome) => `${uid || ''}|${String(nome || '').trim().toLowerCase()}`; const donoAntes = a ? chaveDono(a.responsible_user_id, a.dono_nome) : '|';
+  const donoAgora = () => { const c = contaEscolhida(); return selDono.value === OUTRA ? chaveDono(null, inDonoNome.value) : selDono.value ? chaveDono(selDono.value, c && c.conta_setor ? inDonoNome.value : '') : '|'; };
   const mudouEstadoOuLugar = () => {
     if (!pilha) return false;
     if (m.querySelector('#a-status').value !== a.status) return true;
     if (travado) return false;
     if (m.querySelector('#a-entity').value !== String(a.entity_id)) return true;
-    if (onde === 'local') return !!selLoc.value && selLoc.value !== String(a.location_id || '');
-    if (selDono.value === OUTRA) return !!inDonoNome.value.trim() && (!!a.responsible_user_id || inDonoNome.value.trim().toLowerCase() !== String(a.dono_nome || '').toLowerCase());
-    return !!selDono.value && selDono.value !== String(a.responsible_user_id || '');
+    return (!!(selLoc.value || selDono.value) && selLoc.value !== String(a.location_id || '')) || donoAgora() !== donoAntes;
   };
   const pintarSep = () => {
     if (!sepBox) return;
@@ -315,7 +315,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
     const st = m.querySelector('#a-status').value;
     if (!sepMexeu) sepN.value = st !== a.status && ['BROKEN', 'REPAIR', 'LOST', 'DISPOSED'].includes(st) ? 1 : NP;
     const n = parseInt(sepN.value, 10);
-    const antes = a.location_id ? (a.location_name || 'no local') : `com ${a.responsible_name || a.dono_nome || 'a pessoa'}`;
+    const antes = [a.location_id ? (a.location_name || 'no local') : '', tinhaDono ? `com ${Item.comQuem(a) || a.dono_nome}` : ''].filter(Boolean).join(', ');
     m.querySelector('#a-sep-dica').textContent = !(n >= 1 && n <= NP) ? `Escolha de 1 a ${NP}.`
       : n === NP ? `Todas as ${NP} mudam juntas.`
       : `Mud${n === 1 ? 'a 1' : `am ${n}`}; as outras ${NP - n} continuam ${(INV_STATUS[a.status] || a.status).toLowerCase()} · ${antes}.`;
@@ -325,9 +325,9 @@ async function openAssetModal(asset, cb, padrao = {}) {
     m.querySelector('#a-status').addEventListener('change', () => { sepMexeu = false; pintarSep(); });
     ['#a-entity', '#a-loc', '#a-dono'].forEach((s) => m.querySelector(s).addEventListener('change', pintarSep));
     inDonoNome.addEventListener('input', pintarSep);
-    m.querySelectorAll('[data-onde]').forEach((b) => b.addEventListener('click', pintarSep));
   }
   m.querySelector('#a-save').onclick = async ()=>{
+    await listas;
     const val = (sel) => m.querySelector(sel).value.trim().toUpperCase() || null;
     const body = {
       name: val('#a-name'),
@@ -341,7 +341,7 @@ async function openAssetModal(asset, cb, padrao = {}) {
       model: val('#a-model'),
       serial_number: val('#a-serial'),
       entity_id: parseInt(m.querySelector('#a-entity').value,10)||null,
-      location_id: onde === 'local' ? (selLoc.value || null) : null,
+      location_id: selLoc.value || null,
       anydesk_id: INV_COM_ACESSO.includes(m.querySelector('#a-type').value) ? (m.querySelector('#a-anydesk').value.trim() || null) : (a?.anydesk_id ? null : undefined),
       department: val('#a-dept'),
       warranty_expiration: m.querySelector('#a-warranty').value||null,
@@ -367,37 +367,26 @@ async function openAssetModal(asset, cb, padrao = {}) {
     }
     if (!body.name) { erroCampo(m.querySelector('#a-name'), 'Escreva o nome do item.'); return; }
     if (!body.entity_id) { erroCampo(m.querySelector('#a-entity'), 'Escolha a empresa do item.'); return; }
-    if (onde === 'pessoa') {
-      // com uma pessoa: usuário cadastrado ou só o nome (o item sai do local)
-      if (selDono.value === OUTRA) {
-        body.dono_nome = inDonoNome.value.trim();
-        body.responsible_user_id = null;
-        if (!body.dono_nome) { erroCampo(inDonoNome, 'Escreva o nome de quem fica com o item.'); return; }
-      } else if (selDono.value) {
-        body.responsible_user_id = Number(selDono.value); body.dono_nome = null;
-      } else { erroCampo(selDono, 'Escolha com quem o item fica, ou escreva o nome.'); return; }
-    } else if (!travado && !selLoc.value) {
-      // o item fica num local ou com uma pessoa: um dos dois
-      erroCampo(selLoc, 'Escolha o local onde o item fica, ou marque "Com uma pessoa".'); return;
-    } else if (comPessoa) {
-      // estava com uma pessoa e agora vai para um local: deixa de ter dono
-      body.responsible_user_id = null; body.dono_nome = null;
-    }
-    if (onde === 'pessoa') body.dono_telefone = m.querySelector('#a-dono-tel').value.trim() || null;
-    else if (comPessoa) body.dono_telefone = null;
+    // com quem: a conta (de um setor, com o nome de quem do setor está com ele, ou de uma pessoa) ou só o nome
+    const conta = contaEscolhida(); const nomeDono = inDonoNome.value.trim().replace(/\s+/g, ' ');
+    if (selDono.value === OUTRA && !nomeDono) { erroCampo(inDonoNome, 'Escreva o nome de quem fica com o item.'); return; }
+    if (!travado && !selLoc.value && !selDono.value) { erroCampo(selLoc, 'Escolha o local onde o item fica, ou com quem ele fica.'); return; }
+    body.responsible_user_id = selDono.value && selDono.value !== OUTRA ? Number(selDono.value) : null;
+    body.dono_nome = selDono.value === OUTRA ? nomeDono : null;
+    if (conta && conta.conta_setor) body.pessoa_setor = nomeDono || null;
+    body.dono_telefone = selDono.value ? (m.querySelector('#a-dono-tel').value.trim() || null) : null;
     if (travado) {
       // sem a permissão de transferir: onde o item fica não muda por aqui
-      delete body.location_id; delete body.responsible_user_id; delete body.dono_nome; delete body.entity_id;
+      ['location_id', 'responsible_user_id', 'dono_nome', 'pessoa_setor', 'dono_telefone', 'entity_id'].forEach((k) => delete body[k]);
     } else if (isEdit) {
-      // mudou de lugar (local ou pessoa): confirma. Entre pessoas: sugere nome e telefone e pede confirmação dupla
-      const chave = (loc, uid, nome) => (loc ? `l${loc}` : uid ? `u${uid}` : nome ? `n${nome}` : '');
-      const antes = chave(a.location_id, a.responsible_user_id, a.dono_nome);
-      const depois = onde === 'local' ? chave(body.location_id) : chave(null, body.responsible_user_id, body.dono_nome);
-      if (antes && depois && antes !== depois) {
-        const deTxt = a.location_id ? (a.location_name || 'o local') : (a.responsible_name || a.dono_nome || 'a pessoa');
-        const paraTxt = onde === 'local' ? (selLoc.selectedOptions[0]?.textContent || 'o local') : (body.dono_nome || selDono.selectedOptions[0]?.textContent.replace(/\s*\(.*\)$/, '') || 'a pessoa');
-        if (!a.location_id && onde === 'pessoa') {
-          const r = await Item.transferirPessoa({ nome: a.name, de: deTxt, para: paraTxt, telefone: body.dono_telefone || (pessoasLista.find((x) => String(x.id) === String(body.responsible_user_id)) || {}).phone || '', nomeLivre: !!body.dono_nome });
+      // mudou de local, ou deixou de estar com alguém: confirma. Entre pessoas: sugere nome e telefone e pede confirmação dupla.
+      //   Só passar a ter quem cuide, no mesmo local, não é transferência: salva direto
+      const outroLocal = !!a.location_id && String(body.location_id || '') !== String(a.location_id); const trocouDono = tinhaDono && donoAgora() !== donoAntes;
+      if (outroLocal || trocouDono) {
+        const locTxt = selLoc.value ? selLoc.selectedOptions[0].textContent : ''; const donoTxt = !selDono.value ? '' : selDono.value === OUTRA ? nomeDono : [conta ? conta.name : selDono.selectedOptions[0].textContent, body.pessoa_setor].filter(Boolean).join(' · ');
+        const deTxt = outroLocal ? (a.location_name || 'o local') : (Item.comQuem(a) || a.dono_nome || 'a pessoa'); const paraTxt = [outroLocal || !donoTxt ? locTxt : '', donoTxt].filter(Boolean).join(', com ');
+        if (!outroLocal && donoTxt) {
+          const r = await Item.transferirPessoa({ nome: a.name, de: deTxt, para: donoTxt, telefone: body.dono_telefone || (conta || {}).phone || '', nomeLivre: !!body.dono_nome });
           if (!r) return;
           if (body.dono_nome) body.dono_nome = r.nome;
           body.dono_telefone = r.telefone || null;
@@ -464,6 +453,7 @@ Views.inventory = async function inventory(el) {
           <option value="">Todos os estados</option>
           ${Object.entries(INV_STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}
         </select>
+        ${Roles.can(user, 'inventory.manage') ? '<button type="button" class="btn btn-sm btn-outline-secondary iv-completar" id="inv-comp" aria-pressed="false" title="Itens que chegaram por uma entrega sem a etiqueta ou sem o modelo"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Completar</button>' : ''}
         ${invVePreco() ? `<select class="form-select form-select-sm" id="inv-ordem" title="Ordem dos locais"><option value="nome">Locais por nome</option><option value="valor">Locais por valor (maior primeiro)</option></select>` : ''}
         ${Roles.can(user, 'inventory.manage') ? `<span class="ms-auto d-flex gap-2">
           <button class="btn btn-outline-secondary btn-sm" id="btn-agents"><i class="bi bi-cpu"></i> Agentes</button>
@@ -500,16 +490,22 @@ Views.inventory = async function inventory(el) {
   await carregarLocais();
   if (localPedido && [...selLoc.options].some((o) => o.value === localPedido)) selLoc.value = localPedido;
 
+  // #/inventory?completar=1: só o que chegou sem a etiqueta ou sem o modelo
+  const btComp = document.getElementById('inv-comp'); const soFalta = () => !!btComp && btComp.getAttribute('aria-pressed') === 'true';
+  if (btComp && /[?&]completar=1/.test(location.hash)) btComp.setAttribute('aria-pressed', 'true');
+  btComp?.addEventListener('click', () => { btComp.setAttribute('aria-pressed', String(!soFalta())); load(); });
+
   const hoje = new Date().toISOString().slice(0, 10);
   const linha = (a) => {
     const manutVencida = a.next_maintenance_date && String(a.next_maintenance_date).slice(0, 10) <= hoje && !['DISPOSED', 'LOST'].includes(a.status);
-    const detalhe = [[a.manufacturer, a.model].filter(Boolean).join(' '), a.serial_number ? `S/N ${a.serial_number}` : '', a.responsible_name ? `com ${a.responsible_name}` : '']
+    const detalhe = [[a.manufacturer, a.model].filter(Boolean).join(' '), a.serial_number ? `S/N ${a.serial_number}` : '', a.responsible_name ? `com ${Item.comQuem(a)}` : '']
       .filter(Boolean).join(' · ');
     // o local já é o grupo da lista: aqui vão estado, etiqueta e etapa do pedido
     return `<a class="iv-item est-borda-${esc(a.status)}" href="#/inventory/${a.id}">
       <span class="iv-tx">${Item.titulo(a, { link: false, local: false, semEtiqueta: true,
         depois: `<small>${esc(detalhe || INV_TYPES[a.type] || '')}</small>` })}</span>
       <span class="iv-marcas">
+        ${a.completar ? '<span class="iv-falta-etq" title="Chegou por uma entrega sem a etiqueta ou sem o modelo"><i class="bi bi-exclamation-triangle-fill"></i> completar</span>' : ''}
         ${a.display_photo_id || a.photos_count ? '<i class="bi bi-camera" title="Tem foto"></i>' : ''}
         ${a.anydesk_id ? '<i class="bi bi-pc-display-horizontal" title="Tem AnyDesk"></i>' : ''}
         ${manutVencida ? '<i class="bi bi-tools text-danger" title="Manutenção vencida"></i>' : ''}
@@ -529,6 +525,7 @@ Views.inventory = async function inventory(el) {
     if (s) p.set('status', s);
     if (selEnt.value) p.set('entity_id', selEnt.value);
     if (selLoc.value) p.set('location_id', selLoc.value);
+    if (soFalta()) p.set('completar', '1');
     p.set('limit', '500');
     const grid = document.getElementById('inv-grid');
     let assets;
@@ -537,6 +534,7 @@ Views.inventory = async function inventory(el) {
     assets.forEach((a) => { porEstado[a.status] = (porEstado[a.status] || 0) + 1; });
     document.getElementById('inv-resumo').innerHTML = assets.length
       ? `${assets.length} equipamento(s) · ${Object.entries(porEstado).map(([k, n]) => `${invEstado(k)} ${n}`).join(' ')}` : '';
+    if (!assets.length && soFalta()) { grid.innerHTML = emptyState('Nada para completar', 'Tudo o que chegou pelas entregas tem etiqueta e modelo.', 'bi-check2-circle'); return; }
     if (!assets.length) { grid.innerHTML = emptyState('Nenhum equipamento', 'Cadastre o primeiro equipamento ou mude os filtros.', 'bi-hdd'); return; }
     // local -> categoria -> itens
     const locais = new Map();
@@ -659,33 +657,34 @@ function invLogHtml(a) {
     <div class="text-muted">${fmt.dateTime(e.quando)} · ${esc(e.quem)}</div></div>`).join('');
 }
 
-// equipamento (por unidade) sem a etiqueta da ORCIM: o aviso para preencher (na ficha e na janela do item)
+// equipamento (por unidade) sem a etiqueta da ORCIM, ou que chegou por uma entrega sem o modelo: o aviso para completar (na ficha e na janela do item)
 const TAG_FIM = ['DISPOSED', 'LOST'];
 function invAvisoEtqHtml(a) {
-  const faltaEtq = a.controle !== 'quantidade' && !a.asset_tag && !TAG_FIM.includes(a.status);
-  const podeEtq = faltaEtq && Roles.can(API.user || {}, 'inventory.manage');
-  const avisoEtq = faltaEtq ? `<div class="iv-aviso-etq" id="iv-aviso-etq"><i class="bi bi-upc-scan iv-aviso-ico"></i>
-    <span class="iv-aviso-tx"><b>Falta a etiqueta da ORCIM.</b> ${podeEtq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'A TI cola a etiqueta e preenche na próxima visita.'}
-      ${a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
-    ${podeEtq ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off"><input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">${Leitor.botao('#iv-etq-in', { cls: 'btn-sm btn-outline-primary' })}
-      <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> Salvar</button></form>` : ''}</div>` : '';
-  return avisoEtq;
+  const unidade = a.controle !== 'quantidade' && !TAG_FIM.includes(a.status);
+  const etq = unidade && !a.asset_tag; const mod = unidade && !!a.completar && !a.model; if (!etq && !mod) return '';
+  const pode = Roles.can(API.user || {}, 'inventory.manage');
+  return `<div class="iv-aviso-etq" id="iv-aviso-etq"><i class="bi ${etq ? 'bi-upc-scan' : 'bi-pencil-square'} iv-aviso-ico"></i>
+    <span class="iv-aviso-tx"><b>${etq && mod ? 'Faltam a etiqueta da ORCIM e o modelo.' : etq ? 'Falta a etiqueta da ORCIM.' : 'Falta o modelo.'}</b> ${!pode ? (etq ? 'A TI cola a etiqueta e preenche na próxima visita.' : 'A TI preenche na próxima visita.') : etq ? 'Cole a etiqueta da ORCIM no equipamento e preencha aqui.' : 'Está na placa ou na nota do equipamento.'}
+      ${etq && a.etiqueta_empresa ? `<small>A etiqueta da ${esc(a.entity_name || 'empresa')} já está: <b>${esc(String(a.etiqueta_empresa).toUpperCase())}</b>.</small>` : ''}</span>
+    ${pode ? `<form class="iv-aviso-form" id="iv-etq-form" autocomplete="off">${etq ? `<input class="form-control form-control-sm inv-upper" id="iv-etq-in" maxlength="60" placeholder="Etiqueta da ORCIM" aria-label="Etiqueta da ORCIM">${Leitor.botao('#iv-etq-in', { cls: 'btn-sm btn-outline-primary' })}` : ''}
+      ${mod ? '<input class="form-control form-control-sm inv-upper" id="iv-mod-in" maxlength="120" placeholder="Modelo" aria-label="Modelo">' : ''}
+      <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> Salvar</button></form>` : ''}</div>`;
 }
 
-// grava a etiqueta da ORCIM que faltava (item de empresa pelo inventário; item da ORCIM pelo Estoque da ORCIM)
+// grava o que faltava (item de empresa pelo inventário; item da ORCIM pelo Estoque da ORCIM). Dá para salvar só um dos dois
 function invLigarAvisoEtq(a, el, depois) {
   const f = el.querySelector('#iv-etq-form');
   if (!f) return;
-  const inp = f.querySelector('#iv-etq-in');
-  inp.addEventListener('input', () => { const p = inp.selectionStart; inp.value = inp.value.toUpperCase(); inp.setSelectionRange(p, p); });
+  const campos = [...f.querySelectorAll('input')];
+  campos.forEach((inp) => inp.addEventListener('input', () => { const p = inp.selectionStart; inp.value = inp.value.toUpperCase(); inp.setSelectionRange(p, p); }));
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const tag = inp.value.trim().toUpperCase();
-    if (!tag) { inp.focus(); return; }
+    const val = (s) => (f.querySelector(s)?.value || '').trim().toUpperCase(); const tag = val('#iv-etq-in'); const modelo = val('#iv-mod-in');
+    if (!tag && !modelo) { campos[0].focus(); return; }
     const bt = f.querySelector('[type="submit"]'); bt.disabled = true;
     try {
-      await API.patch(a.entity_id === null ? `/orcim/${a.id}` : `/inventory/assets/${a.id}`, { asset_tag: tag });
-      toast(`Etiqueta da ORCIM ${tag} salva.`, 'success');
+      await API.patch(a.entity_id === null ? `/orcim/${a.id}` : `/inventory/assets/${a.id}`, { ...(tag ? { asset_tag: tag } : {}), ...(modelo ? { model: modelo } : {}) });
+      toast(tag && modelo ? 'Etiqueta e modelo salvos.' : tag ? `Etiqueta da ORCIM ${tag} salva.` : 'Modelo salvo.', 'success');
       if (depois) depois(); else Views.assetDetail(a.id, el);
     } catch (err) { bt.disabled = false; showError(err); }
   });
@@ -718,12 +717,12 @@ Views.assetDetail = async function assetDetail(id, el) {
           <div class="row"><div class="col-6"><b>Nome:</b> ${esc(a.name||'—')}</div><div class="col-6"><b>Etiqueta da ORCIM:</b> ${a.asset_tag ? `<span class="it-chip it-etq"><i class="bi bi-upc"></i>${esc(String(a.asset_tag).toUpperCase())}</span>` : faltaEtq ? '<span class="iv-falta-etq"><i class="bi bi-exclamation-triangle-fill"></i> falta</span>' : '—'}</div></div>
           ${a.entity_id !== null ? `<div class="row"><div class="col-6"><b>Cliente:</b> ${esc(a.entity_name||'—')}</div><div class="col-6"><b>Etiqueta da ${esc(a.entity_name || 'empresa')}:</b> ${a.etiqueta_empresa ? `<span class="it-chip it-etq it-etq-emp"><i class="bi bi-tag-fill"></i>${esc(String(a.etiqueta_empresa).toUpperCase())}</span>` : '—'}</div></div>` : ''}
           <div class="row"><div class="col-6"><b>Categoria:</b> ${INV_TYPES[a.type]||a.type}</div><div class="col-6"><b>Estado:</b> ${invEstado(a.status)}</div></div>
-          <div class="row"><div class="col-6"><b>Onde fica:</b> ${Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false }) || '—'}</div>${invVePreco() ? `<div class="col-6"><b>Preço:</b> ${a.controle === 'quantidade' ? `${invMoeda(a.price)} por unidade · ${a.quantity} un = <b>${invMoeda(Number(a.price || 0) * Number(a.quantity || 0))}</b>` : invMoeda(a.price)}</div>` : ''}</div>
+          <div class="row"><div class="col-6"><b>Onde fica:</b> ${Item.tags(a, { estado: false, etiqueta: false, etapa: false, manut: false, pessoa: false }) || '—'}</div>${invVePreco() ? `<div class="col-6"><b>Preço:</b> ${a.controle === 'quantidade' ? `${invMoeda(a.price)} por unidade · ${a.quantity} un = <b>${invMoeda(Number(a.price || 0) * Number(a.quantity || 0))}</b>` : invMoeda(a.price)}</div>` : ''}</div>
           ${a.controle === 'quantidade' ? `<div class="row"><div class="col-6"><b>Quantidade:</b> ${a.quantity} un <small class="text-muted">(sem etiqueta, contado por quantidade)</small></div></div>` : ''}
           <div class="row"><div class="col-6"><b>Fabricante:</b> ${esc(a.manufacturer||'—')}</div><div class="col-6"><b>Modelo:</b> ${esc(a.model||'—')}</div></div>
           <div class="row"><div class="col-6"><b>N° Série / TAG:</b> ${esc(a.serial_number||'—')}</div></div>
           <div class="row">${a.location ? `<div class="col-6"><b>Local (anotação antiga):</b> ${esc(a.location)}</div>` : ''}<div class="col-6"><b>Setor:</b> ${esc(a.department||'—')}</div></div>
-          <div class="row"><div class="col-6"><b>${a.location_id ? 'Com quem está:' : 'Fica com:'}</b> ${a.responsible_name ? `<i class="bi bi-person-fill text-muted"></i> ${esc(a.responsible_name)}${a.dono_nome && !a.responsible_user_id ? ' <small class="text-muted">(sem cadastro)</small>' : ''}${a.dono_contato ? ` · <i class="bi bi-telephone text-muted"></i> ${esc(a.dono_contato)}` : ''}` : '—'}</div><div class="col-6"><b>Data de compra:</b> ${a.purchase_date ? String(a.purchase_date).slice(0,10) : '—'}</div></div>
+          <div class="row"><div class="col-6"><b>${a.location_id ? 'Com quem está:' : 'Fica com:'}</b> ${a.responsible_name ? `<i class="bi bi-person-fill text-muted"></i> ${esc(Item.comQuem(a))}${a.dono_nome && !a.responsible_user_id ? ' <small class="text-muted">(sem cadastro)</small>' : ''}${a.dono_contato ? ` · <i class="bi bi-telephone text-muted"></i> ${esc(a.dono_contato)}` : ''}` : '—'}</div><div class="col-6"><b>Data de compra:</b> ${a.purchase_date ? String(a.purchase_date).slice(0,10) : '—'}</div></div>
           <div class="row"><div class="col-6"><b>Garantia até:</b> ${a.warranty_expiration ? String(a.warranty_expiration).slice(0,10) : '—'}</div>${['admin', 'moderator', 'technician'].includes((API.user || {}).role) ? `<div class="col-6"><b>IP:</b> ${esc(a.ip_address||'—')}</div>` : ''}</div>
           <div class="row">${['admin', 'moderator', 'technician'].includes((API.user || {}).role) ? `<div class="col-6"><b>MAC:</b> ${esc(a.mac_address||'—')}</div>` : ''}<div class="col-6"><b>Memória:</b> ${esc(a.memory_info||'—')}</div></div>
           <div class="row"><div class="col-6"><b>HD:</b> ${esc(a.hd_info||'—')}</div><div class="col-6"><b>CPU:</b> ${esc(a.cpu_info||'—')}</div></div>

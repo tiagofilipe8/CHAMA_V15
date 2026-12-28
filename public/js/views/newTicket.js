@@ -324,7 +324,7 @@ Views.newTicket = async function newTicket(el) {
         : 'Descreva com as suas palavras o que você precisa: o que está acontecendo, desde quando e o que você já tentou.';
   }
   // Requisição: para quem é o pedido — o local do chamado, a própria pessoa (inventário pessoal), outra pessoa ou
-  //   outro local. Na entrega, o que é para uma pessoa fica com ela (sai do local).
+  //   outro local. Na entrega, o que é para uma pessoa fica com ela (e continua contando no local).
   let paraQuem = { tipo: 'local' };
   // fora por enquanto (02/12/2026): o material vai sempre para o local do chamado. Para voltar, PARA_QUEM_LIGADO = true
   const PARA_QUEM_LIGADO = false;

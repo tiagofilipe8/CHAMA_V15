@@ -36,6 +36,8 @@ const ESTADOS = ['OPERATING', 'REPAIR', 'BROKEN', 'ORDERED', 'READY', 'STOCK', '
 const InvCat = require('../services/invCategorias');
 const { etiquetaLimpa, etiquetaRepetida } = require('../services/etiquetas'); // (23/12/2026) a mesma regra na entrega de pedidos
 const entregas = require('../services/entregas');
+const ComQuem = require('../services/comQuem'); // (28/12/2026) o setor e a pessoa com quem o item fica
+const { COPIA_PILHA, COMPLETAR } = ComQuem;
 const veSegredos = (u) => has(u, 'inventory.secrets'); // senhas
 const vePreco = (u) => has(u, 'values.view'); // (23/12/2026) dinheiro: só o Administrador Mestre
 // (21/12/2026) endereços de rede (IP, MAC) do equipamento: só a equipe da ORCIM
@@ -184,8 +186,10 @@ router.get('/contagem', requireInv, async (req, res) => {
     `SELECT a.entity_id, count(*)::int AS n FROM assets a
       WHERE ${where} AND a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL AND a.status NOT IN ('DISPOSED','LOST')
       GROUP BY 1`, params);
+  // chegaram por uma entrega sem a etiqueta ou sem o modelo (o botão Completar do Inventário)
+  const comp = await query(`SELECT count(*)::int AS n FROM assets a WHERE ${where} AND ${COMPLETAR('a')}`, params);
   const veEstoque = has(user, 'stock.withdraw') || has(user, 'inventory.manage');
-  res.json({ locais: veEstoque ? locais.rows : locais.rows.map((l) => ({ ...l, estoque: 0 })), pessoas: pessoas.rows, sem_local: semLocal.rows });
+  res.json({ completar: comp.rows[0].n, locais: veEstoque ? locais.rows : locais.rows.map((l) => ({ ...l, estoque: 0 })), pessoas: pessoas.rows, sem_local: semLocal.rows });
 });
 
 // Dono do item: usuário cadastrado OU só o nome (um ou outro). Devolve { uid, nome } ou { erro }
@@ -209,6 +213,9 @@ async function lerDono(b, atual) {
   }
   return { uid: null, nome, mostra: nome };
 }
+
+// onde o item fica, numa chave só: o local e com quem está dentro dele
+const ondeFica = (loc, uid, nome) => [loc ? `l${loc}` : '', uid ? `u${uid}` : '', nome ? `n${String(nome).toLowerCase()}` : ''].filter(Boolean).join('|');
 
 // Lista ativos com filtros
 router.get('/assets', requireInv, async (req, res) => {
@@ -240,6 +247,7 @@ router.get('/assets', requireInv, async (req, res) => {
   if (req.query.pessoa_setor && req.query.responsible_user_id) add('lower(a.dono_nome) = lower(?)', String(req.query.pessoa_setor));
   if (req.query.dono_nome) { add('a.dono_nome = ?', String(req.query.dono_nome)); conds.push('a.responsible_user_id IS NULL'); }
   // sem local e sem pessoa (para arrumar)
+  if (req.query.completar === '1') conds.push(COMPLETAR('a')); // (28/12/2026) chegou por uma entrega sem a etiqueta ou sem o modelo
   if (req.query.sem_local === '1') conds.push('a.location_id IS NULL AND a.responsible_user_id IS NULL AND a.dono_nome IS NULL');
   if (q) {
     const like = `%${q}%`;
@@ -249,7 +257,7 @@ router.get('/assets', requireInv, async (req, res) => {
   const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
   const lim = Math.min(parseInt(limit,10)||100, 500);
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, CASE WHEN u.id IS NOT NULL AND a.dono_nome IS NOT NULL THEN a.dono_nome || ' · ' || u.name ELSE COALESCE(u.name, a.dono_nome) END AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name,
+    `SELECT a.*, e.name AS entity_name, CASE WHEN u.id IS NOT NULL AND a.dono_nome IS NOT NULL THEN a.dono_nome || ' · ' || u.name ELSE COALESCE(u.name, a.dono_nome) END AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, ${COMPLETAR('a')} AS completar,
             (SELECT count(*) FROM asset_photos ap WHERE ap.asset_id=a.id)::int AS photos_count,
             COALESCE(
               a.primary_photo_id,
@@ -270,7 +278,7 @@ router.get('/assets', requireInv, async (req, res) => {
 // Detalhe do ativo
 router.get('/assets/:id', requireInv, async (req, res) => {
   const { rows } = await query(
-    `SELECT a.*, e.name AS entity_name, CASE WHEN u.id IS NOT NULL AND a.dono_nome IS NOT NULL THEN a.dono_nome || ' · ' || u.name ELSE COALESCE(u.name, a.dono_nome) END AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status, mv.manut_vezes
+    `SELECT a.*, e.name AS entity_name, CASE WHEN u.id IS NOT NULL AND a.dono_nome IS NOT NULL THEN a.dono_nome || ' · ' || u.name ELSE COALESCE(u.name, a.dono_nome) END AS responsible_name, COALESCE(a.dono_telefone, u.phone) AS dono_contato, lo.name AS location_name, ${COMPLETAR('a')} AS completar, pd.pedido_status, pd.pedido_ticket_id, mt.manut_id, mt.manut_status, mv.manut_vezes
      FROM assets a
      LEFT JOIN entities e ON e.id=a.entity_id
      LEFT JOIN users u ON u.id=a.responsible_user_id
@@ -435,14 +443,16 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
   // transferir (de posto para posto, de pessoa para pessoa, entre posto e pessoa ou de empresa) é só da equipe da ORCIM
   if (!has(req.user, 'stock.transfer')) {
     const donoDepois = (b.responsible_user_id !== undefined || b.dono_nome !== undefined) ? await lerDono(b, asset) : { uid: asset.responsible_user_id, nome: asset.dono_nome };
-    const onde = (loc, uid, nome) => (loc ? `l${loc}` : uid ? `u${uid}` : nome ? `n${nome}` : '');
-    const antes = onde(asset.location_id, asset.responsible_user_id, asset.dono_nome);
-    const depois = onde(locDestino, donoDepois.uid, donoDepois.nome);
-    if ((antes && depois && antes !== depois) || String(entDestino) !== String(asset.entity_id)) {
+    const outroLocal = !!asset.location_id && String(locDestino || '') !== String(asset.location_id);
+    const tinhaDono = !!(asset.responsible_user_id || asset.dono_nome);
+    const outraPessoa = tinhaDono && ondeFica(null, donoDepois.uid, donoDepois.nome) !== ondeFica(null, asset.responsible_user_id, asset.dono_nome);
+    if (outroLocal || outraPessoa || String(entDestino) !== String(asset.entity_id)) {
       return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais ou entre pessoas.' });
     }
   }
-  // o item fica num local ou com uma pessoa (só cobra quando a mudança mexe em onde ele fica)
+  // (28/12/2026) foi para outro local e a tela não disse com quem fica: quem estava com ele era do local de antes
+  if (asset.location_id && String(locDestino || '') !== String(asset.location_id) && b.responsible_user_id === undefined && b.dono_nome === undefined && (asset.responsible_user_id || asset.dono_nome)) { b.responsible_user_id = null; b.dono_nome = null; b.dono_telefone = null; }
+  // o item fica num local, com uma pessoa, ou com a pessoa no local (só cobra quando a mudança mexe em onde ele fica)
   if (entDestino && (b.location_id !== undefined || b.responsible_user_id !== undefined || b.dono_nome !== undefined)) {
     const donoFim = (b.responsible_user_id !== undefined || b.dono_nome !== undefined) ? await lerDono(b, asset) : { uid: asset.responsible_user_id, nome: asset.dono_nome };
     if (!donoFim.erro && !locDestino && !donoFim.uid && !donoFim.nome) return res.status(422).json({ error: 'Diga onde o item fica: num local ou com uma pessoa.' });
@@ -529,10 +539,9 @@ router.patch('/assets/:id', requireInv, async (req, res) => {
 
 // (15/12/2026) Pilha (item contado por quantidade): muda o estado ou o lugar de SÓ ALGUMAS unidades.
 //   { unidades, status?, location_id?, entity_id?, responsible_user_id?, dono_nome?, pessoa_setor?, dono_telefone? }
+//   (28/12/2026) a pessoa não tira o item do local: o que não vier fica como está. Ir para outro local tira da pessoa
 //   As unidades saem da pilha e somam numa pilha igual que já esteja nesse estado e lugar; se não houver, viram um registro novo
 //   com o mesmo cadastro. Todas as unidades: a pilha muda inteira (ou soma toda na igual e a de origem fica zerada).
-const COPIA_PILHA = ['name', 'type', 'manufacturer', 'model', 'description', 'location', 'department', 'purchase_date', 'warranty_expiration',
-  'notes', 'price', 'controle', 'fornecedor', 'nota_fiscal', 'preco_proprio'];
 router.post('/assets/:id/separar', requireInv, async (req, res) => {
   const b = req.body || {};
   const asset = (await query(`SELECT a.*, l.name AS location_name, u.name AS responsible_name FROM assets a
@@ -559,13 +568,11 @@ router.post('/assets/:id/separar', requireInv, async (req, res) => {
   const mexeDono = b.responsible_user_id !== undefined || b.dono_nome !== undefined;
   let dono = { uid: asset.responsible_user_id, nome: asset.dono_nome };
   if (mexeDono) { dono = await lerDono(b, asset); if (dono.erro) return res.status(422).json({ error: dono.erro }); }
-  else if (b.location_id !== undefined && loc) dono = { uid: null, nome: null }; // foi para um local: deixa de ter dono
-  if (dono.uid || dono.nome) { if (b.location_id === undefined || !loc) loc = null; } // com uma pessoa: sai do local
+  else if (asset.location_id && String(loc || '') !== String(asset.location_id)) dono = { uid: null, nome: null }; // foi para outro local: deixa de ter dono
   if (!loc && !dono.uid && !dono.nome) return res.status(422).json({ error: 'Diga onde as unidades ficam: num local ou com uma pessoa.' });
   const tel = b.dono_telefone !== undefined ? (String(b.dono_telefone || '').trim().slice(0, 40) || null) : (dono.uid || dono.nome ? asset.dono_telefone : null);
   const nota = String(b.note || '').trim().slice(0, 300);
-  const onde = (l, u, nm) => (l ? `l${l}` : u ? `u${u}` : nm ? `n${String(nm).toLowerCase()}` : '');
-  const mudaLugar = onde(loc, dono.uid, dono.nome) !== onde(asset.location_id, asset.responsible_user_id, asset.dono_nome) || String(ent) !== String(asset.entity_id);
+  const mudaLugar = ondeFica(loc, dono.uid, dono.nome) !== ondeFica(asset.location_id, asset.responsible_user_id, asset.dono_nome) || String(ent) !== String(asset.entity_id);
   if (mudaLugar && !has(req.user, 'stock.transfer')) return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre locais ou entre pessoas.' });
   if (status === asset.status && !mudaLugar) return res.status(422).json({ error: 'Diga o que muda nessas unidades: o estado ou onde ficam.' });
   // textos do histórico
@@ -573,8 +580,9 @@ router.post('/assets/:id/separar', requireInv, async (req, res) => {
   const nomeLoc = (id) => (nomesLoc.find((r) => String(r.id) === String(id)) || {}).name || '';
   const nomeDono = dono.uid ? ((await query('SELECT name FROM users WHERE id = $1', [dono.uid])).rows[0] || {}).name : null;
   const EST = { OPERATING: 'Operando', REPAIR: 'Em conserto', BROKEN: 'Estragado', ORDERED: 'A caminho', READY: 'Pronto para entrega', STOCK: 'No estoque', DISPOSED: 'Descartado', LOST: 'Extraviado' };
-  const lugarAntes = asset.location_id ? nomeLoc(asset.location_id) : `com ${asset.responsible_name || asset.dono_nome || '—'}`;
-  const lugarDepois = loc ? nomeLoc(loc) : `com ${dono.nome && nomeDono ? `${dono.nome} · ${nomeDono}` : nomeDono || dono.nome}`;
+  const lugar = (l, conta, nm) => [l ? nomeLoc(l) : '', conta || nm ? `com ${[conta, nm].filter(Boolean).join(' · ')}` : ''].filter(Boolean).join(', ') || '—';
+  const lugarAntes = lugar(asset.location_id, asset.responsible_name, asset.dono_nome);
+  const lugarDepois = lugar(loc, nomeDono, dono.nome);
   const de = `${EST[asset.status] || asset.status} · ${lugarAntes}`;
   const para = `${EST[status] || status} · ${lugarDepois}`;
   try {
@@ -1024,7 +1032,7 @@ router.post('/assets/:id/transfer', requireInv, async (req, res) => {
   // (21/12/2026) as mesmas regras da edição: só a equipe que transfere, para uma empresa que a pessoa atende, e o local antigo sai
   if (!has(req.user, 'stock.transfer')) return res.status(403).json({ error: 'Só a equipe da ORCIM transfere itens entre empresas.' });
   if (!canAccessEntity(req.user, new_entity_id)) return res.status(403).json({ error: 'Acesso negado à empresa de destino' });
-  await query('UPDATE assets SET entity_id=$1, location_id=NULL WHERE id=$2', [new_entity_id, req.params.id]);
+  await query('UPDATE assets SET entity_id=$1, location_id=NULL, responsible_user_id=NULL, dono_nome=NULL, dono_telefone=NULL WHERE id=$2', [new_entity_id, req.params.id]);
   await query('INSERT INTO asset_customer_history (asset_id, old_entity_id, new_entity_id, user_id, reason) VALUES ($1,$2,$3,$4,$5)', [req.params.id, rows[0].entity_id, new_entity_id, req.user.id, reason||null]);
   await query(`INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetTransferred','entity_id',$3,$4)`, [req.params.id, req.user.id, rows[0].entity_id, new_entity_id]);
   // atualiza agente

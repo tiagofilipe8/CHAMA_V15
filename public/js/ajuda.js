@@ -139,10 +139,11 @@ const Ajuda = (() => {
       ['rel-autoatendimento', 'Ver quem resolveu sem abrir chamado', 'O Antes de abrir, os pedidos incluídos em outros chamados, o equipamento reserva e os observadores.'],
     ],
     '#/entregas/nova': [
-      ['entrega-nova', 'Registrar uma entrega', 'O chamado, os itens entregues (dá para marcar vários de uma vez), as fotos e a assinatura com o dedo. Nada é obrigatório.', 'inventory.manage'],
+      ['entrega-nova', 'Registrar uma entrega', 'Em quatro passos: o local e o chamado, os itens (etiqueta, nome, modelo e fotos), com quem fica e quem recebeu. Nada é obrigatório.', 'inventory.manage'],
     ],
     '#/entregas': [
       ['entrega-lista', 'Achar uma entrega', 'Pelo item, pela etiqueta, por quem recebeu ou pelo código do comprovante.'],
+      ['entrega-completar', 'Completar a ficha do item', 'Quando a entrega foi registrada sem a etiqueta ou sem o modelo.', 'inventory.manage'],
       ['entrega-chamado', 'Ligar uma entrega a um chamado', 'Quando ela foi registrada sem o chamado, ou faltou marcar um item.', 'inventory.manage'],
       ['entrega-codigo', 'Conferir o código', 'O que é o código do comprovante e o que quer dizer quando ele não confere.'],
     ],

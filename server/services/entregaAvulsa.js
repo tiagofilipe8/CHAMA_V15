@@ -9,6 +9,8 @@
 //     para Entregue, tudo num comprovante só, e o chamado mostra "Entregue e assinado". Quem muda o pedido é o entregarItem do
 //     tickets.js, recebido em "ped" (a rota passa), o mesmo da janela do pedido.
 //     Item de um pedido em andamento é recusado na busca: ele é marcado na lista do chamado, para o pedido mudar de etapa também.
+//     (28/12/2026) quatro passos: o chamado, os itens (etiqueta, nome, modelo e fotos), com quem fica (o local, um setor, uma
+//     pessoa, ou os dois) e quem recebeu. O item fica com a pessoa sem sair do local (services/comQuem.js).
 //   lista() e uma(): todas as entregas (com e sem chamado). Quem vê: a equipe da ORCIM e o Gestor, só da empresa dele.
 //   Valor e orçamento: só o Administrador Mestre (values.view).
 // ---------------------------------------------------------------------
@@ -23,6 +25,7 @@ const orcimEstoque = require('./orcimEstoque');
 const selo = require('./entregaSelo');
 const E = require('./entregas');
 const InvCat = require('./invCategorias');
+const ComQuem = require('./comQuem');
 const { etiquetaLimpa, etiquetaRepetida } = require('./etiquetas');
 const notify = require('./notify');
 const { has, isManager, isMaster, ehEquipeOrcim, canAccessEntity, entityIdsOf, canViewTicket } = require('../middleware/auth');
@@ -55,12 +58,12 @@ async function chamados(texto, locId, user) {
   if (num) { const n = v(num); onde = `(t.id::text = ${n} OR t.id::text LIKE ${n} || '%')`; ordem = `(t.id::text = ${n}) DESC, t.id DESC`; }
   else if (t) { const c = v(`%${t.replace(/[\\%_]/g, '\\$&')}%`); onde = `(t.title ILIKE ${c} OR COALESCE(t.contato_nome, u.name) ILIKE ${c} OR EXISTS (SELECT 1 FROM ticket_materials m WHERE m.ticket_id = t.id AND m.name ILIKE ${c}))`; ordem = `${doLocal()} DESC, (t.status < 5) DESC, t.id DESC`; }
   else { const esperam = doLocal(); onde = `(${esperam} OR (t.status < 5${loc ? ` AND t.location_id = ${v(loc)}` : ''}))`; ordem = `${esperam} DESC, t.id DESC`; }
-  const { rows } = await query(`SELECT t.id, t.title, t.status, t.entity_id, t.requester_id, t.assigned_user_id, l.name AS local, COALESCE(t.contato_nome, u.name) AS quem,
+  const { rows } = await query(`SELECT t.id, t.title, t.status, t.entity_id, t.requester_id, t.assigned_user_id, t.created_at, t.location_id, l.name AS local, COALESCE(t.contato_nome, u.name) AS quem,
       COALESCE((SELECT array_agg(w.user_id) FROM ticket_watchers w WHERE w.ticket_id = t.id), '{}') AS watcher_ids,
       COALESCE((SELECT array_agg(m.name ORDER BY m.id) FROM ticket_materials m WHERE m.ticket_id = t.id AND m.status IN ${ESPERANDO}), '{}') AS esperando
     FROM tickets t LEFT JOIN locations l ON l.id = t.location_id LEFT JOIN users u ON u.id = t.requester_id
     WHERE t.status <> 7 AND ${onde} ORDER BY ${ordem} LIMIT 40`, p);
-  return rows.filter((x) => canViewTicket(user, x)).slice(0, t ? 8 : 30).map((x) => ({ id: String(x.id), titulo: x.title, status: x.status, local: x.local, quem: x.quem, esperando: x.esperando }));
+  return rows.filter((x) => canViewTicket(user, x)).slice(0, t ? 8 : 30).map((x) => ({ id: String(x.id), titulo: x.title, status: x.status, local: x.local, location_id: x.location_id ? String(x.location_id) : null, quem: x.quem, quando: x.created_at, esperando: x.esperando }));
 }
 async function acharChamado(id, user, ped) {
   const t = numero(id) ? await ped.loadTicket(numero(id)) : null;
@@ -70,20 +73,22 @@ async function acharChamado(id, user, ped) {
 }
 //   o chamado escolhido e os itens dele, com o que a tela precisa para marcar cada um
 async function doChamado(t, user, comInv, ped) {
-  const ms = (await query(`SELECT m.*, COALESCE(pu.name, m.para_nome) AS para, l.name AS local, (SELECT e.assinatura IS NOT NULL AND e.anulada_em IS NULL FROM entregas e WHERE e.id = m.entrega_id) AS assinada
+  const ms = (await query(`SELECT m.*, COALESCE(pu.name, m.para_nome) AS para, (pu.role = 'client' AND COALESCE(pu.conta_setor, FALSE)) AS para_setor, l.name AS local, (SELECT e.assinatura IS NOT NULL AND e.anulada_em IS NULL FROM entregas e WHERE e.id = m.entrega_id) AS assinada
     FROM ticket_materials m LEFT JOIN users pu ON pu.id = m.para_user_id LEFT JOIN locations l ON l.id = m.location_id WHERE m.ticket_id = $1 AND m.status <> 'cancelado' ORDER BY (m.status = 'entregue'), m.id LIMIT 60`, [t.id])).rows;
   const ids = ms.flatMap((m) => (m.asset_ids || []).map(String));
-  const fichas = new Map((ids.length ? (await query('SELECT id, asset_tag, controle FROM assets WHERE id = ANY($1::bigint[])', [ids])).rows : []).map((a) => [String(a.id), a]));
+  const fichas = new Map((ids.length ? (await query('SELECT id, name, model, asset_tag, controle FROM assets WHERE id = ANY($1::bigint[])', [ids])).rows : []).map((a) => [String(a.id), a]));
   return {
     id: String(t.id), titulo: t.title, status: t.status, entity_id: t.entity_id, location_id: t.location_id ? String(t.location_id) : null, local: t.location_name || null,
-    quem: t.contato_nome || t.requester_name || null, pode_entregar: ped.podeEntregarPedido(user, t),
+    quem: t.contato_nome || t.requester_name || null, quando: t.created_at, pode_entregar: ped.podeEntregarPedido(user, t),
     itens: ms.map((m) => {
       const meus = (m.asset_ids || []).map((x) => fichas.get(String(x))).filter(Boolean); const destino = destinoDe(m, null);
       const porUnidade = comInv && destino !== 'nenhum' && E.contaPorUnidade(m, meus); const n = Math.min(Math.max(Number(m.quantity) || 1, 1), 40);
       return {
         id: String(m.id), nome: m.name, detalhe: m.detalhe || null, qtd: Number(m.quantity) || 1, un: m.unit || 'un', status: m.status, entregue: m.status === 'entregue', assinada: !!m.assinada, entrega_id: m.entrega_id, quando: m.status_at,
         location_id: m.location_id || t.location_id ? String(m.location_id || t.location_id) : null, local: m.local || t.location_name || null, para: m.para || null, destino, por_unidade: porUnidade,
-        unidades: porUnidade ? Array.from({ length: meus.length || n }, (_, i) => ({ etiqueta: (meus[i] && meus[i].asset_tag) || null })) : [{ etiqueta: null }],
+        // para quem foi pedido: já vem escolhido em "com quem fica"
+        fica: m.para_user_id ? { setor_id: m.para_setor ? String(m.para_user_id) : null, pessoa_id: m.para_setor ? null : String(m.para_user_id), pessoa_nome: m.para_setor ? null : m.para } : m.para_nome ? { setor_id: null, pessoa_id: null, pessoa_nome: m.para_nome } : null,
+        unidades: porUnidade ? Array.from({ length: meus.length || n }, (_, i) => ({ etiqueta: (meus[i] && meus[i].asset_tag) || null, modelo: (meus[i] && meus[i].model) || null })) : [{ etiqueta: null, modelo: (meus[0] && meus[0].model) || null }],
       };
     }),
   };
@@ -99,8 +104,8 @@ async function preparo({ location_id: locId, ticket_id: chamadoId }, user, ped) 
   const loc = numero(locId) ? await local(locId) : null;
   if (numero(locId) && !loc) throw erro(404, 'Local não encontrado.');
   const espera = t ? [] : await chamados('', locId, user);
-  if (!loc) { const s = t ? { entity_id: t.entity_id } : await semLocal(user); return { local: null, inventario: comInv, cadastra: comInv && !!s.entity_id, sugestoes: t ? await E.quemRecebe(t, {}, null) : [], ultima: null, chamados: espera, chamado }; }
-  return { local: loc, inventario: comInv, cadastra: comInv, sugestoes: await E.quemRecebe(t || {}, {}, loc), ultima: await E.ultimaRubrica(user, loc.id), chamados: espera, chamado };
+  if (!loc) { const s = t ? { entity_id: t.entity_id } : await semLocal(user); return { local: null, inventario: comInv, cadastra: comInv && !!s.entity_id, sugestoes: t ? await E.quemRecebe(t, {}, null) : [], ultima: null, chamados: espera, chamado, gente: await ComQuem.gente(s.entity_id, null) }; }
+  return { local: loc, inventario: comInv, cadastra: comInv, sugestoes: await E.quemRecebe(t || {}, {}, loc), ultima: await E.ultimaRubrica(user, loc.id), chamados: espera, chamado, gente: await ComQuem.gente(loc.entity_id, loc.id) };
 }
 
 // ---------------- procurar o item (etiqueta exata primeiro, depois pelo nome) ----------------
@@ -110,20 +115,28 @@ async function procurar(texto, locId, user) {
   const t = limpa(texto, 80);
   if (!t || t.length < 2) return [];
   const loc = (await local(locId)) || (await semLocal(user));
-  const { rows } = await query(`SELECT a.id, a.name, a.asset_tag, a.etiqueta_empresa, a.serial_number, a.status, a.controle, a.quantity, a.entity_id, a.location_id,
+  const { rows } = await query(`SELECT a.id, a.name, a.model, a.asset_tag, a.etiqueta_empresa, a.serial_number, a.responsible_user_id, a.dono_nome, ru.name AS conta, (ru.role = 'client' AND COALESCE(ru.conta_setor, FALSE)) AS conta_setor, (ru.role = 'client') AS conta_cliente, a.status, a.controle, a.quantity, a.entity_id, a.location_id,
       l.name AS local, e.name AS empresa,
       (SELECT m.ticket_id FROM ticket_materials m WHERE a.id = ANY(m.asset_ids) AND m.status NOT IN ('entregue', 'cancelado') ORDER BY m.id LIMIT 1) AS pedido,
       (SELECT m.id FROM ticket_materials m WHERE a.id = ANY(m.asset_ids) AND m.status NOT IN ('entregue', 'cancelado') ORDER BY m.id LIMIT 1) AS pedido_item,
       (upper(a.asset_tag) = upper($1) OR upper(a.etiqueta_empresa) = upper($1)) AS exata
-    FROM assets a LEFT JOIN locations l ON l.id = a.location_id LEFT JOIN entities e ON e.id = a.entity_id
+    FROM assets a LEFT JOIN locations l ON l.id = a.location_id LEFT JOIN entities e ON e.id = a.entity_id LEFT JOIN users ru ON ru.id = a.responsible_user_id
     WHERE a.status NOT IN ('DISPOSED', 'LOST') AND (a.controle <> 'quantidade' OR a.quantity > 0)
       AND (a.entity_id IS NULL OR a.entity_id = $3 OR upper(a.asset_tag) = upper($1))
-      AND (upper(a.asset_tag) = upper($1) OR upper(a.etiqueta_empresa) = upper($1) OR a.name ILIKE $2 OR a.asset_tag ILIKE $2 OR a.serial_number ILIKE $2)
+      AND (upper(a.asset_tag) = upper($1) OR upper(a.etiqueta_empresa) = upper($1) OR a.name ILIKE $2 OR a.model ILIKE $2 OR a.asset_tag ILIKE $2 OR a.serial_number ILIKE $2)
     ORDER BY exata DESC NULLS LAST, (a.entity_id IS NULL) DESC, a.name, a.id LIMIT 12`, [t, `%${t.replace(/[\\%_]/g, '\\$&')}%`, loc.entity_id]);
   return rows.map((a) => ({
-    id: String(a.id), nome: a.name, etiqueta: a.asset_tag || null, exata: !!a.exata, controle: a.controle, quantidade: Number(a.quantity) || 0,
+    id: String(a.id), nome: a.name, modelo: a.model || null, etiqueta: a.asset_tag || null, fica: comQuemEsta(a, loc), com: [a.conta, a.dono_nome].filter(Boolean).join(' · ') || null, exata: !!a.exata, controle: a.controle, quantidade: Number(a.quantity) || 0,
     situacao: SITUACAO[a.status] || a.status, onde: a.entity_id === null ? 'Estoque da ORCIM' : a.local || a.empresa, aviso: impede(a, loc), pedido: a.pedido ? String(a.pedido) : null, pedido_item: a.pedido_item ? String(a.pedido_item) : null,
   }));
+}
+// quem já está com o item neste mesmo local continua escolhido (em outro local, a entrega diz de novo com quem fica). Quem tirou do
+//   estoque (alguém da ORCIM) não é quem usa
+function comQuemEsta(a, loc) {
+  if (!loc.id || String(a.location_id) !== String(loc.id)) return null;
+  if (a.responsible_user_id && !a.conta_cliente) return null;
+  if (!a.responsible_user_id) return a.dono_nome ? { setor_id: null, pessoa_id: null, pessoa_nome: a.dono_nome } : null;
+  return a.conta_setor ? { setor_id: String(a.responsible_user_id), pessoa_id: null, pessoa_nome: a.dono_nome } : { setor_id: null, pessoa_id: String(a.responsible_user_id), pessoa_nome: a.conta };
 }
 // por que este item não entra numa entrega sem chamado (null = pode)
 function impede(a, loc) {
@@ -142,13 +155,13 @@ function lerItens(req) {
   const itens = brutos.map((i, n) => {
     const qtd = parseInt(i && i.qtd, 10) || 1;
     if (qtd < 1 || qtd > 9999) throw erro(422, 'A quantidade vai de 1 a 9999.', { campo: 'item' });
-    return { nome: limpa(i && i.nome, 160), qtd, un: limpa(i && i.un, 12) || 'un', asset_id: numero(i && i.asset_id), etiqueta: etiquetaLimpa(i && i.etiqueta), como: i && i.como === 'camera' ? 'camera' : 'digitada', fotos: (req.files || []).filter((f) => f.fieldname === `foto_${n}`) };
+    return { nome: limpa(i && i.nome, 160), modelo: (limpa(i && i.modelo, 120) || '').toUpperCase() || null, fica: i && i.fica !== undefined ? i.fica : d.fica, qtd, un: limpa(i && i.un, 12) || 'un', asset_id: numero(i && i.asset_id), etiqueta: etiquetaLimpa(i && i.etiqueta), como: i && i.como === 'camera' ? 'camera' : 'digitada', fotos: (req.files || []).filter((f) => f.fieldname === `foto_${n}`) };
   }).filter((i) => i.nome || i.asset_id || i.etiqueta);
   const vistos = new Set();
   itens.forEach((i) => { if (i.asset_id && vistos.has(i.asset_id)) throw erro(422, `${i.nome || 'O mesmo item'} está duas vezes na lista.`, { campo: 'item' }); vistos.add(i.asset_id);
-    const e = i.etiqueta && !i.asset_id ? `#${i.etiqueta}` : null; if (e && vistos.has(e)) throw erro(422, `A etiqueta ${i.etiqueta} está duas vezes na lista.`, { campo: 'item' }); if (e) vistos.add(e); });
+    const e = i.etiqueta && !i.asset_id ? `#${i.etiqueta}` : null; if (e && vistos.has(e)) throw erro(422, `A etiqueta ${i.etiqueta} está duas vezes na lista.`, { campo: 'etiqueta', etiqueta: i.etiqueta }); if (e) vistos.add(e); });
   // os itens do chamado que foram marcados, com a etiqueta e as fotos de cada unidade
-  const marcados = (Array.isArray(d.pedidos) ? d.pedidos : []).slice(0, 60).map((x, n) => ({ id: numero(x && x.id), unidades: E.lerUnidades(x && x.unidades, req.files || [], `foto_p${n}_`) })).filter((x) => x.id);
+  const marcados = (Array.isArray(d.pedidos) ? d.pedidos : []).slice(0, 60).map((x, n) => ({ id: numero(x && x.id), nome: limpa(x && x.nome, 160), fica: x && x.fica !== undefined ? x.fica : d.fica, unidades: E.lerUnidades(x && x.unidades, req.files || [], `foto_p${n}_`) })).filter((x) => x.id);
   if (new Set(marcados.map((x) => x.id)).size !== marcados.length) throw erro(422, 'O mesmo item do chamado foi marcado duas vezes.', { campo: 'chamado' });
   marcados.flatMap((x) => x.unidades).forEach((u) => { if (!u.etiqueta) return; if (vistos.has(`#${u.etiqueta}`)) throw erro(422, `A etiqueta ${u.etiqueta} está em dois itens. Cada um tem a sua.`, { campo: 'etiqueta', etiqueta: u.etiqueta }); vistos.add(`#${u.etiqueta}`); });
   return { itens, marcados, ticketId: numero(d.ticket_id), gerais: (req.files || []).filter((f) => f.fieldname === 'foto_geral'), locationId: numero(d.location_id), destino: d.destino === 'estoque' ? 'estoque' : 'uso', observacao: limpa(d.observacao, 500) };
@@ -170,6 +183,11 @@ async function registrar(req, user, ped) {
   if (!loc || (d.locationId && !canAccessEntity(user, loc.entity_id))) throw erro(422, 'Este local não existe mais. Escolha outro, ou deixe sem local.', { campo: 'local' });
   if (ticket && loc.entity_id && String(ticket.entity_id) !== String(loc.entity_id)) throw erro(422, `O chamado #${ticket.id} é de outra empresa (${ticket.entity_name}). Escolha o local dela, ou tire o chamado.`, { campo: 'chamado' });
   const comInv = await inventario.ligado();
+  // no Estoque de T.I. o item não está com ninguém: quem usa é escolhido quando ele sai de lá
+  const ficaCom = (q, f) => ComQuem.resolver(q, d.destino === 'estoque' && f !== undefined ? null : f, loc);
+  // a pessoa que recebeu é a mesma que fica com o item: o telefone dela vai para a ficha
+  const telDe = (com) => (com && com.pessoa && ComQuem.chave(com.pessoa) === ComQuem.chave(comp.recebeu.nome) ? comp.recebeu.telefone : null);
+  const naLinha = (com) => ({ ...(com && com.setor ? { setor: com.setor } : {}), ...(com && com.pessoa ? { pessoa: com.pessoa } : {}) });
   let prova = null; let feito = null;
   try {
     feito = await withTransaction(async (q) => {
@@ -184,14 +202,25 @@ async function registrar(req, user, ped) {
         const nao = a && impede(a, loc);
         if (nao) throw erro(409, `${a.name}: ${nao}`, { campo: 'item' });
         const nome = a ? a.name : i.nome || `Item com a etiqueta ${i.etiqueta}`;
-        let ids = [];
-        if (a) ids = [await mover(q, a, i, { loc, destino: d.destino, user })];
-        else if (comInv && loc.entity_id) { ids = await cadastrar(q, { ...i, nome }, { loc, destino: d.destino, user }); criados.push(...ids); }
+        const com = await ficaCom(q, i.fica); const nota = { nota: ' (entrega)', telefone: telDe(com) };
+        let ids = []; let modelo = i.modelo;
+        if (a) {
+          const id = await ComQuem.deixar(q, await mover(q, a, i, { loc, destino: d.destino, user }), a.controle === 'quantidade' ? i.qtd : 1, com, user, nota); ids = [id];
+          const ficha = (await q('SELECT id, name, model FROM assets WHERE id = $1', [id])).rows[0];
+          await ComQuem.completarFicha(q, ficha, { modelo: i.modelo }, user, ' (na entrega)'); modelo = ficha.model;
+          // a que o técnico leu num item que ainda não tinha vai para a ficha (a etiqueta da empresa não é a da ORCIM)
+          if (i.etiqueta && a.controle !== 'quantidade' && !a.asset_tag && i.etiqueta !== etiquetaLimpa(a.etiqueta_empresa)) {
+            const ja = await etiquetaRepetida({ tag: i.etiqueta, id, q }); if (ja) throw erro(409, ja, { campo: 'etiqueta', etiqueta: i.etiqueta });
+            await q('UPDATE assets SET asset_tag = $2, updated_at = now() WHERE id = $1', [id, i.etiqueta]);
+            await q("INSERT INTO asset_history (asset_id, user_id, action, field, old_value, new_value) VALUES ($1,$2,'AssetUpdated','asset_tag','',$3)", [id, user.id, `${i.etiqueta} (na entrega)`]);
+          }
+        } else if (comInv && loc.entity_id) { ids = await cadastrar(q, { ...i, nome }, { loc, destino: d.destino, user, com, telefone: telDe(com) }); criados.push(...ids); }
+        const ficou = { ...(modelo ? { modelo } : {}), ...naLinha(com) };
         posicao.push(lista.length); ligados.push(ids[0] || null); todos.push(...ids);
         const etiqueta = i.etiqueta || (a ? etiquetaLimpa(a.asset_tag) : null); const como = i.etiqueta ? i.como : null;
         // um equipamento por linha, com a ficha de cada um; o resto é uma linha com a quantidade
-        if (ids.length > 1) ids.forEach((id, k) => lista.push({ nome, qtd: 1, un: i.un, etiqueta: k ? null : etiqueta, como: k ? null : como, asset_id: id }));
-        else lista.push({ nome, qtd: (a ? a.controle !== 'quantidade' : ids.length && i.etiqueta) ? 1 : i.qtd, un: i.un, etiqueta, como, asset_id: ids[0] || null });
+        if (ids.length > 1) ids.forEach((id, k) => lista.push({ nome, qtd: 1, un: i.un, etiqueta: k ? null : etiqueta, como: k ? null : como, asset_id: id, ...ficou }));
+        else lista.push({ nome, qtd: (a ? a.controle !== 'quantidade' : ids.length && i.etiqueta) ? 1 : i.qtd, un: i.un, etiqueta, como, asset_id: ids[0] || null, ...ficou });
       }
       // os itens marcados do chamado: cada um passa para Entregue pelo mesmo caminho da janela do pedido. No comprovante, vêm primeiro
       const doPedido = []; const linhas = []; const avisos = [];
@@ -199,7 +228,10 @@ async function registrar(req, user, ped) {
         const m = (await q('SELECT * FROM ticket_materials WHERE id = $1 AND ticket_id = $2 FOR UPDATE', [x.id, ticket.id])).rows[0];
         if (!m || ['entregue', 'cancelado'].includes(m.status)) throw erro(409, m ? `${m.name} já foi ${m.status === 'entregue' ? 'entregue' : 'cancelado'}. Desmarque e tente de novo.` : 'Um dos itens marcados saiu do chamado. Escolha o chamado de novo.', { campo: 'chamado', mudou: true });
         const r = await ped.entregarItem(q, ticket, m, { destino: destinoDe(m, d.destino === 'estoque' ? 'estoque' : 'inventario'), orcim: !!m.origem_orcim && entityIdsOf(user) === null, tolera: true, localId: loc.id, etiquetas: x.unidades.map((u) => u.etiqueta).filter(Boolean) }, user);
-        const f = await E.fichasDoItem(q, { ticket, m, ids: r.fichas, unidades: x.unidades, user });
+        // com quem fica: o que o técnico escolheu; se a tela não disse, para quem foi pedido
+        const escolheu = r.destino === 'estoque' && x.fica !== undefined ? { ...ComQuem.DO_LOCAL } : await ficaCom(q, x.fica); const fichas = [];
+        for (const id of r.fichas) fichas.push(await ComQuem.deixar(q, id, r.ids.length ? Infinity : Number(m.quantity) || 1, escolheu, user, { nota: ` (entrega do pedido #${ticket.id})`, telefone: telDe(escolheu) }));
+        const f = await E.fichasDoItem(q, { ticket, m, ids: fichas, unidades: x.unidades, user, com: escolheu === undefined ? await ComQuem.doPedido(q, m) : escolheu, nome: x.nome });
         doPedido.push({ m, unidades: x.unidades, par: f.par }); f.lista.forEach((i) => linhas.push({ ...i, material_id: String(m.id) })); todos.push(...f.itens.map((a) => String(a.id)));
         if (r.faltouNaOrcim) avisos.push(m.name);
       }
@@ -245,9 +277,10 @@ async function registrar(req, user, ped) {
 
 // no chamado: uma linha no Histórico e o aviso para quem pediu (sem telefone, porque todos do chamado leem)
 async function contarNoChamado(ticket, ped, f, user) {
-  const nomes = [...f.pedidos.map((m) => `${m.quantity} ${m.unit || 'un'} · ${m.name}`), ...f.lista.filter((i) => !i.material_id).map((i) => `${i.qtd} ${i.un || 'un'} · ${i.nome}`)];
+  const com = [...new Set(f.lista.map((i) => ComQuem.mostra(i) || ''))]; const umSo = com.length === 1 ? com[0] : ''; const de = (i) => (com.length > 1 && i && ComQuem.mostra(i) ? ` (com ${ComQuem.mostra(i)})` : '');
+  const nomes = [...f.pedidos.map((m) => `${m.quantity} ${m.unit || 'un'} · ${m.name}${de(f.lista.find((i) => i.material_id === String(m.id)))}`), ...f.lista.filter((i) => !i.material_id).map((i) => `${i.qtd} ${i.un || 'un'} · ${i.nome}${de(i)}`)];
   const como = f.assinou ? 'entregue e assinado' : 'entregue, sem assinatura';
-  const texto = `${nomes.length ? `${nomes.slice(0, 12).join(', ')}${nomes.length > 12 ? ` e mais ${nomes.length - 12}` : ''}: ${como}` : `${como[0].toUpperCase()}${como.slice(1)}`}${f.loc.name ? ` em ${f.loc.name}` : ''}${f.recebeu.nome ? ` · recebido por ${f.recebeu.nome}${f.recebeu.cargo ? ` (${f.recebeu.cargo})` : ''}` : ''}${f.fotos ? ` · ${f.fotos} foto${f.fotos > 1 ? 's' : ''}` : ''} · código ${f.codigo}${f.avisos.length ? ` · o Estoque da ORCIM não tinha ${f.avisos.join(', ')} no sistema: confira lá` : ''} · entregue por ${user.name}`;
+  const texto = `${nomes.length ? `${nomes.slice(0, 12).join(', ')}${nomes.length > 12 ? ` e mais ${nomes.length - 12}` : ''}: ${como}` : `${como[0].toUpperCase()}${como.slice(1)}`}${f.loc.name ? ` em ${f.loc.name}` : ''}${umSo ? ` · fica com ${umSo}` : ''}${f.recebeu.nome ? ` · recebido por ${f.recebeu.nome}${f.recebeu.cargo ? ` (${f.recebeu.cargo})` : ''}` : ''}${f.fotos ? ` · ${f.fotos} foto${f.fotos > 1 ? 's' : ''}` : ''} · código ${f.codigo}${f.avisos.length ? ` · o Estoque da ORCIM não tinha ${f.avisos.join(', ')} no sistema: confira lá` : ''} · entregue por ${user.name}`;
   await avisarChamado(ticket, ped, texto, f.pedidos.length, user);
 }
 async function avisarChamado(ticket, ped, texto, n, user) {
@@ -365,15 +398,15 @@ async function categoria(q, nome) {
   return p && InvCat.existe(p[1]) ? p[1] : 'OTHER';
 }
 // Devolve os ids: equipamento é um por unidade; periférico e consumível, um registro com a quantidade
-async function cadastrar(q, i, { loc, destino, user }) {
+async function cadastrar(q, i, { loc, destino, user, com = null, telefone = null }) {
   const tipo = await categoria(q, i.nome); const estado = destino === 'estoque' ? 'STOCK' : 'OPERATING';
   const nome = `${i.nome.toUpperCase()}${loc.name ? ` (${loc.name.toUpperCase()})` : ''}`.slice(0, 200);
-  if (i.etiqueta) { const ja = await etiquetaRepetida({ tag: i.etiqueta, q }); if (ja) throw erro(409, ja, { campo: 'item' }); }
+  if (i.etiqueta) { const ja = await etiquetaRepetida({ tag: i.etiqueta, q }); if (ja) throw erro(409, ja, { campo: 'etiqueta', etiqueta: i.etiqueta }); }
   const porQtd = !i.etiqueta && (InvCat.grupo(tipo) !== 'equipamento' || i.qtd > 40 || (tipo === 'OTHER' && i.qtd > 1));
   const ids = [];
   for (let k = 0; k < (porQtd || i.etiqueta ? 1 : i.qtd); k += 1) {
-    const r = await q('INSERT INTO assets (entity_id, location_id, name, type, status, asset_tag, controle, quantity, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
-      [loc.entity_id, loc.id, nome, tipo, estado, i.etiqueta, porQtd ? 'quantidade' : 'unidade', porQtd ? i.qtd : 1, user.id]);
+    const r = await q('INSERT INTO assets (entity_id, location_id, name, type, status, asset_tag, controle, quantity, created_by, model, responsible_user_id, dono_nome, dono_telefone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id',
+      [loc.entity_id, loc.id, nome, tipo, estado, i.etiqueta, porQtd ? 'quantidade' : 'unidade', porQtd ? i.qtd : 1, user.id, i.modelo, com ? com.uid : null, com ? com.nome : null, com && (com.uid || com.nome) ? telefone : null]);
     const id = String(r.rows[0].id); ids.push(id);
     if (estado === 'STOCK') await q("INSERT INTO stock_movements (asset_id, kind, user_id, to_entity_id, to_location_id, note, quantity) VALUES ($1,'entry',$2,$3,$4,$5,$6)", [id, user.id, loc.entity_id, loc.id, `Entregue em ${loc.name || loc.empresa}`, porQtd ? i.qtd : 1]);
   }
@@ -439,13 +472,16 @@ async function uma(id, user, base) {
   const faltam = mexe && e.ticket_id && Number(e.chamado_status) !== 7 ? (await query(`SELECT count(*)::int AS n FROM ticket_materials WHERE ticket_id = $1 AND status IN ${ESPERANDO}`, [e.ticket_id])).rows[0].n : 0;
   // os itens do chamado que esta entrega levou (um, pela janela do pedido, ou vários, pela Nova entrega)
   const doPedido = veValor(user) ? (await query('SELECT id, name, price, quantity, cotacoes FROM ticket_materials WHERE entrega_id = $1 OR id = $2 ORDER BY id', [id, e.ticket_material_id])).rows : [];
+  // o que ficou faltando na ficha: a tela mostra "Completar"
+  const faltaFicha = mexe && (await inventario.ligado()) ? (await query(`SELECT a.id, a.name, a.asset_tag, a.model FROM entrega_itens i JOIN assets a ON a.id = i.asset_id WHERE i.entrega_id = $1 AND ${ComQuem.FALTA('a')} ORDER BY a.id LIMIT 60`, [id])).rows : [];
   const comPreco = doPedido.filter((m) => m.price !== null); const varios = doPedido.length > 1;
   const out = {
     ...x, codigo: E.codigoCurto(e.hash), lista_fotos: [
       ...doItem.rows.map((f) => ({ url: `/api/inventory/assets/${f.asset_id}/photos/${f.id}/file`, asset_id: String(f.asset_id) })),
       ...doChamado.rows.map((f) => ({ url: `/api/tickets/${f.ticket_id}/attachments/${f.id}/file`, asset_id: null })),
       ...soltas.rows.map((f) => ({ url: `/api/entregas/foto/${f.id}`, item: f.item }))],
-    pode_ligar: mexe, chamado_faltam: faltam, pode_tirar: mexe && e.ligado_depois && !e.depois.length,
+    completar: faltaFicha.map((a) => ({ id: String(a.id), nome: a.name, falta: [a.asset_tag ? '' : 'etiqueta', a.model ? '' : 'modelo'].filter(Boolean) })),
+    pode_ligar: mexe, chamado_faltam: faltam, chamado_aberto: mexe && !!e.ticket_id && Number(e.chamado_status) < 5, pode_tirar: mexe && e.ligado_depois && !e.depois.length,
     conferencia: await selo.conferir(id), pode_anular: isMaster(user) && !e.anulada_em, ve_valor: veValor(user),
   };
   // o QR do comprovante leva para esta página, com o código que saiu no papel: se um dia forem diferentes, a tela avisa

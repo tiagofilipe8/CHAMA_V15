@@ -66,10 +66,12 @@ const Entrega = (() => {
   // ---------------- quem recebeu e a rubrica (na janela e na Nova entrega) ----------------
   //   p: { sugestoes, ultima }. ligarQuem devolve ler() = { recebeu, assinatura_de, imagem } ou null (já mostrou o erro no campo)
   const horaDe = (u) => (u ? new Date(u.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
-  function quemHtml(p, id, ini = null) {
+  //   p.sugestoes muda na tela: quem vai ficar com o item (Nova entrega) entra na frente das outras. op.titulo: o título da seção
+  const sugsHtml = (l, nome) => (l.length > 1 || (l.length && !nome) ? l.map((s, i) => `<button type="button" class="en-chip" data-ux-rotulo="Quem recebeu: ${esc(s.quem)}" data-sug="${i}" aria-pressed="false"><small>${esc(s.quem)}</small>${esc(s.nome)}</button>`).join('') : '');
+  function quemHtml(p, id, ini = null, op = {}) {
     const ger = ini || (p.sugestoes[0] && p.sugestoes[0].quem === 'Gerente' ? p.sugestoes[0] : {});
-    return `<section class="en-sec" aria-labelledby="${id}-s2"><h6 id="${id}-s2">Quem recebeu</h6>
-            ${p.sugestoes.length > 1 || (p.sugestoes.length && !ger.nome) ? `<div class="en-sug" role="group" aria-label="Preencher com">${p.sugestoes.map((s, i) => `<button type="button" class="en-chip" data-ux-rotulo="Quem recebeu: ${esc(s.quem)}" data-sug="${i}" aria-pressed="false"><small>${esc(s.quem)}</small>${esc(s.nome)}</button>`).join('')}</div>` : ''}
+    return `<section class="en-sec" aria-labelledby="${id}-s2"><h6 id="${id}-s2">${op.titulo || 'Quem recebeu'}</h6>
+            <div class="en-sug" role="group" aria-label="Preencher com" data-sugs>${sugsHtml(p.sugestoes, ger.nome)}</div>
             <div class="en-quem">
               <div class="en-quem-nome"><label class="form-label" for="${id}-n">Nome</label><input class="form-control" id="${id}-n" data-q="nome" maxlength="120" autocomplete="off" autocapitalize="words" value="${esc(ger.nome || '')}"></div>
               <div><label class="form-label" for="${id}-c">Cargo</label><input class="form-control" id="${id}-c" data-q="cargo" maxlength="80" autocomplete="off" list="${id}-cs" value="${esc(ger.cargo || '')}"><datalist id="${id}-cs">${CARGOS.map((c) => `<option value="${c}">`).join('')}</datalist></div>
@@ -92,6 +94,7 @@ const Entrega = (() => {
     $('[data-cheia]')?.addEventListener('click', () => { if (mesma) usarMesma(false); cheia(true); });
     $('[data-pronto]')?.addEventListener('click', () => cheia(false));
     raiz.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.en-cheia')) { e.stopPropagation(); cheia(false); } });
+    const ligarSugs = () => $$('[data-sug]').forEach((b) => b.addEventListener('click', () => { if (mesma) usarMesma(false); quem(p.sugestoes[Number(b.dataset.sug)]); aoMexer(); }));
     const marcarSug = () => $$('[data-sug]').forEach((b) => b.setAttribute('aria-pressed', String(p.sugestoes[Number(b.dataset.sug)].nome.toLowerCase() === campo('nome').value.trim().toLowerCase())));
     const quem = (s) => { campo('nome').value = s.nome || ''; campo('cargo').value = s.cargo || ''; campo('telefone').value = fone(s.telefone); $$('.campo-erro').forEach((x) => x.remove()); $$('.is-invalid').forEach((x) => x.classList.remove('is-invalid')); marcarSug(); };
     const usarMesma = (on) => {
@@ -102,13 +105,20 @@ const Entrega = (() => {
       if (on) { img.src = urlRubrica(p.ultima.id); quem(p.ultima); }
       atualizarPapel();
     };
-    $$('[data-sug]').forEach((b) => b.addEventListener('click', () => { if (mesma) usarMesma(false); quem(p.sugestoes[Number(b.dataset.sug)]); aoMexer(); }));
+    ligarSugs();
     $('[data-mesma]')?.addEventListener('click', () => usarMesma(!mesma));
     campo('nome').addEventListener('input', () => { aoMexer(); if (mesma) usarMesma(false); marcarSug(); });
     campo('telefone').addEventListener('input', (e) => { const c = e.target; if (c.selectionStart === c.value.length) c.value = fone(c.value); });
     campo('telefone').addEventListener('blur', (e) => { e.target.value = fone(e.target.value); });
     marcarSug();
     return {
+      // quem vai ficar com o item: entra na frente das sugestões (null tira)
+      sugerir(s) {
+        const k = (n) => String(n || '').trim().toLowerCase(); p.sugestoes = p.sugestoes.filter((x) => !x.fica);
+        if (s && s.nome) { const ja = p.sugestoes.find((x) => k(x.nome) === k(s.nome)) || {}; p.sugestoes = [{ quem: 'Vai ficar com o item', nome: s.nome, cargo: s.cargo || ja.cargo || null, telefone: s.telefone || ja.telefone || null, fica: true }, ...p.sugestoes.filter((x) => x !== ja)]; }
+        $('[data-sugs]').innerHTML = sugsHtml(p.sugestoes, campo('nome').value.trim()); ligarSugs(); marcarSug();
+      },
+      preencher: (s) => quem(s || {}),
       campo, usarMesma, ehMesma: () => mesma, tracos: () => (mesma ? [] : rub.tracos()), porTracos: (l) => rub.por(l), fim: () => { rub.fim(); document.documentElement.classList.remove('en-assinando'); },
       valores: () => ({ nome: campo('nome').value.trim(), cargo: campo('cargo').value.trim(), telefone: campo('telefone').value.replace(/\D/g, '') }),
       ler() {
@@ -148,16 +158,26 @@ const Entrega = (() => {
   const extFoto = (f) => `foto.${/png/.test(f.blob.type) ? 'png' : /webp/.test(f.blob.type) ? 'webp' : 'jpg'}`;
 
   // ---------------- etiqueta e fotos de cada unidade (na janela e na Nova entrega) ----------------
-  //   unidades: [{ etiqueta }] como o pedido conhece. valores: o que já foi preenchido ([{ etiqueta, como }]), para redesenhar
-  const unidadesHtml = (unidades, id, { porUnidade, valores = [] }) => unidades.map((u, i) => `<div class="en-un" data-u="${i}" data-ler-caixa>
+  //   unidades: [{ etiqueta, modelo }] como o pedido conhece. valores: o que já foi preenchido ([{ etiqueta, como, modelo }]), para redesenhar
+  //   nome: (28/12/2026) o nome do item, para corrigir na hora (só na Nova entrega). undefined = sem o campo
+  const campoNome = (id, nome) => `<div class="en-nome"><label class="form-label" for="${id}-n">Nome do item</label><input class="form-control" id="${id}-n" data-nome maxlength="160" autocomplete="off" placeholder="Ex.: Monitor" value="${esc(nome || '')}"></div>`;
+  const campoModelo = (id, modelo) => `<div class="en-mod"><label class="form-label" for="${id}">Modelo</label><input class="form-control inv-upper" id="${id}" data-mod maxlength="120" autocomplete="off" autocapitalize="characters" placeholder="Ex.: 24MK430H" value="${esc(modelo || '')}"></div>`;
+  const campoEtiqueta = (id, { valor = '', camera = false, dica = 'Leia ou digite o número', nota = '' } = {}) => `<div class="en-etq"><label class="form-label" for="${id}">Etiqueta da ORCIM</label>
+          <div class="input-group"><input class="form-control inv-etq inv-upper" id="${id}" data-etq maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="${dica}" value="${esc(valor)}"${camera ? ' data-como="camera"' : ''}>${Leitor.botao('[data-etq]')}</div>
+          <small class="en-etq-nota" data-nota aria-live="polite">${nota}</small></div>`;
+  const unidadesHtml = (unidades, id, { porUnidade, valores = [], nome }) => `${nome !== undefined && unidades.length > 1 ? `<div class="en-campos">${campoNome(id, nome)}</div>` : ''}${unidades.map((u, i) => { const v = valores[i] || {}; return `<div class="en-un" data-u="${i}" data-ler-caixa>
         ${unidades.length > 1 ? `<div class="en-un-tit">Unidade ${i + 1} de ${unidades.length}</div>` : ''}
-        ${porUnidade ? `<div class="en-etq"><label class="form-label" for="${id}-e${i}">Etiqueta da ORCIM</label>
-          <div class="input-group"><input class="form-control inv-etq inv-upper" id="${id}-e${i}" data-etq maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="${u.etiqueta ? 'Leia para conferir' : 'Leia ou digite o número'}" value="${esc((valores[i] || {}).etiqueta || '')}"${(valores[i] || {}).como === 'camera' ? ' data-como="camera"' : ''}>${Leitor.botao('[data-etq]')}</div>
-          <small class="en-etq-nota" data-nota>${u.etiqueta ? `A deste item é a <b>${esc(u.etiqueta)}</b>.` : ''}</small></div>` : ''}
+        <div class="en-campos">${porUnidade ? campoEtiqueta(`${id}-e${i}`, { valor: v.etiqueta, camera: v.como === 'camera', dica: u.etiqueta ? 'Leia para conferir' : undefined, nota: u.etiqueta ? `A deste item é a <b>${esc(u.etiqueta)}</b>.` : '' }) : ''}
+          ${nome !== undefined && unidades.length === 1 ? campoNome(id, nome) : ''}${campoModelo(`${id}-m${i}`, v.modelo || u.modelo)}</div>
         ${botoesFoto()}
-      </div>`).join('');
+      </div>`; }).join('')}`;
+  // a etiqueta que o inventário já conhece (null = nova). Quem não pode procurar só não vê o aviso
+  async function acharEtiqueta(tag, local) {
+    try { return (await API.get(`/entregas/procurar?q=${encodeURIComponent(tag)}${local ? `&location_id=${local}` : ''}`)).find((a) => a.exata) || null; } catch { return undefined; }
+  }
   //   fotos: uma lista por unidade
-  function ligarUnidades(raiz, unidades, fotos, { total, aoMexer, dentroDe }) {
+  //   local(): onde é a entrega, para procurar a etiqueta. aoAchar(item do inventário): a etiqueta é de um item que já existe
+  function ligarUnidades(raiz, unidades, fotos, { total, aoMexer, dentroDe, local = () => '', aoAchar = () => {} }) {
     const etqs = unidades.map((u) => u.etiqueta).filter(Boolean).map((x) => x.toUpperCase());
     // confere na hora com a etiqueta do item
     const conferir = (b) => {
@@ -166,16 +186,34 @@ const Entrega = (() => {
       if (!v) n.innerHTML = minha ? `A deste item é a <b>${esc(minha)}</b>.` : '';
       else if (etqs.includes(v)) { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Confere com o item do pedido.'; }
       else if (etqs.length && etqs.length === unidades.length) { n.classList.add('nao'); n.innerHTML = `<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> O item deste pedido tem a etiqueta <b>${esc(etqs.join(', '))}</b>. Confira se pegou o item certo.`; }
-      else if (i.dataset.como === 'camera') { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Lida pela câmera.'; }
-      else n.innerHTML = '';
+      else { if (i.dataset.como === 'camera') { n.classList.add('ok'); n.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Lida pela câmera.'; } else n.innerHTML = ''; procurar(b, i, n, v); }
     };
+    // a etiqueta já está em algum item? Do Estoque da ORCIM: é ele que sai, e o nome e o modelo se preenchem
+    const espera = new WeakMap();
+    function procurar(b, i, n, v) {
+      clearTimeout(espera.get(b)); if (v.length < 2) return;
+      espera.set(b, setTimeout(async () => {
+        const a = await acharEtiqueta(v, local()); if (a === undefined || !b.isConnected || i.value.trim().toUpperCase() !== v) return;
+        const mod = b.querySelector('[data-mod]'); if (mod.dataset.auto && mod.value === mod.dataset.auto) { mod.value = ''; delete mod.dataset.auto; }
+        const lida = i.dataset.como === 'camera' ? 'Lida pela câmera. ' : '';
+        if (!a) { n.className = 'en-etq-nota ok'; n.innerHTML = `<i class="bi bi-check-circle-fill" aria-hidden="true"></i> ${lida}Etiqueta nova: vai para a ficha deste item.`; return; }
+        if (!a.aviso && a.onde === 'Estoque da ORCIM') {
+          n.className = 'en-etq-nota ok'; n.innerHTML = `<i class="bi bi-check-circle-fill" aria-hidden="true"></i> ${lida}É <b>${esc(a.nome)}</b>, do Estoque da ORCIM. É ele que sai de lá.`;
+          if (a.modelo && !mod.value.trim()) { mod.value = a.modelo; mod.dataset.auto = a.modelo; } aoAchar(a); aoMexer(); return;
+        }
+        n.className = 'en-etq-nota nao'; n.innerHTML = `<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Esta etiqueta já é de <b>${esc(a.nome)}</b> (${esc(a.onde || 'inventário')}). Confira o número.`;
+      }, i.dataset.como === 'camera' ? 0 : 400));
+    }
+    // o modelo da primeira unidade serve para as outras, até alguém escrever um diferente
+    const mods = [...raiz.querySelectorAll('.en-un [data-mod]')]; let doPrimeiro = mods.length ? mods[0].value : '';
+    mods.forEach((x, k) => x.addEventListener('input', () => { delete x.dataset.auto; if (!k) { mods.slice(1).forEach((y) => { if (!y.value.trim() || y.value === doPrimeiro) y.value = x.value; }); doPrimeiro = x.value; } aoMexer(); }));
     raiz.querySelectorAll('.en-un').forEach((b) => {
       const e = b.querySelector('[data-etq]'); if (e && e.value) conferir(b);
       e?.addEventListener('input', () => { limparErroCampo(e); conferir(b); aoMexer(); });
       ligarFotos(b, fotos[Number(b.dataset.u)], { total, aoMexer, dentroDe });
     });
   }
-  const lerUnidades = (raiz) => [...raiz.querySelectorAll('.en-un')].map((b) => { const e = b.querySelector('[data-etq]'); return { etiqueta: e ? e.value.trim().toUpperCase() : '', como: e && e.dataset.como === 'camera' ? 'camera' : 'digitada' }; });
+  const lerUnidades = (raiz) => [...raiz.querySelectorAll('.en-un')].map((b) => { const e = b.querySelector('[data-etq]'); const m = b.querySelector('[data-mod]'); return { etiqueta: e ? e.value.trim().toUpperCase() : '', como: e && e.dataset.como === 'camera' ? 'camera' : 'digitada', modelo: m ? m.value.trim().toUpperCase() : '' }; });
 
   // ---------------- a janela ----------------
   //   op: { ticketId, mid, depois (true = o item já foi entregue: só junta o comprovante) }. Devolve true quando registrou
@@ -193,7 +231,7 @@ const Entrega = (() => {
           <div class="en-item"><b>${p.item.quantity} ${esc(p.item.unit)} · ${esc(p.item.nome)}</b>${p.item.detalhe ? ` <small>(${esc(p.item.detalhe)})</small>` : ''}
             <small class="en-item-onde"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(p.local ? p.local.name : 'Local do pedido')}${p.para_pessoa ? ` · para ${esc(p.para_pessoa)}` : ''}${p.sai_da_orcim ? ' · sai do Estoque da ORCIM' : ''}</small></div>
           ${comDestino ? `<fieldset class="en-sec"><legend>Para onde vai</legend><div class="en-destinos">${DESTINOS.map(([v, ic, n]) => `<label class="en-destino"><input type="radio" name="${id}-d" value="${v}" ${v === p.destino ? 'checked' : ''}><span><i class="bi ${ic}" aria-hidden="true"></i> ${n}</span></label>`).join('')}</div></fieldset>` : ''}
-          <section class="en-sec" aria-labelledby="${id}-s1"><h6 id="${id}-s1">${p.por_unidade ? 'Etiqueta e fotos do item' : 'Fotos do item'}</h6><div class="en-uns">${unidadesHtml(p.unidades, id, { porUnidade: p.por_unidade })}</div></section>
+          <section class="en-sec" aria-labelledby="${id}-s1"><h6 id="${id}-s1">${p.por_unidade ? 'Etiqueta, modelo e fotos' : 'Modelo e fotos'}</h6><div class="en-uns">${unidadesHtml(p.unidades, id, { porUnidade: p.por_unidade })}</div></section>
           ${quemHtml(p, id)}
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary" data-ok><i class="bi bi-check2-circle" aria-hidden="true"></i> ${depois ? 'Salvar comprovante' : 'Confirmar entrega'}</button></div>
@@ -205,9 +243,9 @@ const Entrega = (() => {
       let feito = false; let enviando = false; let sairMesmo = false; let mexeu = false; const mexer = () => { mexeu = true; };
       const quem = ligarQuem(m, p, mexer);
 
-      ligarUnidades(m, p.unidades, fotos, { total: () => fotos.flat().length, aoMexer: mexer, dentroDe: m });
+      ligarUnidades(m, p.unidades, fotos, { total: () => fotos.flat().length, aoMexer: mexer, dentroDe: m, local: () => (p.local && p.local.id) || '' });
       // consumível não tem etiqueta nem ficha
-      const trocouDestino = () => { const d = $(`[name="${id}-d"]:checked`); const semFicha = !!d && d.value === 'nenhum'; $$('.en-etq').forEach((x) => x.classList.toggle('d-none', semFicha)); };
+      const trocouDestino = () => { const d = $(`[name="${id}-d"]:checked`); const semFicha = !!d && d.value === 'nenhum'; $$('.en-campos').forEach((x) => x.classList.toggle('d-none', semFicha)); };
       $$(`[name="${id}-d"]`).forEach((r) => r.addEventListener('change', trocouDestino)); trocouDestino();
 
       $('form').addEventListener('submit', async (ev) => {
@@ -215,8 +253,8 @@ const Entrega = (() => {
         const destino = ($(`[name="${id}-d"]:checked`) || {}).value || p.destino;
         const assinou = quem.ler(); if (!assinou) return;
         const { recebeu } = assinou;
-        const unidades = lerUnidades(m).map((u) => (destino === 'nenhum' ? { etiqueta: '', como: 'digitada' } : u));
-        if (depois && !fotos.flat().length && !unidades.some((x) => x.etiqueta) && !recebeu.nome && !assinou.imagem) { toast('Ponha uma foto, a etiqueta, quem recebeu ou a assinatura.', 'warning'); return; }
+        const unidades = lerUnidades(m).map((u) => (destino === 'nenhum' ? { etiqueta: '', como: 'digitada', modelo: '' } : u));
+        if (depois && !fotos.flat().length && !unidades.some((x) => x.etiqueta || x.modelo) && !recebeu.nome && !assinou.imagem) { toast('Ponha uma foto, a etiqueta, o modelo, quem recebeu ou a assinatura.', 'warning'); return; }
         const fd = new FormData();
         fd.append('dados', JSON.stringify({ destino, unidades, recebeu, assinatura_de: assinou.assinatura_de }));
         fotos.forEach((l, i) => l.forEach((f) => fd.append(`foto_${i}`, f.blob, extFoto(f))));
@@ -253,9 +291,12 @@ const Entrega = (() => {
   const veEntregas = () => ['admin', 'moderator', 'technician'].includes((API.user || {}).role) || Roles.isManager(API.user || {});
   const urlRubrica = (id) => comToken(`/api/entregas/${id}/rubrica`);
   const fotosDe = (e) => [...e.fotos_item.map((f, i) => ({ src: comToken(`/api/inventory/assets/${f.asset_id}/photos/${f.id}/file`), nome: `Foto da entrega ${i + 1}` })), ...e.fotos_chamado.map((f, i) => ({ src: comToken(`/api/tickets/${f.ticket_id}/attachments/${f.id}/file`), nome: `Foto da entrega ${i + 1}` }))];
+  // com quem ficou: "Setor · Pessoa" ('' = com o local). Os itens da entrega costumam ficar todos com o mesmo
+  const ficou = (i) => [i.setor, i.pessoa].filter(Boolean).join(' · ');
+  const diferentes = (l) => [...new Set(l.filter(Boolean))];
   //   op.pedido: false no próprio pedido (não repete o link para ele)
   function cartao(e, { pedido = true } = {}) {
-    const etq = e.itens.filter((i) => i.etiqueta); const f = fotosDe(e); const tel = e.recebeu_telefone;
+    const etq = e.itens.filter((i) => i.etiqueta); const mods = diferentes(e.itens.map((i) => i.modelo)); const com = diferentes(e.itens.map(ficou)); const f = fotosDe(e); const tel = e.recebeu_telefone;
     const lin = (r, v) => (v ? `<div><dt>${r}</dt><dd>${v}</dd></div>` : '');
     return `<div class="en-cartao">
       <dl class="en-dados">
@@ -264,6 +305,7 @@ const Entrega = (() => {
         ${e.hash ? lin('Código da entrega', veEntregas() ? `<a class="en-num" href="#/entregas/${e.id}">${codigo(e.hash)}</a>` : `<span class="en-num">${codigo(e.hash)}</span>`) : ''}
         ${pedido && e.ticket_id ? lin('Pedido', `<a href="#/tickets/${e.ticket_id}">${ingresso(e.ticket_id)}</a>`) : ''}
         ${etq.length ? lin(etq.length > 1 ? 'Etiquetas' : 'Etiqueta', etq.map((i) => `<b class="en-num">${esc(i.etiqueta)}</b> <small>${i.como === 'camera' ? 'lida pela câmera' : 'digitada'}</small>`).join('<br>')) : ''}
+        ${mods.length ? lin(mods.length > 1 ? 'Modelos' : 'Modelo', mods.map(esc).join('<br>')) : ''}${com.length ? lin('Ficou com', com.map(esc).join('<br>')) : ''}
         ${e.recebeu_nome ? lin('Recebido por', `<b>${esc(e.recebeu_nome)}</b>${e.recebeu_cargo ? `, ${esc(e.recebeu_cargo)}` : ''}${tel ? `<br>${tel.length === 11 ? `<a href="${esc(linkWhatsapp(tel))}" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> ${esc(fone(tel))}</a>` : esc(fone(tel))}` : ''}`) : ''}
       </dl>
       ${e.tem_rubrica ? `<figure class="en-rub-fig"><img class="en-rubrica" src="${urlRubrica(e.id)}" alt="Assinatura de ${esc(e.recebeu_nome || 'quem recebeu')}" loading="lazy"><figcaption>Assinatura</figcaption></figure>` : e.rubrica_oculta ? '<p class="en-nota"><i class="bi bi-vector-pen" aria-hidden="true"></i> Assinado por quem recebeu.</p>' : ''}
@@ -302,8 +344,9 @@ const Entrega = (() => {
     const um = (e) => {
       const quem = [e.recebeu_nome ? `Recebido por <b>${esc(e.recebeu_nome)}</b>${e.recebeu_cargo ? ` (${esc(e.recebeu_cargo)})` : ''}` : '', e.local ? `em ${esc(e.local)}` : ''].filter(Boolean).join(' ');
       // unidades do mesmo item numa linha só (no comprovante cada uma tem a sua etiqueta)
-      const juntos = new Map(); e.itens.forEach((i) => { const k = `${i.nome}|${i.un}`; const j = juntos.get(k); if (j) j.qtd += Number(i.qtd) || 1; else juntos.set(k, { ...i, qtd: Number(i.qtd) || 1 }); });
-      const itens = juntos.size ? [...juntos.values()].map((i) => `<li>${i.qtd} ${esc(i.un || 'un')} · ${esc(i.nome)}</li>`).join('') : '<li class="vazio">Sem item escrito</li>';
+      const juntos = new Map(); e.itens.forEach((i) => { const k = [i.nome, i.un, i.modelo, ficou(i)].join('|'); const j = juntos.get(k); if (j) { j.qtd += Number(i.qtd) || 1; if (i.etiqueta) j.etqs.push(i.etiqueta); } else juntos.set(k, { ...i, qtd: Number(i.qtd) || 1, etqs: i.etiqueta ? [i.etiqueta] : [] }); });
+      const det = (i) => [i.modelo ? esc(i.modelo) : '', i.etqs.length ? `etiqueta${i.etqs.length > 1 ? 's' : ''} <span class="en-num">${i.etqs.map(esc).join(', ')}</span>` : '', ficou(i) ? `ficou com ${esc(ficou(i))}` : ''].filter(Boolean).join(' · ');
+      const itens = juntos.size ? [...juntos.values()].map((i) => `<li>${i.qtd} ${esc(i.un || 'un')} · ${esc(i.nome)}${det(i) ? `<small>${det(i)}</small>` : ''}</li>`).join('') : '<li class="vazio">Sem item escrito</li>';
       return `<li class="en-ch-it ${e.anulada_em ? 'anulada' : ''}">
         <div class="en-ch-cab">${e.anulada_em ? '<span class="tg tg-red">Entrega anulada</span>' : e.assinada ? SELO : SEM_ASSINATURA}<span>${esc(fmt.dateTime(e.quando))}</span></div>
         <ul class="en-ch-itens">${itens}</ul>
@@ -323,6 +366,6 @@ const Entrega = (() => {
     } catch (e) { showError(e); } finally { b.disabled = false; }
   });
 
-  return { abrir, ver, cartao, botaoDoItem, codigo, comToken, urlRubrica, quemHtml, ligarQuem, botoesFoto, ligarFotos, unidadesHtml, ligarUnidades, lerUnidades, seloDoChamado, cartaoDoChamado, extFoto, toque, fone, veEntregas };
+  return { abrir, ver, cartao, botaoDoItem, codigo, comToken, urlRubrica, quemHtml, ligarQuem, botoesFoto, ligarFotos, unidadesHtml, ligarUnidades, lerUnidades, campoEtiqueta, campoModelo, campoNome, acharEtiqueta, ficou, seloDoChamado, cartaoDoChamado, extFoto, toque, fone, veEntregas };
 })();
 window.Entrega = Entrega;

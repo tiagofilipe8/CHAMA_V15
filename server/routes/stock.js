@@ -34,7 +34,7 @@ function filtroEmpresas(user, params, alias = 'a') {
 
 async function carregarItem(id) {
   const { rows } = await query(
-    `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.price, a.entity_id, a.location_id, a.controle, a.quantity,
+    `SELECT a.id, a.name, a.asset_tag, a.type, a.status, a.price, a.entity_id, a.location_id, a.controle, a.quantity, a.responsible_user_id, a.dono_nome,
             e.name AS entity_name, l.name AS location_name
      FROM assets a JOIN entities e ON e.id = a.entity_id LEFT JOIN locations l ON l.id = a.location_id
      WHERE a.id = $1`, [id]);
@@ -227,7 +227,7 @@ router.post('/:id/return', async (req, res) => {
     destino = ok.rows[0].id;
   }
   const nota = String(req.body?.note || '').trim().slice(0, 1000) || null;
-  await query(`UPDATE assets SET status = 'STOCK', responsible_user_id = NULL, location_id = $2 WHERE id = $1`, [item.id, destino]);
+  await query(`UPDATE assets SET status = 'STOCK', responsible_user_id = NULL, dono_nome = NULL, dono_telefone = NULL, location_id = $2 WHERE id = $1`, [item.id, destino]);
   await query(
     `INSERT INTO stock_movements (asset_id, kind, user_id, from_entity_id, to_entity_id, from_location_id, to_location_id, price, note)
      VALUES ($1,'return',$2,$3,$3,$4,$5,$6,$7)`, [item.id, req.user.id, item.entity_id, item.location_id, destino, item.price, nota]);
@@ -249,7 +249,9 @@ router.post('/:id/transfer', async (req, res) => {
   if (!canAccessEntity(req.user, loc.entity_id)) return res.status(403).json({ error: 'Você não pode mandar itens para essa empresa.' });
   if (String(loc.id) === String(item.location_id)) return res.status(422).json({ error: 'O item já está nessa unidade.' });
   const nota = String(req.body?.note || '').trim().slice(0, 1000) || null;
-  await query('UPDATE assets SET location_id = $2, entity_id = $3 WHERE id = $1', [item.id, loc.id, loc.entity_id]);
+  // (28/12/2026) quem estava com o item era do local de antes: no novo, diz-se de novo com quem fica. Sem local antes (só com a pessoa), ela continua
+  const saiuDaPessoa = !!item.location_id && !!(item.responsible_user_id || item.dono_nome);
+  await query(`UPDATE assets SET location_id = $2, entity_id = $3${saiuDaPessoa ? ', responsible_user_id = NULL, dono_nome = NULL, dono_telefone = NULL' : ''} WHERE id = $1`, [item.id, loc.id, loc.entity_id]);
   if (String(loc.entity_id) !== String(item.entity_id)) {
     await query('INSERT INTO asset_customer_history (asset_id, old_entity_id, new_entity_id, user_id, reason) VALUES ($1,$2,$3,$4,$5)',
       [item.id, item.entity_id, loc.entity_id, req.user.id, nota]);

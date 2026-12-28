@@ -2077,7 +2077,7 @@ async function seguirItensDaOrcim(q, ticket, m, vivos, situacao, user) {
   for (const a of vivos) {
     // guardado no Estoque de T.I. do posto: o contado por quantidade soma com o mesmo item de lá
     const igual = estado === 'STOCK' && a.controle === 'quantidade' ? (await q(
-      `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK'
+      `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK' AND responsible_user_id IS NULL AND dono_nome IS NULL
          AND upper(name) = upper($3) AND id <> $4 ORDER BY id LIMIT 1`, [ticket.entity_id, local, a.name, a.id])).rows[0] : null;
     if (igual) {
       await q(`UPDATE assets SET price = CASE WHEN $3::numeric IS NULL THEN price WHEN price IS NULL OR quantity = 0 THEN $3::numeric
@@ -2155,7 +2155,7 @@ async function sincronizarEquipamentos(q, ticket, m, situacao, user) {
     if (estado === 'STOCK') {
       // chegou no estoque: soma com o mesmo item que já está no estoque do posto (contado junto)
       const igual = (await q(
-        `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK'
+        `SELECT id FROM assets WHERE entity_id = $1 AND location_id IS NOT DISTINCT FROM $2 AND controle = 'quantidade' AND status = 'STOCK' AND responsible_user_id IS NULL AND dono_nome IS NULL
            AND upper(name) = upper($3) AND id <> $4 ORDER BY id LIMIT 1`, [ticket.entity_id, local, m.name, a.id])).rows[0];
       const alvo = igual ? igual.id : a.id;
       if (igual) {
@@ -2785,8 +2785,9 @@ async function entregarItem(q, ticket, item, { destino, orcim, tolera = false, l
   }
   const entregue = { ...m, status: 'entregue', destino };
   if (!daOrcim) ids = await sincronizarEquipamentos(q, ticket, entregue, 'entregue', user);
+  // (28/12/2026) o item fica com a pessoa e continua contando no local
   if (paraPessoa && destino !== 'nenhum' && ids.length) {
-    await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, location_id = NULL, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
+    await q(`UPDATE assets SET responsible_user_id = $2, dono_nome = $3, status = 'OPERATING' WHERE id = ANY($1::bigint[])`,
       [ids, m.para_user_id || null, m.para_user_id ? null : m.para_nome]);
   }
   const fora = !comInventario && destino !== 'nenhum' && !ids.length;

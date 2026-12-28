@@ -11,7 +11,7 @@
 //       Abas de cima = categoria; abas de baixo = o tipo pelo nome (mouse, teclado, toner...).
 //   - Clicar e arrastar um item faz a ação de verdade e fica no log/histórico do item:
 //       Estoque -> Ativo: dar baixa (motivo) · Ativo -> Estoque: devolver ao estoque
-//       item -> outro local (na lista): transferir · item em uso -> pessoa: fica com ela (sai do local)
+//       item -> outro local (na lista): transferir · item em uso -> pessoa: fica com ela (e continua contando no local)
 //       ORCIM -> Ativo/Estoque/local: transferir do Estoque da ORCIM
 // ---------------------------------------------------------------
 Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
@@ -30,7 +30,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   // Estoque da ORCIM: é o primeiro "local" da lista da esquerda (prefs.sel = { tipo: 'orcim' }); o endereço antigo
   //   (#/inventario-teste/orcim) abre o Inventário com ele escolhido. Com um local escolhido, o botão ORCIM do
   //   Estoque de T.I. continua mostrando o Estoque da ORCIM ao lado do Ativo do local.
-  const selOrcim = () => veOrcim && prefs.sel?.tipo === 'orcim' && !prefs.q;
+  const selOrcim = () => veOrcim && prefs.sel?.tipo === 'orcim' && !buscando();
   const fonteDe = () => (selOrcim() ? 'orcim' : 'local');
   // estoque (painel Estoque de T.I.): só quem dá baixa ou cuida do inventário; o usuário comum vê só o que está em uso
   const veEstoque = podeMexer || podeRetirar;
@@ -60,14 +60,17 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
 
   let prefs = { sel: null, q: '', ent: '', estado: '', grupo: '', tam: 'm', aba: { ativo: 'todos', estoque: 'todos' }, sub: { ativo: '', estoque: '' }, fonte: 'local', orcAba: 'todos', abertas: {}, pesAbertas: {} };
   try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('invgame_prefs') || '{}') }; } catch { /* padrão */ }
+  // procurando em todos os locais: pela busca, ou só o que falta completar
+  const buscando = () => !!(prefs.q || prefs.comp);
+  if (/[?&]completar=1/.test(location.hash)) prefs.comp = true; else if (!Roles.can(user, 'inventory.manage')) prefs.comp = false;
   prefs.fonte = 'local'; // o botão ORCIM do painel saiu: a ORCIM tem a aba dela
   // #/inventario-teste/inventario?local=ID (link do selo do local): abre naquele local
   const localDoLink = new URLSearchParams(location.hash.split('?')[1] || '').get('local');
-  if (localDoLink && /^\d+$/.test(localDoLink) && op.modo !== 'orcim') { prefs.sel = { tipo: 'local', id: localDoLink }; prefs.q = ''; }
+  if (localDoLink && /^\d+$/.test(localDoLink) && op.modo !== 'orcim') { prefs.sel = { tipo: 'local', id: localDoLink }; prefs.q = ''; prefs.comp = false; }
   // aba Estoque da ORCIM (#/inventario-teste/orcim): o Inventário com o Estoque da ORCIM escolhido.
   //   Na aba Inventário, se a ORCIM estava escolhida, volta para o local de antes.
   const rotaOrcim = op.modo === 'orcim' && veOrcim;
-  if (rotaOrcim && prefs.sel?.tipo !== 'orcim') { if (prefs.sel) prefs.selAntes = prefs.sel; prefs.sel = { tipo: 'orcim' }; prefs.q = ''; }
+  if (rotaOrcim && prefs.sel?.tipo !== 'orcim') { if (prefs.sel) prefs.selAntes = prefs.sel; prefs.sel = { tipo: 'orcim' }; prefs.q = ''; prefs.comp = false; }
   if (!rotaOrcim && prefs.sel?.tipo === 'orcim') { prefs.sel = prefs.selAntes || null; prefs.destino = ''; }
   try { localStorage.setItem('invgame_prefs', JSON.stringify(prefs)); } catch { /* sem armazenamento */ }
   // trocar entre a ORCIM e um local troca de aba (para a aba de cima bater com o que está na tela)
@@ -83,6 +86,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         <select class="form-select form-select-sm" id="ig-ent"><option value="">Todas as empresas</option></select>
         <select class="form-select form-select-sm" id="ig-estado"><option value="">Todos os estados</option>${Object.entries(INV_STATUS).map(([k, v]) => `<option value="${k}" ${prefs.estado === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         ${invVePreco() ? `<select class="form-select form-select-sm" id="ig-preco" aria-label="Preço"><option value="">Com e sem preço</option><option value="com" ${prefs.preco === 'com' ? 'selected' : ''}>Com preço</option><option value="sem" ${prefs.preco === 'sem' ? 'selected' : ''}>Sem preço</option></select>` : ''}
+        ${Roles.can(user, 'inventory.manage') ? '<button type="button" class="btn btn-sm btn-outline-secondary iv-completar" id="ig-comp" hidden title="Chegaram por uma entrega sem a etiqueta ou sem o modelo"></button>' : ''}
         <span class="ig-tam" role="group" aria-label="Tamanho dos quadrados">${['p', 'm', 'g'].map((t) => `<button type="button" data-tam="${t}" class="${prefs.tam === t ? 'on' : ''}">${t.toUpperCase()}</button>`).join('')}</span>
       </div>
     </section>
@@ -201,7 +205,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   }
   async function carregarItens() {
     const p = new URLSearchParams({ limit: '500' });
-    if (prefs.q) { p.set('q', prefs.q); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel || prefs.sel.tipo === 'orcim') { itens = []; if (veOrcim) await carregarOrcim(); return; } else if (prefs.sel.tipo === 'semlocal') { p.set('sem_local', '1'); p.set('entity_id', prefs.sel.ent); } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
+    if (buscando()) { if (prefs.q) p.set('q', prefs.q); if (prefs.comp) p.set('completar', '1'); if (prefs.ent) p.set('entity_id', prefs.ent); } else if (!prefs.sel || prefs.sel.tipo === 'orcim') { itens = []; if (veOrcim) await carregarOrcim(); return; } else if (prefs.sel.tipo === 'semlocal') { p.set('sem_local', '1'); p.set('entity_id', prefs.sel.ent); } else if (prefs.sel.tipo === 'local') p.set('location_id', prefs.sel.id);
     else if (prefs.sel.uid) { p.set('responsible_user_id', prefs.sel.uid); if (prefs.sel.pessoa) p.set('pessoa_setor', prefs.sel.pessoa); }
     else p.set('dono_nome', prefs.sel.nome);
     try { itens = await API.get(`/inventory/assets?${p}`); } catch (e) { itens = []; showError(e); }
@@ -240,7 +244,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         ${cabEmpresa(eid, 'data-abre-emp', aberta, 'bi-buildings-fill', ls.length, `${ls.length} localidade(s)`, 'bi-geo-alt-fill')}
         <div class="ig-emp-locais">${linhaSemLocal(eid, busca)}${ver.sort((a, b) => a.name.localeCompare(b.name)).map((l) => {
           const c = porLoc.get(String(l.id)) || { ativo: 0, estoque: 0 };
-          const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !prefs.q;
+          const sel = prefs.sel && prefs.sel.tipo === 'local' && String(prefs.sel.id) === String(l.id) && !buscando();
           return `<button type="button" class="ig-loc ${sel ? 'sel' : ''} ${selOrcim() && String(prefs.destino || '') === String(l.id) ? 'ig-destino' : ''}" data-loc="${l.id}" data-ent="${l.entity_id}">
             <i class="bi bi-geo-alt-fill"></i><span class="ig-loc-nome">${esc(l.name)}</span>
             <span class="ig-loc-n">${c.ativo ? `<span data-dica="Em uso" aria-label="${c.ativo} em uso"><i class="bi bi-pc-display"></i>${c.ativo}</span>` : ''}${c.estoque && veEstoque ? `<span data-dica="No estoque" aria-label="${c.estoque} no estoque"><i class="bi bi-box-seam"></i>${c.estoque}</span>` : ''}</span></button>`;
@@ -252,7 +256,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   function linhaSemLocal(eid, busca) {
     const n = ((cont.sem_local || []).find((x) => String(x.entity_id) === String(eid)) || {}).n || 0;
     if (!n || restrito || (busca && !'sem local nem pessoa'.includes(busca))) return '';
-    const sel = !prefs.q && prefs.sel?.tipo === 'semlocal' && String(prefs.sel.ent) === String(eid);
+    const sel = !buscando() && prefs.sel?.tipo === 'semlocal' && String(prefs.sel.ent) === String(eid);
     return `<button type="button" class="ig-loc ig-loc-semlocal ${sel ? 'sel' : ''}" data-semlocal="${eid}" title="Itens desta empresa que não estão em nenhum local nem com ninguém: abra cada um e diga onde fica">
         <i class="bi bi-exclamation-triangle-fill"></i><span class="ig-loc-nome">Sem local nem pessoa<small>diga onde cada um fica</small></span><span class="ig-loc-n"><span>${n}</span></span></button>`;
   }
@@ -285,7 +289,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         if (busca && !lista.length) return '';
         if (busca) total = lista.length;
         corpo = lista.length ? lista.slice(0, 300).map((p) => {
-          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && (p.uid ? String(prefs.sel.uid) === p.uid : !prefs.sel.uid && prefs.sel.nome === p.nome);
+          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !buscando() && (p.uid ? String(prefs.sel.uid) === p.uid : !prefs.sel.uid && prefs.sel.nome === p.nome);
           return `<button type="button" class="ig-pessoa ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" ${p.uid ? `data-uid="${p.uid}"` : `data-nome="${esc(p.nome)}"`} data-ent="${eid}">
             <i class="bi ${p.uid ? 'bi-person-fill' : 'bi-person'}"></i><span class="ig-loc-nome">${esc(p.nome)}<small>${esc(p.sub)}</small></span>
             <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-dica="Itens com ela" aria-label="${p.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${p.n}</span></span></button>`;
@@ -323,12 +327,12 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         if (busca && !lista.length) return '';
         total = lista.length;
         corpo = lista.length ? lista.map((p) => {
-          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid && !prefs.sel.pessoa;
+          const sel = prefs.sel && prefs.sel.tipo === 'pessoa' && !buscando() && String(prefs.sel.uid) === p.uid && !prefs.sel.pessoa;
           return `<button type="button" class="ig-pessoa ig-setor ${sel ? 'sel' : ''} ${p.n ? '' : 'sem'}" data-uid="${p.uid}" data-ent="${eid}">
             <i class="bi bi-diagram-3-fill"></i><span class="ig-loc-nome">${esc(p.nome)}<small><i class="bi bi-geo-alt"></i> ${esc(p.sub)}${p.pessoas.length ? ` · ${p.pessoas.length} ${p.pessoas.length === 1 ? 'pessoa' : 'pessoas'}` : ''}</small></span>
             <span class="ig-loc-n"><span class="${p.n ? '' : 'zero'}" data-dica="Itens com o setor" aria-label="${p.n} item(ns) com esse setor"><i class="bi bi-backpack"></i>${p.n}</span></span></button>
             ${p.pessoas.map((x) => {
-              const selP = prefs.sel && prefs.sel.tipo === 'pessoa' && !prefs.q && String(prefs.sel.uid) === p.uid && String(prefs.sel.pessoa || '').toLowerCase() === x.nome.toLowerCase();
+              const selP = prefs.sel && prefs.sel.tipo === 'pessoa' && !buscando() && String(prefs.sel.uid) === p.uid && String(prefs.sel.pessoa || '').toLowerCase() === x.nome.toLowerCase();
               return `<button type="button" class="ig-pessoa ig-setor-pessoa ${selP ? 'sel' : ''} ${x.n ? '' : 'sem'}" data-uid="${p.uid}" data-pessoa="${esc(x.nome)}" data-mostra="${esc(`${x.nome} · ${p.nome}`)}" data-ent="${eid}">
                 <i class="bi bi-person"></i><span class="ig-loc-nome">${esc(x.nome)}<small>${esc(p.nome)}</small></span>
                 <span class="ig-loc-n"><span class="${x.n ? '' : 'zero'}" data-dica="Itens com a pessoa" aria-label="${x.n} item(ns) com essa pessoa"><i class="bi bi-backpack"></i>${x.n}</span></span></button>`;
@@ -465,11 +469,12 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       a.rota ? `<i class="bi bi-truck ig-m ig-m-rota" title="Na rota ${esc(codRota(a.rota))} (${esc(diaRota(a.rota.data))})"></i>` : '',
       !a._cham && a.pedido_status && !['entregue', 'cancelado'].includes(a.pedido_status) ? '<i class="bi bi-cart3 ig-m ig-m-ped" title="Pedido"></i>' : '',
 
-      !a.location_id && a.responsible_name && grupo(a) !== 'etq' ? '<i class="bi bi-person-fill ig-m ig-m-pes" title="Com uma pessoa"></i>' : '',
+      a.responsible_name && grupo(a) !== 'etq' ? `<i class="bi bi-person-fill ig-m ig-m-pes" title="Com ${esc(Item.comQuem(a))}"></i>` : '',
+      a.completar ? `<i class="bi bi-pencil-fill ig-m ig-m-comp" title="Falta ${[a.asset_tag ? '' : 'a etiqueta', a.model ? '' : 'o modelo'].filter(Boolean).join(' e ')}"></i>` : '',
     ].join('');
     // equipamento: é individual, mostra a etiqueta e, no canto, a bolinha de quem está com ele
     const equip = grupo(a) === 'etq';
-    const dono = equip && a.responsible_name ? `<span class="ig-dono" style="--dono:${corDono(a.responsible_name)}" title="Com ${esc(a.responsible_name)}">${esc(iniciais(a.responsible_name))}</span>` : '';
+    const dono = equip && a.responsible_name ? `<span class="ig-dono" style="--dono:${corDono(a.responsible_name)}" title="Com ${esc(Item.comQuem(a))}">${esc(iniciais(a.responsible_name))}</span>` : '';
     // etiqueta da ORCIM: um adesivo branco embaixo do ícone, fácil de ler
     //   sem a da ORCIM, mostra a da empresa (adesivo azul)
     const etqTx = equip ? String(a.asset_tag || a.etiqueta_empresa || '').toUpperCase() : '';
@@ -600,9 +605,15 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       g.insertAdjacentHTML('beforeend', '<div class="ig-slot vazio"></div>'.repeat(Math.max(0, linhas * cols - n)));
     });
   }
+  function pintarComp() {
+    const b = el.querySelector('#ig-comp'); if (!b) return; const n = (cont && cont.completar) || 0;
+    b.hidden = !n && !prefs.comp; b.setAttribute('aria-pressed', String(!!prefs.comp)); b.innerHTML = `<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Completar${n ? ` <b>${n}</b>` : ''}`;
+  }
   function desenharCentro() {
     const onde = el.querySelector('#ig-onde');
-    if (prefs.q) onde.innerHTML = `<i class="bi bi-search"></i> Busca: <b>${esc(prefs.q)}</b> <small>${itens.length} resultado(s) em todos os locais</small>`;
+    pintarComp();
+    if (prefs.comp && !prefs.q) onde.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-warning"></i> <b>Falta completar</b> <small>${itens.length ? `${itens.length} em todos os locais · abra cada um e ponha a etiqueta ou o modelo` : 'nada: tudo tem etiqueta e modelo'}</small>`;
+    else if (prefs.q) onde.innerHTML = `<i class="bi bi-search"></i> Busca: <b>${esc(prefs.q)}</b> <small>${itens.length} resultado(s) em todos os locais</small>`;
     else if (!prefs.sel) onde.innerHTML = 'Escolha um local';
     else if (prefs.sel.tipo === 'semlocal') onde.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-warning"></i> <b>Sem local nem pessoa</b> <small>${esc(entNome(prefs.sel.ent))} · abra cada item (clique duplo) e diga onde ele fica</small>`;
     else if (selOrcim()) onde.innerHTML = '<i class="bi bi-boxes"></i> <b>Estoque da ORCIM</b> <small>itens da ORCIM e o que é dos postos e está lá</small>';
@@ -646,7 +657,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
         · ${a.rota ? `${numRota(a.rota)} ${esc(diaRota(a.rota.data))}${a.rota.tecnico ? ` · ${esc(a.rota.tecnico)}` : ''}` : `<span class="text-muted">${a._situ === 'chegando' ? 'ainda não chegou' : 'sem rota marcada'}</span>`}</div>` : ''}
       ${foraPosto ? `<div class="ig-det-info"><i class="bi bi-tools"></i> Fora do posto: ${esc((MANUT_ETAPAS[a.manut_status] || [''])[0])}</div>` : ''}
       ${noEstoque && a.status !== 'STOCK' ? `<div class="ig-det-info"><i class="bi bi-truck"></i> Ainda não chegou: ${a.status === 'ORDERED' ? 'comprado, a caminho da ORCIM' : 'na ORCIM, separado para vir para cá'}</div>` : ''}
-      <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.responsible_name ? ` · <i class="bi bi-person-fill"></i> ${esc(a.responsible_name)}` : ''}${a.price != null && invVePreco() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
+      <div class="ig-det-info">${[a.manufacturer, a.model].filter(Boolean).map(esc).join(' ')}${a.serial_number ? ` · S/N ${esc(a.serial_number)}` : ''}${a.price != null && invVePreco() ? ` · ${invMoeda(Number(a.price) * (a.controle === 'quantidade' ? Number(a.quantity || 0) : 1))}` : ''}</div>
       <div class="ig-det-bt">
         ${a._cham ? `<a class="btn btn-sm ig-bt" href="#/tickets/${a.ticket_id}"><i class="bi bi-ticket-detailed"></i> Abrir o chamado</a>${a.asset_id ? `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.asset_id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>` : ''}${a.rota ? `<a class="btn btn-sm ig-bt" href="#/rotas/${a.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${esc(codRota(a.rota))}</a>` : ''}`
     : `<a data-fecha-pop class="btn btn-sm ig-bt" href="#/inventory/${a.id}"><i class="bi bi-window-sidebar"></i> Abrir a ficha</a>`}
@@ -685,7 +696,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   function desenharLog() {
     const box = el.querySelector('#ig-log');
     const ids = new Set(itens.map((a) => String(a.id)));
-    const daqui = movs.filter((m) => (prefs.sel && prefs.sel.tipo === 'local' && !prefs.q
+    const daqui = movs.filter((m) => (prefs.sel && prefs.sel.tipo === 'local' && !buscando()
       ? [String(m.from_location_id), String(m.to_location_id)].includes(String(prefs.sel.id)) : ids.has(String(m.asset_id)))).slice(0, 12);
     const hora = (d) => { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')} ${x.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`; };
     const linhas = [
@@ -757,11 +768,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (grupoPes) { prefs.pesAbertas[grupoPes.dataset.abrePes] = grupoPes.getAttribute('aria-expanded') !== 'true'; salvar(); desenharPessoas(); carregarPessoas().then(desenharPessoas); return; }
     if (t.closest('[data-voltar-destino]')) { prefs.sel = { tipo: 'local', id: String(prefs.destino) }; prefs.destino = ''; selecionado = null; salvar(); if (irAba(false)) return; recarregar({ contagem: false, log: false }); return; }
     const semL = t.closest('[data-semlocal]');
-    if (semL) { prefs.destino = ''; prefs.sel = { tipo: 'semlocal', ent: semL.dataset.semlocal }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (semL) { prefs.destino = ''; prefs.sel = { tipo: 'semlocal', ent: semL.dataset.semlocal }; salvar(); if (irAba(false)) return; prefs.q = ''; prefs.comp = false; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const loc = t.closest('.ig-loc');
-    if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (loc) { prefs.destino = ''; prefs.sel = { tipo: 'local', id: loc.dataset.loc }; salvar(); if (irAba(false)) return; prefs.q = ''; prefs.comp = false; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const pes = t.closest('.ig-pessoa');
-    if (pes) { prefs.sel = { tipo: 'pessoa', uid: pes.dataset.uid || '', pessoa: pes.dataset.pessoa || '', nome: pes.dataset.mostra || pes.dataset.nome || pes.querySelector('.ig-loc-nome').childNodes[0].textContent.trim(), ent: pes.dataset.ent }; salvar(); if (irAba(false)) return; prefs.q = ''; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
+    if (pes) { prefs.sel = { tipo: 'pessoa', uid: pes.dataset.uid || '', pessoa: pes.dataset.pessoa || '', nome: pes.dataset.mostra || pes.dataset.nome || pes.querySelector('.ig-loc-nome').childNodes[0].textContent.trim(), ent: pes.dataset.ent }; salvar(); if (irAba(false)) return; prefs.q = ''; prefs.comp = false; el.querySelector('#ig-q').value = ''; selecionado = null; salvar(); recarregar({ contagem: false, log: false }); return; }
     const aba = t.closest('[data-aba]');
     if (aba) { const lado = aba.closest('.ig-inv').id.replace('ig-', ''); prefs.aba[lado] = aba.dataset.aba; prefs.sub[lado] = ''; salvar(); painel(lado); completar(); return; }
     const orcAba = t.closest('[data-orcaba]');
@@ -805,7 +816,8 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
   // busca de pessoas: procura em todas as empresas da lista (carrega as que faltam)
   el.querySelector('#ig-pq')?.addEventListener('input', (e) => { if (e.target.value.trim()) carregarPessoas(true).then(desenharPessoas); else desenharPessoas(); });
   el.querySelector('#ig-lq')?.addEventListener('input', desenharLocais);
-  selEnt.addEventListener('change', () => { prefs.ent = selEnt.value; salvar(); desenharLocais(); desenharPessoas(); carregarPessoas().then(desenharPessoas); if (prefs.q) recarregar({ contagem: false, log: false }); });
+  selEnt.addEventListener('change', () => { prefs.ent = selEnt.value; salvar(); desenharLocais(); desenharPessoas(); carregarPessoas().then(desenharPessoas); if (buscando()) recarregar({ contagem: false, log: false }); });
+  el.querySelector('#ig-comp')?.addEventListener('click', () => { prefs.comp = !prefs.comp; salvar(); selecionado = null; recarregar({ log: false }); });
   el.querySelector('#ig-estado').addEventListener('change', (e) => { prefs.estado = e.target.value; salvar(); desenharCentro(); });
   el.querySelector('#ig-preco')?.addEventListener('change', (e) => { prefs.preco = e.target.value; salvar(); desenharCentro(); });
   // legenda = filtro: clicar mostra só aquele tipo; clicar de novo mostra todos
@@ -878,10 +890,11 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     : `<dd class="r-${RARO[a.status] || 'cz'}"><i class="bi bi-circle-fill"></i> ${esc(INV_STATUS[a.status] || a.status)}</dd>`}
         <dt>Onde está</dt><dd><i class="bi bi-geo-alt"></i> ${esc(onde)}${a.department ? ` · ${esc(a.department)}` : ''}</dd>
         ${a._cham ? dicaCham(a, fmtData) : ''}
-        <dt>Dono</dt><dd><i class="bi bi-person"></i> ${a.responsible_name ? esc(a.responsible_name) : a.dono_nome ? esc(a.dono_nome) : '<span class="ig-tip-sem">ninguém (fica no local)</span>'}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}</dd>
+        <dt>Com quem</dt><dd><i class="bi bi-person"></i> ${a.responsible_name || a.dono_nome ? esc(Item.comQuem(a) || a.dono_nome) : '<span class="ig-tip-sem">com o local</span>'}${a.dono_contato ? ` · <i class="bi bi-telephone"></i> ${esc(a.dono_contato)}` : ''}</dd>
         ${a.ip_address ? `<dt>IP</dt><dd><i class="bi bi-diagram-3"></i> ${esc(a.ip_address)}</dd>` : ''}
         ${a.warranty_expiration ? `<dt>Garantia</dt><dd><i class="bi bi-shield-check"></i> até ${esc(fmtData(a.warranty_expiration))}</dd>` : ''}
         ${a.asset_tag ? `<dt>Etiqueta</dt><dd><span class="ig-tip-etq">${esc(String(a.asset_tag).toUpperCase())}</span></dd>` : g === 'etq' && a.controle !== 'quantidade' && a.entity_id ? '<dt>Etiqueta</dt><dd class="ig-tip-falta"><i class="bi bi-exclamation-triangle-fill"></i> falta a da ORCIM</dd>' : ''}
+        ${a.completar && !a.model ? '<dt>Modelo</dt><dd class="ig-tip-falta"><i class="bi bi-exclamation-triangle-fill"></i> falta</dd>' : ''}
         ${a.etiqueta_empresa ? `<dt>Da empresa</dt><dd><span class="ig-tip-etq emp">${esc(String(a.etiqueta_empresa).toUpperCase())}</span></dd>` : ''}
         ${Number(a.manut_vezes) > 0 ? `<dt>Manutenções</dt><dd><i class="bi bi-tools"></i> foi ${Number(a.manut_vezes)} ${Number(a.manut_vezes) === 1 ? 'vez' : 'vezes'}${a.manut_status ? ' (contando a atual)' : ''}</dd>` : ''}
         ${a.next_maintenance_date ? `<dt>Manutenção</dt><dd><i class="bi bi-calendar-event"></i> ${esc(fmtData(a.next_maintenance_date))}</dd>` : ''}
@@ -928,7 +941,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     const { a, origem } = arrastando;
     if (alvo.classList.contains('ig-grade')) {
       const lado = alvo.dataset.drop;
-      if (origem === 'orcim') return lado === 'ativo' && prefs.sel?.tipo === 'local' && !prefs.q;
+      if (origem === 'orcim') return lado === 'ativo' && prefs.sel?.tipo === 'local' && !buscando();
       if (lado === origem) return false;
       if (lado === 'estoque' && fonteDe() === 'orcim') return false;
       if (lado === 'ativo') return ESTOQUE.includes(a.status) && prefs.sel?.tipo !== 'pessoa';
@@ -1023,7 +1036,7 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
     if (alvo.classList.contains('ig-loc')) {
       const L = locPorId.get(String(alvo.dataset.loc));
       if (!L) return;
-      const r = await confirmar('Transferir', `${cabItem(a)}<div class="small mt-2">De <b>${esc(a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local'))}</b> para <b>${esc(L.name)}</b>${String(L.entity_id) !== String(a.entity_id) ? ` <span class="text-warning-emphasis">(outra empresa: ${esc(entNome(L.entity_id))})</span>` : ''}. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Transferir', pilhaMax(a));
+      const r = await confirmar('Transferir', `${cabItem(a)}<div class="small mt-2">De <b>${esc(a.location_name || (a.responsible_name ? `com ${a.responsible_name}` : 'sem local'))}</b> para <b>${esc(L.name)}</b>${String(L.entity_id) !== String(a.entity_id) ? ` <span class="text-warning-emphasis">(outra empresa: ${esc(entNome(L.entity_id))})</span>` : ''}. Deseja mesmo transferir?</div>${a.location_id && a.responsible_name ? `<div class="small mt-1">Deixa de ficar com ${esc(Item.comQuem(a))}.</div>` : ''}${AVISO_ORG}`, 'Transferir', pilhaMax(a));
       if (!r) return;
       // (15/12/2026) pilha: só algumas unidades vão (separa, ou soma na pilha igual de lá)
       if (pilhaMax(a) && r.qtd < pilhaMax(a)) {
@@ -1041,34 +1054,40 @@ Views.inventarioTeste = async function inventarioTeste(el, op = {}) {
       fim(`${a.name}: ${a.location_name || 'sem local'} → ${L.name}`);
       return;
     }
-    // 4) para uma pessoa: o item fica com ela (sai do local)
+    // 4) para uma pessoa ou um setor: fica com ela, e continua contando no local (28/12/2026)
     if (alvo.classList.contains('ig-pessoa')) {
       const nome = alvo.dataset.mostra || alvo.querySelector('.ig-loc-nome').childNodes[0].textContent.trim();
       if (String(alvo.dataset.ent) !== String(a.entity_id)) { toast('Essa pessoa é de outra empresa. Transfira o item para um local da empresa dela primeiro.', 'warning'); return; }
       const cadastro = alvo.dataset.uid ? (pessoasPorEnt.get(String(alvo.dataset.ent)) || []).find((x) => String(x.id) === String(alvo.dataset.uid)) : null;
       let telefone = (cadastro && cadastro.phone) || null; let nomeLivre = alvo.dataset.nome || null;
-      if (!a.location_id && a.responsible_name) {
+      const casa = cadastro && cadastro.location_id ? locPorId.get(String(cadastro.location_id)) : null; const outra = casa && a.location_id && String(casa.id) !== String(a.location_id);
+      const onde = outra ? `<div class="ig-dest" role="radiogroup" aria-label="Em que local o item conta">
+          <label><input type="radio" name="ig-dest" value="casa" checked> <span><b>Vai para ${esc(casa.name)}</b><small>o local de ${esc(nome)}</small></span></label>
+          <label><input type="radio" name="ig-dest" value="fica"> <span><b>Continua em ${esc(a.location_name || 'onde está')}</b><small>só muda com quem está</small></span></label></div>` : '';
+      const local = (r) => (outra ? (r.destino === 'casa' ? casa.id : a.location_id) : a.location_id || (casa ? casa.id : null));
+      let locFim = null; const para = () => [locFim ? nomeLoc(locFim) : '', `com ${nome}`].filter(Boolean).join(', ');
+      if (a.responsible_name) {
         // de uma pessoa para outra: sugere trocar o nome do dono e o telefone e pede confirmação dupla
-        const r2 = await Item.transferirPessoa({ nome: a.name, de: a.responsible_name, para: nome, telefone: telefone || '', nomeLivre: !alvo.dataset.uid });
-        if (!r2) return;
+        const r2 = await Item.transferirPessoa({ nome: a.name, de: a.responsible_name, para: nome, telefone: telefone || '', nomeLivre: !alvo.dataset.uid, extra: onde });
+        if (!r2) return; locFim = local(r2);
         telefone = r2.telefone || null; if (nomeLivre) nomeLivre = r2.nome;
       } else {
-        const r = await confirmar('Deixar com uma pessoa', `${cabItem(a)}<div class="small mt-2">O item fica com <b>${esc(nome)}</b> e sai de <b>${esc(a.location_name || 'onde está')}</b>. Deseja mesmo transferir?</div>${AVISO_ORG}`, 'Confirmar', pilhaMax(a));
-        if (!r) return;
+        const r = await confirmar('Deixar com uma pessoa', `${cabItem(a)}<div class="small mt-2">O item fica com <b>${esc(nome)}</b>${outra ? '. Em que local ele conta?' : ` e continua contando em <b>${esc(a.location_name || (casa ? casa.name : 'nenhum local'))}</b>.`}</div>${onde}`, 'Confirmar', pilhaMax(a));
+        if (!r) return; locFim = local(r);
         if (pilhaMax(a) && r.qtd < pilhaMax(a)) {
           const x = await API.post(`/inventory/assets/${a.id}/separar`, alvo.dataset.uid
-            ? { unidades: r.qtd, responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: null, dono_telefone: telefone, note: r.nota || undefined }
-            : { unidades: r.qtd, dono_nome: nomeLivre, responsible_user_id: null, location_id: null, dono_telefone: telefone, note: r.nota || undefined });
+            ? { unidades: r.qtd, responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: locFim, dono_telefone: telefone, note: r.nota || undefined }
+            : { unidades: r.qtd, dono_nome: nomeLivre, responsible_user_id: null, location_id: locFim, dono_telefone: telefone, note: r.nota || undefined });
           toast(`${r.qtd} un ficaram com ${nome}; ficaram ${x.origem.quantity} onde estava.`, 'success');
-          fim(`${a.name}: ${r.qtd} un · ${a.location_name || 'sem local'} → com ${nome}`);
+          fim(`${a.name}: ${r.qtd} un · ${a.location_name || 'sem local'} → ${para()}`);
           return;
         }
       }
       await API.patch(`/inventory/assets/${a.id}`, alvo.dataset.uid
-        ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: null, dono_telefone: telefone }
-        : { dono_nome: nomeLivre, responsible_user_id: null, location_id: null, dono_telefone: telefone });
+        ? { responsible_user_id: Number(alvo.dataset.uid), dono_nome: null, pessoa_setor: alvo.dataset.pessoa || null, location_id: locFim, dono_telefone: telefone }
+        : { dono_nome: nomeLivre, responsible_user_id: null, location_id: locFim, dono_telefone: telefone });
       toast(`Agora está com ${nome}.`, 'success');
-      fim(`${a.name}: ${a.location_name || 'sem local'} → com ${nome}`);
+      fim(`${a.name}: ${a.location_name || 'sem local'} → ${para()}`);
     }
   }
 

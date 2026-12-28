@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------
 // Código de verificação da entrega (23/12/2026): um SHA-256 do comprovante inteiro.
-//   Entra na conta: a data, a empresa, o local, o pedido, os itens (com a etiqueta), quem recebeu (nome, cargo e telefone),
+//   Entra na conta: a data, a empresa, o local, o pedido, os itens (com a etiqueta e, desde 28/12/2026, o modelo e com quem ficou), quem recebeu (nome, cargo e telefone),
 //   quem entregou, a observação e o conteúdo de cada foto e da rubrica. Trocar qualquer um deles muda o código.
 //   O código é calculado na hora de gravar e guardado com o texto que deu origem a ele. "Conferir" refaz a conta com o que
 //   está no sistema agora e diz o que mudou. O valor em dinheiro NÃO entra: só o administrador vê, e pode ser posto depois.
@@ -38,7 +38,7 @@ async function conteudo(q, id) {
     linha: e,
     dados: {
       versao: 1, entrega: String(e.id), em: e.em, empresa: e.empresa_nome || null, local: e.local_nome || null, pedido: e.pedido_num ? String(e.pedido_num) : null,
-      itens: (e.itens || []).map((i) => ({ nome: i.nome, qtd: Number(i.qtd) || 1, un: i.un || 'un', etiqueta: i.etiqueta || null })),
+      itens: (e.itens || []).map((i) => ({ nome: i.nome, qtd: Number(i.qtd) || 1, un: i.un || 'un', etiqueta: i.etiqueta || null, ...(i.modelo ? { modelo: i.modelo } : {}), ...(i.setor ? { setor: i.setor } : {}), ...(i.pessoa ? { pessoa: i.pessoa } : {}) })),
       recebeu: { nome: e.recebeu_nome || null, cargo: e.recebeu_cargo || null, telefone: e.recebeu_telefone || null },
       entregue_por: e.entregue_por_nome || null, observacao: e.observacao || null,
       fotos, rubrica: e.assinatura ? await shaDoArquivo(path.join(PASTA, path.basename(e.assinatura))) : null,

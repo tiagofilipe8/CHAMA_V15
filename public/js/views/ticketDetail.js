@@ -794,7 +794,7 @@ Views.ticketDetail = function ticketDetail(id) {
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
     if ((q.get('resolve') || q.get('assign')) && !opts.silent) {
       history.replaceState(null, '', `#/tickets/${t.id}`);
-      if (q.get('resolve') && can.resolve) TicketModals.resolve(t, { onDone: () => afterReload() });
+      if (q.get('resolve')) setTimeout(() => el.querySelector('#act-resolve')?.click());
       else if (q.get('assign') && can.assign) TicketModals.assign(t, { onDone: () => afterReload() });
     }
     // (14/12/2026) o botão grande da coluna da direita faz o mesmo que o do alto
