@@ -477,7 +477,8 @@
   def('entrega-nova', [
     { ir: '#/entregas/nova', alvo: '#et-local', titulo: 'Local', texto: 'Escolha onde você entregou. Não precisa montar rota.' },
     { alvo: '#et-chamado', titulo: 'Chamado', texto: 'É opcional. Toque num chamado da lista (os que esperam entrega vêm primeiro), ou procure pelo número. Depois <b>marque os itens entregues</b>: eles passam para Entregue, e o chamado mostra <b>Entregue e assinado</b>.' },
-    { alvo: '.et-busca', titulo: 'Outros itens e fotos', texto: 'Para o que não está em chamado nenhum. Tire a foto do que entregou. <b>Ler código</b> lê a etiqueta com a câmera, ou escreva o nome do item. O que ainda não existe é cadastrado no <b>inventário da empresa</b>, em uso.' },
+    { alvo: '#et-varios', titulo: 'Marcar vários itens', texto: 'Quando o chamado não tem item pedido, ou para entregar algo a mais: toque em <b>todos os itens entregues</b> no catálogo, acerte as quantidades e ponha tudo na entrega de uma vez.' },
+    { alvo: '.et-busca', titulo: 'Pela etiqueta ou pelo nome', texto: '<b>Ler código</b> lê a etiqueta com a câmera, ou escreva o nome do item. O que ainda não existe é cadastrado no <b>inventário da empresa</b>, em uso.' },
     { alvo: ['.en-sec-rub', '#et-quem', '#et-local'], titulo: 'Assinatura', texto: 'A pessoa assina com o dedo. No celular, <b>Tela cheia</b> dá mais espaço. Nada nesta tela é obrigatório.' },
     { alvo: '#et-ok', titulo: 'Registrar', texto: 'O comprovante abre na hora, com o código da entrega, pronto para imprimir ou salvar em PDF.' },
   ]);

@@ -78,9 +78,39 @@ const EntregaTela = (() => {
       m.addEventListener('shown.bs.modal', () => (fixo ? abrir(e.ticket_id) : escolher()), { once: true }); bm.show();
     });
   }
+  // a quantidade com − e + (na janela e em cada item da entrega)
+  const qtdHtml = (nome, qtd, max = 999) => `<span class="ai-qtd"><button type="button" data-soma="-1" aria-label="Menos um de ${esc(nome)}">−</button><input type="number" min="1" max="${max}" inputmode="numeric" value="${qtd}" data-qtd aria-label="Quantidade de ${esc(nome)}"><button type="button" data-soma="1" aria-label="Mais um de ${esc(nome)}">+</button></span>`;
+  function ligarQtd(b, max, aoMudar) {
+    const inp = b.querySelector('[data-qtd]'); if (!inp) return; const lim = (v) => Math.min(max, Math.max(1, parseInt(v, 10) || 1));
+    inp.addEventListener('input', () => aoMudar(lim(inp.value))); inp.addEventListener('blur', () => { inp.value = lim(inp.value); });
+    b.querySelectorAll('[data-soma]').forEach((x) => x.addEventListener('click', () => { inp.value = lim(lim(inp.value) + Number(x.dataset.soma)); aoMudar(Number(inp.value)); }));
+  }
+  // marcar vários itens de uma vez, pelo catálogo. ja: [{ mat, nome, qtd }] o que já está na entrega. Devolve a lista marcada (null = desistiu)
+  function marcarVarios(ja, { chamado = '', cabem = 40 } = {}) {
+    return new Promise((resolve) => {
+      let saida = null; const L = ja.map((x) => ({ ...x })); const m = document.createElement('div'); m.className = 'modal fade'; m.tabIndex = -1; m.setAttribute('aria-labelledby', 'mv-t');
+      m.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="mv-t">${chamado ? `O que foi entregue no chamado #${esc(chamado)}` : 'O que foi entregue'}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+        <div class="modal-body"><p class="et-dica">Toque nos itens. Pode marcar quantos quiser.</p><div id="mv-cat">${esqueleto('mini')}</div></div>
+        <div class="mv-marcados" id="mv-l" aria-live="polite"></div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button><button type="button" class="btn btn-primary" id="mv-ok"></button></div></div></div>`;
+      document.body.appendChild(m); const bm = new bootstrap.Modal(m); const $ = (s) => m.querySelector(s); let cat = null;
+      const mesmo = (a, b) => (a.mat && b.mat ? a.mat === b.mat : CatalogoAbas.semAcento(a.nome) === CatalogoAbas.semAcento(b.nome));
+      const pintar = () => {
+        $('#mv-l').innerHTML = L.length ? `<div class="ai-tit">Marcados</div>${L.map((x, i) => `<div class="ai-it" data-i="${i}"><span class="flex-grow-1">${esc(x.nome)}</span>${qtdHtml(x.nome, x.qtd)}<button type="button" class="btn btn-sm btn-link" data-tira aria-label="Desmarcar ${esc(x.nome)}" title="Desmarcar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>`).join('')}` : '';
+        $('#mv-l').querySelectorAll('.ai-it').forEach((b) => { const i = Number(b.dataset.i); ligarQtd(b, 999, (v) => { L[i].qtd = v; }); b.querySelector('[data-tira]').addEventListener('click', () => { L.splice(i, 1); pintar(); }); });
+        const ok = $('#mv-ok'); ok.disabled = !L.length && !ja.length; ok.textContent = !L.length ? (ja.length ? 'Tirar todos' : 'Pôr na entrega') : `Pôr ${plural(L.length, 'item', 'itens')} na entrega`; cat?.vistos();
+      };
+      const por = (x) => { const k = L.findIndex((y) => mesmo(x, y)); if (k >= 0) { L.splice(k, 1); pintar(); return; } if (L.length >= cabem) { toast(`Cabem mais ${plural(cabem, 'item', 'itens')} nesta entrega.`, 'warning'); return; } L.push({ qtd: 1, ...x }); pintar(); const u = $('#mv-l'); u.scrollTop = u.scrollHeight; };
+      m.addEventListener('hidden.bs.modal', () => { m.remove(); resolve(saida); });
+      $('#mv-ok').addEventListener('click', () => { saida = L; bm.hide(); });
+      API.get('/materials').then((ms) => { cat = CatalogoAbas.montar($('#mv-cat'), (ms || []).filter((x) => x.active !== false), { tipo: 'periferico', marcado: (id) => L.some((x) => x.mat === String(id)), aoEscolher: (mat) => por({ mat: String(mat.id), nome: mat.name }), aoEscrever: (t) => { if (!L.some((y) => mesmo({ nome: t }, y))) por({ nome: t.slice(0, 160) }); } }); })
+        .catch(() => { $('#mv-cat').innerHTML = '<p class="et-nada">Não deu para carregar o catálogo. Feche e escreva o nome do item.</p>'; });
+      pintar(); bm.show();
+    });
+  }
   // o que ficou no meio do caminho (trocou de tela sem registrar): volta igual, menos a assinatura
   let rascunho = null;
-  return { registra, semAcesso, moeda, nomes, ETAPA, plural, buscaDeChamado, cabecalhoDoChamado, feitosDoChamado, ligarChamado, rascunho: () => rascunho, guardar: (r) => { rascunho = r; } };
+  return { registra, semAcesso, moeda, nomes, ETAPA, plural, buscaDeChamado, cabecalhoDoChamado, feitosDoChamado, ligarChamado, qtdHtml, ligarQtd, marcarVarios, rascunho: () => rascunho, guardar: (r) => { rascunho = r; } };
 })();
 
 // ===================== Nova entrega =====================
@@ -106,6 +136,7 @@ Views.entregaNova = async function entregaNova(el) {
       <section class="et-sec" aria-labelledby="et-tc"><h6 class="et-tit" id="et-tc">Chamado <small>(opcional)</small></h6><div id="et-chamado"></div></section>
       <section class="et-sec" aria-labelledby="et-t2"><h6 class="et-tit" id="et-t2">Itens e fotos</h6>
         <div class="et-itens" id="et-itens"></div>
+        <button type="button" class="btn btn-outline-primary et-varios" id="et-varios"><i class="bi bi-list-check" aria-hidden="true"></i> <span></span></button>
         <div class="et-busca" data-ler-caixa><label class="form-label" for="et-q" id="et-q-rot">Etiqueta ou nome do item</label>
           <div class="input-group"><input class="form-control" id="et-q" maxlength="120" autocomplete="off" placeholder="Leia a etiqueta ou escreva" aria-controls="et-achados">${Leitor.botao('#et-q')}</div>
           <div class="et-achados" id="et-achados" aria-live="polite"></div></div>
@@ -138,28 +169,46 @@ Views.entregaNova = async function entregaNova(el) {
   function desenharItens(focar) {
     mostrarDestino();
     $('#et-t2').textContent = prep && prep.chamado && prep.chamado.itens.length ? 'Outros itens e fotos' : 'Itens e fotos';
-    $('#et-q-rot').textContent = st.itens.length ? 'Pôr mais um item' : 'Etiqueta ou nome do item';
+    $('#et-q-rot').textContent = 'Ou pela etiqueta ou pelo nome';
+    $('#et-varios span').textContent = st.itens.length ? 'Marcar mais itens' : 'Marcar vários itens';
     const cx = $('#et-itens');
     cx.innerHTML = st.itens.map((i, n) => `<article class="et-item" data-n="${n}">
         <div class="et-item-cab"><div class="et-item-tx"><b>${esc(i.nome)}</b><small>${i.etiqueta ? `<span class="en-num">${esc(i.etiqueta)}</span>${i.como === 'camera' ? ' · lida pela câmera' : ''}` : ''}${i.asset_id ? `${i.etiqueta ? ' · ' : ''}${esc(i.onde || 'No inventário')}` : `${i.etiqueta ? ' · ' : ''}${cadastra() ? 'item novo: entra no inventário' : 'fica só no comprovante'}`}</small></div>
-          ${i.fixo ? '' : `<label class="et-qtd"><span class="visually-hidden">Quantidade de ${esc(i.nome)}</span><input type="number" class="form-control form-control-sm" min="1" max="${i.max || 9999}" inputmode="numeric" value="${i.qtd}" data-qtd><span>un</span></label>`}
+          ${i.fixo ? '' : EntregaTela.qtdHtml(i.nome, i.qtd, i.max || 9999)}
           <button type="button" class="btn btn-sm btn-outline-secondary" data-tirar aria-label="Tirar ${esc(i.nome)} da entrega" title="Tirar"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
         ${Entrega.botoesFoto()}
       </article>`).join('');
     cx.querySelectorAll('.et-item').forEach((b) => {
       const n = Number(b.dataset.n); const i = st.itens[n];
       Entrega.ligarFotos(b, i.fotos, { total: totalFotos, aoMexer: mexer });
-      b.querySelector('[data-qtd]')?.addEventListener('input', (e) => { i.qtd = Math.max(1, parseInt(e.target.value, 10) || 1); mexer(); });
-      b.querySelector('[data-tirar]').addEventListener('click', () => { if (st.itens.length === 1) st.fotos = i.fotos; else i.fotos.forEach((f) => URL.revokeObjectURL(f.src)); st.itens.splice(n, 1); mexer(); desenharItens(); $('#et-q').focus({ preventScroll: true }); });
+      EntregaTela.ligarQtd(b, i.max || 9999, (v) => { i.qtd = v; mexer(); });
+      b.querySelector('[data-tirar]').addEventListener('click', () => { tirarItem(i); mexer(); desenharItens(); pintarAchados(); $('#et-q').focus({ preventScroll: true }); });
     });
     desenharSoltas();
     if (focar) cx.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-  function por(i) {
+  // o último item que sai deixa as fotos na entrega
+  const tirarItem = (i) => { if (st.itens.length === 1) st.fotos = i.fotos; else i.fotos.forEach((f) => URL.revokeObjectURL(f.src)); st.itens.splice(st.itens.indexOf(i), 1); };
+  // a janela do catálogo: marca, desmarca e muda a quantidade do que já veio dela ou foi só escrito
+  $('#et-varios').addEventListener('click', async () => {
+    const dela = st.itens.filter((i) => !i.asset_id && !i.etiqueta);
+    const L = await EntregaTela.marcarVarios(dela.map((i) => ({ ref: i, mat: i.mat || null, nome: i.nome, qtd: i.qtd })), { chamado: st.ticket, cabem: 40 - (st.itens.length - dela.length) });
+    if (!L || !$('#et-itens')) return;
+    const ficam = new Set(L.map((x) => x.ref).filter(Boolean));
+    L.forEach((x) => { if (x.ref) x.ref.qtd = x.qtd; else { st.itens.push({ mat: x.mat || null, nome: x.nome, qtd: x.qtd, fotos: st.itens.length ? [] : st.fotos }); st.fotos = []; } });
+    dela.filter((i) => !ficam.has(i)).forEach(tirarItem);
+    mexer(); desenharItens(true);
+  });
+  // vários nomes de uma vez, separados por vírgula ("1,5 m" continua inteiro)
+  const nomesDe = (t) => t.split(/;|,(?!\d)/).map((x) => x.trim()).filter((x) => x.length > 1);
+  const porEscrito = (t) => { const l = nomesDe(t); (l.length ? l : [t]).forEach((nome) => por({ nome })); };
+  function por(i, fica = false) {
     if (st.itens.length >= 40) { toast('Até 40 itens por entrega. Faça outra entrega com o resto.', 'warning'); return; }
     if (i.asset_id && st.itens.some((x) => x.asset_id === i.asset_id)) { toast(`${i.nome} já está na entrega.`, 'info'); limparBusca(); return; }
-    st.itens.push({ qtd: 1, ...i, fotos: st.itens.length ? [] : st.fotos }); st.fotos = []; limparErroCampo($('#et-q')); limparBusca(); mexer(); desenharItens(true);
+    st.itens.push({ qtd: 1, ...i, fotos: st.itens.length ? [] : st.fotos }); st.fotos = []; limparErroCampo($('#et-q')); if (!fica) limparBusca(); mexer(); desenharItens(!fica);
   }
+  // a busca continua aberta para marcar mais de um; o que já está na entrega leva o visto
+  const pintarAchados = () => $('#et-achados').querySelectorAll('[data-k]').forEach((b) => { const on = st.itens.some((x) => x.asset_id === b.dataset.id); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('.bi').className = `bi ${on ? 'bi-check-lg' : 'bi-plus-lg'}`; });
   const limparBusca = () => { $('#et-q').value = ''; delete $('#et-q').dataset.como; $('#et-achados').innerHTML = ''; };
 
   // ---- procurar: a etiqueta exata entra sozinha quando veio da câmera ----
@@ -176,12 +225,18 @@ Views.entregaNova = async function entregaNova(el) {
     if (lida && exato && exato.pedido && (!st.ticket || st.ticket === exato.pedido)) { marcarAchado(exato, true); return []; }
     const pareceEtiqueta = lida || (/\d/.test(t) && !/\s/.test(t) && t.length <= 20);
     cx.innerHTML = `${achados.map((a, k) => (a.pedido ? `<button type="button" class="et-achado" data-p="${k}" data-ux-rotulo="Marcar item do chamado"><span><b>${esc(a.nome)}</b>${a.etiqueta ? ` <span class="en-num">${esc(a.etiqueta)}</span>` : ''}<small>Está no pedido do chamado #${esc(a.pedido)}: ${a.pedido === st.ticket ? 'marcar como entregue' : 'escolher o chamado e marcar'}</small></span><i class="bi bi-check2-square" aria-hidden="true"></i></button>` : a.aviso ? `<div class="et-achado nao"><span><b>${esc(a.nome)}</b>${a.etiqueta ? ` <span class="en-num">${esc(a.etiqueta)}</span>` : ''}<small><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> ${esc(a.aviso)}</small></span></div>`
-      : `<button type="button" class="et-achado" data-k="${k}" data-ux-rotulo="Escolher item achado"><span><b>${esc(a.nome)}</b>${a.etiqueta ? ` <span class="en-num">${esc(a.etiqueta)}</span>` : ''}<small>${esc(a.onde || '')}${a.controle === 'quantidade' ? ` · ${a.quantidade} un` : ''} · ${esc(a.situacao)}</small></span><i class="bi bi-plus-lg" aria-hidden="true"></i></button>`)).join('')}
-      ${exato ? '' : `<button type="button" class="et-achado et-assim" data-assim data-ux-rotulo="Pôr item sem inventário"><span><b>Pôr "${esc(t)}" assim mesmo</b><small>${pareceEtiqueta ? `A etiqueta não está no inventário: ${cadastra() ? 'o item é cadastrado com ela' : 'fica só no comprovante'}` : cadastra() ? 'Item novo: entra no inventário' : 'Fica só no comprovante'}</small></span><i class="bi bi-plus-lg" aria-hidden="true"></i></button>`}`;
-    cx.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => por(deItem(achados[Number(b.dataset.k)]))));
+      : `<button type="button" class="et-achado" data-k="${k}" data-id="${a.id}" data-ux-rotulo="Escolher item achado"><span><b>${esc(a.nome)}</b>${a.etiqueta ? ` <span class="en-num">${esc(a.etiqueta)}</span>` : ''}<small>${esc(a.onde || '')}${a.controle === 'quantidade' ? ` · ${a.quantidade} un` : ''} · ${esc(a.situacao)}</small></span><i class="bi bi-plus-lg" aria-hidden="true"></i></button>`)).join('')}
+      ${exato ? '' : `<button type="button" class="et-achado et-assim" data-assim data-ux-rotulo="Pôr item sem inventário"><span><b>${nomesDe(t).length > 1 ? `Pôr os ${nomesDe(t).length} itens: ${nomesDe(t).map(esc).join(' · ')}` : `Pôr "${esc(t)}" assim mesmo`}</b><small>${nomesDe(t).length > 1 ? (cadastra() ? 'Itens novos: entram no inventário' : 'Ficam só no comprovante') : pareceEtiqueta ? `A etiqueta não está no inventário: ${cadastra() ? 'o item é cadastrado com ela' : 'fica só no comprovante'}` : cadastra() ? 'Item novo: entra no inventário' : 'Fica só no comprovante'}</small></span><i class="bi bi-plus-lg" aria-hidden="true"></i></button>`}`;
+    const varios = achados.filter((a) => !a.pedido && !a.aviso).length > 1;
+    cx.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => {
+      const posto = st.itens.find((x) => x.asset_id === b.dataset.id);
+      if (posto) { tirarItem(posto); mexer(); desenharItens(); } else por(deItem(achados[Number(b.dataset.k)]), varios);
+      if (b.isConnected) pintarAchados();
+    }));
+    pintarAchados();
     cx.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => marcarAchado(achados[Number(b.dataset.p)], lida)));
     cx.querySelector('[data-assim]')?.addEventListener('click', async () => {
-      if (!pareceEtiqueta) { por({ nome: t }); return; }
+      if (!pareceEtiqueta) { porEscrito(t); return; }
       const nome = await pedirNome(t); if (nome !== null) porEtiqueta(t, nome, lida);
     });
     return achados;
@@ -193,7 +248,7 @@ Views.entregaNova = async function entregaNova(el) {
   q.addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(procurar, q.dataset.como === 'camera' ? 0 : 280); });
   q.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return; e.preventDefault(); clearTimeout(espera);
-    procurar().then(() => { const b = $('#et-achados .et-achado:not(.nao)'); if (b && document.activeElement === q) b.click(); });
+    procurar().then(() => { const b = $('#et-achados .et-achado:not(.nao):not(.on)'); if (b && document.activeElement === q) { const semNome = b.hasAttribute('data-assim'); b.click(); if (!semNome) limparBusca(); } });
   });
 
   // ---- o chamado da entrega: escolher um e marcar os itens que foram entregues ----
@@ -225,7 +280,7 @@ Views.entregaNova = async function entregaNova(el) {
   function contar() {
     const ab = abertos(); const n = marcados().length; const nota = $('#et-cn'); if (!nota) return;
     const bt = $('#et-chamado [data-todos]'); if (bt) bt.textContent = n === ab.length ? 'Desmarcar todos' : 'Marcar todos';
-    nota.textContent = !prep.chamado.itens.length ? 'Este chamado não tem item pedido. A entrega fica ligada a ele.' : !ab.length ? (prep.chamado.pode_entregar ? 'Os itens deste chamado já foram entregues. Esta entrega também fica ligada a ele.' : 'Seu perfil não entrega os itens deste chamado. A entrega fica ligada a ele.')
+    nota.textContent = !prep.chamado.itens.length ? 'Este chamado não tem item pedido. Marque abaixo o que foi entregue: aparece no chamado.' : !ab.length ? (prep.chamado.pode_entregar ? 'Os itens deste chamado já foram entregues. Esta entrega também fica ligada a ele.' : 'Seu perfil não entrega os itens deste chamado. A entrega fica ligada a ele.')
       : n ? `${plural(n, 'item marcado passa', 'itens marcados passam')} para Entregue no chamado.` : 'Nenhum item marcado: o pedido não muda.';
     mostrarDestino();
   }
@@ -294,10 +349,11 @@ Views.entregaNova = async function entregaNova(el) {
   $('.et-form').addEventListener('submit', async (ev) => {
     ev.preventDefault(); if (enviando) return;
     // ficou algo escrito na busca: se só existe um caminho, entra sozinho; se há parecidos no inventário, a pessoa escolhe
+    if ($('#et-achados .et-achado.on')) limparBusca(); // já marcou o que achou nessa busca
     const t = q.value.trim();
     if (t) {
       clearTimeout(espera); const lida = q.dataset.como === 'camera'; const achados = await procurar();
-      if (q.value.trim() && achados && !achados.length) { if (/\d/.test(t) && !/\s/.test(t) && t.length <= 20) porEtiqueta(t, '', lida); else por({ nome: t }); }
+      if (q.value.trim() && achados && !achados.length) { if (/\d/.test(t) && !/\s/.test(t) && t.length <= 20) porEtiqueta(t, '', lida); else porEscrito(t); }
       if (q.value.trim()) { erroCampo(q, 'Escolha o item na lista abaixo, ou apague para seguir sem ele.'); return; }
     }
     const assinou = quem ? quem.ler() : { recebeu: {} }; if (!assinou) return;

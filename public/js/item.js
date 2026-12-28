@@ -470,7 +470,9 @@ const CatalogoAbas = {
       ...cats.map((c) => `<button type="button" class="${atual === c.chave ? 'on' : ''}" data-cat="${esc(c.chave)}"><i class="bi ${esc(c.icone || 'bi-box')}"></i> ${esc(c.nome)} <small>${c.n}</small></button>`)].join('');
   },
   // o seletor completo (abas, busca, categorias e a grade) dentro de box; aoEscolher(material) ao clicar num item
-  montar(box, materiais, { aoEscolher, tipo, vazio } = {}) {
+  //   marcado(material): para marcar vários. Cada item vira liga/desliga, e o visto acompanha o que a janela diz que está marcado
+  //   aoEscrever(texto): oferece pôr o que não está no catálogo
+  montar(box, materiais, { aoEscolher, tipo, vazio, marcado, aoEscrever } = {}) {
     let t = CatalogoAbas.TIPOS.includes(tipo) ? tipo : 'equipamento';
     let cat = '';
     box.innerHTML = `<div class="cat-pick">
@@ -487,22 +489,26 @@ const CatalogoAbas = {
       const lista = materiais.filter((m) => (q ? CatalogoAbas.semAcento(`${m.name} ${m.description || ''}`).includes(q) : m.tipo === t && (!cat || CatalogoAbas.catDe(m) === cat)));
       box.querySelector('.cat-pick-grade').innerHTML = lista.length
         ? lista.map((m) => `<button type="button" class="cat-pick-it" data-cp-mat="${m.id}" title="${esc(m.description || m.name)}"><i class="bi ${matIcone(m)}"></i><span>${esc(m.name)}</span></button>`).join('')
-        : `<div class="cat-pick-vazio">${vazio || 'Nada aqui. Se não está no catálogo, preencha os campos abaixo.'}</div>`;
+        : aoEscrever && q ? `<button type="button" class="et-achado et-assim" data-cp-novo data-ux-rotulo="Pôr item fora do catálogo"><span><b>Pôr "${esc(inp.value.trim())}" assim mesmo</b><small>Não está no catálogo</small></span><i class="bi bi-plus-lg" aria-hidden="true"></i></button>` : `<div class="cat-pick-vazio">${vazio || 'Nada aqui. Se não está no catálogo, preencha os campos abaixo.'}</div>`;
+      vistos();
     };
+    const vistos = () => { if (marcado) box.querySelectorAll('[data-cp-mat]').forEach((b) => { const on = marcado(b.dataset.cpMat); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); };
     box.addEventListener('click', (e) => {
       const tb = e.target.closest('[data-cp-tipo]');
       if (tb) { t = tb.dataset.cpTipo; cat = ''; inp.value = ''; desenhar(); return; }
       const cb = e.target.closest('[data-cat]');
       if (cb) { cat = cb.dataset.cat; desenhar(); return; }
+      if (e.target.closest('[data-cp-novo]')) { aoEscrever(inp.value.trim()); inp.value = ''; desenhar(); inp.focus(); return; }
       const mb = e.target.closest('[data-cp-mat]');
       if (!mb) return;
-      box.querySelectorAll('.cat-pick-it.on').forEach((x) => x.classList.remove('on'));
-      mb.classList.add('on');
+      if (!marcado) { box.querySelectorAll('.cat-pick-it.on').forEach((x) => x.classList.remove('on')); mb.classList.add('on'); }
       const m = materiais.find((x) => String(x.id) === mb.dataset.cpMat);
       if (m && aoEscolher) aoEscolher(m);
+      vistos();
     });
     inp.addEventListener('input', desenhar);
     desenhar();
+    return { vistos };
   },
   // a caixa "Escolher do catálogo" das janelas de cadastro (abre o seletor quando o catálogo chega)
   caixa: (id) => `<details class="cat-pick-box mb-3" open><summary><i class="bi bi-grid-3x3-gap"></i> Escolher do catálogo

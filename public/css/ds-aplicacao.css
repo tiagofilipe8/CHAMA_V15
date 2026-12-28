@@ -505,7 +505,15 @@ i.fx-entra { background: var(--fx-entra); } i.fx-sai { background: var(--fx-sai)
 .et-item { padding: var(--ds-esp-3); border: 1px solid var(--ds-borda); border-radius: var(--ds-raio); }
 .et-item-cab { display: flex; align-items: flex-start; gap: var(--ds-esp-3); margin-bottom: var(--ds-esp-3); }
 .et-item-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; } .et-item-tx small { display: block; margin-top: 2px; font-size: var(--fs-12); color: var(--ds-texto-fraco); }
-.et-qtd { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-14); color: var(--ds-texto-fraco); } .et-qtd input { width: 72px; }
+/* marcar vários itens de uma vez (28/12/2026) */
+/* catálogo no escuro: a aba e a categoria marcadas em texto forte (o azul sobre o fundo azulado ficava abaixo de 4,5:1) */
+[data-bs-theme="dark"] :is(.nt-mat-cats, .cat-pick-cats, .nt-mat-tipos, .cat-pick-abas) button.on, [data-bs-theme="dark"] :is(.nt-mat-cats, .cat-pick-cats, .nt-mat-tipos, .cat-pick-abas) button.on small { color: var(--ds-texto-forte); }
+.et-varios { width: 100%; min-height: var(--ds-alvo); margin-bottom: var(--ds-esp-3); }
+.et-achado.on, .et-achado.on:is(:hover, :focus-visible) { background: var(--ds-marca-fundo); border-color: var(--ds-marca); }
+.cat-pick-it { position: relative; } .cat-pick-it[aria-pressed="true"]::after { content: "\f633"; font-family: "bootstrap-icons"; position: absolute; top: 4px; right: 6px; font-size: var(--fs-16); line-height: 1; color: var(--ds-link, var(--primary)); }
+.mv-marcados { flex: none; max-height: 34vh; overflow-y: auto; padding: var(--ds-esp-3) var(--ds-esp-4) var(--ds-esp-2); border-top: 1px solid var(--ds-borda); } .mv-marcados:empty { display: none; }
+.mv-marcados .ai-it { padding: var(--ds-esp-1) var(--ds-esp-2) var(--ds-esp-1) var(--ds-esp-3); } .mv-marcados .ai-it > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 767.98px) { :is(.mv-marcados, .et-item) .ai-qtd :is(button, input) { height: var(--ds-alvo-toque); } :is(.mv-marcados, .et-item) .ai-qtd button { width: 40px; } :is(.mv-marcados, .et-item) .ai-qtd input { width: 44px; } }
 .et-busca .form-label { font-size: var(--fs-14); }
 .et-achados { display: grid; gap: var(--ds-esp-1); } .et-achados:not(:empty) { margin-top: var(--ds-esp-2); }
 .et-achado { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-esp-3); width: 100%; min-height: 48px; padding: var(--ds-esp-2) var(--ds-esp-3); border: 1px solid var(--ds-borda); border-radius: var(--ds-raio-p); background: transparent; color: var(--ds-texto); font-size: var(--fs-14); text-align: left; }
