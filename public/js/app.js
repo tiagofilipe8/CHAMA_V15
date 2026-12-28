@@ -186,7 +186,7 @@ function pageTitleFromPath(h) {
     '/urgencia': 'Score de urgência',
     '/ocorrencias': 'Ocorrências',
     '/rotas': 'Rotas',
-    '/rotas/nova': /editar=/.test(location.hash) ? 'Editar rota' : 'Montar rota',
+    '/rotas/nova': 'Editar rota',
     '/visitas': 'Visitas da TI',
     '/consulta/internet': 'Teste de internet',
     '/consulta/sefaz': 'SEFAZ MG (nota fiscal)',
@@ -250,9 +250,9 @@ function pageDescFromPath() {
     '/urgencia': 'Os locais em ordem de urgência: soma do score dos chamados abertos (urgência, atraso e prazo).',
     '/ocorrencias': 'O que deu errado nos locais: quem causou, o que aconteceu e o que foi feito. Ligue a um chamado pelo número ou abra um na hora.',
     '/rotas': ['admin', 'moderator', 'technician'].includes(u.role)
-      ? 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Monte uma rota nova pelos locais mais urgentes.'
+      ? 'As rotas marcadas em cima e a próxima para montar embaixo: locais, ordem, dia e técnico na mesma tela.'
       : 'As rotas da TI: as de hoje, as que ficaram sem concluir e as dos próximos dias. Quem monta as rotas é a ORCIM.',
-    '/rotas/nova': 'Escolha os locais e a ordem, depois o dia e o técnico, e por fim o que levar.',
+    '/rotas/nova': 'Mude os locais, a ordem, o dia, o técnico ou o que levar.',
     '/visitas': 'Os dias em que a TI vai passar no seu local (rotas planejadas pelos técnicos).',
     '/consulta/internet': 'Mede a internet deste aparelho agora. Cada teste fica gravado com a data e o local.',
     '/consulta/online': 'Quem está com o sistema aberto agora. Dá para testar a internet do navegador da pessoa daqui.',

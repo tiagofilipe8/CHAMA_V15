@@ -313,7 +313,7 @@
   ]);
   def('urgencia-parada', () => [
     { ir: telaEx('urgencia', '#/urgencia'), alvo: ['.ur-loc:has(.ur-em-chamas)', '.ur-loc', '#view'], titulo: 'Operação parada', texto: 'Os postos em chamas têm chamado de operação parada: comece por eles. Enquanto houver um aberto, o ícone do Score no menu vira fogo.' },
-    ...(daEquipe() ? [{ alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Dá para montar a rota direto daqui, já pelos mais urgentes.' }] : []),
+    ...(daEquipe() ? [{ alvo: 'a[href="#/rotas?montar=1"]', titulo: 'Montar rota', texto: 'Dá para montar a rota direto daqui, já pelos mais urgentes.' }] : []),
   ]);
 
   // ---------- Ocorrências (21/12/2026) ----------
@@ -329,12 +329,12 @@
 
   // ---------- Rotas ----------
   def('rotas-montar', [
-    { ir: '#/rotas', alvo: 'a[href="#/rotas/nova"]', titulo: 'Montar rota', texto: 'Começa aqui.' },
-    { ir: '#/rotas/nova', alvo: ['.ro-col-locais', '#ro-tela'], titulo: '1. Locais e ordem', texto: 'Os locais com chamado aberto, do mais urgente para o menos. <b>Marque</b> os que entram na rota, na lista ou no mapa.' },
-    { alvo: ['.ro-varinha', '#ro-tela'], titulo: 'Sugerir rota', texto: 'Diga quantos locais cabem no dia e o sistema escolhe pelos mais urgentes que ficam no caminho. Depois é só ajustar.' },
+    { ir: '#/rotas', alvo: ['.ro-marcadas', '#view'], titulo: 'As rotas marcadas', texto: 'Em cima ficam as rotas de hoje, as que não foram concluídas e as próximas. A próxima você monta logo embaixo, na mesma tela.' },
+    { alvo: ['.ro-col-locais', '#ro-tela'], titulo: '1. Os locais', texto: 'Os locais com chamado aberto, do mais urgente para o menos. <b>Marque</b> os que entram na rota, na lista ou no mapa.' },
+    { alvo: ['.ro-varinha', '#ro-tela'], titulo: 'Sugerir rota', texto: 'A sugestão já vem pronta, pelos mais urgentes que ficam no caminho. Mude a quantidade ou ajuste à vontade.' },
+    { alvo: ['.ro-quem', '.ro-col-rota'], titulo: 'Dia e técnico', texto: 'Hoje, amanhã ou outro dia, e quem vai. A tela avisa se o técnico já tem rota nesse dia ou se um local já tem visita marcada.' },
     { alvo: ['#ro-ordem', '.ro-col-rota'], titulo: 'Os chamados de cada parada', texto: 'Cada parada mostra os chamados abertos do local, todos marcados. <b>Desmarque</b> os que não vai atender nesta rota: os itens deles ficam fora do que levar.' },
-    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: '2. Dia e técnico', texto: 'Hoje, amanhã ou outro dia, e quem vai. A tela avisa se o técnico já tem rota nesse dia ou se um local já tem visita marcada.' },
-    { alvo: '.ro-passo-bt[data-ir="3"]', titulo: '3. O que levar e agendar', texto: 'Confira o que vai em cada parada e clique em <b>Agendar rota</b>. Quem é dos locais é avisado, e quem abriu chamado marcado também.' },
+    { alvo: '.ro-passo-bt[data-ir="2"]', titulo: '2. O que levar e agendar', texto: 'Confira o que vai em cada parada e clique em <b>Agendar rota</b>. Quem é dos locais é avisado, e quem abriu chamado marcado também.' },
   ]);
   def('rotas-chamados', [
     { ir: rotaEx, alvo: ['.ro-chk', '.ro-parada'], titulo: 'Os chamados da parada', texto: 'Cada parada tem a lista dos chamados abertos do local, com a urgência, o prazo e o score. Marcado = vai ser atendido nesta rota.', falta: 'Monte uma rota para ver os chamados de cada parada.' },
@@ -343,7 +343,7 @@
     { alvo: ['.ro-chk-abrir', '.ro-chk'], titulo: 'Abrir o chamado', texto: 'A setinha abre o chamado numa aba nova, sem perder a rota.' },
   ]);
   def('rotas-mapa', [
-    { ir: '#/rotas/nova', antes: clicar('.ro-passo-bt[data-ir="1"]'), alvo: ['#ro-mapa', '#ro-tela'], titulo: 'O mapa', texto: 'Clique num local do mapa para pôr ou tirar da rota. A cor é a urgência do local.' },
+    { ir: '#/rotas', antes: clicar('.ro-passo-bt[data-ir="1"]'), alvo: ['#ro-mapa', '#ro-tela'], titulo: 'O mapa', texto: 'Clique num local do mapa para pôr ou tirar da rota. A cor é a urgência do local.' },
     { alvo: ['#ro-add', '#ro-ordem', '#ro-tela'], titulo: 'A lista', texto: 'Também dá para pôr pelo nome e arrastar para mudar a ordem.' },
   ]);
   def('rotas-levar', [

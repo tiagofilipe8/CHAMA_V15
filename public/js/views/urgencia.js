@@ -170,7 +170,7 @@ const Urgencia = (() => {
       ${d.pausados ? `<div class="small text-muted mt-2"><i class="bi bi-pause-circle"></i> ${d.pausados} chamado(s) em pausa não entram no score (aguardando peça, fornecedor, usuário ou visita agendada).</div>` : ''}
       <div class="card panel-card mt-3">
         <div class="dp-bloco-cab"><span><i class="bi bi-sort-down"></i> Locais por urgência</span>
-          ${podeMontarRota() ? '<a class="btn btn-sm btn-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}</div>
+          ${podeMontarRota() ? '<a class="btn btn-sm btn-primary" href="#/rotas?montar=1"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}</div>
         ${d.locais.length ? d.locais.map((l, i) => `
           <details class="ur-loc" style="--cor:${cor(l.score, ALVO_LOCAL)}">
             <summary>

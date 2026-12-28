@@ -274,7 +274,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
           ${st === 'comprado' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-box-arrow-in-down"></i><span><b>Chegou na ORCIM?</b><small>confira e receba: fica separado para a rota de ${esc(locNome)}</small></span></div>
             <button type="button" class="btn btn-sm btn-success" data-acao="receber"><i class="bi bi-box-arrow-in-down"></i> Recebido</button></div>` : ''}
           ${st === 'chegou' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-bag-check"></i><span><b>Separado para ${esc(locNome)}</b><small>${m.rota ? `vai na rota ${m.rota.id} de ${String(m.rota.data).slice(8, 10)}/${String(m.rota.data).slice(5, 7)}: ao iniciar a rota, fica a caminho do local` : 'nenhuma rota marcada passa no local ainda'}</small></span></div>
-            <div class="d-flex gap-2 flex-wrap">${m.rota ? (ehEquipe() ? `<a class="btn btn-sm btn-outline-primary" href="#/rotas/${m.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${m.rota.id}</a>` : '') : montaRota() ? '<a class="btn btn-sm btn-outline-primary" href="#/rotas/nova"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}
+            <div class="d-flex gap-2 flex-wrap">${m.rota ? (ehEquipe() ? `<a class="btn btn-sm btn-outline-primary" href="#/rotas/${m.rota.id}"><i class="bi bi-truck"></i> Abrir a rota ${m.rota.id}</a>` : '') : montaRota() ? '<a class="btn btn-sm btn-outline-primary" href="#/rotas?montar=1"><i class="bi bi-signpost-split"></i> Montar rota</a>' : ''}
               <button type="button" class="btn btn-sm btn-outline-success" data-acao="entregar"><i class="bi bi-check2-circle"></i> Entregar direto</button>
               ${m.origem_orcim && (m.asset_ids || []).length ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-acao="devolver-orcim"><i class="bi bi-arrow-counterclockwise"></i> Devolver para a ORCIM</button>' : ''}</div></div>` : ''}
           ${st === 'rota' ? `<div class="pd-opc tem"><div class="pd-opc-cab"><i class="bi bi-truck"></i><span><b>A caminho de ${esc(locNome)}</b><small>na parada: Entregue, ou Não entregue (volta para separado e vai na próxima rota)</small></span></div>
@@ -721,7 +721,7 @@ const porCot = (c) => (c && c.por_nome ? `<small class="pd-cot-por"><i class="bi
         if (acao === 'atender' || acao === 'info') { abrir(); return; }
         if (acao === 'receber') { receber(dados.t, dados.m, dados.op, depois); return; }
         if (acao === 'verrota' && dados.m.rota) { location.hash = `#/rotas/${dados.m.rota.id}`; return; }
-        if (acao === 'montar') { location.hash = '#/rotas/nova'; return; }
+        if (acao === 'montar') { location.hash = '#/rotas?montar=1'; return; }
         botao.disabled = true;
         try {
           if (acao === 'chegou') {

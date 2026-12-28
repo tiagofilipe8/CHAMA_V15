@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------
 // Rotas da TI
 //   #/rotas              agenda: hoje, não concluídas, próximos dias (e o mês num calendário que começa na segunda)
-//   #/rotas/nova         montar rota em 3 passos: 1 locais e ordem · 2 dia, técnico e setor · 3 o que levar e agendar
+//   #/rotas              quem monta vê as rotas marcadas e, na mesma tela, a próxima para montar: 1 locais, dia e técnico · 2 o que levar e agendar
+//   #/rotas/nova?editar= mudar uma rota marcada (sem o editar, vai para #/rotas)
 //                        (?dia=AAAA-MM-DD já escolhe o dia; ?editar=ID edita uma rota)
 //   #/rotas/ID           página da rota: cada parada com os chamados e o que levar para lá; começar, entregar e concluir
 //   #/visitas            o calendário para os postos (só as rotas que passam nos locais deles)
@@ -146,7 +147,7 @@ const Rotas = (() => {
       <div class="ro-stat"><i class="bi bi-signpost-2-fill"></i><b>${aprox}${U.n1(r.km)} km</b><small>no total</small></div>
       <div class="ro-stat"><i class="bi bi-clock-fill"></i><b>${aprox}${r.tempo}</b><small>de estrada</small></div>
       <span class="ro-resumo-nota">${r.ruas ? '<i class="bi bi-sign-turn-right"></i> pelas ruas' : 'estimativa pela distância'}</span>
-      ${url ? `<a class="btn btn-maps ro-nao-imprime" href="${url}" target="_blank" rel="noopener noreferrer"><i class="bi bi-map-fill"></i> Abrir no Google Maps</a>` : ''}
+      ${url ? `<a class="btn btn-maps ro-nao-imprime" href="${url}" target="_blank" rel="noopener noreferrer"><i class="bi bi-map-fill"></i> <span><span class="btn-maps-mais">Abrir no </span>Google Maps</span></a>` : ''}
     </div>`;
   };
 
@@ -270,6 +271,11 @@ const Rotas = (() => {
     },
     gravar(v) {
       try { const p = JSON.parse(localStorage.getItem('rotas_prefs') || '{}'); p.saida = v; localStorage.setItem('rotas_prefs', JSON.stringify(p)); } catch { /* ok */ }
+    },
+    // a pessoa escolheu "Minha localização" ou o navegador já deixou usar? (abrir a tela de Rotas não faz pergunta nenhuma)
+    async semPerguntar() {
+      try { if (JSON.parse(localStorage.getItem('rotas_prefs') || '{}').saida === 'gps') return true; } catch { /* segue */ }
+      try { return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return false; }
     },
     gps() {
       return new Promise((resolve) => {
@@ -488,12 +494,12 @@ const Rotas = (() => {
     const tag = semLink ? 'div' : 'a';
     const info = [`<i class="bi bi-person-badge"></i> ${esc(r.technician_name || 'técnico a definir')}`,
       (r.setores || []).length ? `<i class="bi bi-people-fill"></i> ${esc(r.setores.map((x) => x.name).join(', '))}` : '',
-      r.n_chamados != null ? `${r.n_chamados} chamado(s) aberto(s)` : '', r.n_itens ? `${r.n_itens} item(ns) de pedido` : '', r.nota ? esc(r.nota) : ''].filter(Boolean);
+      r.n_chamados != null ? `${r.n_chamados} ${Number(r.n_chamados) === 1 ? 'chamado aberto' : 'chamados abertos'}` : '', r.n_itens ? `${r.n_itens} ${Number(r.n_itens) === 1 ? 'item' : 'itens'} de pedido` : '', r.nota ? esc(r.nota) : ''].filter(Boolean);
     return `<${tag} class="card panel-card ro-cartao ro-${situacao(r)} ${passa ? 'meu' : ''}" ${semLink ? '' : `href="#/rotas/${r.id}"`}>
       <span class="ro-data"><b>${d.getDate()}</b><small>${MES3[d.getMonth()]}</small><small>${DIA_SEMANA[d.getDay()]}</small></span>
       <span class="ro-tx">
         ${passa ? '<span class="tg tg-teal mb-1 align-self-start"><i class="bi bi-geo-alt-fill"></i> Rota da TI agendada para o seu local</span>' : ''}
-        <span class="ro-trajeto">${paradas.map((p) => `<span class="${ehMeu(p.location_id) ? 'meu' : ''}">${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span>
+        <span class="ro-trajeto" title="${esc(paradas.map((p) => p.location_name).join(' → '))}">${paradas.map((p) => `<span class="${ehMeu(p.location_id) ? 'meu' : ''}">${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span>
         <small class="text-muted">${numRota(r)} ${info.join(' · ')}</small>
       </span>
       ${modoPosto ? '' : `${tagSit(r)}${semLink ? '' : '<i class="bi bi-chevron-right ro-seta"></i>'}`}
@@ -541,29 +547,34 @@ const Rotas = (() => {
     });
   }
 
-  async function agenda(el, { modoPosto = false } = {}) {
-    let vista = 'lista';
+  //   junto: { aoDia(dia), aoMudar() } = a faixa em cima do Montar rota; mostra as primeiras e "Ver todas" traz o resto
+  async function agenda(el, { modoPosto = false, junto = null } = {}) {
+    let vista = 'lista'; let todas = false;
     if (modoPosto) vista = 'mes';
+    else if (junto) vista = 'lista'; // sempre abre curta: a montagem fica à vista
     else { try { vista = sessionStorage.getItem('rotas_vista') || 'lista'; } catch { /* padrão */ } }
     const h = hojeIso();
     let ano = new Date().getFullYear(); let mes = new Date().getMonth(); let diaSel = null;
-    const pode = !modoPosto && podeMontar();
+    const pode = !!junto;
     el.innerHTML = `
-      ${modoPosto ? '' : `<div class="ro-barra">
+      ${modoPosto ? '' : `<div class="${junto ? 'ro-sec-cab' : 'ro-barra'}">${junto ? '<h3>Rotas marcadas <small id="ro-marc-conta"></small></h3><button type="button" class="btn btn-link btn-sm d-none" id="ro-marc-todas" aria-expanded="false"></button>' : ''}
         <div class="seg" role="group" aria-label="Ver"><button type="button" data-vista="lista"><i class="bi bi-list-ul"></i> Próximas</button><button type="button" data-vista="mes"><i class="bi bi-calendar3"></i> Mês</button></div>
-        ${pode ? '<a class="btn btn-primary btn-sm ms-auto" href="#/rotas/nova"><i class="bi bi-plus-lg"></i> Montar rota</a>' : ''}
       </div>`}
       <div id="ro-corpo">${spinner()}</div>`;
     const corpo = el.querySelector('#ro-corpo');
     const marcarVista = () => el.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('active', b.dataset.vista === vista));
     el.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
-      vista = b.dataset.vista; try { sessionStorage.setItem('rotas_vista', vista); } catch { /* ok */ }
+      vista = b.dataset.vista; if (!junto) { try { sessionStorage.setItem('rotas_vista', vista); } catch { /* ok */ } }
       marcarVista(); render();
     }));
     marcarVista();
+    const btTodas = el.querySelector('#ro-marc-todas');
+    btTodas?.addEventListener('click', () => { todas = !todas; render(); });
     // rota não concluída (o sistema fechou): clicar nela abre o "Reagendar" (com o atalho para ver a rota)
     if (pode) {
       corpo.addEventListener('click', async (e) => {
+        const md = e.target.closest('[data-montar-dia]');
+        if (md) { junto.aoDia(md.dataset.montarDia); return; }
         const a = e.target.closest('a.ro-cartao.ro-nao_concluida');
         if (!a) return;
         e.preventDefault();
@@ -571,7 +582,7 @@ const Rotas = (() => {
         let r;
         try { r = await API.get(`/rotas/${id}`); } catch (err) { showError(err); return; }
         if (r.status === 'concluida' || !r.pode_editar) { location.hash = `#/rotas/${id}`; return; }
-        if (await reagendar(r)) render();
+        if (await reagendar(r)) { render(); junto.aoMudar(); }
       });
     }
 
@@ -584,19 +595,34 @@ const Rotas = (() => {
       const passadas = d.rotas.filter((r) => r.data < h).reverse();
       const naoConcluidas = passadas.filter((r) => r.status !== 'concluida');
       const concluidas = passadas.filter((r) => r.status === 'concluida');
+      if (junto) {
+        // a faixa: as de hoje, as que ficaram sem concluir e as próximas, nessa ordem
+        const fila = [...deHoje.filter((r) => r.status !== 'concluida'), ...naoConcluidas, ...proximas, ...deHoje.filter((r) => r.status === 'concluida')];
+        const cabem = window.innerWidth < 768 ? 2 : 3;
+        const plural = (n, um, mais) => (n ? `${n} ${n === 1 ? um : mais}` : '');
+        el.querySelector('#ro-marc-conta').textContent = [plural(deHoje.length, 'hoje', 'hoje'), plural(naoConcluidas.length, 'não concluída', 'não concluídas'), plural(proximas.length, 'nos próximos dias', 'nos próximos dias')].filter(Boolean).join(' · ');
+        btTodas.classList.toggle('d-none', fila.length <= cabem && !concluidas.length);
+        btTodas.textContent = todas ? 'Mostrar menos' : 'Ver todas'; btTodas.setAttribute('aria-expanded', String(todas));
+        if (!todas) {
+          corpo.innerHTML = fila.length ? `<div class="ro-marc-grade">${fila.slice(0, cabem).map((r) => cartao(r, opt)).join('')}</div>`
+            : '<div class="ro-vazio">Nenhuma rota marcada para hoje nem para os próximos dias. Monte a próxima aqui embaixo.</div>';
+          return;
+        }
+      }
+      const grupo = (l) => `<div class="${junto ? 'ro-marc-grade' : ''}">${l.map((r) => cartao(r, opt)).join('')}</div>`;
       corpo.innerHTML = `
         <section class="ro-sec"><h6 class="ro-sec-tit"><i class="bi bi-sun"></i> Hoje <small>${dataCurta(h)}</small></h6>
-          ${deHoje.length ? deHoje.map((r) => cartao(r, opt)).join('')
-    : `<div class="ro-vazio">Nenhuma rota para hoje.${pode ? ` <a href="#/rotas/nova?dia=${h}">Montar rota para hoje</a>` : ''}</div>`}</section>
+          ${deHoje.length ? grupo(deHoje) : '<div class="ro-vazio">Nenhuma rota para hoje.</div>'}</section>
         ${naoConcluidas.length ? `<section class="ro-sec"><h6 class="ro-sec-tit"><i class="bi bi-exclamation-circle"></i> Não concluídas <small>o dia passou e a rota não foi concluída</small></h6>
-          ${naoConcluidas.map((r) => cartao(r, opt)).join('')}</section>` : ''}
+          ${grupo(naoConcluidas)}</section>` : ''}
         <section class="ro-sec"><h6 class="ro-sec-tit"><i class="bi bi-calendar-week"></i> Próximos dias</h6>
-          ${proximas.length ? proximas.map((r) => cartao(r, opt)).join('') : '<div class="ro-vazio">Nenhuma rota agendada para os próximos dias.</div>'}</section>
+          ${proximas.length ? grupo(proximas) : '<div class="ro-vazio">Nenhuma rota agendada para os próximos dias.</div>'}</section>
         ${concluidas.length ? `<details class="ro-sec ro-passadas"><summary class="ro-sec-tit"><i class="bi bi-chevron-right ur-seta"></i> Concluídas nos últimos 14 dias <small>${concluidas.length}</small></summary>
-          ${concluidas.map((r) => cartao(r, opt)).join('')}</details>` : ''}`;
+          ${grupo(concluidas)}</details>` : ''}`;
     }
 
     async function mesVista() {
+      btTodas?.classList.add('d-none');
       const de = `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
       const fim = new Date(ano, mes + 1, 0).getDate();
       const ate = `${ano}-${String(mes + 1).padStart(2, '0')}-${String(fim).padStart(2, '0')}`;
@@ -606,7 +632,7 @@ const Rotas = (() => {
             <b class="ro-mes-nome"></b>
             <button class="btn btn-sm btn-outline-secondary" data-mes="1" title="Próximo mês"><i class="bi bi-chevron-right"></i></button>
             <button class="btn btn-sm btn-link" data-mes="0">Hoje</button>
-            ${pode ? '<span class="small text-muted ms-auto">Clique num dia sem rota para montar uma rota nele.</span>' : ''}
+            ${pode ? '<span class="small text-muted ms-auto">Clique num dia sem rota para montar a próxima nele.</span>' : ''}
           </div><div class="ag-grade ro-grade"></div></div><div class="ro-dia-lista"></div>`;
         corpo.querySelectorAll('[data-mes]').forEach((b) => b.addEventListener('click', () => {
           const n = Number(b.dataset.mes);
@@ -636,22 +662,40 @@ const Rotas = (() => {
       corpo.querySelectorAll('.ag-dia[data-dia]').forEach((b) => b.addEventListener('click', () => {
         const dia = b.dataset.dia;
         // dia sem rota (hoje ou depois): já vai montar a rota nele
-        if (pode && !(porDia[dia] || []).length && dia >= h) { location.hash = `#/rotas/nova?dia=${dia}`; return; }
+        if (pode && !(porDia[dia] || []).length && dia >= h) { junto.aoDia(dia); return; }
         diaSel = diaSel === dia ? null : dia; mesVista();
       }));
       const opt = { modoPosto, meuLocal };
       const lista = d.rotas.filter((r) => !diaSel || r.data === diaSel);
       corpo.querySelector('.ro-dia-lista').innerHTML = `
-        ${diaSel && pode && diaSel >= h ? `<div class="mb-2"><a class="btn btn-sm btn-outline-primary" href="#/rotas/nova?dia=${diaSel}"><i class="bi bi-plus-lg"></i> Montar outra rota para ${dataCurta(diaSel)}</a></div>` : ''}
-        ${lista.length ? lista.map((r) => cartao(r, opt)).join('')
-    : emptyState(diaSel ? 'Nenhuma rota neste dia' : 'Nenhuma rota neste mês', modoPosto ? 'Quando a TI agendar uma visita ao seu local, ela aparece aqui.' : (pode ? 'Clique num dia para montar uma rota nele.' : 'Quando a ORCIM agendar uma rota, ela aparece aqui.'), 'bi-calendar3', pode && !modoPosto ? { href: `#/rotas/nova${diaSel && diaSel >= h ? `?dia=${diaSel}` : ''}`, label: 'Montar rota', icon: 'bi-plus-lg' } : null)}`;
+        ${diaSel && pode && diaSel >= h ? `<div class="mb-2"><button type="button" class="btn btn-sm btn-outline-primary" data-montar-dia="${diaSel}"><i class="bi bi-plus-lg"></i> Montar outra rota para ${dataCurta(diaSel)}</button></div>` : ''}
+        ${lista.length ? `<div class="${junto ? 'ro-marc-grade' : ''}">${lista.map((r) => cartao(r, opt)).join('')}</div>`
+    : emptyState(diaSel ? 'Nenhuma rota neste dia' : 'Nenhuma rota neste mês', modoPosto ? 'Quando a TI agendar uma visita ao seu local, ela aparece aqui.' : (pode ? 'Clique num dia para montar uma rota nele.' : 'Quando a ORCIM agendar uma rota, ela aparece aqui.'), 'bi-calendar3', null)}`;
     }
     const render = () => (vista === 'mes' ? mesVista() : lista());
     render();
   }
 
-  // ---------------- Montar rota: 3 passos (1 locais e ordem · 2 dia, técnico e setor · 3 o que levar e agendar) ----------------
-  async function montar(el) {
+  // ---------------- Rotas: as marcadas e a próxima para montar, na mesma tela (28/12/2026) ----------------
+  //   Quem não monta rota vê só a agenda. ?montar=1 (vindo do Score de urgência ou de Pedidos) desce direto para a montagem.
+  async function inicio(el) {
+    if (!podeMontar()) { agenda(el); return; }
+    const vemMontar = new URLSearchParams(location.hash.split('?')[1] || '').get('montar');
+    el.innerHTML = '<section class="ro-marcadas" aria-label="Rotas marcadas"></section><section class="ro-nova" aria-label="Montar rota"></section>';
+    const cima = el.querySelector('.ro-marcadas'); const baixo = el.querySelector('.ro-nova');
+    const descer = () => baixo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const nova = montar(baixo, { descer, aoPasso: (n) => cima.classList.toggle('d-none', n > 1) }); // conferindo o que levar, a faixa sai da frente
+    const marcadas = agenda(cima, { junto: {
+      aoDia: async (dia) => { const m = await nova; if (!m) return; m.dia(dia); descer(); },
+      aoMudar: async () => { const m = await nova; if (m) m.atualizar(); },
+    } });
+    await Promise.all([nova, marcadas]);
+    if (vemMontar && baixo.isConnected) descer();
+  }
+
+  // ---------------- Montar rota: 2 passos (1 locais, dia e técnico · 2 o que levar e agendar) ----------------
+  //   junto: { descer(), aoPasso(n) } = dentro da tela de Rotas; sem ele, é a edição de uma rota marcada.
+  async function montar(el, junto = null) {
     if (!podeMontar()) { location.hash = '#/rotas'; toast('Seu perfil não monta rotas.', 'warning'); return; }
     const qs = new URLSearchParams(location.hash.split('?')[1] || '');
     const editarId = /^\d+$/.test(qs.get('editar') || '') ? qs.get('editar') : null;
@@ -709,15 +753,17 @@ const Rotas = (() => {
     // locais que já têm rota agendada (fora a que está sendo editada)
     const jaTemRota = {};
     const jaTemRotaId = {}; // a rota que já passa no local (para mostrar o número dela)
-    (futuras.rotas || []).filter((r) => String(r.id) !== String(editarId || '') && r.status !== 'concluida')
-      .forEach((r) => (r.paradas || []).forEach((p) => { const k = String(p.location_id); if (!jaTemRota[k] || r.data < jaTemRota[k]) { jaTemRota[k] = r.data; jaTemRotaId[k] = r; } }));
+    const lerFuturas = () => { [jaTemRota, jaTemRotaId].forEach((x) => Object.keys(x).forEach((k) => { delete x[k]; })); (futuras.rotas || []).filter((r) => String(r.id) !== String(editarId || '') && r.status !== 'concluida')
+      .forEach((r) => (r.paradas || []).forEach((p) => { const k = String(p.location_id); if (!jaTemRota[k] || r.data < jaTemRota[k]) { jaTemRota[k] = r.data; jaTemRotaId[k] = r; } })); };
+    lerFuturas();
 
     let prefs = { qtd: 5 };
     try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem('rotas_prefs') || '{}') }; } catch { /* padrão */ }
     const salvarPrefs = () => { try { localStorage.setItem('rotas_prefs', JSON.stringify(prefs)); } catch { /* ok */ } };
     // ponto de partida das contas: a localização atual (padrão) ou a Base da ORCIM
     let saida = Saida.ler(temBase);
-    let passo = 1; // (28/12/2026) os locais vêm primeiro; o dia e o técnico, depois
+    let saidaHoje = saida; // de onde sai a rota de hoje (a de outro dia sai da base)
+    let passo = 1;
     const LOCAIS_PAG = 8; let quantosLocais = LOCAIS_PAG; // a lista mostra 8; "Mostrar mais" traz o resto
     // o mapa do passo 1: a tela redesenha a cada clique, então o mapa guarda onde a pessoa deixou (centro e zoom)
     let mapaAtual = null; let vistaMapa = null;
@@ -730,7 +776,6 @@ const Rotas = (() => {
     const foraC = new Set(); // chamados desmarcados na checklist da parada (não atende nesta rota)
     let naOrcim = {};
     const diaPedido = qs.get('dia');
-    let diaVisto = !!plano || /^\d{4}-\d{2}-\d{2}$/.test(diaPedido || ''); // o dia já foi escolhido (editando, vindo da agenda ou depois do passo 2)
     const campos = {
       dia: plano ? plano.data : (/^\d{4}-\d{2}-\d{2}$/.test(diaPedido || '') && diaPedido >= h ? diaPedido : h),
       tec: plano ? String(plano.technician_id || '') : String(eu().id),
@@ -766,22 +811,22 @@ const Rotas = (() => {
       campos.setores = campos.setores.filter((sid) => { const st = setoresLista.find((x) => String(x.id) === sid); return !st || String(st.location_id) !== id; });
     };
 
-    const PASSOS = [[1, 'Locais e ordem'], [2, setoresLista.length ? 'Dia, técnico e setor' : 'Dia e técnico'], [3, 'O que levar e agendar']];
-    el.innerHTML = `<div class="ro-passos ro-nao-imprime">${PASSOS.map(([n, t]) => `<button type="button" class="ro-passo-bt" data-ir="${n}" aria-label="Passo ${n}: ${t}"><span class="ro-pn">${n}</span><span class="ro-pt">${t}</span></button>`).join('<i class="bi bi-chevron-right" aria-hidden="true"></i>')}
+    const PASSOS = [[1, 'Locais, dia e técnico'], [2, plano ? 'O que levar e salvar' : 'O que levar e agendar']];
+    el.innerHTML = `<div class="ro-sec-cab ro-nao-imprime">${junto ? '<h3>Montar rota</h3>' : ''}<div class="ro-passos">${PASSOS.map(([n, t]) => `<button type="button" class="ro-passo-bt" data-ir="${n}" aria-label="Passo ${n}: ${t}"><span class="ro-pn">${n}</span><span class="ro-pt">${t}</span></button>`).join('<i class="bi bi-chevron-right" aria-hidden="true"></i>')}</div>
         ${plano ? `<a class="btn btn-sm btn-link ms-auto" href="#/rotas/${plano.id}">Voltar sem salvar</a>` : ''}</div>
       <div id="ro-tela"></div>`;
     const tela = el.querySelector('#ro-tela');
     const $ = (s) => tela.querySelector(s);
     const ir = (n) => {
       if (n > 1 && !escolhidos.length) { toast('Escolha pelo menos um local.', 'warning'); return; }
-      if (n > 2 && !diaVisto) n = 2; // o dia e o técnico passam pelos olhos antes de agendar
-      if (n === 2) diaVisto = true;
-      passo = n; pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      passo = n; if (junto) junto.aoPasso(n);
+      pintar();
+      if (junto && n === 1) junto.descer(); else window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => ir(Number(b.dataset.ir))));
     // a localização atual: pede ao navegador; sem acesso, usa a Base da ORCIM (se tiver) e avisa
-    const usarGps = () => Saida.gps().then((g) => {
-      if (!g && saida === 'gps' && temBase) { saida = 'base'; toast('Não deu para pegar a sua localização: as contas saem da Base da ORCIM.', 'warning'); }
+    const usarGps = (avisa = true) => Saida.gps().then((g) => {
+      if (!g && saida === 'gps' && temBase) { saida = 'base'; saidaHoje = 'base'; if (avisa) toast('Não deu para pegar a sua localização: as contas saem da Base da ORCIM.', 'warning'); }
       if (passo === 1) reSugerir(); // depois do passo 1 a rota já foi escolhida: não troca os locais
       pintar();
     });
@@ -789,25 +834,29 @@ const Rotas = (() => {
     tela.addEventListener('click', (e) => {
       const b = e.target.closest('[data-saida]');
       if (!b || b.dataset.saida === saida) return;
-      saida = b.dataset.saida; Saida.gravar(saida);
+      saida = b.dataset.saida; saidaHoje = saida; Saida.gravar(saida);
       if (passo === 1) reSugerir();
       pintar();
       if (saida === 'gps' && !Saida.cache) usarGps();
     });
-    if (saida === 'gps' && !Saida.cache) usarGps();
+    if (saida === 'gps' && !Saida.cache) {
+      Saida.semPerguntar().then((ok) => {
+        if (ok || !temBase) { usarGps(false); return; }
+        saidaHoje = 'base'; if (saida === 'gps') { saida = 'base'; if (passo === 1) { reSugerir(); pintar(); } }
+      });
+    }
 
     // ---- Sugerir rota (varinha) ----
     //   Começa pelo local mais urgente (operação parada pesa mais) e junta os que ficam no caminho, dando
     //   preferência a quem traz mais urgência por hora a mais de viagem, até chegar na quantidade de locais
     //   escolhida (− / +). O tempo (estrada estimada pela distância + ~40 min em cada parada) aparece só como informação.
-    //   Pula os locais que já têm visita marcada (até o dia da rota, quando ele já foi escolhido). "Outra sugestão" monta a próxima com os que ficaram de fora.
+    //   Pula os locais que já têm visita marcada. "Outra sugestão" monta a próxima com os que ficaram de fora.
     // quantos locais a sugestão junta (− / +); o tempo aparece só como informação, com aviso se passar de um dia
     const QTD_MAX = 12; const DIA_H = 8;
     const qtdAlvo = () => Math.max(1, Math.min(QTD_MAX, Math.round(Number(prefs.qtd) || 5)));
     const PARADA_H = 40 / 60;
     // local que já tem visita marcada fica fora da sugestão
-    const visitaAte = (id) => !!jaTemRota[String(id)] && (!diaVisto || jaTemRota[String(id)] <= campos.dia);
-    const ateDia = () => (diaVisto ? ' até esse dia' : '');
+    const temVisita = (id) => !!jaTemRota[String(id)];
     let sugestao = null; // { ids, motivos, horas, fora, comRota, tempo, ajustada } ou { vazia, comRota }
     const jaSugeridos = new Set();
     const horasEstrada = (a, b) => (temPonto(a) && temPonto(b) ? (dist(a, b) * U.FATOR_ESTRADA) / U.VELOCIDADE : 0);
@@ -817,8 +866,8 @@ const Rotas = (() => {
       if (!outra) jaSugeridos.clear();
       const ini = pontoInicio();
       const cands = candidatos().map(pegar).filter((p) => p && temPonto(p));
-      const comRota = cands.filter((p) => visitaAte(p.location_id)).length;
-      const livres = cands.filter((p) => !visitaAte(p.location_id) && !jaSugeridos.has(String(p.location_id)))
+      const comRota = cands.filter((p) => temVisita(p.location_id)).length;
+      const livres = cands.filter((p) => !temVisita(p.location_id) && !jaSugeridos.has(String(p.location_id)))
         .sort((a, b) => valor(b) - valor(a));
       if (!livres.length && outra && jaSugeridos.size) {
         toast('Todos os locais urgentes já entraram nas sugestões: voltei para a primeira.', 'info');
@@ -886,87 +935,89 @@ const Rotas = (() => {
         ${s && !s.vazia && s.fora ? '<button type="button" class="btn btn-link ro-var-outra" data-outra title="Troca pelos próximos da lista"><i class="bi bi-arrow-repeat"></i> Outra sugestão</button>' : ''}
       </div>`;
     };
-    const sugestaoHtml = () => {
-      const s = sugestao; if (!s) return '';
-      const marcada = (k) => `${k} já ${k === 1 ? 'tem' : 'têm'} visita marcada${ateDia()}`;
-      if (s.vazia) return `<p class="ro-var-res"><i class="bi bi-info-circle"></i><span>Nenhum local com chamado aberto para sugerir${s.comRota ? ` (${marcada(s.comRota)})` : ''}. Marque na lista, no mapa ou inclua outro local.</span></p>`;
+    const frase = (icone, tx) => `<p class="ro-var-res"><i class="bi ${icone}"></i><span>${tx}</span></p>`;
+    const sugestaoTx = () => {
+      const s = sugestao; if (!s) return frase('bi-signpost-split', 'Marque os locais na lista ou no mapa. A rota se monta sozinha, na ordem mais curta.');
+      const marcada = (k) => `${k} já ${k === 1 ? 'tem' : 'têm'} visita marcada`;
+      if (s.vazia) return frase('bi-info-circle', `Nenhum local com chamado aberto para sugerir${s.comRota ? ` (${marcada(s.comRota)})` : ''}. Marque na lista, no mapa ou inclua outro local.`);
       const partes = [`~${U.n1(Math.round(s.horas * 10) / 10)} h, com ~40 min em cada parada`, s.fora ? `${s.fora} ${s.fora === 1 ? 'local ficou' : 'locais ficaram'} de fora` : '', s.comRota ? marcada(s.comRota) : ''].filter(Boolean);
-      const alertas = [s.horas > DIA_H + 0.01 ? `Passa de um dia de trabalho (~${DIA_H} h): tire um local ou divida em duas rotas.` : '',
-        (s.paradaFora || []).length ? `Ficou de fora com operação parada: <b>${s.paradaFora.map(esc).join(', ')}</b>. Aumente a quantidade ou troque um local.` : ''].filter(Boolean);
-      return `<p class="ro-var-res"><i class="bi bi-magic"></i><span>${s.ajustada ? `A sugestão tinha ${s.ids.length} ${s.ids.length === 1 ? 'local' : 'locais'} e você ajustou.` : `<b>Sugestão com ${s.ids.length} ${s.ids.length === 1 ? 'local' : 'locais'}:</b> ${partes.join(' · ')}.`}</span></p>
-        ${s.ajustada ? '' : alertas.map((a) => `<p class="ro-var-res ro-var-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span>${a}</span></p>`).join('')}`;
+      return frase('bi-magic', s.ajustada ? `A sugestão tinha ${s.ids.length} ${s.ids.length === 1 ? 'local' : 'locais'} e você ajustou.` : `<b>Sugestão com ${s.ids.length} ${s.ids.length === 1 ? 'local' : 'locais'}:</b> ${partes.join(' · ')}.`);
+    };
+    const sugestaoAvisos = () => {
+      const s = sugestao; if (!s || s.vazia || s.ajustada) return '';
+      return [s.horas > DIA_H + 0.01 ? `Passa de um dia de trabalho (~${DIA_H} h): tire um local ou divida em duas rotas.` : '',
+        (s.paradaFora || []).length ? `Ficou de fora com operação parada: <b>${s.paradaFora.map(esc).join(', ')}</b>. Aumente a quantidade ou troque um local.` : ''].filter(Boolean)
+        .map((a) => `<p class="ro-var-res ro-var-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span>${a}</span></p>`).join('');
     };
 
-    // ---- etapa 2: dia, técnico e setor ----
-    //   os locais já foram escolhidos: aqui não muda quais são. As contas saem da sua localização (hoje) ou da Base da
-    //   ORCIM (outro dia). Avisa se o técnico já tem rota no dia e se algum local da rota já tem visita marcada.
-    function telaDia() {
-      const amanha = somaDias(h, 1);
-      const doDia = (futuras.rotas || []).filter((r) => r.data === campos.dia && String(r.id) !== String(editarId || '') && r.status !== 'concluida');
+    // ---- dia, técnico e setor (em cima da rota) ----
+    //   mudar aqui não troca os locais. As contas saem da sua localização (hoje) ou da Base da ORCIM (outro dia).
+    const diaMin = plano && plano.data < h ? plano.data : h;
+    const mudarDia = (d) => {
+      if (!d || d < diaMin) return; // o ano pela metade, enquanto a pessoa digita
+      campos.dia = d;
+      saida = d !== h && temBase ? 'base' : saidaHoje;
+      if (saida === 'gps' && !Saida.cache) usarGps();
+      pintar();
+    };
+    // o técnico já tem rota no dia, ou um local da rota já tem visita marcada
+    const avisosDia = () => {
       const tec = tecnicos.find((t) => String(t.id) === campos.tec);
-      const doTec = tec ? doDia.filter((r) => String(r.technician_id || '') === String(tec.id)) : [];
-      const ordem = ordemAtual();
-      const comVisita = ordem.filter((p) => jaTemRota[String(p.location_id)]);
+      const doTec = tec ? (futuras.rotas || []).filter((r) => r.data === campos.dia && String(r.id) !== String(editarId || '') && r.status !== 'concluida' && String(r.technician_id || '') === String(tec.id)) : [];
+      const comVisita = escolhidos.filter((id) => jaTemRota[id]).map(pegar).filter(Boolean);
+      return `${doTec.length ? `<div class="ro-dia-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span><b>${esc(tec.name)}</b> já tem ${doTec.length === 1 ? 'uma rota' : `${doTec.length} rotas`} neste dia: ${doTec.map((r) => `${numRota(r)} ${esc((r.paradas || []).map((p) => p.location_name).join(' → ') || 'sem paradas')}`).join(' · ')}. Dá para agendar mesmo assim.</span></div>` : ''}
+        ${comVisita.length ? `<div class="ro-dia-alerta"><i class="bi bi-truck"></i><span>${comVisita.map((p) => `<b>${esc(p.location_name)}</b> já tem a rota ${numRota(jaTemRotaId[String(p.location_id)])} ${esc(nomeDia(jaTemRota[String(p.location_id)]))}`).join(' · ')}. Dá para agendar mesmo assim.</span></div>` : ''}`;
+    };
+    const quemHtml = () => {
+      const amanha = somaDias(h, 1);
       const setorOp = (l) => l.map((st) => `<option value="${st.id}">${esc(st.name)} · ${esc(st.location_name)}</option>`).join('');
       const setLivres = setoresLista.filter((st) => !campos.setores.includes(String(st.id))); const naRota = (st) => escolhidos.includes(String(st.location_id));
-      tela.innerHTML = `<div class="card panel-card ro-tela ro-tela-dia">
-        <div class="ro-cabeca"><div class="ro-cabeca-tx"><h3>Quando e quem?</h3><small>O dia da visita, o técnico que vai e, se for o caso, o setor atendido.</small></div></div>
-        <div class="ro-dia-linha ro-dia-rota"><i class="bi bi-signpost-split"></i><span><b>${ordem.length} ${ordem.length === 1 ? 'local' : 'locais'}:</b> ${ordem.map((p) => esc(p.location_name)).join(' → ')} <button type="button" class="btn btn-sm btn-link" data-ir2="1">trocar</button></span></div>
-        <div class="ro-campos ro-campos-dia">
-          <label>Dia<input type="date" class="form-control form-control-sm" id="ro-dia" min="${plano && plano.data < h ? plano.data : h}" value="${campos.dia}"></label>
-          <span class="ro-atalhos" role="group" aria-label="Atalhos de dia">
-            <button type="button" class="btn btn-sm ${campos.dia === h ? 'btn-primary' : 'btn-outline-secondary'}" data-dia="${h}">Hoje</button>
-            <button type="button" class="btn btn-sm ${campos.dia === amanha ? 'btn-primary' : 'btn-outline-secondary'}" data-dia="${amanha}">Amanhã</button></span>
-          <label>Técnico<select class="form-select form-select-sm" id="ro-tec"><option value="">— a definir —</option>
-            ${tecnicos.map((t) => `<option value="${t.id}" ${String(t.id) === campos.tec ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
-          ${setoresLista.length ? `<label>Setor<select class="form-select form-select-sm" id="ro-setor"><option value="">+ adicionar setor</option>
+      const atalho = (d, t) => `<button type="button" data-dia="${d}" class="${campos.dia === d ? 'active' : ''}" aria-pressed="${campos.dia === d}">${t}</button>`;
+      return `<div class="ro-quem">
+          <div class="ro-quem-campo ro-quem-dia"><label for="ro-dia">Dia</label><div><span class="seg" role="group" aria-label="Atalhos de dia">${atalho(h, 'Hoje')}${atalho(amanha, 'Amanhã')}</span><input type="date" class="form-control form-control-sm" id="ro-dia" min="${diaMin}" value="${campos.dia}"></div></div>
+          <div class="ro-quem-campo"><label for="ro-tec">Técnico</label><select class="form-select form-select-sm" id="ro-tec"><option value="">— a definir —</option>
+            ${tecnicos.map((t) => `<option value="${t.id}" ${String(t.id) === campos.tec ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
+          ${setoresLista.length ? `<div class="ro-quem-campo"><label for="ro-setor">Setor (opcional)</label><select class="form-select form-select-sm" id="ro-setor"><option value="">Escolher…</option>
             ${setLivres.some(naRota) ? `<optgroup label="Nos locais desta rota">${setorOp(setLivres.filter(naRota))}</optgroup>` : ''}
-            ${setLivres.some((st) => !naRota(st)) ? `<optgroup label="Em outros locais (o local entra na rota)">${setorOp(setLivres.filter((st) => !naRota(st)))}</optgroup>` : ''}</select></label>` : ''}
+            ${setLivres.some((st) => !naRota(st)) ? `<optgroup label="Em outros locais (o local entra na rota)">${setorOp(setLivres.filter((st) => !naRota(st)))}</optgroup>` : ''}</select></div>` : ''}
         </div>
         ${campos.setores.length ? `<div class="ro-setores">${campos.setores.map((sid) => { const st = setoresLista.find((x) => String(x.id) === sid) || (plano && (plano.setores || []).find((x) => String(x.id) === sid)) || { name: 'Setor', location_name: '' };
           return `<span class="ro-setor-chip"><i class="bi bi-people-fill"></i>${esc(st.name)}<small>${esc(st.location_name || '')}</small><button type="button" data-tirar-setor="${sid}" aria-label="Tirar o setor ${esc(st.name)}"><i class="bi bi-x"></i></button></span>`; }).join('')}
           <small class="text-muted">O local de cada setor fica na rota.</small></div>` : ''}
-        <div class="ro-dia-info">
-          <div class="ro-dia-linha"><i class="bi bi-calendar-event"></i><span><b>${esc(nomeDia(campos.dia))}</b>${!['hoje', 'amanhã', 'ontem'].includes(nomeDia(campos.dia)) ? '' : ` · ${dataCurta(campos.dia)}`}</span></div>
-          ${doTec.length ? `<div class="ro-dia-alerta"><i class="bi bi-exclamation-triangle-fill"></i><span><b>${esc(tec.name)}</b> já tem ${doTec.length === 1 ? 'uma rota' : `${doTec.length} rotas`} neste dia: ${doTec.map((r) => `${numRota(r)} ${esc((r.paradas || []).map((p) => p.location_name).join(' → ') || 'sem paradas')}`).join(' · ')}. Dá para agendar mesmo assim, ou escolha outro dia ou técnico.</span></div>` : ''}
-          ${doDia.length ? `<div class="ro-dia-linha"><i class="bi bi-signpost-split"></i><span>${doDia.length === 1 ? 'Já tem 1 rota' : `Já tem ${doDia.length} rotas`} neste dia:
-            ${doDia.map((r) => `<a href="#/rotas/${r.id}">${numRota(r)} ${esc(r.technician_name || 'técnico a definir')}: ${esc((r.paradas || []).map((p) => p.location_name).join(' → '))}</a>`).join(' · ')}</span></div>`
-    : '<div class="ro-dia-linha text-muted"><i class="bi bi-signpost-split"></i><span>Nenhuma outra rota neste dia.</span></div>'}
-          ${comVisita.length ? `<div class="ro-dia-alerta"><i class="bi bi-truck"></i><span>${comVisita.map((p) => `<b>${esc(p.location_name)}</b> já tem a rota ${numRota(jaTemRotaId[String(p.location_id)])} ${esc(nomeDia(jaTemRota[String(p.location_id)]))}`).join(' · ')}. Dá para agendar mesmo assim, ou <button type="button" class="btn btn-link" data-ir2="1">rever os locais</button>.</span></div>` : ''}
-          <div class="ro-dia-linha text-muted"><i class="bi bi-geo-fill"></i><span>As contas de distância saem ${saida === 'base' && temBase ? `da <b>${esc(nomeBase)}</b>` : 'da <b>sua localização</b>'}${campos.dia !== h && temBase ? ' (rota de outro dia sai da base)' : ''}. Dá para trocar em Locais e ordem.</span></div>
-        </div>
-        <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="1"><i class="bi bi-arrow-left"></i> Locais e ordem</button>
-          <button type="button" class="btn btn-primary" data-ir2="3">Próximo: o que levar <i class="bi bi-arrow-right"></i></button></div>
-      </div>`;
-      const mudarDia = (d) => {
-        if (!d) return;
-        campos.dia = d;
-        // rota de outro dia sai da Base da ORCIM; de hoje, volta ao que a pessoa usa
-        saida = d !== h && temBase ? 'base' : Saida.ler(temBase);
-        if (saida === 'gps' && !Saida.cache) usarGps();
-        telaDia();
-      };
+        <div class="ro-quem-avisos" aria-live="polite">${avisosDia()}</div>`;
+    };
+    // só redesenha quando muda, e nunca enquanto a pessoa digita a data (senão o cursor voltaria para o começo)
+    let quemFeito = '';
+    function pintarQuem() {
+      const box = $('#ro-quem-box'); const html = quemHtml();
+      if (html === quemFeito && box.childElementCount) return;
+      const cursor = $('#ro-dia');
+      if (cursor && document.activeElement === cursor && cursor.value === campos.dia && box.querySelectorAll('[data-tirar-setor]').length === campos.setores.length) {
+        box.querySelector('.ro-quem-avisos').innerHTML = avisosDia();
+        box.querySelectorAll('[data-dia]').forEach((b) => { const a = b.dataset.dia === campos.dia; b.classList.toggle('active', a); b.setAttribute('aria-pressed', String(a)); });
+        quemFeito = ''; return;
+      }
+      quemFeito = html; box.innerHTML = html;
       $('#ro-dia').addEventListener('change', (e) => mudarDia(e.target.value));
-      tela.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => mudarDia(b.dataset.dia)));
-      $('#ro-tec').addEventListener('change', (e) => { campos.tec = e.target.value; telaDia(); });
-      // (14/12/2026) setor: entra na lista e o local dele vira parada da rota
+      box.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => mudarDia(b.dataset.dia)));
+      $('#ro-tec').addEventListener('change', (e) => { campos.tec = e.target.value; pintar(); });
+      // setor: entra na lista e o local dele vira parada da rota
       $('#ro-setor')?.addEventListener('change', (e) => {
         const st = setoresLista.find((x) => String(x.id) === e.target.value); if (!st) return;
         campos.setores.push(String(st.id));
         const lid = String(st.location_id);
         if (pegar(lid) && !escolhidos.includes(lid)) { escolhidos.push(lid); if (ordemManual) ordemManual.push(lid); ajustou(); }
-        telaDia();
+        pintar();
       });
-      tela.querySelectorAll('[data-tirar-setor]').forEach((b) => b.addEventListener('click', () => { campos.setores = campos.setores.filter((x) => x !== b.dataset.tirarSetor); telaDia(); }));
-      tela.querySelectorAll('[data-ir2]').forEach((b) => b.addEventListener('click', () => ir(Number(b.dataset.ir2))));
+      box.querySelectorAll('[data-tirar-setor]').forEach((b) => b.addEventListener('click', () => { campos.setores = campos.setores.filter((x) => x !== b.dataset.tirarSetor); pintar(); }));
     }
-    // dia e técnico escolhidos (em cima do passo 3, e do passo 1 quando já foram vistos), com o atalho para trocar
+    // dia e técnico escolhidos (em cima do passo 2), com o atalho para trocar
     const resumoDia = () => {
       const tec = tecnicos.find((t) => String(t.id) === campos.tec);
       return `<div class="ro-quando"><i class="bi bi-calendar-event"></i><b>${esc(nomeDia(campos.dia))}</b>${!['hoje', 'amanhã', 'ontem'].includes(nomeDia(campos.dia)) ? '' : ` · ${dataCurta(campos.dia)}`}
         <span class="ro-quando-sep">·</span><i class="bi bi-person-badge"></i>${tec ? esc(tec.name) : '<span class="text-muted">técnico a definir</span>'}
         ${campos.setores.length ? `<span class="ro-quando-sep">·</span><i class="bi bi-people-fill"></i>${esc(campos.setores.map((sid) => (setoresLista.find((x) => String(x.id) === sid) || {}).name || 'Setor').join(', '))}` : ''}
-        <button type="button" class="btn btn-sm btn-link" data-ir2="2" aria-label="Trocar o dia e o técnico"><i class="bi bi-pencil"></i> trocar</button></div>`;
+        <button type="button" class="btn btn-sm btn-link" data-ir2="1" aria-label="Trocar o dia e o técnico"><i class="bi bi-pencil"></i> trocar</button></div>`;
     };
 
     // ---- mapa (Leaflet + OpenStreetMap) ----
@@ -987,9 +1038,9 @@ const Rotas = (() => {
       }).then((m) => { if (!m) return; if (mapaAtual && mapaAtual !== m) mapaAtual.remove(); mapaAtual = m; });
     }
 
-    // ---- etapa 1: locais e ordem (uma tela só) ----
+    // ---- etapa 1: locais, dia e técnico (uma tela só) ----
     //   (28/12/2026) à esquerda os locais, do mais urgente para o menos (marcar = entra na rota); à direita a rota:
-    //   o mapa, as contas, como ordenar e as paradas com os chamados. O botão principal fica sempre à vista, embaixo.
+    //   o dia e quem vai, as contas, o mapa, como ordenar e as paradas com os chamados. O botão principal fica sempre à vista, embaixo.
     function telaRota() {
       const cand = candidatos();
       const extras = escolhidos.filter((id) => !cand.includes(id));
@@ -1000,7 +1051,7 @@ const Rotas = (() => {
       const noRota = new Map(ordem.map((p, i) => [String(p.location_id), i + 1]));
       const mostra = cand.filter((id, i) => i < quantosLocais || escolhidos.includes(id)); // o que está na rota nunca some da lista
       const totCh = () => ordem.reduce((s, p) => s + (p.chamados || []).filter((c) => !foraC.has(String(c.id))).length, 0);
-      const contaNav = () => (ordem.length ? `<b>${ordem.length} ${ordem.length === 1 ? 'local' : 'locais'}</b> · ${totCh()} ${totCh() === 1 ? 'chamado' : 'chamados'}` : 'Marque pelo menos um local');
+      const contaNav = () => (ordem.length ? `<b>${ordem.length} ${ordem.length === 1 ? 'local' : 'locais'}</b> · ${totCh()} ${totCh() === 1 ? 'chamado' : 'chamados'}<span class="ro-nav-mais"> · ${esc(nomeDia(campos.dia))}${campos.tec ? `, com ${esc((tecnicos.find((t) => String(t.id) === campos.tec) || {}).name || 'técnico')}` : ', técnico a definir'}</span>` : 'Marque pelo menos um local');
       const linha = (id) => {
         const l = pegar(id); if (!l) return '';
         const marcado = escolhidos.includes(id);
@@ -1017,12 +1068,19 @@ const Rotas = (() => {
       };
       const motivo = (p) => (sugestao && sugestao.motivos && sugestao.motivos[String(p.location_id)]
         ? `<small class="ro-motivo"><i class="bi bi-magic"></i> ${sugestao.motivos[String(p.location_id)]}</small>` : '');
-      tela.innerHTML = `<div class="card panel-card ro-tela ro-tela-locais">
-        ${diaVisto ? resumoDia() : ''}
-        <div class="ro-cabeca"><div class="ro-cabeca-tx"><h3>Quais locais entram na rota?</h3><small>Marque na lista ou clique no mapa. A rota se monta sozinha, na ordem mais curta.</small></div>${sugerirHtml()}</div>
-        ${sugestaoHtml()}
-        <div class="ro-montar">
-          <section class="ro-col ro-col-locais" aria-label="Locais">
+      if (!$('.ro-tela-locais')) {
+        quemFeito = '';
+        tela.innerHTML = `<div class="card panel-card ro-tela ro-tela-locais">
+          <div class="ro-cabeca"></div>
+          <div class="ro-montar">
+            <section class="ro-col ro-col-locais" aria-label="Locais"></section>
+            <section class="ro-col ro-col-rota" aria-label="Sua rota"><h4 class="ro-lista-tit"></h4><div id="ro-quem-box"></div><div id="ro-rota-box"></div></section>
+          </div>
+          <div class="ro-nav"></div>
+        </div>`;
+      }
+      $('.ro-cabeca').innerHTML = `<div class="ro-cabeca-tx">${sugestaoTx()}</div>${sugerirHtml()}${sugestaoAvisos()}`;
+      $('.ro-col-locais').innerHTML = `
             <h4 class="ro-lista-tit">Locais <small>${cand.length ? `${cand.length} com chamado aberto, do mais urgente para o menos` : 'nenhum com chamado aberto'}</small></h4>
             <div class="ro-cands">${cand.length ? mostra.map(linha).join('') : '<div class="dp-vazio">Nenhum local com chamado aberto e coordenadas. Inclua um local abaixo.</div>'}</div>
             ${mostra.length < cand.length ? `<div class="ds-mais"><button type="button" class="btn btn-sm btn-outline-secondary" id="ro-mais">Mostrar mais ${Math.min(LOCAIS_PAG, cand.length - mostra.length)}</button><small>${mostra.length} de ${cand.length}</small></div>` : ''}
@@ -1031,9 +1089,10 @@ const Rotas = (() => {
               <option value="">+ Incluir outro local (sem chamado aberto)</option>
               ${locaisCoord.filter((l) => !escolhidos.includes(String(l.id)) && !cand.includes(String(l.id))).map((l) => `<option value="${l.id}">${esc(l.name)}${l.city ? ` (${esc(l.city)})` : ''}</option>`).join('')}</select></div>
             ${semCoord.length ? `<div class="ur-sem">Fora da rota por não ter coordenadas: ${semCoord.map((l) => esc(l.location_name)).join(' · ')}. Cadastre a latitude e a longitude em <a href="#/admin/locations">Localizações</a>.</div>` : ''}
-          </section>
-          <section class="ro-col ro-col-rota" aria-label="Sua rota">
-            <h4 class="ro-lista-tit">Sua rota <small>${ordem.length ? 'na ordem da visita' : 'nenhum local ainda'}</small></h4>
+`;
+      $('.ro-col-rota > .ro-lista-tit').innerHTML = `Sua rota <small>${ordem.length ? 'na ordem da visita' : 'nenhum local ainda'}</small>`;
+      pintarQuem();
+      $('#ro-rota-box').innerHTML = `
             ${ordem.length ? resumoBloco(ordem, inicio, url) : ''}
             <div class="ro-mapa-box">
               <div class="ro-mapa" id="ro-mapa" aria-label="Mapa dos locais e da rota"></div>
@@ -1063,12 +1122,9 @@ const Rotas = (() => {
                 </div>
                 ${checklistHtml(p, foraC)}
               </li>`).join('')}
-            </ol>` : '<div class="ro-rota-vazia"><i class="bi bi-signpost-2"></i>Marque os locais na lista ou no mapa, ou use <b>Sugerir rota</b>.</div>'}
-          </section>
-        </div>
-        <div class="ro-nav"><span class="ro-nav-tx" aria-live="polite">${contaNav()}</span>
-          <button type="button" class="btn btn-primary" data-ir2="2" ${escolhidos.length ? '' : 'disabled'}>Próximo<span class="ro-nav-mais">: dia e técnico</span> <i class="bi bi-arrow-right"></i></button></div>
-      </div>`;
+            </ol>` : '<div class="ro-rota-vazia"><i class="bi bi-signpost-2"></i>Marque os locais na lista ou no mapa, ou use <b>Sugerir rota</b>.</div>'}`;
+      $('.ro-nav').innerHTML = `<span class="ro-nav-tx" aria-live="polite">${contaNav()}</span>
+          <button type="button" class="btn btn-primary" data-ir2="2" ${escolhidos.length ? '' : 'disabled'}>Próximo<span class="ro-nav-mais">: o que levar</span> <i class="bi bi-arrow-right"></i></button>`;
       // locais: marcar põe na rota, desmarcar tira
       tela.querySelectorAll('[data-loc]').forEach((c) => c.addEventListener('change', () => {
         const id = c.dataset.loc;
@@ -1108,19 +1164,19 @@ const Rotas = (() => {
       tela.querySelectorAll('[data-desce]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.desce, 1)));
       tela.querySelectorAll('[data-tira]').forEach((b) => b.addEventListener('click', () => { tirarLocal(b.dataset.tira); ajustou(); pintar(); }));
       if ($('#ro-ordem')) arrastavel($('#ro-ordem'), (ids) => { ordemManual = ids; modoOrdem = 'manual'; pintar(); });
-      // checklist dos chamados de cada parada (o "O que levar" do passo 3 segue o que ficou marcado)
+      // checklist dos chamados de cada parada (o "O que levar" do passo 2 segue o que ficou marcado)
       ligarChecklist(tela, foraC, () => { const t = $('.ro-nav-tx'); if (t) t.innerHTML = contaNav(); });
       desenharMapa(ordem, inicio, cand);
       tela.querySelectorAll('[data-ir2]').forEach((b) => b.addEventListener('click', () => ir(Number(b.dataset.ir2))));
     }
 
-    // ---- etapa 3: o que levar e agendar ----
-    async function tela3() {
+    // ---- etapa 2: o que levar e agendar ----
+    async function telaLevar() {
       const ordem = ordemAtual();
       const itens = ordem.flatMap((p) => itensDaParada(p, foraC)).filter((m) => m.status !== 'entregue');
       const faltaOrcim = itens.filter((m) => !(m.id in naOrcim));
       if (faltaOrcim.length) Object.assign(naOrcim, await procurarOrcim(faltaOrcim));
-      if (passo !== 3) return;
+      if (passo !== 2) return;
       const url = mapsUrl(ordem, pontoInicio());
       const op = { modo: 'planejar', fora, dentro, foraM, naOrcim, podeMexer: true };
       const manutsRota = ordem.flatMap((p) => p.manut || []);
@@ -1134,7 +1190,7 @@ const Rotas = (() => {
       const nCh = chsRota.filter((c) => !foraC.has(String(c.id))).length;
       tela.innerHTML = `<div class="card panel-card ro-tela">
         ${resumoDia()}
-        <div class="ro-q"><h3>O que levar e agendar</h3>
+        <div class="ro-q"><h3>${PASSOS[1][1]}</h3>
           ${chsRota.length ? `<span class="small text-muted"><i class="bi bi-list-check"></i> ${nCh} de ${chsRota.length} ${chsRota.length === 1 ? 'chamado' : 'chamados'} para atender nesta rota${nCh < chsRota.length ? ' · os itens dos desmarcados ficam fora' : ''}</span>` : ''}
           <span class="ro-trajeto ro-trajeto-resumo">${ordem.map((p) => `<span>${esc(p.location_name)}</span>`).join('<i class="bi bi-arrow-right"></i>')}</span></div>
         ${resumoBloco(ordem, pontoInicio(), url)}
@@ -1147,7 +1203,7 @@ const Rotas = (() => {
           ${blocos || `<div class="ro-sem-ch">Nenhum material pedido${Inv.ligado() ? ' nem item de manutenção' : ''} nessas paradas.</div>`}
         </div>
         <p class="ro-avisa ro-nao-imprime"><i class="bi bi-bell"></i> Quem é desses locais recebe um aviso com o dia da visita.</p>
-        <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="2"><i class="bi bi-arrow-left"></i> Dia e técnico</button>
+        <div class="ro-nav"><button type="button" class="btn btn-outline-secondary" data-ir2="1"><i class="bi bi-arrow-left"></i> Locais, dia e técnico</button>
           <span class="d-flex gap-2 flex-wrap ms-auto">
             <button type="button" class="btn btn-outline-secondary" id="ro-imprimir"><i class="bi bi-printer"></i> Imprimir</button>
             <button type="button" class="btn btn-primary" id="ro-salvar"><i class="bi bi-calendar-check"></i> ${plano ? 'Salvar alterações' : 'Agendar rota'}</button></span></div>
@@ -1205,16 +1261,21 @@ const Rotas = (() => {
       });
       if (mapaAtual) { mapaAtual.remove(); mapaAtual = null; }
       // a tela redesenha a cada clique: o foco do teclado volta para o mesmo botão ou caixa
-      const f = document.activeElement; const k = f && tela.contains(f) ? ['loc', 'qtd', 'sobe', 'desce', 'modo', 'saida', 'sugerir', 'outra'].find((x) => x in f.dataset) : null;
+      const f = document.activeElement; const k = f && tela.contains(f) ? ['loc', 'qtd', 'sobe', 'desce', 'modo', 'saida', 'sugerir', 'outra', 'dia'].find((x) => x in f.dataset) : null;
       const volta = k ? `[data-${k}${f.dataset[k] ? `="${f.dataset[k]}"` : ''}]` : f && f.id && tela.contains(f) ? `#${f.id}` : '';
       const rolada = $('.ro-col-locais')?.scrollTop || 0; // e a lista continua onde estava
-      if (passo === 1) telaRota(); else if (passo === 2) telaDia(); else tela3();
+      if (passo === 1) telaRota(); else telaLevar();
       if (rolada && passo === 1) $('.ro-col-locais').scrollTop = rolada;
-      if (volta && passo === 1) $(volta)?.focus({ preventScroll: true });
+      if (volta && passo === 1 && !(f.isConnected && document.activeElement === f)) $(volta)?.focus({ preventScroll: true });
     }
     // rota nova: a sugestão já vem pronta
     if (!plano) sugerir(false);
     pintar();
+    return {
+      dia: (d) => { if (passo !== 1) ir(1); mudarDia(d); }, // o calendário escolheu um dia
+      // uma rota foi reagendada na faixa de cima: relê quem já tem visita marcada
+      atualizar: async () => { futuras = await API.get(`/rotas?de=${h}&ate=${somaDias(h, 60)}`).catch(() => futuras); lerFuturas(); if (passo === 1) pintar(); },
+    };
   }
 
   // ---------------- Página da rota ----------------
@@ -1444,10 +1505,17 @@ const Rotas = (() => {
     });
   }
 
-  return { agenda, montar, pagina };
+  return { inicio, agenda, montar, pagina, podeMontar };
 })();
 
-Views.rotas = (el) => Rotas.agenda(el);
-Views.rotaNova = (el) => Rotas.montar(el);
+Views.rotas = (el) => Rotas.inicio(el);
+// montar uma rota nova é na própria tela de Rotas; aqui fica só a edição (os links antigos continuam valendo)
+Views.rotaNova = (el) => {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (/^\d+$/.test(qs.get('editar') || '')) return Rotas.montar(el);
+  if (!Rotas.podeMontar()) { location.replace('#/rotas'); return null; }
+  location.replace(`#/rotas?montar=1${/^\d{4}-\d{2}-\d{2}$/.test(qs.get('dia') || '') ? `&dia=${qs.get('dia')}` : ''}`);
+  return null;
+};
 Views.rota = (id, el) => Rotas.pagina(id, el);
 Views.visitas = (el) => Rotas.agenda(el, { modoPosto: true });

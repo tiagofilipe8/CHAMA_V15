@@ -2273,7 +2273,7 @@ a.ro-cartao:hover { background: var(--ds-hover); color: inherit; }
 [data-bs-theme="dark"] .ro-score { background: rgba(127,127,127,.18); }
 [data-bs-theme="dark"] .ro-score-quente { color: #fca5a5; } [data-bs-theme="dark"] .ro-score-morno { color: #fdba74; } [data-bs-theme="dark"] .ro-score-calmo { color: #86efac; }
 
-/* montar rota: passos (1 locais · 2 ordem · 3 dia e técnico), uma tela por vez */
+/* montar rota: passos (1 locais, dia e técnico · 2 o que levar) */
 .ro-passos { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; color: var(--muted); }
 .ro-passo-bt { display: inline-flex; align-items: center; gap: var(--ds-esp-2); min-height: var(--ds-alvo-p); border: 1px solid var(--ds-borda); background: var(--ds-cartao); border-radius: var(--ds-raio-pilula); padding: 3px 12px 3px 4px; font-size: var(--fs-14); color: var(--ds-texto-fraco); }
 .ro-passo-bt:hover { background: var(--ds-hover); border-color: var(--ds-hover-borda); color: var(--ds-hover-texto); }
@@ -3265,9 +3265,9 @@ label.ro-lv-item { cursor: pointer; }
 .ro-cabeca-tx { flex: 1 1 300px; min-width: 0; } .ro-cabeca-tx small { display: block; margin-top: 2px; font-size: var(--fs-12); color: var(--ds-texto-fraco); }
 .ro-varinha { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ds-esp-2) var(--ds-esp-3); }
 .ro-var-outra { padding-left: 0; padding-right: 0; font-size: var(--fs-14); }
-.ro-var-res { display: flex; gap: var(--ds-esp-2); align-items: flex-start; margin: 0 0 var(--ds-esp-2); padding: var(--ds-esp-2) var(--ds-esp-3); border-radius: var(--ds-raio); background: var(--ds-apoio); font-size: var(--fs-14); color: var(--ds-texto); }
+.ro-var-res { display: flex; gap: var(--ds-esp-2); align-items: flex-start; margin: 0; font-size: var(--fs-14); color: var(--ds-texto); }
 .ro-var-res b { color: var(--ds-texto-forte); } .ro-var-res > i { color: var(--ds-marca); margin-top: 1px; }
-.ro-var-res.ro-var-alerta { background: var(--ds-atencao-fundo); color: var(--ds-atencao-texto); } .ro-var-res.ro-var-alerta :is(b, i) { color: inherit; }
+.ro-var-res.ro-var-alerta { flex: 1 1 100%; padding: var(--ds-esp-2) var(--ds-esp-3); border-radius: var(--ds-raio); background: var(--ds-atencao-fundo); color: var(--ds-atencao-texto); } .ro-var-res.ro-var-alerta :is(b, i) { color: inherit; }
 /* duas colunas no computador: locais | sua rota */
 .ro-montar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-esp-5); margin-top: var(--ds-esp-4); }
 @media (min-width: 1200px) { .ro-montar { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
