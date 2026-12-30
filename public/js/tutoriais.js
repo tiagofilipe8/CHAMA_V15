@@ -108,7 +108,7 @@
   ]);
 
   // ---------- Abrir chamado ----------
-  // (30/12/2026) a lista por assunto: com algo já escolhido, ela está fechada numa linha; Trocar abre de novo
+  // (30/12/2026) os quadros por assunto: com algo já escolhido, eles viram uma linha só; Trocar abre de novo
   const verCategorias = async () => { await escolherEmpresa(); document.querySelector('#nt-cat-box [data-ca-trocar]')?.click(); };
   const escolherCat = (aberto, sel) => () => { if (vis(document.querySelector(aberto))) return; document.querySelector('#nt-cat-box [data-ca-trocar]')?.click(); clicar(sel)(); };
   const abrirUmAssunto = () => { if (!document.querySelector('#nt-cat-box .ca-assunto[aria-expanded="true"]')) document.querySelector('#nt-cat-box .ca-assunto')?.click(); };
@@ -116,15 +116,15 @@
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
     { alvo: '#nt-contato', titulo: 'Seu nome, cargo e WhatsApp', texto: 'Os três são opcionais e ficam salvos neste aparelho. Com o WhatsApp com DDD, o técnico fala com você direto; o cargo (gerente, caixa, frentista...) ajuda ele a saber com quem está falando.' },
     { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
-    { antes: verCategorias, alvo: ['#nt-cat-box .ca-busca', '#nt-cat-box'], titulo: 'Do que você precisa', texto: 'Escreva em poucas palavras o que está acontecendo (ex.: <b>maquininha</b>, <b>senha</b>) e toque no que mais parece.' },
-    { antes: abrirUmAssunto, alvo: ['#nt-cat-box .ca-assunto[aria-expanded="true"]', '#nt-cat-box'], titulo: 'Ou escolha pelo assunto', texto: 'Toque num assunto e as opções aparecem logo embaixo. Não achou? <b>Outro problema</b>. Para pedir algo, use <b>Pedir materiais</b> (mouse, cabo, toner) ou <b>Pedir manutenção</b> (conserto de um equipamento com etiqueta). Depois de escolher, <b>Trocar</b> abre a lista de novo.',
-      semInv: 'Toque num assunto e as opções aparecem logo embaixo. Não achou? <b>Outro problema</b>. Para pedir algo (mouse, cabo, toner), use <b>Pedir materiais</b>. Depois de escolher, <b>Trocar</b> abre a lista de novo.' },
+    { antes: verCategorias, alvo: ['#nt-cat-box .ca-grade', '#nt-cat-box'], titulo: 'Do que você precisa', texto: 'Toque no quadro do assunto. Não achou? <b>Outro problema</b>. Para pedir algo, use <b>Pedir materiais</b> (mouse, cabo, toner) ou <b>Pedir manutenção</b> (conserto de um equipamento com etiqueta).',
+      semInv: 'Toque no quadro do assunto. Não achou? <b>Outro problema</b>. Para pedir algo (mouse, cabo, toner), use <b>Pedir materiais</b>.' },
+    { antes: abrirUmAssunto, alvo: ['#nt-cat-box .ca-sub:not([hidden])', '#nt-cat-box'], titulo: 'As opções do assunto', texto: 'Elas aparecem logo embaixo do quadro: toque na que mais parece. Depois de escolher, <b>Trocar</b> mostra os quadros de novo.' },
     { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.',
       semInv: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, um botão para <b>incluir um pedido de materiais</b> no mesmo chamado.' },
     { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
     { alvo: ['#nt-pick-photo', '#nt-pick-files'], titulo: 'Foto ajuda muito', texto: 'Uma foto da tela com erro ou do equipamento já adianta o atendimento.' },
     { alvo: '#nt-impact-box', titulo: 'Está atrapalhando o trabalho?', texto: 'De <b>Requisição</b> (nada parado) até <b>Operação parada</b> (não dá para trabalhar ou vender). A TI atende primeiro o que está parado: use Operação parada só quando for mesmo.' },
-    { alvo: '#nt-step-5', titulo: 'Para quando precisa', texto: 'Sem pressa, até sexta, amanhã, hoje ou um dia que você escolhe. O calendário mostra os dias mais cheios da TI.' },
+    { alvo: '#nt-step-5', titulo: 'Para quando precisa', texto: 'É opcional: toque no dia em que você precisa disso pronto. O número em cada dia mostra quantos chamados a TI já tem para ele. Sem pressa? Deixe sem data.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A equipe de TI recebe na hora e você recebe o número do chamado. Acompanhe em <b>Meus chamados</b>: cada novidade acende o sininho.' },
   ]);
   // (07/12/2026) o checklist "Antes de abrir" da categoria
@@ -611,7 +611,7 @@
   ]);
   def('cat-assunto', [
     { ir: '#/admin/categories', alvo: ['.cat-assunto-cel', '#cat-tab-body'], titulo: 'Assunto', texto: 'O Abrir chamado mostra as categorias separadas por assunto. Enquanto diz <b>(automático)</b>, o assunto sai do nome da categoria.' },
-    { alvo: ['.cat-assunto', '#cat-tab-body'], titulo: 'Mudar o assunto', texto: 'Escolha outro na lista: grava na hora e vale para todos. <b>Quero pedir algo</b> põe a categoria junto dos pedidos; <b>Sozinha na lista</b> deixa ela numa linha só dela. Os chamados antigos não mudam.' },
+    { alvo: ['.cat-assunto', '#cat-tab-body'], titulo: 'Mudar o assunto', texto: 'Escolha outro na lista: grava na hora e vale para todos. <b>Quero pedir algo</b> põe a categoria junto dos pedidos; <b>Quadro só dela</b> deixa ela separada, num quadro próprio. Os chamados antigos não mudam.' },
   ]);
   def('cat-incluir', [
     { ir: '#/admin/categories', alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Pode incluir no chamado', texto: 'Duas chaves por categoria: <b>Pedido de materiais</b> e <b>Manutenção</b>. Ligadas, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.', semInv: 'Uma chave por categoria: <b>Pedido de materiais</b>. Ligada, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.' },

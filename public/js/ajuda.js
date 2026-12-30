@@ -24,7 +24,7 @@ const Ajuda = (() => {
       ['feedback-teste', 'Criar um teste', 'O nome e os dias do teste: o menu só aparece nesses dias, com o nome e as datas.', 'mestre'],
     ],
     'abrir-chamado': [
-      ['chamado-abrir', 'Abrir um chamado', 'O local, seu nome, cargo e WhatsApp (opcionais), achar o assunto (pela busca ou pela lista), descrever e enviar.'],
+      ['chamado-abrir', 'Abrir um chamado', 'O local, seu nome, cargo e WhatsApp (opcionais), tocar no quadro do assunto, descrever e enviar.'],
       ['chamado-antes', 'Tentar resolver antes de abrir', 'Em algumas categorias aparece um checklist rápido: se resolver, nem precisa abrir o chamado.'],
       ['chamado-incluir', 'Incluir um pedido no mesmo chamado', 'Em algumas categorias (ex.: Funcionário novo) dá para pedir materiais ou manutenção junto.'],
       ['chamado-observador', 'Marcar quem mais vai acompanhar', 'Um colega, o gestor ou alguém da ORCIM recebe os avisos do chamado.'],
@@ -177,7 +177,7 @@ const Ajuda = (() => {
     ],
     '#/admin/categories': [
       ['cat-criar', 'Criar uma categoria de chamado', 'E as opções que aparecem ao abrir o chamado.'],
-      ['cat-assunto', 'Escolher o assunto de cada categoria', 'Onde ela aparece na lista do Abrir chamado.'],
+      ['cat-assunto', 'Escolher o assunto de cada categoria', 'Em qual quadro do Abrir chamado ela aparece.'],
       ['cat-incluir', 'Ligar pedido de materiais e manutenção', 'As chaves "Pode incluir no chamado" de cada categoria.'],
       ['cat-prazo', 'Mudar o prazo de cada urgência', 'O SLA dos chamados novos, em horas ou dias.'],
       ['cat-checklist', 'Montar o checklist Antes de abrir', 'Os passos fáceis que a pessoa tenta antes de abrir o chamado.'],

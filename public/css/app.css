@@ -586,15 +586,12 @@ body.in-preview .sidebar { box-shadow: inset -4px 0 0 #6b3fa0; }
 .cal-legend-row { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 260px; }
 .cal-legend-scale { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .cal-legend-scale i { width: 12px; height: 12px; border-radius: var(--ds-raio-p); display: inline-block; margin-left: 4px; }
-.cal-quick { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .cal-picked {
   margin-top: 10px; padding: 9px 12px; border-radius: var(--ds-raio-cartao); background: var(--surface-2); font-size: var(--fs-14); color: var(--muted);
 }
 .cal-picked.on { background: var(--primary-soft); color: var(--ink); }
 .cal-picked i { margin-right: 4px; }
-.cal-picker { max-width: 520px; }
-.cal-invalid .cal-grid { outline: 2px solid var(--u-stop); outline-offset: 4px; border-radius: var(--ds-raio-cartao); }
-.cal-invalid .cal-picked { background: #fde8eb; color: #a3172a; }/* painel */
+/* painel */
 
 .cal-day.late { background: #fff5f6; border-color: #f3c3ca; }
 .cal-legend .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px;
@@ -717,7 +714,6 @@ body.in-preview .sidebar { box-shadow: inset -4px 0 0 #6b3fa0; }
 [data-bs-theme="dark"] .cal-day.past, [data-bs-theme="dark"] .cal-day:disabled { color: color-mix(in srgb, #696969 92%, var(--ds-tom)); }
 [data-bs-theme="dark"] .cal-day.lv2 .cal-count, [data-bs-theme="dark"] .cal-legend .lv2, [data-bs-theme="dark"] .cal-count { background: rgba(236,122,28,.22); color: #fdba74; }
 [data-bs-theme="dark"] .cal-day.lv3 .cal-count, [data-bs-theme="dark"] .cal-legend .lv3 { background: rgba(215,38,61,.22); color: #ff8fa0; }
-[data-bs-theme="dark"] .cal-invalid .cal-picked { background: rgba(215,38,61,.18); color: #ff8fa0; }
 [data-bs-theme="dark"] .cal-day.late { background: rgba(215,38,61,.08); border-color: rgba(215,38,61,.35); }
 
 /* Siglas explicadas (passe o mouse ou toque) */
@@ -954,7 +950,6 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
 }
 .nt-tem-erro { border-left: 3px solid #d92d20; padding-left: 10px; }
 [data-bs-theme="dark"] .nt-erro { color: #fecdca; background: rgba(217,45,32,.18); border-color: rgba(253,162,155,.5); }
-.nt-prazo .btn.active { color: #fff; }
 
 /* aviso de chamado atualizado enquanto a pessoa escreve */
 .aviso-atualizado { position: sticky; top: calc(var(--topo-h, 0px) + 8px); z-index: calc(var(--ds-z-topo) - 1); box-shadow: var(--ds-sombra-2); } /* (21/12/2026) logo abaixo da barra do topo, sem cobrir o menu dela */
@@ -967,7 +962,7 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
 
 /* telas de toque: alvos com pelo menos 44px */
 @media (pointer: coarse) {
-  .nav-item, .f-chip, .seg button, .kmove, .btn-anexo, .nt-prazo .btn,
+  .nav-item, .f-chip, .seg button, .kmove, .btn-anexo,
   .cal-nav, .notif-item, .dropdown-item, .td-del-att, .nt-rm-file { min-height: 44px; }
   .kmove { min-width: 44px; }
   .f-chip, .seg button { display: inline-flex; align-items: center; }
@@ -3118,57 +3113,15 @@ label.ro-lv-item { cursor: pointer; }
   .nt-termo-fogo { left: 13px; top: calc(50% + 10px); }
 }
 
-/* ---------- Abrir chamado: prazo em termômetro (Sem pressa → Hoje) e "Escolher o dia" separado ---------- */
-.nt-prazo { display: flex; align-items: flex-end; gap: 14px; }
-.nt-urg.nt-prazo-t { --g: 0px; flex: 1; min-width: 0; padding-top: 50px; }
-.nt-prazo-t .nt-termo { margin-bottom: 4px; }
-.nt-prazo-rots { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-.nt-prazo-rot { background: none; border: 0; border-radius: var(--ds-raio-cartao); padding: 4px 2px; display: flex; flex-direction: column; align-items: center; gap: 1px;
-  color: var(--ink); line-height: 1.15; }
-.nt-prazo-rot b { font-weight: 600; font-size: var(--fs-14); display: inline-flex; align-items: center; gap: 5px; }
-.nt-prazo-rot b i { color: var(--u); }
-.nt-prazo-rot small { color: var(--muted); font-size: var(--fs-12); }
-.nt-prazo-rot small::first-letter { text-transform: uppercase; }
-.nt-prazo-rot:hover { background: var(--hover-tom, var(--primary-soft)); }
-.nt-prazo-rot:focus-visible { outline: 2px solid var(--u); outline-offset: 1px; }
-.nt-prazo-rot.active { background: color-mix(in srgb, var(--u) 14%, var(--card)); box-shadow: inset 0 0 0 1.5px var(--u); }
-.nt-prazo-rot.active b { color: color-mix(in srgb, var(--u) 80%, var(--ink)); }
-[data-bs-theme="dark"] .nt-prazo-rot.active b { color: color-mix(in srgb, var(--u) 55%, #fff); }
-.nt-prazo .nt-prazo-dia { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--ds-raio-cartao); margin-bottom: 2px; }
-.nt-prazo-t.no-dia .nt-termo-bulbo { background: var(--surface-3); }
-/* mostrador: acompanha o ponto (no arrastar ou no mouse) e diz quantos chamados já estão marcados */
-.nt-prazo-mostra { --mv: var(--muted); position: absolute; top: 0; left: calc(var(--larg) * (var(--i, 0) + .5) + var(--i, 0) * var(--g));
-  transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 4px 11px 4px 8px; border-radius: var(--ds-raio-cartao);
-  background: var(--card); border: 1.5px solid color-mix(in srgb, var(--mv) 55%, var(--border)); box-shadow: var(--ds-sombra-2);
-  white-space: nowrap; transition: left .2s ease, transform .2s ease, border-color .2s; z-index: 3; pointer-events: none; }
-.nt-prazo-mostra::after { content: ''; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent;
-  border-top-color: color-mix(in srgb, var(--mv) 55%, var(--border)); }
-.nt-prazo-mostra[data-lado="ini"] { transform: translateX(-24px); }
-.nt-prazo-mostra[data-lado="ini"]::after { left: 24px; }
-.nt-prazo-mostra[data-lado="fim"] { transform: translateX(calc(-100% + 24px)); }
-.nt-prazo-mostra[data-lado="fim"]::after { left: auto; right: 18px; margin-left: 0; }
-.nt-prazo-t.no-dia .nt-prazo-mostra { left: auto; right: 0; transform: none; }
-.nt-prazo-t.no-dia .nt-prazo-mostra::after { display: none; }
-.nt-prazo-mostra > span { display: flex; flex-direction: column; line-height: 1.15; }
-.nt-prazo-mostra b { font-size: var(--fs-14); color: color-mix(in srgb, var(--mv) 70%, var(--ink)); }
-.nt-prazo-mostra small { font-size: var(--fs-12); color: var(--muted); }
-.nt-pm-ico { font-size: 1.25rem; color: var(--primary); }
-.nt-pm-gauge { width: 44px; height: 26px; flex: none; overflow: visible; }
-.nt-pm-gauge .g-fundo { fill: none; stroke: var(--surface-3); stroke-width: 5; stroke-linecap: round; }
-.nt-pm-gauge .g-cor { fill: none; stroke: var(--mv); stroke-width: 5; stroke-linecap: round; transition: stroke-dasharray .3s; }
-.nt-pm-gauge .g-ponteiro { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; transform-origin: 24px 25px; transition: transform .3s; }
-.nt-pm-gauge circle { fill: var(--ink); }
-.mv-0 { --mv: #16a34a; } .mv-1 { --mv: var(--u-slow); } .mv-2 { --mv: var(--u-soon); } .mv-3 { --mv: var(--u-stop); } .mv-sem { --mv: var(--primary); }
-[data-bs-theme="dark"] .nt-prazo-mostra { box-shadow: var(--ds-sombra-2); }
-[data-bs-theme="dark"] .nt-pm-gauge .g-fundo { stroke: color-mix(in srgb, var(--card) 60%, #fff 10%); }
-@media (prefers-reduced-motion: reduce) { .nt-prazo-mostra, .nt-pm-gauge * { transition: none; } }
-@media (max-width: 575.98px) {
-  .nt-prazo { flex-direction: column; align-items: stretch; gap: 8px; }
-  .nt-prazo .nt-prazo-dia { justify-content: center; }
-  .nt-prazo-rot b { font-size: var(--fs-12); gap: 3px; white-space: nowrap; }
-  .nt-prazo-rot b i { display: none; }
-  .nt-prazo-rot small { font-size: var(--fs-12); }
-}
+/* ---------- Abrir chamado: para quando precisa (30/12/2026). Só o calendário; ao lado, a data escolhida e a legenda ---------- */
+.nt-cal { container: cal / inline-size; }
+.cal-picker { display: grid; gap: var(--ds-esp-3); }
+.cal-picker .cal-mes { width: 100%; max-width: 400px; } .cal-picker .cal-lado { min-width: 0; }
+.cal-picker .cal-day { min-height: 44px; } .cal-picker .cal-day.sel .cal-n { color: var(--ink); } .cal-picker .cal-n small { font-size: var(--fs-12); font-weight: 600; }
+.cal-picker .cal-picked { margin-top: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-esp-2) var(--ds-esp-3); color: var(--text); } .cal-picker .cal-picked > span { flex: 1 1 190px; min-width: 0; } .cal-picker .cal-picked small { display: block; font-size: var(--fs-12); color: var(--muted); } .cal-picker .cal-picked.on small { color: var(--text); }
+.cal-picker .cal-legend-row { flex-basis: 220px; }
+@container cal (min-width: 600px) { .cal-picker { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: var(--ds-esp-5); align-items: start; } .cal-picker .cal-lado { padding-top: 40px; } }
+@media (pointer: coarse) { .cal-picker .cal-nav { width: 44px; } .cal-picker .cal-picked .btn { min-height: 44px; } }
 
 /* ---------- Abrir chamado: escolher o equipamento da manutenção numa janela ---------- */
 .nt-manut-escolha { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: var(--ds-raio-cartao);

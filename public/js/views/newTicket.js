@@ -239,20 +239,8 @@ Views.newTicket = async function newTicket(el) {
               ${step(4, `Isso está afetando a operação? ${OBRIG}`, 'Já vem em <b>Requisição</b>. Se estiver atrapalhando o trabalho, clique no termômetro ou no cartão do nível.',
                 `<div class="nt-urg" id="nt-impact-box">${esqueleto('mini')}</div>`)}
 
-              ${step(5, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Arraste no termômetro e veja quantos chamados já estão marcados para o dia.',
-                `<div class="nt-prazo">
-                   <div class="nt-urg nt-prazo-t" id="nt-prazo-t">
-                     <div class="nt-prazo-mostra" id="nt-prazo-mostra"></div>
-                     <div class="nt-termo" aria-hidden="true" title="Clique ou arraste até quando você precisa">
-                       <div class="nt-termo-trilho"></div><div class="nt-termo-cor" style="background: linear-gradient(90deg, var(--u-req) 12.5%, var(--u-slow) 37.5%, var(--u-soon) 62.5%, var(--u-stop) 87.5%)"></div>
-                       <span class="nt-termo-bulbo"><i class="bi bi-clock-history"></i></span>
-                     </div>
-                     <div class="nt-prazo-rots" role="group" aria-label="Para quando você precisa"></div>
-                   </div>
-                   <button type="button" class="btn btn-outline-secondary nt-prazo-dia" data-prazo="dia" aria-pressed="false"><i class="bi bi-calendar3"></i><span>Escolher o dia</span></button>
-                 </div>
-                 <div class="small mt-2" id="nt-prazo-txt" aria-live="polite"></div>
-                 <div id="nt-cal" class="mt-2" hidden></div>`)}
+              ${step(5, 'Para quando você precisa? <span class="text-muted fw-normal small">(opcional)</span>', 'Toque no dia. Se não tiver pressa, deixe sem data.',
+                '<div class="nt-cal"><div id="nt-cal"></div></div>')}
 
               <div class="mb-4 nt-equip d-none" id="nt-equip-box">
                 <label class="form-label fw-semibold mb-1" for="nt-equip"><i class="bi bi-upc-scan me-1"></i>Qual equipamento? <span class="text-muted fw-normal small">(opcional)</span></label>
@@ -991,9 +979,9 @@ Views.newTicket = async function newTicket(el) {
     document.getElementById('nt-outro').onclick = () => Views.newTicket(el);
   }
 
-  // ---------- termômetro (urgência e prazo) ----------
+  // ---------- termômetro da urgência ----------
   // Clicar ou arrastar na barra escolhe o ponto mais perto; passar o mouse (ou arrastar) mostra a prévia.
-  function ligarTermometro(termo, pts, { escolher, previa }) {
+  function ligarTermometro(termo, pts, { escolher }) {
     const maisPerto = (x) => {
       let melhor = 0; let dist = Infinity;
       pts.forEach((p, i) => { const b = p.getBoundingClientRect(); const d = Math.abs(b.left + b.width / 2 - x); if (d < dist) { dist = d; melhor = i; } });
@@ -1002,15 +990,13 @@ Views.newTicket = async function newTicket(el) {
     let arrastando = false;
     termo.addEventListener('pointerdown', (e) => {
       arrastando = true; try { termo.setPointerCapture(e.pointerId); } catch { /* sem captura */ }
-      const i = maisPerto(e.clientX); escolher(i); if (previa) previa(i);
+      escolher(maisPerto(e.clientX));
     });
     termo.addEventListener('pointermove', (e) => {
-      if (!arrastando && e.pointerType !== 'mouse') return;
-      const i = maisPerto(e.clientX); if (arrastando) escolher(i); if (previa) previa(i);
+      if (arrastando) escolher(maisPerto(e.clientX));
     });
     const soltar = () => { arrastando = false; };
     termo.addEventListener('pointerup', soltar); termo.addEventListener('pointercancel', soltar);
-    termo.addEventListener('pointerleave', () => { if (!arrastando && previa) previa(null); });
   }
   // pinta a barra até o ponto i (null = nenhum) na cor dele
   function marcarTermometro(box, pts, i, tomVar) {
@@ -1019,124 +1005,12 @@ Views.newTicket = async function newTicket(el) {
     pts.forEach((p, j) => { p.classList.toggle('on', i != null && j <= i); p.classList.toggle('atual', j === i); });
   }
 
-  // ---------- data de necessidade (opcional) ----------
-  // Termômetro do "Sem pressa" (padrão) até "Hoje"; "Escolher o dia" fica num botão separado e abre o calendário.
-  // O mostrador em cima conta quantos chamados em aberto (de todas as empresas, só o número) já precisam
-  // ficar prontos naquele dia ou até sexta, para a pessoa ter noção do movimento da TI.
-  const dIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const prazoTxt = document.getElementById('nt-prazo-txt');
-  const calBox = document.getElementById('nt-cal');
-  const prazoBox = document.getElementById('nt-prazo-t');
-  const mostra = document.getElementById('nt-prazo-mostra');
-  let calendario = null;
-  let prazo = null; // 'AAAA-MM-DD' ou null (sem pressa / não informado)
-  let escolhaPrazo = 'sem';
-  const hoje0 = new Date(); hoje0.setHours(12, 0, 0, 0);
-  const maisDias = (n) => { const d = new Date(hoje0); d.setDate(d.getDate() + n); return d; };
-  const sexta = maisDias((5 - hoje0.getDay() + 7) % 7);
-  const PRAZOS = [
-    { k: 'sem', nome: 'Sem pressa', tom: 'u-req', ico: 'bi-cup-hot', data: null },
-    { k: 'semana', nome: 'Até sexta', tom: 'u-slow', ico: 'bi-calendar-week', data: dIso(sexta) },
-    { k: 'amanha', nome: 'Amanhã', tom: 'u-soon', ico: 'bi-calendar-plus', data: dIso(maisDias(1)) },
-    { k: 'hoje', nome: 'Hoje', tom: 'u-stop', ico: 'bi-lightning-charge-fill', data: dIso(hoje0) },
-  ];
-  const diaCurto = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'numeric' }).replace('.', '');
-  prazoBox.style.setProperty('--n', PRAZOS.length);
-  prazoBox.querySelector('.nt-termo').insertAdjacentHTML('beforeend',
-    PRAZOS.map((p, i) => `<span class="nt-termo-pt ${p.tom}" style="--i:${i}"></span>`).join(''));
-  prazoBox.querySelector('.nt-prazo-rots').innerHTML = PRAZOS.map((p) => `
-    <button type="button" class="nt-prazo-rot ${p.tom}" data-prazo="${p.k}" aria-pressed="false">
-      <b><i class="bi ${p.ico}"></i>${p.nome}</b><small>${p.data ? diaCurto(p.data) : 'sem data'}</small></button>`).join('');
-  const ptsPrazo = [...prazoBox.querySelectorAll('.nt-termo-pt')];
-  // contagem por dia (vem uma vez; um dia do calendário fora da faixa é buscado na hora)
-  const contas = {};
-  const somar = (de, ate) => { let n = 0; for (let d = new Date(de + 'T12:00:00'); dIso(d) <= ate; d.setDate(d.getDate() + 1)) n += contas[dIso(d)] || 0; return n; };
-  const carregarContas = (de, ate) => API.get(`/tickets/calendar/load?from=${de}&to=${ate}`)
-    .then((r) => { for (let d = new Date(de + 'T12:00:00'); dIso(d) <= ate; d.setDate(d.getDate() + 1)) contas[dIso(d)] = Number((r || {})[dIso(d)]) || 0; return true; })
-    .catch(() => false);
-  // mostrador: meia-lua com ponteiro (movimento por dia) e o número
-  const MOV = [[0, 'dia tranquilo', 'mv-0'], [3, 'pouco movimento', 'mv-1'], [6, 'movimentado', 'mv-2'], [Infinity, 'bem cheio', 'mv-3']];
-  const SEMANA_MV = { 'mv-0': 'semana tranquila', 'mv-1': 'pouco movimento', 'mv-2': 'semana movimentada', 'mv-3': 'semana bem cheia' };
-  const pintarMostra = (k, dia) => {
-    const p = PRAZOS.find((x) => x.k === k);
-    const i = PRAZOS.indexOf(p);
-    mostra.dataset.lado = k === 'dia' || i === PRAZOS.length - 1 ? 'fim' : i === 0 ? 'ini' : 'meio';
-    mostra.style.setProperty('--i', k === 'dia' ? PRAZOS.length - 1 : i);
-    if (k === 'sem') {
-      mostra.className = 'nt-prazo-mostra mv-sem';
-      mostra.innerHTML = '<i class="bi bi-cup-hot nt-pm-ico"></i><span><b>Sem data</b><small>a equipe atende pela urgência</small></span>';
-      return;
-    }
-    const ate = k === 'dia' ? dia : p.data;
-    const de = k === 'semana' ? dIso(hoje0) : ate;
-    if (!ate) { mostra.className = 'nt-prazo-mostra mv-sem'; mostra.innerHTML = '<i class="bi bi-calendar3 nt-pm-ico"></i><span><b>Escolha o dia</b><small>no calendário abaixo</small></span>'; return; }
-    const pronto = de in contas && ate in contas;
-    const n = pronto ? somar(de, ate) : null;
-    const dias = Math.max(1, Math.round((new Date(ate + 'T12:00:00') - new Date(de + 'T12:00:00')) / 86400000) + 1);
-    const porDia = n == null ? 0 : n / dias;
-    const mv = MOV.find(([lim]) => porDia <= lim) || MOV[MOV.length - 1];
-    const fr = Math.min(1, porDia / 8);
-    const quando = k === 'hoje' ? 'para hoje' : k === 'amanha' ? 'para amanhã' : k === 'semana' ? 'de hoje até sexta' : `para ${diaCurto(ate)}`;
-    mostra.className = `nt-prazo-mostra ${n == null ? 'mv-sem' : mv[2]}`;
-    mostra.innerHTML = `<svg class="nt-pm-gauge" viewBox="0 0 48 28" aria-hidden="true">
-        <path class="g-fundo" d="M6 25 A18 18 0 0 1 42 25"/><path class="g-cor" d="M6 25 A18 18 0 0 1 42 25" pathLength="100" style="stroke-dasharray:${Math.max(4, fr * 100).toFixed(0)} 100"/>
-        <line class="g-ponteiro" x1="24" y1="25" x2="24" y2="11" style="transform:rotate(${(-90 + 180 * fr).toFixed(0)}deg)"/><circle cx="24" cy="25" r="2.6"/></svg>
-      <span><b>${n == null ? '…' : n === 0 ? 'Nenhum chamado' : `${n} ${n === 1 ? 'chamado' : 'chamados'}`}</b><small>${quando}${n == null ? '' : ` · ${k === 'semana' ? SEMANA_MV[mv[2]] : mv[1]}`}</small></span>`;
-  };
-  const marcarPrazo = (k) => {
-    const i = PRAZOS.findIndex((x) => x.k === k);
-    marcarTermometro(prazoBox, ptsPrazo, i >= 0 ? i : null, i >= 0 ? PRAZOS[i].tom : null);
-    prazoBox.classList.toggle('no-dia', k === 'dia');
-    document.querySelectorAll('[data-prazo]').forEach((b) => { const on = b.dataset.prazo === k; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
-  };
-  const mostrarPrazo = (escolha) => {
-    escolhaPrazo = escolha;
-    marcarPrazo(escolha);
-    pintarMostra(escolha, prazo);
-    prazoTxt.innerHTML = prazo
-      ? `<i class="bi bi-calendar-check text-success me-1"></i>Precisa até <b>${esc(new Date(prazo + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))}</b>`
-      : (escolha === 'sem' ? '<i class="bi bi-check2 me-1"></i>Sem data: a equipe atende pela urgência.' : '');
-  };
-  const escolherPrazo = (tipo) => {
-    if (tipo === 'dia') {
-      calBox.hidden = false;
-      if (!calendario) {
-        calendario = CalendarUI.picker(calBox, {
-          atalhos: false,
-          // só os números por dia (nenhum detalhe dos chamados de outras pessoas)
-          loadCounts: (from, to) => API.get(`/tickets/calendar/load?from=${from}&to=${to}`),
-          onChange: async (k) => {
-            prazo = k; mostrarPrazo('dia');
-            if (k && !(k in contas) && await carregarContas(k, k) && escolhaPrazo === 'dia' && prazo === k) pintarMostra('dia', k);
-          },
-        });
-      }
-      prazo = calendario.value || null;
-      mostrarPrazo('dia');
-      return;
-    }
-    calBox.hidden = true;
-    const p = PRAZOS.find((x) => x.k === tipo);
-    prazo = p ? p.data : null;
-    mostrarPrazo(tipo);
-  };
-  document.querySelectorAll('[data-prazo]').forEach((b) => {
-    b.addEventListener('click', () => escolherPrazo(b.dataset.prazo));
-    // passar o mouse num rótulo também mostra a contagem daquele dia
-    const i = PRAZOS.findIndex((x) => x.k === b.dataset.prazo);
-    if (i >= 0) {
-      b.addEventListener('mouseenter', () => pintarMostra(PRAZOS[i].k));
-      b.addEventListener('mouseleave', () => pintarMostra(escolhaPrazo, prazo));
-    }
+  // ---------- data de necessidade (opcional): só o calendário (30/12/2026; antes era um termômetro) ----------
+  // Cada dia mostra quantos chamados em aberto (de todas as empresas, só o número) já precisam ficar prontos nele,
+  // para a pessoa ter noção do movimento da TI. Nenhum detalhe dos chamados de outras pessoas.
+  const neededCal = CalendarUI.picker(document.getElementById('nt-cal'), {
+    loadCounts: (from, to) => API.get(`/tickets/calendar/load?from=${from}&to=${to}`),
   });
-  ligarTermometro(prazoBox.querySelector('.nt-termo'), ptsPrazo, {
-    escolher: (i) => { if (escolhaPrazo !== PRAZOS[i].k) escolherPrazo(PRAZOS[i].k); },
-    previa: (i) => pintarMostra(i == null ? escolhaPrazo : PRAZOS[i].k, i == null ? prazo : undefined),
-  });
-  // começa em "Sem pressa"; as contagens de hoje até a próxima semana chegam logo depois
-  mostrarPrazo('sem');
-  carregarContas(dIso(hoje0), dIso(maisDias(7))).then(() => pintarMostra(escolhaPrazo, prazo));
-  const neededCal = { get value() { return prazo; } };
 
   // ---------- urgencia (cada opção na cor da sua urgência) ----------
   const URG_ICON = { 4: 'bi-sign-stop-fill', 3: 'bi-exclamation-triangle-fill', 2: 'bi-hourglass-split', 1: 'bi-clipboard-check' };

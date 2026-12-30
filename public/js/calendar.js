@@ -36,89 +36,94 @@ const CalendarUI = (() => {
   const loadLevel = (n) => (!n ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : 3);
 
   // ------------------------------------------------------------
-  // Seletor de data com carga por dia
+  // Seletor de data com a carga por dia. A data é opcional: tocar de novo no dia, ou em "Tirar a data", volta para "Sem data".
+  // Abre na semana de hoje e mostra pelo menos 4 semanas, para o fim do mês não ficar só com dias que já passaram.
   // ------------------------------------------------------------
-  function picker(el, { value = null, loadCounts, onChange, atalhos = true } = {}) {
+  function picker(el, { value = null, loadCounts, onChange } = {}) {
     const today = todayIso();
     let selected = value;
     const base = selected ? parse(selected) : new Date();
     let year = base.getFullYear();
     let month = base.getMonth();
     let counts = {};
+    const mesDeHoje = () => `${year}-${pad(month + 1)}` === today.slice(0, 7);
 
     el.classList.add('cal', 'cal-picker');
     el.innerHTML = `
-      <div class="cal-head">
-        <button type="button" class="cal-nav" data-nav="-1" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></button>
-        <strong class="cal-title" aria-live="polite"></strong>
-        <button type="button" class="cal-nav" data-nav="1" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></button>
+      <div class="cal-mes">
+        <div class="cal-head">
+          <button type="button" class="cal-nav" data-nav="-1" aria-label="Mês anterior"><i class="bi bi-chevron-left"></i></button>
+          <strong class="cal-title" aria-live="polite"></strong>
+          <button type="button" class="cal-nav" data-nav="1" aria-label="Próximo mês"><i class="bi bi-chevron-right"></i></button>
+        </div>
+        <div class="cal-week" aria-hidden="true">${WEEK.map((w) => `<span>${w}</span>`).join('')}</div>
+        <div class="cal-grid" role="group" aria-label="Dias"></div>
       </div>
-      <div class="cal-week">${WEEK.map((w) => `<span>${w}</span>`).join('')}</div>
-      <div class="cal-grid" role="grid"></div>
-      <div class="cal-quick">
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-quick="0">Hoje</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-quick="1">Amanhã</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-quick="7">Em 1 semana</button>
-      </div>
-      <div class="cal-legend">
-        <span class="cal-legend-row"><span class="cal-legend-num">3</span>
-        <span>= chamados em aberto que precisam ficar prontos naquele dia.
-          Dias mais cheios podem demorar mais; se puder esperar, escolha um dia mais livre.</span></span>
-        <span class="cal-legend-scale">
-          <i class="lv1"></i>tranquilo <i class="lv2"></i>movimentado <i class="lv3"></i>cheio
-        </span>
-      </div>
-      <div class="cal-picked"></div>`;
+      <div class="cal-lado">
+        <div class="cal-picked" aria-live="polite"></div>
+        <div class="cal-legend">
+          <span class="cal-legend-row"><span class="cal-legend-num">3</span>
+          <span>= chamados que já precisam ficar prontos naquele dia. Se puder esperar, escolha um dia mais livre.</span></span>
+          <span class="cal-legend-scale">
+            <i class="lv1"></i>tranquilo <i class="lv2"></i>movimentado <i class="lv3"></i>cheio
+          </span>
+        </div>
+      </div>`;
 
     const grid = el.querySelector('.cal-grid');
     // sem contagem (quem abre o chamado não precisa ver a carga da equipe): esconde a legenda
     if (!loadCounts) el.querySelector('.cal-legend')?.remove();
-    if (!atalhos) el.querySelector('.cal-quick')?.remove();
+
+    // o que aparece: o mês inteiro ou, no mês de hoje, desta semana em diante
+    function janela() {
+      const r = gridRange(year, month);
+      if (!mesDeHoje()) return r;
+      const start = parse(today); start.setDate(start.getDate() - start.getDay());
+      const quatro = new Date(start); quatro.setDate(quatro.getDate() + 27);
+      return { start, end: r.end > quatro ? r.end : quatro };
+    }
 
     function paint() {
-      el.querySelector('.cal-title').textContent = `${MONTHS[month]} ${year}`;
-      const { start, end } = gridRange(year, month);
-      const thisMonth = new Date(); const minMonth = thisMonth.getFullYear() * 12 + thisMonth.getMonth();
-      el.querySelector('[data-nav="-1"]').disabled = year * 12 + month <= minMonth;
+      const { start, end } = janela();
+      // o fim do mês mostra também as primeiras semanas do seguinte: o título diz os dois
+      const seguinte = end.getMonth() !== month && end.getDate() > 6;
+      el.querySelector('.cal-title').textContent = seguinte ? `${MONTHS[month]} e ${MONTHS[end.getMonth()].toLowerCase()}` : `${MONTHS[month]} ${year}`;
+      el.querySelector('[data-nav="-1"]').disabled = mesDeHoje();
       grid.innerHTML = daysBetween(start, end).map((d) => {
         const key = iso(d);
-        const out = d.getMonth() !== month;
         const past = key < today;
         const n = counts[key] || 0;
-        const lv = loadLevel(n);
-        const cls = ['cal-day', out ? 'out' : '', past ? 'past' : '', key === today ? 'today' : '',
-          key === selected ? 'sel' : '', d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : '', `lv${lv}`].join(' ');
+        const cls = ['cal-day', past ? 'past' : '', key === today ? 'today' : '', key === selected ? 'sel' : '',
+          d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : '', `lv${loadLevel(n)}`].filter(Boolean).join(' ');
         const label = `${fmtLong(key)}${past || !loadCounts ? '' : `: ${n} chamado${n === 1 ? '' : 's'} em aberto`}`;
         return `<button type="button" class="${cls}" data-day="${key}" ${past ? 'disabled' : ''} aria-label="${label}" aria-pressed="${key === selected}">
-          <span class="cal-n">${d.getDate()}</span>
+          <span class="cal-n">${d.getDate()}${d.getDate() === 1 ? ` <small>${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}</small>` : ''}</span>
           ${!past && n ? `<span class="cal-count">${n}</span>` : ''}
         </button>`;
       }).join('');
       const pickedEl = el.querySelector('.cal-picked');
-      if (selected) {
-        const n = counts[selected] || 0;
-        pickedEl.innerHTML = `<i class="bi bi-calendar-check"></i> Precisa até <b>${fmtLong(selected).toLowerCase()}</b>
-          ${loadCounts ? `<span class="text-muted">· ${n ? `${n} chamado${n === 1 ? '' : 's'} já marcado${n === 1 ? '' : 's'} para este dia` : 'dia livre'}</span>` : ''}`;
-        pickedEl.classList.add('on');
-      } else {
-        pickedEl.innerHTML = '<i class="bi bi-hand-index"></i> Toque no dia em que você precisa disso resolvido.';
-        pickedEl.classList.remove('on');
-      }
+      const n = counts[selected] || 0;
+      pickedEl.classList.toggle('on', !!selected);
+      pickedEl.innerHTML = selected
+        ? `<span><i class="bi bi-calendar-check" aria-hidden="true"></i> Precisa até <b>${fmtLong(selected).toLowerCase()}</b>${loadCounts ? `<small>${n ? `${n} chamado${n === 1 ? '' : 's'} já marcado${n === 1 ? '' : 's'} para este dia` : 'Nenhum chamado marcado para este dia'}</small>` : ''}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-tirar>Tirar a data</button>`
+        : '<span><i class="bi bi-check2" aria-hidden="true"></i> <b>Sem data</b><small>A equipe atende pela urgência.</small></span>';
     }
 
     async function load() {
       paint();
       if (!loadCounts) return;
-      const { start, end } = gridRange(year, month);
-      try { counts = (await loadCounts(iso(start), iso(end))) || {}; } catch { counts = {}; }
-      paint();
+      const { start, end } = janela(); const vez = `${year}-${month}`;
+      let r; try { r = (await loadCounts(iso(start), iso(end))) || {}; } catch { r = {}; }
+      if (vez !== `${year}-${month}`) return; // a pessoa já passou para outro mês
+      counts = { ...counts, ...r }; paint();
     }
 
     function choose(key) {
+      const foco = el.contains(document.activeElement) && document.activeElement.dataset.day;
       selected = key;
-      const d = parse(key);
-      if (d.getMonth() !== month || d.getFullYear() !== year) { year = d.getFullYear(); month = d.getMonth(); load(); } else paint();
-      el.classList.remove('cal-invalid');
+      paint();
+      if (foco) grid.querySelector(`[data-day="${foco}"]`)?.focus({ preventScroll: true });
       if (onChange) onChange(key);
     }
 
@@ -129,18 +134,13 @@ const CalendarUI = (() => {
         if (month < 0) { month = 11; year--; } else if (month > 11) { month = 0; year++; }
         load(); return;
       }
-      const q = ev.target.closest('[data-quick]');
-      if (q) { const d = new Date(); d.setDate(d.getDate() + Number(q.dataset.quick)); choose(iso(d)); return; }
+      if (ev.target.closest('[data-tirar]')) { const dia = selected; choose(null); (grid.querySelector(`[data-day="${dia}"]`) || grid.querySelector('.cal-day:not(:disabled)'))?.focus({ preventScroll: true }); return; }
       const day = ev.target.closest('.cal-day');
-      if (day && !day.disabled) choose(day.dataset.day);
+      if (day && !day.disabled) choose(day.dataset.day === selected ? null : day.dataset.day);
     });
 
     load();
-    return {
-      get value() { return selected; },
-      set(key) { if (key) choose(key); else { selected = null; paint(); } },
-      flagInvalid() { el.classList.add('cal-invalid'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
-    };
+    return { get value() { return selected; } };
   }
 
   // ------------------------------------------------------------
