@@ -108,12 +108,17 @@
   ]);
 
   // ---------- Abrir chamado ----------
+  // (30/12/2026) a lista por assunto: com algo já escolhido, ela está fechada numa linha; Trocar abre de novo
+  const verCategorias = async () => { await escolherEmpresa(); document.querySelector('#nt-cat-box [data-ca-trocar]')?.click(); };
+  const escolherCat = (aberto, sel) => () => { if (vis(document.querySelector(aberto))) return; document.querySelector('#nt-cat-box [data-ca-trocar]')?.click(); clicar(sel)(); };
+  const abrirUmAssunto = () => { if (!document.querySelector('#nt-cat-box .ca-assunto[aria-expanded="true"]')) document.querySelector('#nt-cat-box .ca-assunto')?.click(); };
   def('chamado-abrir', [
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
     { alvo: '#nt-contato', titulo: 'Seu nome, cargo e WhatsApp', texto: 'Os três são opcionais e ficam salvos neste aparelho. Com o WhatsApp com DDD, o técnico fala com você direto; o cargo (gerente, caixa, frentista...) ajuda ele a saber com quem está falando.' },
     { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
-    { antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Do que você precisa', texto: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo: <b>Requisição de materiais</b> (mouse, cabo, toner) ou <b>Solicitar manutenção</b> (conserto de um equipamento com etiqueta).',
-      semInv: 'Escolha o que mais parece: computador, internet, sistema, impressora, acesso, nota fiscal, elétrico, caixa/PDV, câmeras, relógio de ponto, funcionário novo. Para <b>pedir</b> algo (mouse, cabo, toner): <b>Requisição de materiais</b>.' },
+    { antes: verCategorias, alvo: ['#nt-cat-box .ca-busca', '#nt-cat-box'], titulo: 'Do que você precisa', texto: 'Escreva em poucas palavras o que está acontecendo (ex.: <b>maquininha</b>, <b>senha</b>) e toque no que mais parece.' },
+    { antes: abrirUmAssunto, alvo: ['#nt-cat-box .ca-assunto[aria-expanded="true"]', '#nt-cat-box'], titulo: 'Ou escolha pelo assunto', texto: 'Toque num assunto e as opções aparecem logo embaixo. Não achou? <b>Outro problema</b>. Para pedir algo, use <b>Pedir materiais</b> (mouse, cabo, toner) ou <b>Pedir manutenção</b> (conserto de um equipamento com etiqueta). Depois de escolher, <b>Trocar</b> abre a lista de novo.',
+      semInv: 'Toque num assunto e as opções aparecem logo embaixo. Não achou? <b>Outro problema</b>. Para pedir algo (mouse, cabo, toner), use <b>Pedir materiais</b>. Depois de escolher, <b>Trocar</b> abre a lista de novo.' },
     { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.',
       semInv: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, um botão para <b>incluir um pedido de materiais</b> no mesmo chamado.' },
     { alvo: '#nt-desc', titulo: 'Descreva o que você precisa', texto: 'Com as suas palavras: o que está acontecendo, desde quando e o que você já tentou. Quanto mais detalhe, menos a TI precisa perguntar.' },
@@ -124,7 +129,7 @@
   ]);
   // (07/12/2026) o checklist "Antes de abrir" da categoria
   def('chamado-antes', [
-    { ir: '#/new', antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Antes de abrir, tente isto', texto: 'Em algumas categorias (ex.: Internet ou rede, Impressora), ao escolher abre um checklist com coisas fáceis: apertar os cabos, ver as luzes do equipamento, reiniciar. Muitas vezes resolve em poucos minutos.' },
+    { ir: '#/new', antes: verCategorias, alvo: '#nt-cat-box', titulo: 'Antes de abrir, tente isto', texto: 'Em algumas categorias (ex.: Internet ou rede, Impressora), ao escolher abre um checklist com coisas fáceis: apertar os cabos, ver as luzes do equipamento, reiniciar. Muitas vezes resolve em poucos minutos.' },
     { alvo: '#nt-cat-box', titulo: 'Fiz ou Não consegui', texto: 'Marque cada passo. Passo com espera tem a contagem (ex.: depois de reiniciar o modem). O botão de abrir o chamado só libera depois de responder todos.' },
     { alvo: '#nt-cat-box', titulo: 'Resolveu?', texto: '<b>Resolveu!</b> fecha sem abrir chamado. Se não resolveu, <b>Tentei tudo, abrir o chamado</b>: o técnico já vê o que você tentou e não precisa perguntar de novo.' },
     { alvo: '#nt-cat-box', titulo: 'Não dá para tentar agora', texto: 'Se não dá (ex.: o caixa parou e a loja está cheia), <b>Não dá para tentar agora</b> e diga o motivo: o chamado abre e o técnico vê o motivo. O <b>X</b> volta para escolher outra categoria.' },
@@ -132,11 +137,12 @@
   // (07/12/2026) incluir pedido de materiais ou manutenção numa categoria comum
   const escolherJunto = () => {
     if (document.getElementById('nt-extra')) return;
-    const b = [...document.querySelectorAll('#nt-cat-box .nt-simple')].find((x) => /Funcionário novo/i.test(x.textContent));
+    document.querySelector('#nt-cat-box [data-ca-trocar]')?.click();
+    const b = [...document.querySelectorAll('#nt-cat-box .ca-op')].find((x) => /Funcionário novo/i.test(x.textContent));
     if (b) b.click();
   };
   def('chamado-incluir', [
-    { ir: '#/new', antes: escolherEmpresa, alvo: '#nt-cat-box', titulo: 'Categorias que deixam incluir', texto: 'Algumas categorias deixam pedir junto, no mesmo chamado, <b>materiais</b> (ex.: o computador e o mouse do funcionário novo, o toner da impressora) ou a <b>manutenção</b> de um equipamento (ex.: a impressora que não liga).' },
+    { ir: '#/new', antes: verCategorias, alvo: '#nt-cat-box', titulo: 'Categorias que deixam incluir', texto: 'Algumas categorias deixam pedir junto, no mesmo chamado, <b>materiais</b> (ex.: o computador e o mouse do funcionário novo, o toner da impressora) ou a <b>manutenção</b> de um equipamento (ex.: a impressora que não liga).' },
     { antes: escolherJunto, alvo: ['#nt-extra', '#nt-cat-box'], titulo: 'Logo abaixo da categoria', texto: '<b>Incluir pedido de materiais</b> abre o catálogo (3 abas) para escolher os itens e a quantidade. <b>Incluir manutenção de equipamento</b> escolhe o equipamento pela etiqueta.' },
     { alvo: ['#nt-extra', '#nt-cat-box'], titulo: 'Tudo no mesmo chamado', texto: 'Os itens seguem pelo pedido (Meus pedidos, rota e entrega) e a manutenção abre junto. Na manutenção, marque se precisa de um <b>equipamento reserva</b> enquanto o seu está no conserto. Para tirar, <b>Tirar</b>.' },
   ]);
@@ -152,15 +158,15 @@
     { alvo: ['#act-encerrar-usuario', '.conversa-card'], titulo: 'Resolveu sozinho?', texto: '<b>Resolvi / não preciso mais</b> encerra o chamado dizendo o motivo, para a TI não ir à toa.' },
   ]);
   def('chamado-material', [
-    { ir: '#/new', antes: escolherEmpresa, alvo: '.nt-cat-mat', titulo: 'Requisição de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Requisição de materiais</b>.' },
-    { antes: abrirSe('#nt-mat-box', '.nt-cat-mat'), alvo: ['.nt-mat-tipos', '#nt-mat-box'], titulo: 'Três abas', texto: '<b>Equipamentos</b>, <b>Periféricos</b> e <b>Consumíveis</b>, cada uma com as suas categorias (mouse, teclado, cabos, toner, papel...). A aba escolhida fica lembrada. A busca procura nas 3.' },
+    { ir: '#/new', antes: verCategorias, alvo: ['.nt-cat-mat', '#nt-cat-box'], titulo: 'Pedir materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Pedir materiais</b>, em “Quero pedir algo”.' },
+    { antes: escolherCat('#nt-mat-box', '.nt-cat-mat'), alvo: ['.nt-mat-tipos', '#nt-mat-box'], titulo: 'Três abas', texto: '<b>Equipamentos</b>, <b>Periféricos</b> e <b>Consumíveis</b>, cada uma com as suas categorias (mouse, teclado, cabos, toner, papel...). A aba escolhida fica lembrada. A busca procura nas 3.' },
     { alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>: a TI avalia.' },
     { alvo: '#nt-desc', titulo: 'Observação', texto: 'Opcional: modelo, cor, para quem é... O texto vai junto do pedido.' },
     { alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
   ]);
   def('chamado-manutencao', [
-    { ir: '#/new', antes: escolherEmpresa, alvo: '.nt-cat-manut', titulo: 'Solicitar manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Solicitar manutenção</b>.' },
-    { antes: abrirSe('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em Requisição de materiais.' },
+    { ir: '#/new', antes: verCategorias, alvo: ['.nt-cat-manut', '#nt-cat-box'], titulo: 'Pedir manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Pedir manutenção</b>, em “Quero pedir algo”.' },
+    { antes: escolherCat('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em Pedir materiais.' },
     { alvo: ['.nt-reserva', '#nt-manut-box'], titulo: 'Precisa de um reserva?', texto: 'Se não dá para ficar sem o equipamento (ex.: o computador do caixa), marque <b>Sim, preciso de um reserva</b>: a TI leva um parecido para você usar enquanto o seu está no conserto.' },
     { alvo: '#nt-desc', titulo: 'O que está acontecendo', texto: 'Tela quebrada, não liga, precisa de revisão... Se puder, mande uma foto.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A TI busca o equipamento numa rota, conserta e devolve. Você acompanha em <b>Meus pedidos › Pedidos de manutenção</b>: a buscar, retirado, em conserto, pronto, voltando e devolvido.' },
@@ -601,7 +607,11 @@
   ]);
   def('cat-criar', [
     { ir: '#/admin/categories', alvo: '#op-chips', titulo: 'Perfis de opções', texto: 'Cada empresa usa um perfil com as categorias do Abrir chamado.' },
-    { alvo: ['#cat-tabs', '#cat-tab-body'], titulo: 'Categorias e opções', texto: 'As categorias e as opções de cada uma. No perfil Padrão a lista não muda; as chaves "Pode incluir no chamado" e o checklist "Antes de abrir" funcionam em qualquer perfil.' },
+    { alvo: ['#cat-tabs', '#cat-tab-body'], titulo: 'Categorias e opções', texto: 'As categorias e as opções de cada uma. No perfil Padrão a lista não muda; o assunto, as chaves "Pode incluir no chamado" e o checklist "Antes de abrir" funcionam em qualquer perfil.' },
+  ]);
+  def('cat-assunto', [
+    { ir: '#/admin/categories', alvo: ['.cat-assunto-cel', '#cat-tab-body'], titulo: 'Assunto', texto: 'O Abrir chamado mostra as categorias separadas por assunto. Enquanto diz <b>(automático)</b>, o assunto sai do nome da categoria.' },
+    { alvo: ['.cat-assunto', '#cat-tab-body'], titulo: 'Mudar o assunto', texto: 'Escolha outro na lista: grava na hora e vale para todos. <b>Quero pedir algo</b> põe a categoria junto dos pedidos; <b>Sozinha na lista</b> deixa ela numa linha só dela. Os chamados antigos não mudam.' },
   ]);
   def('cat-incluir', [
     { ir: '#/admin/categories', alvo: ['.cat-junto-cel', '#cat-tab-body'], titulo: 'Pode incluir no chamado', texto: 'Duas chaves por categoria: <b>Pedido de materiais</b> e <b>Manutenção</b>. Ligadas, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.', semInv: 'Uma chave por categoria: <b>Pedido de materiais</b>. Ligada, o Abrir chamado mostra o botão logo abaixo da categoria, e o pedido entra no mesmo chamado.' },

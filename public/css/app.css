@@ -305,7 +305,7 @@ body {
   .main-content { padding: 18px 14px 60px; }
 }/* Etapa 1: nota interna (so a equipe ve) e escolhas do novo chamado */
 
-.choice-card:hover, .nt-simple:hover { border-color: var(--bs-primary) !important; }
+.choice-card:hover { border-color: var(--bs-primary) !important; }
 .choice-card.border-primary { background: var(--ds-selecionado); }
 
 /* tablet/celular: escurece o conteudo enquanto o menu lateral esta aberto */
@@ -744,10 +744,6 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
   .nt-step { margin-bottom: 22px !important; }
   .nt-step h6 { font-size: var(--fs-16); }
   .nt-step .badge { font-size: var(--fs-14); padding: .4em .65em; }
-  /* categorias: botões grandes, fáceis de tocar */
-  
-  .nt-simple .fs-4 { font-size: var(--fs-24) !important; }
-  .nt-simple .small { display: none; }
   .choice-card { padding: 12px !important; border-radius: var(--ds-raio-cartao) !important; }
   /* foto e arquivo: botões largos */
   #nt-pick-photo, #nt-pick-files { flex: 1; padding: 10px; font-size: var(--fs-16); }
@@ -758,12 +754,9 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
   .col-lg-8 > .card.panel-card { border-radius: var(--ds-raio-janela); }
 }
 .choice-card.border-primary { background: var(--primary-soft); }
-.nt-simple.btn-primary { box-shadow: 0 0 0 3px var(--primary-soft); }
 
 /* Botões contornados legíveis no escuro (categorias, foto, arquivo) */
 [data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: color-mix(in srgb, #d4d4d4 96%, var(--ds-tom)); --bs-btn-border-color: var(--border); --bs-btn-disabled-color: color-mix(in srgb, #a2a2a2 92%, var(--ds-tom)); --bs-btn-disabled-border-color: var(--border); --bs-btn-hover-bg: var(--surface-3); --bs-btn-hover-color: #fff; --bs-btn-hover-border-color: var(--border); }
-.nt-simple .fw-semibold { color: var(--ink); }
-.nt-simple.btn-primary .fw-semibold { color: #fff; }
 
 /* ---------- Chamados: modo Calendário ---------- */
 .tcal { padding: 14px; }
@@ -796,13 +789,6 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
 .nt-card > .card-body { padding: 22px 24px; }
 .nt-local { border: 1px solid var(--border); border-radius: var(--ds-raio-cartao); padding: 8px 12px; background: var(--surface-2); }
 .nt-step h6 { font-weight: 700; }
-/* passo 1: cartões compactos e do mesmo tamanho */
-.nt-cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
-.nt-cat-grid .nt-simple { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 12px;
-  text-align: left; border-radius: var(--ds-raio-cartao); line-height: 1.2; }
-.nt-cat-ico { font-size: 1.25rem; flex: 0 0 auto; }
-.nt-cat-nome { font-size: var(--fs-14); }
-.nt-cat-mat:not(.btn-primary) { border-style: dashed; }
 /* pedido de material: lista com quantidade */
 .nt-mat { border: 1px solid var(--border); border-radius: var(--ds-raio-cartao); overflow: hidden; }
 .nt-mat-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px;
@@ -814,9 +800,6 @@ abbr.sigla { text-decoration: underline dotted; text-underline-offset: 2px; curs
 .nt-mat-qtd .btn { width: 34px; height: 34px; padding: 0; border-radius: var(--ds-raio-cartao); }
 @media (max-width: 575.98px) {
   .nt-card > .card-body { padding: 14px; }
-  .nt-cat-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
-  .nt-cat-grid .nt-simple { min-height: 64px; padding: 8px 10px; }
-  .nt-cat-nome { font-size: var(--fs-14); }
   .nt-mat-qtd .btn { width: 40px; height: 40px; }
 }
 
@@ -2935,23 +2918,6 @@ label.ro-lv-item { cursor: pointer; }
   .ig ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 }
 /* ---------- Abrir chamado: problemas x pedidos à TI, catálogo de materiais e manutenção (2026-11-30) ---------- */
-.nt-grupo-tit { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-12); font-weight: 700; color: var(--ink); text-transform: uppercase; letter-spacing: .05em; margin: 2px 0 8px; }
-.nt-grupo-tit i { color: var(--primary); }
-.nt-grupo-tit small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
-.nt-cat-grid { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
-.nt-cat-grid .nt-simple, .nt-pedir-grid .nt-simple { align-items: flex-start; text-align: left; white-space: normal; }
-.nt-cat-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.nt-cat-desc { font-size: var(--fs-12); color: var(--muted); line-height: 1.3; }
-.nt-cat-ex { font-size: var(--fs-12); color: var(--muted); font-style: italic; line-height: 1.25; opacity: .9; }
-.nt-simple.btn-primary .nt-cat-desc, .nt-simple.btn-primary .nt-cat-ex { color: rgba(255,255,255,.88); }
-/* pedidos à TI: num bloco à parte, com cartões maiores */
-.nt-pedir { margin-top: 14px; padding: 12px; border-radius: var(--ds-raio-janela); background: var(--surface-2); border: 1px dashed var(--border); }
-.nt-pedir-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
-.nt-pedir-grid .nt-simple { display: flex; gap: 12px; padding: 12px 14px; min-height: 78px; }
-.nt-pedir-grid .nt-simple:not(.btn-primary) { background: var(--card); }
-.nt-pedir-grid .nt-cat-mat:not(.btn-primary) { border-style: solid; }
-.nt-pedir-grid .nt-cat-ico { font-size: 1.5rem; }
-.nt-pedir-grid .nt-cat-nome { font-size: var(--fs-16); }
 /* catálogo de materiais */
 #nt-mat-box.nt-mat { padding: 10px; overflow: visible; }
 #nt-mat-box { --g: #0e7c66; --gbg: #e3f4ef; }
@@ -3099,8 +3065,8 @@ label.ro-lv-item { cursor: pointer; }
   box-shadow: inset 4px 0 0 var(--u, var(--u-req)), 0 0 0 2px color-mix(in srgb, var(--primary) 40%, transparent), 0 8px 18px rgba(0,0,0,.45); }
 [data-bs-theme="dark"] .kcard.atencao:hover { background-color: color-mix(in srgb, var(--atencao) 80%, #fff); }
 @media (prefers-reduced-motion: reduce) { .kcard:hover { transform: none; } }
-/* abrir chamado: categorias e urgências também ganham o tom no hover */
-.nt-simple:not(.btn-primary):hover, .choice-card:not(.sel):hover { background-color: var(--hover-tom); }
+/* abrir chamado: as urgências também ganham o tom no hover */
+.choice-card:not(.sel):hover { background-color: var(--hover-tom); }
 
 /* ---------- Abrir chamado: urgência lado a lado com termômetro (e o prazo no mesmo estilo) ----------
    --n = quantos níveis; --g = espaço entre os cartões; --nivel = o escolhido (1..n); --sel = a cor dele.
@@ -4885,9 +4851,8 @@ span.pd-cot-abrir { display: block; }
 .td-antes-lista li.sem i { color: var(--muted); }
 .td-antes-lista li small { margin-left: auto; color: var(--muted); white-space: nowrap; }/* Quem pediu: o cargo ao lado do nome (07/12/2026) */
 
-/* O que o chamado pode incluir (07/12/2026): os botões logo abaixo do cartão da categoria escolhida */
-.nt-cat-grid.com-extra { grid-auto-flow: row dense; }
-.nt-extra { grid-column: 1 / -1; padding: .6rem .8rem; border: 1px dashed var(--primary); border-radius: var(--ds-raio); background: var(--primary-soft); }
+/* O que o chamado pode incluir (07/12/2026): os botões logo abaixo da categoria escolhida */
+.nt-extra { margin-top: var(--ds-esp-2); padding: .6rem .8rem; border: 1px dashed var(--primary); border-radius: var(--ds-raio); background: var(--primary-soft); }
 .nt-extra-tit { font-size: var(--fs-12); font-weight: 600; color: var(--primary); margin-bottom: .4rem; }
 .nt-extra-bts { display: flex; flex-wrap: wrap; gap: .5rem; }
 .nt-extra-bts > .btn { background: var(--card); }
@@ -4924,8 +4889,6 @@ span.pd-cot-abrir { display: block; }
   .mp-tempo li.agora .mp-bola, .ig-log-bt b, .ig-log-bt.on, .nt-me-item.achou .nt-me-etq, .ig-bt.ig-novo-bt, .av-dia input:checked + span,
   .chk-ed-n, .fab-novo.show, .tab-mais) { background: var(--primary-fill); border-color: var(--primary-fill); color: #fff; }
 [data-bs-theme="dark"] :is(.nav-cta, .avatar, .btn-login) { background: linear-gradient(135deg, #1279b3, var(--primary-fill)) !important; color: #fff; }
-/* a categoria escolhida no Abrir chamado (cartão cheio de verde): os textos pequenos dela mais claros */
-[data-bs-theme="dark"] .nt-simple.btn-primary .nt-cat-desc, [data-bs-theme="dark"] .nt-simple.btn-primary .nt-cat-ex { color: #fff; opacity: 1; }
 [data-bs-theme="dark"] :is(.nt-mat-cats, .cat-pick-cats) button.on small { color: #b9f5e4; opacity: 1; }
 /* cores de texto do Bootstrap mais vivas no escuro */
 [data-bs-theme="dark"] .text-success { color: #4ade80 !important; }
@@ -4944,13 +4907,10 @@ span.pd-cot-abrir { display: block; }
 
 /* Ícone (emoji) de cada categoria num quadradinho (07/12/2026): os emojis escuros (💻 🖨️ 📄 📹) somiam no modo escuro.
    No escuro o quadradinho é claro; no claro, cinza bem leve. */
-.nt-cat-ico, .cat-emoji, .chk-cat-ico { display: inline-grid; place-items: center; flex: 0 0 auto; line-height: 1; border-radius: var(--ds-raio-cartao); background: var(--surface-2); }
-.nt-cat-ico { width: 42px; height: 42px; font-size: 1.25rem; }
-.nt-pedir-grid .nt-cat-ico { width: 50px; height: 50px; font-size: 1.5rem; }
+.cat-emoji, .chk-cat-ico { display: inline-grid; place-items: center; flex: 0 0 auto; line-height: 1; border-radius: var(--ds-raio-cartao); background: var(--surface-2); }
 .cat-emoji { width: 34px; height: 34px; font-size: var(--fs-20); border-radius: var(--ds-raio); vertical-align: middle; }
 .chk-cat-ico { width: 34px; height: 34px; font-size: 1.25rem; border-radius: var(--ds-raio); }
-.nt-simple.btn-primary .nt-cat-ico { background: rgba(255, 255, 255, .92); }
-[data-bs-theme="dark"] :is(.nt-cat-ico, .cat-emoji, .chk-cat-ico) { background: color-mix(in srgb, #eaeaea 96%, var(--ds-tom)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); }
+[data-bs-theme="dark"] :is(.cat-emoji, .chk-cat-ico) { background: color-mix(in srgb, #eaeaea 96%, var(--ds-tom)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); }
 
 /* Manutenção: equipamento reserva (07/12/2026) */
 .nt-reserva { margin-top: .75rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: var(--ds-raio); background: var(--surface-2); }
@@ -5072,8 +5032,8 @@ span.pd-cot-abrir { display: block; }
 /* quadro de chamados e cartões de escolha */
 [data-bs-theme="dark"] .kcol { background: color-mix(in srgb, #1f1f1f 92%, var(--ds-tom)); border-color: color-mix(in srgb, #3b3b3b 92%, var(--ds-tom)); }
 [data-bs-theme="dark"] .kcard { background: var(--card); border-color: var(--border); }
-[data-bs-theme="dark"] .nt-simple:not(.btn-primary), [data-bs-theme="dark"] .choice-card:not(.sel) { background: var(--card); border-color: var(--border); }
-[data-bs-theme="dark"] .nt-simple:not(.btn-primary):hover, [data-bs-theme="dark"] .choice-card:not(.sel):hover { background: var(--surface-2); border-color: color-mix(in srgb, #727272 92%, var(--ds-tom)); }
+[data-bs-theme="dark"] .choice-card:not(.sel) { background: var(--card); border-color: var(--border); }
+[data-bs-theme="dark"] .choice-card:not(.sel):hover { background: var(--surface-2); border-color: color-mix(in srgb, #727272 92%, var(--ds-tom)); }
 [data-bs-theme="dark"] .nt-local, [data-bs-theme="dark"] .nt-extra-it, [data-bs-theme="dark"] .au-kpi { background: var(--surface-2); border-color: var(--border); }
 /* menus suspensos e janelas */
 [data-bs-theme="dark"] .modal-content { background: var(--card); border: 1px solid var(--border); box-shadow: var(--ds-sombra-3); }
@@ -5107,9 +5067,9 @@ span.pd-cot-abrir { display: block; }
 [data-bs-theme="dark"][data-tema="quente"] .table > thead > tr > th { color: #ddd3c6; }
 [data-bs-theme="dark"][data-tema="quente"] .table > :not(caption) > * > * { border-bottom-color: #3d352d; }
 [data-bs-theme="dark"][data-tema="quente"] .kcol { background: #1b1814; border-color: #332c25; }
-[data-bs-theme="dark"][data-tema="quente"] .nt-simple:not(.btn-primary):hover, [data-bs-theme="dark"][data-tema="quente"] .choice-card:not(.sel):hover { border-color: #7d6f60; }
+[data-bs-theme="dark"][data-tema="quente"] .choice-card:not(.sel):hover { border-color: #7d6f60; }
 [data-bs-theme="dark"][data-tema="quente"] .nav-ajuda { color: #c2b6a7; }
-[data-bs-theme="dark"][data-tema="quente"] :is(.nt-cat-ico, .cat-emoji, .chk-cat-ico) { background: #eee6db; }
+[data-bs-theme="dark"][data-tema="quente"] :is(.cat-emoji, .chk-cat-ico) { background: #eee6db; }
 [data-bs-theme="dark"][data-tema="quente"] .ig { --ig-sb: #3f372f; --ig-sb-h: #5a4f44; }
 [data-bs-theme="dark"][data-tema="quente"] .ig .ig-slot[class*="g-"]:not(.vazio) { background: color-mix(in srgb, var(--g) 13%, #201b16); }
 [data-bs-theme="dark"][data-tema="quente"] .ig .ig-slot[class*="g-"]:not(.vazio):hover { background: color-mix(in srgb, var(--g) 18%, #201b16); }
@@ -5724,22 +5684,6 @@ span.pd-cot-abrir { display: block; }
   box-shadow: inset 3px 0 0 var(--u, var(--u-req)), 0 1px 2px rgba(0, 0, 0, .45), 0 8px 16px -10px rgba(0, 0, 0, .85); }
 [data-bs-theme="dark"] .tdc-card.atual { background: var(--primary-soft); }
 
-/* (14/12/2026) Abrir chamado: nos cartões de categoria aparecem só o ícone e o nome; a explicação e os exemplos abrem
-   numa janelinha ao passar o mouse (ou com o foco do teclado), sem empurrar os outros cartões. No celular (sem mouse)
-   continuam embaixo do nome. */
-.nt-cat-mais { display: flex; flex-direction: column; gap: 2px; }
-@media (hover: hover) and (pointer: fine) {
-  .nt-simple { position: relative; }
-  .nt-simple .nt-cat-mais { position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); z-index: 30; gap: 4px; padding: 10px 12px;
-    border-radius: var(--ds-raio-cartao); background: var(--card); border: 1px solid var(--border); box-shadow: var(--ds-sombra-3);
-    text-align: left; white-space: normal; opacity: 0; visibility: hidden; transform: translateY(-4px); pointer-events: none;
-    transition: opacity .15s ease, transform .15s ease, visibility .15s; }
-  .nt-simple:hover .nt-cat-mais, .nt-simple:focus-visible .nt-cat-mais { opacity: 1; visibility: visible; transform: none; }
-  .nt-simple:hover, .nt-simple:focus-visible { z-index: 31; } /* o cartão (e a janelinha) por cima dos cartões de baixo */
-  :root .nt-simple .nt-cat-mais .nt-cat-desc { color: var(--text); font-size: var(--fs-12); opacity: 1; }
-  :root .nt-simple .nt-cat-mais .nt-cat-ex { color: var(--muted); font-size: var(--fs-12); opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) { .nt-simple .nt-cat-mais { transition: none; } }
 /* (14/12/2026) carrossel: as abas Abertos e Resolvidos · 7 dias, antes dos cartões */
 .tdc-abas { flex: none; display: flex; align-items: center; gap: 2px; padding: 2px; margin-right: 4px; height: 34px; align-self: flex-start;
   border: 1px solid var(--border); border-radius: var(--ds-raio); background: var(--surface-2); }

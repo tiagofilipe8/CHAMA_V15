@@ -845,7 +845,7 @@ async function criarChamado(req, res) {
     const a = /^\d+$/.test(String(idManut || '')) ? (await query('SELECT id, name, asset_tag, status, entity_id, location_id, controle, type, responsible_user_id FROM assets WHERE id = $1', [idManut])).rows[0] : null;
     if (!a) return res.status(422).json({ error: 'Escolha o equipamento que precisa de manutenção.', asset_obrigatorio: true });
     if (!catFlags.is_manutencao && String(a.entity_id) !== String(entId)) return res.status(422).json({ error: 'Esse equipamento não é da empresa do chamado.' });
-    if (!ehEquipamento(a)) return res.status(422).json({ error: 'Só equipamentos com etiqueta (computador, notebook, impressora...) entram em manutenção. Periféricos e consumíveis você pede em Requisição de materiais.' });
+    if (!ehEquipamento(a)) return res.status(422).json({ error: 'Só equipamentos com etiqueta (computador, notebook, impressora...) entram em manutenção. Periféricos e consumíveis você pede em Pedir materiais.' });
     if (['DISPOSED', 'LOST', 'ORDERED'].includes(a.status)) return res.status(422).json({ error: 'Esse equipamento não está em uso (descartado, extraviado ou ainda não chegou).' });
     const locaisManut = locaisPermitidos(user);
     if (locaisManut !== null && !locaisManut.includes(Number(a.location_id)) && String(a.responsible_user_id || '') !== String(user.id)) {

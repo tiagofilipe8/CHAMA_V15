@@ -126,7 +126,7 @@ const OcorrenciaForm = (() => {
       try {
         const r = await API.get(`/categories/for-entity/${loc.entity_id}`);
         const cs = (r.categories || []).filter((c) => !c.is_material && !c.is_manutencao);
-        f('cat').innerHTML = cs.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+        f('cat').innerHTML = CatLista.opcoes(cs);
         const sug = cs.find((c) => /el[eé]tric/i.test(c.name)) && /nobreak|energia|tomada|el[eé]tric/i.test(f('desc').value) ? cs.find((c) => /el[eé]tric/i.test(c.name)) : cs.find((c) => /^outros/i.test(c.name));
         if (sug) f('cat').value = sug.id;
       } catch (e) { f('cat').innerHTML = `<option value="">${esc(e.message)}</option>`; }

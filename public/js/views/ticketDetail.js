@@ -1393,8 +1393,7 @@ Views.ticketDetail = function ticketDetail(id) {
           editSimpleMode = data.mode === 'simple';
           if (editSimpleMode) {
             // (22/12/2026) inventário desligado: Solicitar manutenção só aparece se for o tipo que o chamado já tem
-            editCat.innerHTML = data.categories.filter((c) => Inv.ligado() || !c.is_manutencao || String(c.id) === String(t.display_simple_id)).map((c) =>
-              `<option value="${c.id}" ${String(c.id) === String(t.display_simple_id) ? 'selected' : ''}>${esc(c.icon || '')} ${esc(c.name)}</option>`).join('');
+            editCat.innerHTML = CatLista.opcoes(data.categories.filter((c) => Inv.ligado() || !c.is_manutencao || String(c.id) === String(t.display_simple_id)), t.display_simple_id, (c) => `${c.icon || ''} ${c.name}`);
           } else {
             editCat.innerHTML = categoryOptions(data.categories);
             editCat.value = String(t.category_id || '');

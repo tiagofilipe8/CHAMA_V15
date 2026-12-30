@@ -2,7 +2,7 @@
 // Views.newTicket — Abertura de novo chamado (formulario guiado)
 //   (03/12/2026) Passo 1 = o local do chamado e, logo abaixo, o nome e o WhatsApp com DDD de quem está pedindo
 //   (os dois opcionais: a conta do local é usada por várias pessoas). O técnico chama no WhatsApp pelo botão do chamado.
-//   Problemas (cada categoria com a explicação embaixo) e, separado, os pedidos à TI:
+//   Problemas (por assunto, numa lista: js/categoriaLista.js) e, separado, os pedidos à TI:
 //   Requisição de materiais (catálogo com busca, grade/lista e sugestão de item) e Solicitar manutenção.
 //   Todos veem a lista de categorias simples (com icones); o chamado fica
 //   gravado na propria categoria escolhida.
@@ -179,7 +179,7 @@ Views.newTicket = async function newTicket(el) {
                 <div class="form-text">Quem você marcar vira <b>observador</b>: recebe os avisos deste chamado (mensagens, técnico, situação) e consegue abri-lo.</div>
               </div>`)}
 
-              ${step(2, `Do que você precisa? ${OBRIG}`, Inv.ligado() ? 'Um problema para a TI resolver ou um pedido: materiais ou manutenção de um equipamento.' : 'Um problema para a TI resolver ou um pedido de materiais.',
+              ${step(2, `Do que você precisa? ${OBRIG}`, '',
                 `<div id="nt-cat-box">${esqueleto('mini')}</div><div id="nt-parecidos" aria-live="polite"></div>`)}
 
               ${step(3, `<span id="nt-step2-tit">Descreva o que você precisa</span> ${OBRIG}`, '',
@@ -188,7 +188,7 @@ Views.newTicket = async function newTicket(el) {
                    <input type="hidden" id="nt-manut-equip" value="">
                    <button type="button" class="nt-manut-escolha" id="nt-manut-btn" aria-haspopup="dialog"></button>
                    <button type="button" class="btn btn-link btn-sm p-0 mt-1 nt-manut-naosei" id="nt-manut-naosei"><i class="bi bi-question-circle me-1"></i>Não sei o número da etiqueta</button>
-                   <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Requisição de materiais</b>.</div>
+                   <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Pedir materiais</b>.</div>
                    <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
                    <div class="nt-reserva" role="radiogroup" aria-labelledby="nt-reserva-tit">
                      <div class="nt-reserva-tit" id="nt-reserva-tit"><i class="bi bi-arrow-left-right"></i> Precisa de um equipamento reserva enquanto este está no conserto?</div>
@@ -295,6 +295,7 @@ Views.newTicket = async function newTicket(el) {
 
   let catMode = 'complex';
   let pickedSimple = null;
+  let listaCat = null; // (30/12/2026) a lista de categorias por assunto (CatLista)
   let pickedImpact = null;
   let catsData = [];
 
@@ -860,7 +861,7 @@ Views.newTicket = async function newTicket(el) {
   // (07/12/2026) Antes de abrir: a categoria com checklist abre o pop-up antes (a equipe de TI não vê). O resultado vai
   //   junto com o chamado; "Resolveu!" fecha sem abrir chamado; o X volta para escolher outra categoria.
   const antesFeito = {};
-  async function escolherCategoria(id) {
+  async function escolherCategoria(id, { ir = false } = {}) {
     const c0 = catsData.find((x) => String(x.id) === String(id)) || {};
     if (window.ChecklistAntes && ChecklistAntes.ativo(c0) && !Roles.isStaff(user) && !antesFeito[c0.id]) {
       const r = await ChecklistAntes.abrir(c0);
@@ -868,12 +869,8 @@ Views.newTicket = async function newTicket(el) {
       if (r.resultado === 'resolveu') { resolveuSozinho(c0); return; }
       antesFeito[c0.id] = r;
     }
-    const box = document.getElementById('nt-cat-box');
     pickedSimple = String(id);
-    box.querySelectorAll('.nt-simple').forEach((x) => {
-      const on = x.dataset.id === pickedSimple;
-      x.classList.toggle('btn-primary', on); x.classList.toggle('btn-outline-secondary', !on); x.setAttribute('aria-pressed', String(on));
-    });
+    listaCat?.marcar(id, { ir }); // a lista vira uma linha só, com "Trocar"
     const c = catsData.find((x) => String(x.id) === pickedSimple) || {};
     document.getElementById('nt-net').classList.toggle('d-none', !/internet/.test(semAcento(c.name))); // (09/12/2026) teste de internet
     modoMaterial(!!c.is_material);
@@ -909,7 +906,7 @@ Views.newTicket = async function newTicket(el) {
   }
 
   // (07/12/2026) O que o chamado pode incluir (Cadastros > Categorias, chaves "Pedido de materiais" e "Manutenção"):
-  //   logo abaixo do cartão escolhido aparecem os botões. Materiais: o catálogo numa janela (PedidoItens) e os itens
+  //   logo abaixo da categoria escolhida aparecem os botões. Materiais: o catálogo numa janela (PedidoItens) e os itens
   //   entram no mesmo chamado (Meus pedidos, rota, entrega). Manutenção: escolher o equipamento (a mesma janela de
   //   Solicitar manutenção) e a manutenção abre junto com o chamado. Trocar de categoria ou de empresa limpa.
   let juntoCat = null;
@@ -920,15 +917,12 @@ Views.newTicket = async function newTicket(el) {
   const equipsDoChamado = () => ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
   function pintarExtra(c) {
     document.getElementById('nt-extra')?.remove();
-    document.querySelectorAll('.nt-cat-grid.com-extra').forEach((g) => g.classList.remove('com-extra'));
     const ex = c.extras || {};
     const comum = !c.is_material && !c.is_manutencao;
     const podeMat = comum && !!ex.materiais;
     const podeMan = comum && !!ex.manutencao;
     if (juntoCat !== String(c.id)) { itensJunto = []; manutJunto = ''; reservaJunto = false; juntoCat = String(c.id); }
     if (!podeMat && !podeMan) return;
-    const card = document.querySelector(`#nt-cat-box .nt-simple[data-id="${c.id}"]`);
-    if (!card) return;
     const eq = manutJunto ? ativosCache.find((a) => String(a.id) === manutJunto) : null;
     const d = document.createElement('div');
     d.id = 'nt-extra';
@@ -948,8 +942,7 @@ Views.newTicket = async function newTicket(el) {
               Precisa de um equipamento reserva enquanto este está no conserto</label></div>`
           : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="man"><i class="bi bi-tools"></i> Incluir manutenção de equipamento</button>') : ''}
       </div>`;
-    card.after(d);
-    card.parentElement.classList.add('com-extra');
+    document.getElementById('nt-cat-box').append(d); // logo abaixo da categoria escolhida
     d.querySelector('[data-reserva]')?.addEventListener('change', (e) => { reservaJunto = e.target.checked; });
     d.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-junto]');
@@ -1317,7 +1310,7 @@ Views.newTicket = async function newTicket(el) {
 
   async function loadCategories(entityId) {
     const box = document.getElementById('nt-cat-box');
-    pickedSimple = null;
+    pickedSimple = null; listaCat = null;
     document.getElementById('nt-net')?.classList.add('d-none');
     if (!entityId) { box.innerHTML = '<div class="text-muted small">Escolha a empresa.</div>'; return; }
     try {
@@ -1326,21 +1319,8 @@ Views.newTicket = async function newTicket(el) {
       catMode = data.mode;
       if (data.mode === 'simple') {
         catsData = data.categories;
-        // problemas para a TI resolver (cada um com a explicação embaixo) e, separado, os pedidos à TI:
-        //   Requisição de materiais e Solicitar manutenção
-        const exemplos = (c) => (c.examples ? `<small class="nt-cat-ex">Ex.: ${esc(c.examples.replace(/;\s*/g, ', '))}</small>` : '');
-        const cartao = (c, extra = '') => `<button type="button" class="btn btn-outline-secondary nt-simple ${extra}" data-id="${c.id}" aria-pressed="false">
-              <span class="nt-cat-ico">${esc(c.icon || '📌')}</span>
-              <span class="nt-cat-tx"><span class="fw-semibold nt-cat-nome">${esc(c.name)}</span>
-                ${c.description || c.examples ? `<span class="nt-cat-mais">${c.description ? `<small class="nt-cat-desc">${esc(c.description)}</small>` : ''}${exemplos(c)}</span>` : ''}</span>
-            </button>`;
-        const problemas = data.categories.filter((c) => !c.is_material && !c.is_manutencao);
-        const pedidos = data.categories.filter((c) => c.is_material || c.is_manutencao).sort((a, b) => Number(!!b.is_material) - Number(!!a.is_material));
-        box.innerHTML = `<div class="nt-grupo-tit"><i class="bi bi-wrench-adjustable"></i> Algum problema? <small>escolha o mais parecido</small></div>
-          <div class="nt-cat-grid">${problemas.map((c) => cartao(c)).join('')}</div>
-          ${pedidos.length ? `<div class="nt-pedir"><div class="nt-grupo-tit"><i class="bi bi-bag-plus"></i> Ou faça um pedido à TI</div>
-            <div class="nt-pedir-grid">${pedidos.map((c) => cartao(c, `nt-cat-pedido ${c.is_material ? 'nt-cat-mat' : 'nt-cat-manut'}`)).join('')}</div></div>` : ''}`;
-        box.querySelectorAll('.nt-simple').forEach((b) => b.addEventListener('click', () => escolherCategoria(b.dataset.id)));
+        // (30/12/2026) os problemas por assunto e, separado, os pedidos à TI (materiais, manutenção, funcionário novo)
+        listaCat = CatLista.montar(box, catsData, { aoEscolher: (id) => escolherCategoria(id, { ir: true }) });
       } else {
         catsData = data.categories;
         box.innerHTML = `<select class="form-select" id="nt-cat">
@@ -1522,6 +1502,7 @@ Views.newTicket = async function newTicket(el) {
   //   antes disso ele fica no fim do formulário e não cobre os campos
   const formNovo = document.getElementById('new-ticket-form');
   const pintarEnviar = () => {
+    if (!formNovo.isConnected) return; // o chamado foi enviado e a tela já trocou
     const temItem = Object.values(qtds).some((q) => q > 0) || sugestoes.length || Object.values(detalhes).some((l) => (l || []).some((x) => x.quantity > 0));
     formNovo.classList.toggle('pode-enviar', !!(document.getElementById('nt-desc').value.trim() || temItem));
   };

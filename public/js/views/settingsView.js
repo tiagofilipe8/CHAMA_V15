@@ -852,19 +852,21 @@ Views.adminCategories = async function adminCategories(el) {
     const simple = cats.filter((c) => c.kind === 'simple');
     body.innerHTML = `
       <div class="alert alert-info small">
-        <i class="bi bi-info-circle me-1"></i> É a lista que todos veem ao abrir chamado. O chamado fica registrado
+        <i class="bi bi-info-circle me-1"></i> É a lista que todos veem ao abrir chamado, separada por assunto. O chamado fica registrado
         na própria categoria escolhida (ex.: "🌐 Internet ou rede").
       </div>
       <div class="d-flex justify-content-end mb-2">
         <button class="btn btn-primary btn-sm" id="btn-new-simple"><i class="bi bi-plus-lg"></i> Nova categoria</button>
       </div>
       <div class="card panel-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Ordem</th><th>Categoria</th><th>Abertos</th><th>Pode incluir no chamado <i class="bi bi-info-circle text-muted" title="Ligado, aparece um botão logo abaixo da categoria no Abrir chamado para incluir um pedido de materiais${Inv.ligado() ? ' e/ou a manutenção de um equipamento' : ''} no mesmo chamado"></i></th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
+        <thead><tr><th>Ordem</th><th>Categoria</th><th>Assunto</th><th>Abertos</th><th>Pode incluir no chamado <i class="bi bi-info-circle text-muted" title="Ligado, aparece um botão logo abaixo da categoria no Abrir chamado para incluir um pedido de materiais${Inv.ligado() ? ' e/ou a manutenção de um equipamento' : ''} no mesmo chamado"></i></th><th>Antes de abrir</th><th>Status</th><th class="text-end">Ações</th></tr></thead>
         <tbody>${simple.map((c) => `
           <tr>
             <td class="text-muted">${c.sort_order}</td>
             <td><span class="cat-emoji me-1" aria-hidden="true">${esc(c.icon || '📌')}</span><strong>${esc(c.name)}</strong>${c.is_manutencao && !Inv.ligado() ? ' <span class="tg tg-gray" title="Volta a aparecer no Abrir chamado quando o inventário for ligado"><i class="bi bi-pause-circle"></i> escondida com o inventário</span>' : ''}${c.requires_asset && Inv.ligado() ? ' <span class="tg tg-amber" title="Pede qual equipamento do inventário"><i class="bi bi-upc-scan"></i> pede equipamento</span>' : ''}
               ${c.examples ? `<br><small class="text-muted">Ex.: ${esc(c.examples)}</small>` : ''}</td>
+            <td class="cat-assunto-cel">${c.is_material || c.is_manutencao ? `<span class="text-muted small">${esc(CatLista.nomeDo(CatLista.assuntoDe(c)))}</span>`
+    : `<select class="form-select form-select-sm cat-assunto" data-id="${c.id}" aria-label="Assunto de ${esc(c.name)} no Abrir chamado">${CatLista.opcoesDeAssunto(c)}</select>`}</td>
             <td><span class="badge text-bg-${c.open_tickets > 0 ? 'warning' : 'secondary'}">${c.open_tickets}</span></td>
             <td class="cat-junto-cel">${c.is_material || c.is_manutencao ? '<span class="text-muted small">já é um pedido</span>' : `
               <div class="form-check form-switch m-0"><input class="form-check-input cat-junto" type="checkbox" role="switch" id="cj-mat-${c.id}" data-id="${c.id}" data-campo="materiais" ${(c.extras || {}).materiais ? 'checked' : ''}>
@@ -880,7 +882,7 @@ Views.adminCategories = async function adminCategories(el) {
               <button class="btn btn-sm btn-outline-primary cat-edit" data-id="${c.id}"><i class="bi bi-pencil"></i></button>
               <button class="btn btn-sm btn-outline-danger cat-del" data-id="${c.id}"><i class="bi bi-trash"></i></button>
             </td>
-          </tr>`).join('') || '<tr><td colspan="7" class="text-center py-4 text-muted">Nenhuma categoria.</td></tr>'}</tbody>
+          </tr>`).join('') || '<tr><td colspan="8" class="text-center py-4 text-muted">Nenhuma categoria.</td></tr>'}</tbody>
       </table></div></div>`;
     body.querySelector('#btn-new-simple').onclick = () => openCatModal(null, 'simple', cats);
     wireRows(body, cats);
@@ -897,12 +899,24 @@ Views.adminCategories = async function adminCategories(el) {
       const c = simple.find((x) => String(x.id) === b.dataset.id);
       if (c) editarChecklist(c, resumo[String(c.id)], () => render());
     }));
+    // (30/12/2026) o assunto em que ela aparece no Abrir chamado: muda na hora (vale também no Padrão)
+    body.querySelectorAll('.cat-assunto').forEach((s) => s.addEventListener('change', async () => {
+      const c = simple.find((x) => String(x.id) === s.dataset.id);
+      if (!c) return;
+      const quer = s.value; s.disabled = true;
+      try {
+        c.extras = await API.request('PUT', `/categories/${c.id}/extras`, { ...(c.extras || {}), grupo: quer });
+        if ((c.extras.grupo || '') !== quer) throw new Error('A Central precisa ser reiniciada para guardar o assunto.');
+        toast(`${c.name}: agora em "${CatLista.nomeDo(CatLista.assuntoDe(c))}".`, 'success');
+      } catch (e) { showError(e); }
+      s.innerHTML = CatLista.opcoesDeAssunto(c); s.disabled = false; s.focus();
+    }));
     // o que o chamado pode incluir: liga e desliga na hora (vale também no Padrão)
     body.querySelectorAll('.cat-junto').forEach((ch) => ch.addEventListener('change', async () => {
       const c = simple.find((x) => String(x.id) === ch.dataset.id);
       if (!c) return;
       const novo = { ...(c.extras || {}), [ch.dataset.campo]: ch.checked };
-      const corpo = { materiais: !!novo.materiais, manutencao: !!novo.manutencao };
+      const corpo = { ...novo, materiais: !!novo.materiais, manutencao: !!novo.manutencao };
       ch.disabled = true;
       try {
         c.extras = await API.request('PUT', `/categories/${c.id}/extras`, corpo);

@@ -249,13 +249,20 @@ router.post('/:id(\\d+)/antes-de-abrir/resultado', async (req, res) => {
 
 // ---------------------------------------------------------------------
 // O que o chamado pode incluir (07/12/2026): as chaves "Pedido de materiais" e "Manutenção" da categoria (lista de
-//   Cadastros > Categorias). Vale também no Padrão, como o checklist. PUT /categories/:id/extras { materiais, manutencao }
+//   Cadastros > Categorias). Vale também no Padrão, como o checklist. PUT /categories/:id/extras { materiais, manutencao, grupo }
+// (30/12/2026) grupo: em qual assunto da lista do Abrir chamado ela aparece (js/categoriaLista.js). Vazio = pelo nome dela.
+//   O que não vier no pedido fica como estava.
 // ---------------------------------------------------------------------
+const ASSUNTOS = ['computador', 'internet', 'caixa', 'aparelhos', 'pedido', 'solta'];
 router.put('/:id(\\d+)/extras', requireRoles('admin'), async (req, res) => {
-  const c = (await query('SELECT id, is_material, is_manutencao FROM categories WHERE id = $1', [req.params.id])).rows[0];
+  const c = (await query('SELECT id, is_material, is_manutencao, extras FROM categories WHERE id = $1', [req.params.id])).rows[0];
   if (!c) return res.status(404).json({ error: 'Categoria não encontrada.' });
   if (c.is_material || c.is_manutencao) return res.status(422).json({ error: 'Requisição de materiais e Solicitar manutenção já são pedidos.' });
-  const extras = { materiais: !!req.body?.materiais, manutencao: !!req.body?.manutencao };
+  const b = req.body || {}; const antes = c.extras || {};
+  if (b.grupo && !ASSUNTOS.includes(b.grupo)) return res.status(422).json({ error: 'Assunto inválido.' });
+  const extras = { materiais: !!(b.materiais === undefined ? antes.materiais : b.materiais), manutencao: !!(b.manutencao === undefined ? antes.manutencao : b.manutencao) };
+  const grupo = b.grupo === undefined ? antes.grupo : b.grupo;
+  if (grupo) extras.grupo = grupo;
   await query('UPDATE categories SET extras = $2 WHERE id = $1', [c.id, JSON.stringify(extras)]);
   res.json(extras);
 });
