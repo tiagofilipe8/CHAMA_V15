@@ -29,7 +29,7 @@ const Ajuda = (() => {
       ['chamado-incluir', 'Incluir um pedido no mesmo chamado', 'Em algumas categorias (ex.: Funcionário novo) dá para pedir materiais ou manutenção junto.'],
       ['chamado-observador', 'Marcar quem mais vai acompanhar', 'Um colega, o gestor ou alguém da ORCIM recebe os avisos do chamado.'],
       ['chamado-depois', 'O que acontece depois de enviar', 'As etapas do chamado, a conversa e o encerrar.'],
-      ['chamado-material', 'Pedir material', 'Mouse, cabo, toner e outros itens: o catálogo em 3 abas (equipamentos, periféricos e consumíveis).'],
+      ['chamado-material', 'Compra de materiais', 'Mouse, cabo, toner e outros itens: a janela com as sugestões, em 3 abas (equipamentos, periféricos e consumíveis).'],
       ['chamado-manutencao', 'Pedir manutenção de um equipamento', 'Achar o equipamento pela etiqueta, pedir o conserto e, se precisar, um equipamento reserva.'],
       ['chamado-anexos', 'Mandar foto ou arquivo', 'Tirar a foto do problema ou anexar um arquivo.'],
     ],

@@ -116,8 +116,8 @@
     { ir: '#/new', alvo: ['#nt-where-box', '#nt-where'], titulo: 'Onde está acontecendo', texto: 'O local já vem com o seu posto. Se for em outro lugar, use <b>Alterar</b>.' },
     { alvo: '#nt-contato', titulo: 'Seu nome, cargo e WhatsApp', texto: 'Os três são opcionais e ficam salvos neste aparelho. Com o WhatsApp com DDD, o técnico fala com você direto; o cargo (gerente, caixa, frentista...) ajuda ele a saber com quem está falando.' },
     { alvo: '#nt-obs-box', titulo: 'Quem mais vai acompanhar', texto: 'Opcional: marque um colega, o gestor ou alguém da ORCIM. A pessoa recebe os avisos deste chamado e consegue abri-lo.' },
-    { antes: verCategorias, alvo: ['#nt-cat-box .ca-grade', '#nt-cat-box'], titulo: 'Do que você precisa', texto: 'Toque no quadro do assunto. Não achou? <b>Outro problema</b>. Para pedir algo, use <b>Pedir materiais</b> (mouse, cabo, toner) ou <b>Pedir manutenção</b> (conserto de um equipamento com etiqueta).',
-      semInv: 'Toque no quadro do assunto. Não achou? <b>Outro problema</b>. Para pedir algo (mouse, cabo, toner), use <b>Pedir materiais</b>.' },
+    { antes: verCategorias, alvo: ['#nt-cat-box .ca-grade', '#nt-cat-box'], titulo: 'Do que você precisa', texto: 'Toque no quadro do assunto. Não achou? <b>Outro problema</b>. Para pedir algo, use <b>Compra de materiais</b> (mouse, cabo, toner), no cartão ao lado, ou <b>Pedir manutenção</b> (conserto de um equipamento com etiqueta).',
+      semInv: 'Toque no quadro do assunto. Não achou? <b>Outro problema</b>. Para pedir algo (mouse, cabo, toner), use o cartão <b>Compra de materiais</b>.' },
     { antes: abrirUmAssunto, alvo: ['#nt-cat-box .ca-sub:not([hidden])', '#nt-cat-box'], titulo: 'As opções do assunto', texto: 'Elas aparecem logo embaixo do quadro: toque na que mais parece. Depois de escolher, <b>Trocar</b> mostra os quadros de novo.' },
     { alvo: '#nt-cat-box', titulo: 'Algumas categorias têm mais', texto: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, botões para <b>incluir um pedido de materiais ou de manutenção</b> no mesmo chamado.',
       semInv: 'Ao escolher, algumas abrem um <b>checklist rápido</b> para tentar resolver sozinho antes de abrir; outras mostram, logo abaixo, um botão para <b>incluir um pedido de materiais</b> no mesmo chamado.' },
@@ -157,16 +157,20 @@
     { alvo: '.conversa-card', titulo: 'A conversa', texto: 'Tudo o que a TI escreveu e o que você respondeu. A aba <b>Alterações</b> mostra o que mudou no chamado.' },
     { alvo: ['#act-encerrar-usuario', '.conversa-card'], titulo: 'Resolveu sozinho?', texto: '<b>Resolvi / não preciso mais</b> encerra o chamado dizendo o motivo, para a TI não ir à toa.' },
   ]);
+  // (31/12/2026) a compra de materiais é uma janela: abre e espera o catálogo; os passos do formulário fecham
+  const abrirCompra = async () => { if (!document.querySelector('.nt-mat-jan')) { await verCategorias(); clicar('.nt-cat-mat')(); } for (let i = 0; i < 20 && !document.querySelector('#nt-mat-lista > *'); i++) await new Promise((r) => { setTimeout(r, 150); }); };
+  const fecharCompra = async () => { const j = document.querySelector('.nt-mat-jan'); if (!j) return; bootstrap.Modal.getInstance(j)?.hide(); for (let i = 0; i < 20 && document.querySelector('.nt-mat-jan'); i++) await new Promise((r) => { setTimeout(r, 100); }); };
   def('chamado-material', [
-    { ir: '#/new', antes: verCategorias, alvo: ['.nt-cat-mat', '#nt-cat-box'], titulo: 'Pedir materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, escolha <b>Pedir materiais</b>, em “Quero pedir algo”.' },
-    { antes: escolherCat('#nt-mat-box', '.nt-cat-mat'), alvo: ['.nt-mat-tipos', '#nt-mat-box'], titulo: 'Três abas', texto: '<b>Equipamentos</b>, <b>Periféricos</b> e <b>Consumíveis</b>, cada uma com as suas categorias (mouse, teclado, cabos, toner, papel...). A aba escolhida fica lembrada. A busca procura nas 3.' },
-    { alvo: '#nt-mat-box', titulo: 'Quais materiais', texto: 'Use o <b>+</b> de cada item para a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>: a TI avalia.' },
-    { alvo: '#nt-desc', titulo: 'Observação', texto: 'Opcional: modelo, cor, para quem é... O texto vai junto do pedido.' },
-    { alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
+    { ir: '#/new', antes: verCategorias, alvo: ['.nt-cat-mat', '#nt-cat-box'], titulo: 'Compra de materiais', texto: 'Para pedir mouse, cabo, toner, papel e outros itens, toque no cartão <b>Compra de materiais</b>: ele abre uma janela com as sugestões.' },
+    { antes: abrirCompra, alvo: ['.nt-mat-tipos', '#nt-mat-box'], titulo: 'Três abas', texto: '<b>Equipamentos</b>, <b>Periféricos</b> e <b>Consumíveis</b>, cada uma com as suas categorias (mouse, teclado, cabos, toner, papel...). A aba escolhida fica lembrada. A busca procura nas 3.' },
+    { antes: abrirCompra, alvo: ['#nt-mat-lista', '#nt-mat-box'], titulo: 'Tocar no item', texto: 'Cada toque põe mais um; <b>−</b> e <b>+</b> acertam a quantidade. Cabo pede o tamanho; toner pede a impressora. Não achou? <b>Sugerir um item</b>, no fim da lista: a TI avalia.' },
+    { antes: abrirCompra, alvo: ['.nt-mat-pe', '#nt-mat-box'], titulo: 'O seu pedido', texto: 'Aqui aparece o que você já pôs. <b>Incluir no chamado</b> fecha a janela e leva os itens para o formulário; <b>Alterar itens</b> abre de novo.' },
+    { antes: fecharCompra, alvo: '#nt-desc', titulo: 'Observação', texto: 'Opcional: modelo, cor, para quem é... O texto vai junto do pedido.' },
+    { antes: fecharCompra, alvo: '#btn-submit', titulo: 'Enviar o pedido', texto: 'Você acompanha cada item em <b>Meus pedidos</b>: separado, a caminho e entregue.' },
   ]);
   def('chamado-manutencao', [
     { ir: '#/new', antes: verCategorias, alvo: ['.nt-cat-manut', '#nt-cat-box'], titulo: 'Pedir manutenção', texto: 'Para um equipamento que precisa de conserto ou revisão, escolha <b>Pedir manutenção</b>, em “Quero pedir algo”.' },
-    { antes: escolherCat('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em Pedir materiais.' },
+    { antes: escolherCat('#nt-manut-box', '.nt-cat-manut'), alvo: ['#nt-manut-btn', '#nt-manut-box'], titulo: 'Qual equipamento', texto: 'Ache pela etiqueta da ORCIM, pela da empresa ou pelo nome. Mouse, teclado e toner você pede em <b>Compra de materiais</b>.' },
     { alvo: ['.nt-reserva', '#nt-manut-box'], titulo: 'Precisa de um reserva?', texto: 'Se não dá para ficar sem o equipamento (ex.: o computador do caixa), marque <b>Sim, preciso de um reserva</b>: a TI leva um parecido para você usar enquanto o seu está no conserto.' },
     { alvo: '#nt-desc', titulo: 'O que está acontecendo', texto: 'Tela quebrada, não liga, precisa de revisão... Se puder, mande uma foto.' },
     { alvo: '#btn-submit', titulo: 'Enviar', texto: 'A TI busca o equipamento numa rota, conserta e devolve. Você acompanha em <b>Meus pedidos › Pedidos de manutenção</b>: a buscar, retirado, em conserto, pronto, voltando e devolvido.' },

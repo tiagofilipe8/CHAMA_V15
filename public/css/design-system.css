@@ -46,6 +46,9 @@
   --ds-perigo: var(--c-red);      --ds-perigo-fundo: var(--c-red-bg);    --ds-perigo-texto: var(--c-red-tx);     /* atrasado, cancelado, erro */
   --ds-alerta-botao: #b45309;     --ds-alerta-botao-forte: #92400e;    /* botão âmbar (registrar ocorrência) */
 
+  /* ---------- Papelão: tudo o que é pedido ou compra de materiais ---------- */
+  --ds-papelao: #f7ecd8; --ds-papelao-forte: #efdcb9; --ds-papelao-borda: #c9a36d; --ds-papelao-texto: #6b4520; --ds-papelao-icone: #a86b2d;
+
   /* ---------- Urgência do chamado (escala própria, do azul ao vermelho) ---------- */
   --ds-urg-requisicao: var(--u-req);   /* 1 · Requisição */
   --ds-urg-prejudicada: var(--u-slow); /* 2 · Operação prejudicada */
@@ -120,6 +123,7 @@
   /* o tom do tema escuro: o frio puxa para o azul; o quente (abaixo) para o café. Fundos e cinzas fixos do escuro recebem uma pitada dele */
   --ds-tom: #4a7bb5;
   --ds-graf-entra: #d97706; --ds-graf-sai: #3d94c9;
+  --ds-papelao: rgba(196, 150, 96, .08); --ds-papelao-forte: rgba(196, 150, 96, .16); --ds-papelao-borda: rgba(196, 150, 96, .45); --ds-papelao-texto: #ecc995; --ds-papelao-icone: #d9a866;
   --ds-marca-fundo: var(--primary-fill); --ds-marca-fundo-forte: var(--primary-fill-2);
   /* no escuro o hover e o marcado precisam de um pouco mais de cor para aparecer */
   --ds-hover: color-mix(in srgb, var(--primary) 16%, var(--card));

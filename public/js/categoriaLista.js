@@ -1,8 +1,9 @@
 // =====================================================================
 // Categorias do chamado por assunto (30/12/2026)
-//   No Abrir chamado, as categorias aparecem em quadros lado a lado: em cima, os assuntos ("Algo não está funcionando");
-//   embaixo, "Quero pedir algo". Tocar num assunto abre as opções dele logo abaixo da fileira. Depois de escolher, os quadros
-//   viram uma linha só, com "Trocar".
+//   No Abrir chamado, as categorias aparecem em quadros: à esquerda, os assuntos ("Algo não está funcionando"); à direita,
+//   "Quero pedir algo", com o cartão "Compra de materiais" (cor de papelão, abre a janela do catálogo) e os outros pedidos.
+//   No celular, os pedidos vêm embaixo. Tocar num assunto abre as opções dele logo abaixo da fileira. Depois de escolher, os
+//   quadros viram uma linha só, com "Trocar".
 //   O assunto de cada categoria sai do nome dela (REGRAS); o administrador muda em Cadastros > Categorias (extras.grupo).
 //   Só muda como a lista aparece: o chamado continua gravado na mesma categoria.
 // =====================================================================
@@ -45,7 +46,7 @@ window.CatLista = (() => {
   function mostra(c) {
     const ex = String(c.examples || '').replace(/;\s*/g, ', ');
     const m = { nome: c.name, desc: c.description || ex, icone: (regraDe(c) || [])[3] || '', emoji: c.icon || '' };
-    if (c.is_material) { m.icone = 'bi-box-seam'; if (norm(c.name) === 'requisicao de materiais') { m.nome = 'Pedir materiais'; m.desc = ex || m.desc; } }
+    if (c.is_material) { m.icone = 'bi-cart3'; if (norm(c.name) === 'requisicao de materiais') { m.nome = 'Compra de materiais'; m.desc = ex || m.desc; } }
     else if (c.is_manutencao) { m.icone = 'bi-tools'; if (norm(c.name) === 'solicitar manutencao') { m.nome = 'Pedir manutenção'; m.desc = 'A TI busca, conserta e devolve'; } }
     else if (ehOutros(c)) { m.icone = 'bi-question-circle'; if (norm(c.name) === 'outros') { m.nome = 'Outro problema'; m.desc = 'Não achei acima'; } }
     else if (norm(c.name) === 'funcionario novo ou que saiu') m.desc = 'Criar ou bloquear os acessos';
@@ -55,24 +56,29 @@ window.CatLista = (() => {
   // ---------- os quadros ----------
   const iconeHtml = (m) => (m.icone ? `<i class="bi ${m.icone} ca-ico" aria-hidden="true"></i>` : `<span class="ca-ico" aria-hidden="true">${m.emoji ? esc(m.emoji) : '<i class="bi bi-tag"></i>'}</span>`);
   const textoHtml = (nome, desc) => `<span class="ca-tx"><b class="ca-nome">${esc(nome)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}</span>`;
-  // quantas colunas no computador, para a fileira fechar certinho (no celular são 2; as opções, 1)
-  const colunas = (n) => (n <= 5 ? n : n % 5 === 0 ? 5 : n % 4 === 0 || n === 7 ? 4 : 3);
-  const colunasOp = (n) => (n <= 3 ? n : n === 4 ? 2 : 3);
+  // quantas colunas no computador, para a fileira fechar certinho (no celular são 2; as opções, 1). Com os pedidos ao lado, até 3
+  const colunas = (n, lado) => (n <= 3 ? n : n === 4 && lado ? 2 : lado ? 3 : n <= 5 ? n : n % 5 === 0 ? 5 : n % 4 === 0 || n === 7 ? 4 : 3);
+  const colunasOp = (n, lado) => (lado ? Math.min(n, 2) : n <= 3 ? n : n === 4 ? 2 : 3);
 
   // cx: onde os quadros entram; aoEscolher(id): quem chamou decide (pode abrir um checklist antes) e depois usa marcar(id)
   function montar(cx, cats, { aoEscolher }) {
-    let atual = null; let trocando = false; let aberto = null;
+    let atual = null; let trocando = false; let aberto = null; let lado = false; // lado: há pedidos na coluna da direita
     cx.innerHTML = '<div class="ca"></div>'; const el = cx.firstElementChild;
     const acha = (id) => cats.find((c) => String(c.id) === String(id));
     // o último da fileira ocupa o que sobrar: --f no computador; no celular, quando a conta é ímpar
     const sobra = (i, n, col) => (i === n - 1 ? { cls: ` ca-ult${n % 2 ? ' ca-impar' : ''}`, st: ` style="--f:${col - ((n - 1) % col)}"` } : { cls: '', st: '' });
     const op = (c, i, n, col) => { const m = mostra(c); const on = String(c.id) === atual; const s = sobra(i, n, col);
       return `<button type="button" class="ca-q ca-op${s.cls}${c.is_material ? ' nt-cat-mat' : c.is_manutencao ? ' nt-cat-manut' : ''}"${s.st} data-id="${c.id}" aria-pressed="${on}">${iconeHtml(m)}${on ? '<i class="bi bi-check-circle-fill ca-fim" aria-hidden="true"></i>' : ''}${textoHtml(m.nome, m.desc)}</button>`; };
-    const assunto = (a, itens, i, n, col) => { const on = aberto === a.id; const s = sobra(i, n, col); const c2 = colunasOp(itens.length);
+    const assunto = (a, itens, i, n, col) => { const on = aberto === a.id; const s = sobra(i, n, col); const c2 = colunasOp(itens.length, lado);
       const dica = [...new Set(itens.map((c) => ((c.extras || {}).grupo ? '' : (regraDe(c) || [])[2]) || norm(c.name)))].join(', ');
       return `<button type="button" class="ca-q ca-assunto${s.cls}"${s.st} data-assunto="${a.id}" aria-expanded="${on}" aria-controls="ca-${a.id}">${iconeHtml(a)}<i class="bi bi-chevron-down ca-fim" aria-hidden="true"></i>${textoHtml(a.nome, dica.charAt(0).toUpperCase() + dica.slice(1))}</button>
         <div class="ca-sub" id="ca-${a.id}" role="group" aria-label="${esc(a.nome)}" style="--c:${c2}"${on ? '' : ' hidden'}>${itens.map((c, k) => op(c, k, itens.length, c2)).join('')}</div>`; };
-    const bloco = (tit, qs) => { if (!qs.length) return ''; const col = colunas(qs.length);
+    // a compra de materiais: um cartão só dela, que abre a janela com as sugestões
+    const compra = (c) => { const m = mostra(c); const on = String(c.id) === atual;
+      return `<button type="button" class="ca-q ca-op ca-compra nt-cat-mat" data-id="${c.id}" aria-pressed="${on}" aria-haspopup="dialog">${iconeHtml(m)}${on ? '<i class="bi bi-check-circle-fill ca-fim" aria-hidden="true"></i>' : ''}${textoHtml(m.nome, m.desc)}<span class="ca-compra-ir">Escolher itens <i class="bi bi-arrow-right" aria-hidden="true"></i></span></button>`; };
+    const aoLado = (qs) => { const mat = qs.filter((c) => c.is_material); const outros = qs.filter((c) => !c.is_material);
+      return `<div class="ca-pedir" role="group" aria-label="Quero pedir algo"><p class="ca-tit">Quero pedir algo</p>${mat.map(compra).join('')}${outros.length ? `<div class="ca-grade ca-outros" style="--c:${outros.length}">${outros.map((c, i) => op(c, i, outros.length, outros.length)).join('')}</div>` : ''}</div>`; };
+    const bloco = (tit, qs) => { if (!qs.length) return ''; const col = colunas(qs.length, lado);
       return `<p class="ca-tit">${tit}</p><div class="ca-grade" role="group" aria-label="${esc(tit)}" style="--c:${col}">${qs.map((q, i) => (q.itens ? assunto(q.a, q.itens, i, qs.length, col) : op(q, i, qs.length, col))).join('')}</div>`; };
 
     function quadros() {
@@ -80,7 +86,8 @@ window.CatLista = (() => {
       const problemas = cats.filter((c) => assuntoDe(c) !== PEDIDO); const direto = problemas.length <= POUCAS;
       const grupos = direto ? [] : ASSUNTOS.flatMap((a) => { const itens = problemas.filter((c) => assuntoDe(c) === a.id); return itens.length < 2 ? itens : [{ a, itens }]; });
       const soltas = problemas.filter((c) => direto || assuntoDe(c) === SOLTA).sort((a, b) => Number(ehOutros(a)) - Number(ehOutros(b)));
-      return bloco('Algo não está funcionando', [...grupos, ...soltas]) + bloco('Quero pedir algo', pedidos);
+      lado = pedidos.length > 0; const esq = bloco('Algo não está funcionando', [...grupos, ...soltas]);
+      return lado ? `<div class="ca-duas">${esq ? `<div class="ca-lado">${esq}</div>` : ''}${aoLado(pedidos)}</div>` : esq;
     }
     function pintar() {
       const c = atual && acha(atual); el.classList.toggle('ca-trocando', trocando);
@@ -110,7 +117,7 @@ window.CatLista = (() => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.assunto) abrirAssunto(b);
       else if (b.hasAttribute('data-ca-trocar')) { trocando = true; aberto = assuntoDe(acha(atual)); pintar(); el.querySelector('.ca-op[aria-pressed="true"]')?.focus({ preventScroll: true }); }
-      else if (b.dataset.id && b.dataset.id === atual) { trocando = false; pintar(); irParaEscolhida(); } // tocar no que já estava escolhido: fica com ele
+      else if (b.dataset.id && b.dataset.id === atual && !acha(atual).is_material) { trocando = false; pintar(); irParaEscolhida(); } // tocar no que já estava escolhido: fica com ele
       else if (b.dataset.id) aoEscolher(b.dataset.id);
     });
     pintar();

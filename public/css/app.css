@@ -2914,14 +2914,13 @@ label.ro-lv-item { cursor: pointer; }
 }
 /* ---------- Abrir chamado: problemas x pedidos à TI, catálogo de materiais e manutenção (2026-11-30) ---------- */
 /* catálogo de materiais */
-#nt-mat-box.nt-mat { padding: 10px; overflow: visible; }
 #nt-mat-box { --g: #0e7c66; --gbg: #e3f4ef; }
-#nt-mat-box .g-etq { --g: #4f46e5; --gbg: #eef2ff; }
-#nt-mat-box .g-sem { --g: #0e7c66; --gbg: #e3f4ef; }
-#nt-mat-box .g-cons { --g: #b45309; --gbg: #fef3c7; }
-[data-bs-theme="dark"] #nt-mat-box .g-etq { --g: #a5b4fc; --gbg: rgba(99,102,241,.18); }
-[data-bs-theme="dark"] #nt-mat-box .g-sem { --g: #5fd3b3; --gbg: rgba(43,184,148,.16); }
-[data-bs-theme="dark"] #nt-mat-box .g-cons { --g: #fbbf24; --gbg: rgba(245,158,11,.16); }
+.nt-mat-jan .g-etq { --g: #4f46e5; --gbg: #eef2ff; }
+.nt-mat-jan .g-sem { --g: #0e7c66; --gbg: #e3f4ef; }
+.nt-mat-jan .g-cons { --g: #b45309; --gbg: #fef3c7; }
+[data-bs-theme="dark"] .nt-mat-jan .g-etq { --g: #a5b4fc; --gbg: rgba(99,102,241,.18); }
+[data-bs-theme="dark"] .nt-mat-jan .g-sem { --g: #5fd3b3; --gbg: rgba(43,184,148,.16); }
+[data-bs-theme="dark"] .nt-mat-jan .g-cons { --g: #fbbf24; --gbg: rgba(245,158,11,.16); }
 .nt-cat-topo { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .nt-mat-busca { position: relative; flex: 1; }
 .nt-mat-busca i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
@@ -6093,12 +6092,10 @@ code.ux-alvo-cod { font-size: var(--fs-12); color: var(--muted); background: tra
 /* (18/12/2026) Chamado: Descrição, Anexos e Conversa um embaixo do outro (o lado a lado saiu) */
 .td-main > .td-p-conv { padding-bottom: 18px; }
 /* Materiais pedidos: o cartão cor de papelão (como o "Adicionar requisição de item") */
-.td-pedido-card { --papelao: #f7ecd8; --papelao-forte: #efdcb9; --papelao-borda: #c9a36d; --papelao-tx: #6b4520;
+.td-pedido-card { --papelao: var(--ds-papelao); --papelao-forte: var(--ds-papelao-forte); --papelao-borda: var(--ds-papelao-borda); --papelao-tx: var(--ds-papelao-texto);
   background: var(--papelao); border-color: var(--papelao-borda); }
 .td-pedido-card > .card-header { background: var(--papelao-forte); border-bottom-color: var(--papelao-borda); color: var(--papelao-tx); }
-.td-pedido-card > .card-header .bi-box-seam { color: #a86b2d; }
-[data-bs-theme="dark"] .td-pedido-card { --papelao: rgba(196, 150, 96, .08); --papelao-forte: rgba(196, 150, 96, .16); --papelao-borda: rgba(196, 150, 96, .45); --papelao-tx: #ecc995; }
-[data-bs-theme="dark"] .td-pedido-card > .card-header .bi-box-seam { color: #d9a866; }
+.td-pedido-card > .card-header .bi-box-seam { color: var(--ds-papelao-icone); }
 [data-bs-theme="dark"] .card.td-pedido-card { background: var(--papelao); border-color: var(--papelao-borda); }
 [data-bs-theme="dark"] .card.td-pedido-card > .card-header { background: var(--papelao-forte); border-bottom-color: var(--papelao-borda); color: var(--papelao-tx); }/* (18/12/2026) Conversa do chamado mais compacta: sem a caixa em volta do texto, ícone menor, nome e data na mesma linha */
 

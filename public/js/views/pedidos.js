@@ -1092,7 +1092,7 @@ Views.meusPedidos = async function meusPedidos(el) {
         <button type="button" data-f="todos">Todos</button>
       </div>
       <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="mp-vistos"><i class="bi bi-check2-all"></i> Marcar tudo como visto</button>
-      <a class="btn btn-sm btn-primary ms-auto" id="mp-pedir" href="#/new"><i class="bi bi-plus-lg"></i> Pedir material</a>
+      <a class="btn btn-sm btn-primary ms-auto" id="mp-pedir" href="#/new?material=1"><i class="bi bi-cart3"></i> Compra de materiais</a>
     </div>
     <div id="mp-corpo">${spinner()}</div>`;
 
@@ -1128,8 +1128,8 @@ Views.meusPedidos = async function meusPedidos(el) {
     conta('entregas', andE, lista.some((p) => window.pedidoTemNovidade?.(p.id)));
     conta('manutencoes', andM, manuts.some(novoManut));
     const pedir = el.querySelector('#mp-pedir');
-    pedir.href = aba === 'manutencoes' ? '#/new?manutencao=1' : '#/new';
-    pedir.innerHTML = aba === 'manutencoes' ? '<i class="bi bi-tools"></i> Pedir manutenção' : '<i class="bi bi-plus-lg"></i> Pedir material';
+    pedir.href = aba === 'manutencoes' ? '#/new?manutencao=1' : '#/new?material=1';
+    pedir.innerHTML = aba === 'manutencoes' ? '<i class="bi bi-tools"></i> Pedir manutenção' : '<i class="bi bi-cart3"></i> Compra de materiais';
   }
   function desenharManut() {
     const corpo = el.querySelector('#mp-corpo');
@@ -1160,7 +1160,7 @@ Views.meusPedidos = async function meusPedidos(el) {
 
     if (!ver.length) {
       corpo.innerHTML = emptyState(lista.length ? 'Nenhum pedido em andamento' : 'Você ainda não pediu material',
-        lista.length ? 'Todos os seus pedidos já foram entregues. Veja em "Todos".' : 'Peça mouse, teclado, cabo, toner e o que mais precisar.', 'bi-bag', lista.length ? null : { href: '#/new?material=1', label: 'Pedir material', icon: 'bi-bag-plus' });
+        lista.length ? 'Todos os seus pedidos já foram entregues. Veja em "Todos".' : 'Peça mouse, teclado, cabo, toner e o que mais precisar.', 'bi-bag', lista.length ? null : { href: '#/new?material=1', label: 'Compra de materiais', icon: 'bi-cart3' });
       return;
     }
     corpo.innerHTML = ver.map((p) => {
