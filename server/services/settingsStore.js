@@ -14,8 +14,17 @@ const ALLOWED_KEYS = {
   'app.notify_clients': 'boolean',
   'app.approval_on_solve': 'boolean',
   'backup.auto_enabled': 'boolean',
+  'chat.enabled': 'boolean', // chat interno: começa desligado; só o admin mestre liga (Configurações)
+  'feedback.enabled': 'boolean', // menu de feedback (semanas de teste): começa ligado; o admin mestre desliga (Configurações)
   'backup.auto_hour': null,
   'notify.templates': 'json',
+  'integracao.sgo': 'json', // Integração SGO: { notaMinima (1-5, padrão 3), prioridades: { critica, alta, normal, baixa } -> prioridade da urgência }
+  'privacidade': 'json', // Política de privacidade (LGPD): { controlador, encarregado, contato, atualizada_em } (03/12/2026)
+  'ux.coleta_desligada': 'boolean', // Painel de UX (16/12/2026): a coleta de cliques começa ligada; o admin mestre desliga no painel
+  'manutencao.abrir_chamado': 'boolean', // preventiva que venceu abre o chamado sozinha (22/12/2026): começa ligado
+  'inventario.enabled': 'boolean', // inventário (22/12/2026): começa desligado; só o admin mestre liga (rota própria, services/inventario.js)
+  'inventario.mudou': 'json', // { por, em, ligado }: a última vez que alguém ligou ou desligou
+  'orcim.base': 'json', // Base da ORCIM: { nome, telefone, endereco, cidade, latitude, longitude } (de onde saem as rotas)
 };
 
 let cache = null;
