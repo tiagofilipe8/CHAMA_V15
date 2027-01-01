@@ -183,22 +183,7 @@ Views.newTicket = async function newTicket(el) {
                 `<div id="nt-cat-box">${esqueleto('mini')}</div><div id="nt-parecidos" aria-live="polite"></div>`)}
 
               ${step(3, `<span id="nt-step2-tit">Descreva o que você precisa</span> ${OBRIG}`, '',
-                `<div id="nt-manut-box" class="nt-manut mb-3 d-none">
-                   <label class="form-label fw-semibold mb-1" for="nt-manut-btn"><i class="bi bi-upc-scan me-1"></i>Qual equipamento precisa de manutenção? ${OBRIG}</label>
-                   <input type="hidden" id="nt-manut-equip" value="">
-                   <button type="button" class="nt-manut-escolha" id="nt-manut-btn" aria-haspopup="dialog"></button>
-                   <button type="button" class="btn btn-link btn-sm p-0 mt-1 nt-manut-naosei" id="nt-manut-naosei"><i class="bi bi-question-circle me-1"></i>Não sei o número da etiqueta</button>
-                   <div class="form-text">Só equipamentos com etiqueta (computador, notebook, impressora, monitor...). Mouse, teclado, cabo e toner você pede em <b>Compra de materiais</b>.</div>
-                   <div class="nt-erro d-none" id="nt-manut-vazio"><i class="bi bi-info-circle me-1"></i>Não achamos equipamentos com etiqueta para você. Fale com a TI.</div>
-                   <div class="nt-reserva" role="radiogroup" aria-labelledby="nt-reserva-tit">
-                     <div class="nt-reserva-tit" id="nt-reserva-tit"><i class="bi bi-arrow-left-right"></i> Precisa de um equipamento reserva enquanto este está no conserto?</div>
-                     <div class="nt-reserva-ops">
-                       <label class="nt-reserva-op"><input type="radio" name="nt-reserva" value="nao" checked> <span>Não, dá para ficar sem</span></label>
-                       <label class="nt-reserva-op"><input type="radio" name="nt-reserva" value="sim"> <span>Sim, preciso de um reserva</span></label>
-                     </div>
-                     <div class="form-text mt-1">A TI leva um equipamento parecido para usar enquanto o seu estiver no conserto.</div>
-                   </div>
-                 </div>
+                `<div id="nt-manut-box" class="nt-ped nt-ped-man mb-3 d-none"></div>
                  <div id="nt-ped-box" class="nt-ped mb-3 d-none"></div>
                  <div id="nt-para-box" class="nt-para mb-2" style="display:none"></div>
                  <div id="nt-colab-box" class="nt-colab mb-2 d-none">
@@ -215,11 +200,6 @@ Views.newTicket = async function newTicket(el) {
                      <div class="col-12 form-text">A ORCIM fala direto com o colaborador novo para entregar o notebook e passar os acessos. O WhatsApp precisa do DDD e dos 9 dígitos do celular.</div>
                    </div>
                  </div>
-                 <div class="nt-net mb-2 d-none" id="nt-net">
-                   <i class="bi bi-speedometer2"></i>
-                   <span><b>Internet lenta?</b> Faça o teste de velocidade: o resultado entra na descrição e ajuda a TI a ver se é a internet do local.</span>
-                   <button type="button" class="btn btn-sm btn-outline-primary" id="nt-net-btn">Testar a internet</button>
-                 </div>
                  <textarea class="form-control" id="nt-desc" rows="3"
                            placeholder="Descreva com as suas palavras o que você precisa: o que está acontecendo, desde quando e o que você já tentou."></textarea>
                  <div class="d-flex flex-wrap gap-2 mt-2">
@@ -234,7 +214,13 @@ Views.newTicket = async function newTicket(el) {
                  <input type="file" id="nt-files" multiple hidden accept="${ANEXO_ACCEPT}">
                  <input type="file" id="nt-photo" accept="image/*" capture="environment" hidden>
                  <div class="nt-galeria mt-2" id="nt-galeria"></div>
-                 <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>`)}
+                 <ul class="list-group list-group-flush mt-2" id="nt-file-list" style="display:none"></ul>
+                 <div class="nt-net mt-3 d-none" id="nt-net">
+                   <i class="bi bi-speedometer2"></i>
+                   <span><b>Internet lenta?</b> Faça o teste de velocidade: o resultado entra na descrição e ajuda a TI a ver se é a internet do local.</span>
+                   <button type="button" class="btn btn-sm btn-outline-primary" id="nt-net-btn">Testar a internet</button>
+                 </div>
+                 <div id="nt-junto"></div>`)}
 
               ${step(4, `Isso está afetando a operação? ${OBRIG}`, 'Já vem em <b>Requisição</b>. Se estiver atrapalhando o trabalho, clique no termômetro ou no cartão do nível.',
                 `<div class="nt-urg" id="nt-impact-box">${esqueleto('mini')}</div>`)}
@@ -308,9 +294,9 @@ Views.newTicket = async function newTicket(el) {
   const GRUPO_TIPO = { consumivel: 'g-cons', periferico: 'g-sem', equipamento: 'g-etq' };
   function textosPasso2() {
     document.getElementById('nt-step2-tit').textContent = ehMaterial ? 'O que você vai pedir'
-      : ehManut ? 'Qual equipamento e o que está acontecendo?' : 'Descreva o que você precisa';
+      : ehManut ? 'O que está acontecendo com o equipamento?' : 'Descreva o que você precisa';
     document.getElementById('nt-desc').placeholder = ehMaterial ? 'Observações (opcional): modelo, cor, tamanho...'
-      : ehManut ? 'Conte o que está acontecendo com o equipamento (ex.: tela quebrada, não liga, precisa de revisão).'
+      : ehManut ? 'Ex.: tela quebrada, não liga, faz barulho, precisa de revisão.'
         : 'Descreva com as suas palavras o que você precisa: o que está acontecendo, desde quando e o que você já tentou.';
   }
   // Requisição: para quem é o pedido — o local do chamado, a própria pessoa (inventário pessoal), outra pessoa ou
@@ -418,6 +404,8 @@ Views.newTicket = async function newTicket(el) {
     box.classList.toggle('d-none', !ehMaterial);
     if (!ehMaterial) { box.innerHTML = ''; return; }
     const ls = linhasDoPedido();
+    const cat = catsData.find((c) => c.is_material);
+    if (cat) listaCat?.resumir(cat.id, ls.length ? quantos(ls) : '');
     box.innerHTML = `<div class="nt-ped-topo"><b><i class="bi bi-cart3" aria-hidden="true"></i> ${ls.length ? `Seu pedido: ${quantos(ls)}` : 'Nenhum item no pedido'}</b>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="nt-ped-alterar" aria-haspopup="dialog">${ls.length ? 'Alterar itens' : 'Escolher itens'}</button></div>
       ${ls.length ? `<ul class="nt-ped-lista">${ls.map((l, i) => `<li><span class="nt-ped-ico ${l.m ? GRUPO_TIPO[l.m.tipo] || '' : ''}" aria-hidden="true">${l.m && matFotoUrl(l.m) ? `<img src="${matFotoUrl(l.m)}" alt="" loading="lazy">` : `<i class="bi ${l.m ? matIcone(l.m) : 'bi-lightbulb'}"></i>`}</span>
@@ -740,14 +728,16 @@ Views.newTicket = async function newTicket(el) {
   // ---------- solicitar manutenção ----------
   //   só equipamentos com etiqueta (periféricos e consumíveis não entram); vale o do local e o que está com a
   //   pessoa (ex.: o notebook de quem roda os postos). O chamado já abre a manutenção do equipamento.
-  //   A escolha é numa janela: primeiro os sugeridos (com você, no seu local, no local do chamado),
-  //   com busca pelo nome ou pela etiqueta digitada (ex.: ORC-0101).
-  let equipsManut = [];
+  //   (31/12/2026) Tudo numa janela, como a compra de materiais: primeiro os sugeridos (com você, no seu local, no local do
+  //   chamado), a busca pelo nome ou pela etiqueta e, no pé, o escolhido e a pergunta do reserva. No formulário, só o resumo.
+  let manut = { id: '', reserva: false }; // id do equipamento ou 'nao_sei'
+  let ativosProntos = Promise.resolve(); // a lista de equipamentos ainda pode estar carregando quando a janela abre
+  const equipsDoChamado = () => ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
+  const podeConsertar = (id) => equipsDoChamado().some((a) => String(a.id) === String(id) && !a.manut_status);
   function modoManutencao(on) {
     ehManut = on;
-    document.getElementById('nt-manut-box').classList.toggle('d-none', !on);
     textosPasso2();
-    if (on) pintarManut();
+    pintarManut();
   }
   const tagNorm = (s) => semAcento(s).replace(/[\s\-_.]/g, '');
   const ondeEquip = (a) => {
@@ -759,36 +749,33 @@ Views.newTicket = async function newTicket(el) {
   const fotoEquip = (a) => (a.display_photo_id && typeof invPhotoUrl === 'function'
     ? `<img src="${invPhotoUrl(a.id, a.display_photo_id)}" alt="" loading="lazy">`
     : `<i class="bi ${window.Jogo ? Jogo.icone(a) : Item.icone(a.type)}"></i>`);
-  // o botão mostra o equipamento escolhido (ou o convite para escolher)
-  function pintarEscolhaManut() {
-    const btn = document.getElementById('nt-manut-btn');
-    const a = equipsManut.find((x) => String(x.id) === document.getElementById('nt-manut-equip').value);
-    const naoSei = document.getElementById('nt-manut-equip').value === 'nao_sei';
-    btn.classList.toggle('tem', !!a || naoSei);
-    document.getElementById('nt-manut-naosei')?.classList.toggle('d-none', naoSei);
-    btn.innerHTML = naoSei
-      ? `<span class="nt-me-foto"><i class="bi bi-question-lg"></i></span>
-         <span class="nt-me-tx"><b>Não sei o número da etiqueta</b><small>A TI vê qual é o equipamento, marca no chamado e a manutenção abre</small></span>
-         <span class="nt-me-acao"><i class="bi bi-arrow-repeat"></i>Escolher</span>`
-      : a
-      ? `<span class="nt-me-foto">${fotoEquip(a)}</span>
-         <span class="nt-me-tx"><b>${esc(a.name)}</b><small>${a.asset_tag ? `<span class="nt-me-etq">${esc(a.asset_tag)}</span>` : ''}${ondeEquip(a)}</small></span>
-         <span class="nt-me-acao"><i class="bi bi-arrow-repeat"></i>Trocar</span>`
-      : `<span class="nt-me-foto"><i class="bi bi-search"></i></span>
-         <span class="nt-me-tx"><b>Escolher o equipamento</b><small>Busque pelo nome ou digite a etiqueta (ex.: ORC-0101)</small></span>
-         <span class="nt-me-acao"><i class="bi bi-box-arrow-up-right"></i>Escolher</span>`;
-  }
+  const etqHtml = (a) => `<span class="nt-me-etq${a.asset_tag ? '' : a.etiqueta_empresa ? ' emp' : ' sem'}" title="${a.asset_tag ? 'Etiqueta da ORCIM' : a.etiqueta_empresa ? 'Etiqueta da empresa' : ''}">${a.asset_tag ? esc(String(a.asset_tag).toUpperCase()) : a.etiqueta_empresa ? `<i class="bi bi-tag-fill"></i> ${esc(String(a.etiqueta_empresa).toUpperCase())}` : 'sem etiqueta'}</span>`;
+  // no formulário: o equipamento escolhido, e se precisa de um reserva
   function pintarManut() {
-    if (!ehManut) return;
-    const campo = document.getElementById('nt-manut-equip');
-    const atual = campo.value || (preAsset ? String(preAsset) : '');
-    equipsManut = ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
-    const ainda = equipsManut.find((a) => String(a.id) === atual && !a.manut_status);
-    campo.value = ainda ? atual : atual === 'nao_sei' ? 'nao_sei' : '';
-    pintarEscolhaManut();
-    document.getElementById('nt-manut-vazio').classList.toggle('d-none', equipsManut.length > 0);
+    const box = document.getElementById('nt-manut-box');
+    if (!box) return;
+    box.classList.toggle('d-none', !ehManut);
+    if (!ehManut) { box.innerHTML = ''; return; }
+    if (manut.id && manut.id !== 'nao_sei' && !podeConsertar(manut.id)) manut.id = '';
+    const a = equipsDoChamado().find((x) => String(x.id) === String(manut.id));
+    const naoSei = manut.id === 'nao_sei';
+    const cat = catsData.find((c) => c.is_manutencao);
+    if (cat) listaCat?.resumir(cat.id, a ? `${a.name}${a.asset_tag ? ` · ${a.asset_tag}` : ''}` : naoSei ? 'Não sei a etiqueta' : '');
+    box.innerHTML = `<div class="nt-ped-topo"><b><i class="bi bi-tools" aria-hidden="true"></i> ${a || naoSei ? 'Equipamento para manutenção' : 'Nenhum equipamento escolhido'}</b>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="nt-manut-btn" aria-haspopup="dialog">${a || naoSei ? 'Alterar' : 'Escolher'}</button></div>
+      ${a || naoSei ? `<ul class="nt-ped-lista"><li><span class="nt-ped-ico" aria-hidden="true">${a ? fotoEquip(a) : '<i class="bi bi-question-lg"></i>'}</span>
+          <span class="nt-ped-nome"><b>${a ? esc(a.name) : 'Não sei o número da etiqueta'}</b><small>${a ? ondeEquip(a) : 'A TI vê qual é o equipamento e marca no chamado'}</small></span>${a ? etqHtml(a) : ''}</li>
+        ${manut.reserva ? '<li><span class="nt-ped-ico" aria-hidden="true"><i class="bi bi-arrow-left-right"></i></span><span class="nt-ped-nome"><b>Com um reserva</b><small>A TI leva um parecido para usar durante o conserto</small></span></li>' : ''}</ul>` : ''}`;
+    box.querySelector('#nt-manut-btn').addEventListener('click', async () => {
+      const r = await abrirManutencao(manut);
+      if (r) manut = r;
+      pintarManut();
+      document.getElementById('nt-manut-btn')?.focus({ preventScroll: true });
+    });
   }
-  function abrirEscolhaManut() {
+  // a janela. Devolve { id, reserva } quando incluiu; null quando fechou sem incluir
+  function abrirManutencao({ id = '', reserva = false } = {}) {
+    if (document.querySelector('.nt-me-modal')) return Promise.resolve(null);
     const loc = document.getElementById('nt-location').value;
     const locNome = loc ? (document.getElementById('nt-location').selectedOptions[0]?.textContent || '').trim() : '';
     const meuLocal = user.location_id ? String(user.location_id) : '';
@@ -797,29 +784,39 @@ Views.newTicket = async function newTicket(el) {
     const noLocal = (a) => loc && String(a.location_id || '') === String(loc);
     // quanto menor, mais perto da pessoa
     const perto = (a) => (comigo(a) ? 0 : noMeuLocal(a) ? 1 : noLocal(a) ? 2 : 3);
-    const escolhido = document.getElementById('nt-manut-equip').value;
+    let equips = [];
+    let sel = String(id || '');
+    let feito = null;
     const m = document.createElement('div');
     m.className = 'modal fade nt-me-modal';
     m.tabIndex = -1;
-    m.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"><div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-tools me-2"></i>Qual equipamento precisa de manutenção?</h5>
+    m.setAttribute('aria-labelledby', 'nt-me-tit');
+    m.innerHTML = `<div class="modal-dialog modal-md modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="nt-me-tit"><i class="bi bi-tools me-2" aria-hidden="true"></i>Pedir manutenção</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
-      <div class="modal-header nt-me-cab">
-        <div class="nt-me-busca"><i class="bi bi-search"></i>
-          <input class="form-control" id="nt-me-q" placeholder="Buscar pelo nome ou digitar a etiqueta da ORCIM ou da empresa" autocomplete="off" inputmode="search" aria-label="Buscar equipamento ou digitar a etiqueta"></div>
-        <div class="nt-me-dica"><i class="bi bi-upc"></i>Vale a etiqueta da ORCIM ou a da empresa, a que estiver colada no equipamento. Só aparecem equipamentos com etiqueta (computador, notebook, impressora...).</div>
+      <div class="nt-me-cab">
+        <label class="nt-me-perg" for="nt-me-q">Qual equipamento precisa de conserto?</label>
+        <div class="nt-me-busca"><i class="bi bi-search" aria-hidden="true"></i>
+          <input class="form-control" id="nt-me-q" placeholder="Nome ou etiqueta (ex.: ORC-0101)" autocomplete="off" inputmode="search" aria-describedby="nt-me-dica"></div>
+        <div class="nt-me-dica" id="nt-me-dica">Computador, notebook, impressora e outros com etiqueta. Mouse, cabo e toner ficam em <b>Compra de materiais</b>.</div>
       </div>
-      <div class="modal-body"><div id="nt-me-lista" class="nt-me-lista"></div></div>
+      <div class="modal-body"><div id="nt-me-lista" class="nt-me-lista">${esqueleto('mini')}</div></div>
+      <div class="modal-footer nt-me-pe">
+        <div class="nt-me-esc" aria-live="polite"><span class="nt-mat-nada">Toque no equipamento.</span></div>
+        <label class="nt-me-res"><input type="checkbox" class="form-check-input" id="nt-me-reserva" ${reserva ? 'checked' : ''}><span>Preciso de um reserva enquanto ele está no conserto</span></label>
+        <button type="button" class="btn btn-primary" id="nt-me-ok" disabled>Incluir no chamado</button>
+      </div>
     </div></div>`;
     document.body.appendChild(m);
     const modal = new bootstrap.Modal(m);
     const lista = m.querySelector('#nt-me-lista');
     const inp = m.querySelector('#nt-me-q');
-    const item = (a, achouEtq) => `<button type="button" class="nt-me-item${String(a.id) === escolhido ? ' sel' : ''}${achouEtq ? ' achou' : ''}" data-id="${a.id}" ${a.manut_status ? 'disabled' : ''}>
-        <span class="nt-me-foto">${fotoEquip(a)}</span>
+    const bt = m.querySelector('#nt-me-ok');
+    const item = (a, achouEtq) => `<button type="button" class="nt-me-item${achouEtq ? ' achou' : ''}" data-id="${a.id}" aria-pressed="false" ${a.manut_status ? 'disabled' : ''}>
+        <span class="nt-me-foto" aria-hidden="true">${fotoEquip(a)}</span>
         <span class="nt-me-tx"><b>${esc(a.name)}</b><small>${ondeEquip(a)}${a.model ? ` · ${esc(a.model)}` : ''}</small></span>
         ${a.manut_status ? '<span class="nt-me-ja"><i class="bi bi-tools"></i>Já está em manutenção</span>' : ''}
-        <span class="nt-me-etq${a.asset_tag ? '' : a.etiqueta_empresa ? ' emp' : ' sem'}" title="${a.asset_tag ? 'Etiqueta da ORCIM' : a.etiqueta_empresa ? 'Etiqueta da empresa' : ''}">${a.asset_tag ? esc(String(a.asset_tag).toUpperCase()) : a.etiqueta_empresa ? `<i class="bi bi-tag-fill"></i> ${esc(String(a.etiqueta_empresa).toUpperCase())}` : 'sem etiqueta'}</span>
+        ${etqHtml(a)}<i class="bi bi-check-circle-fill nt-me-ok" aria-hidden="true"></i>
       </button>`;
     const grupo = (tit, ico, itens, achouEtq) => (itens.length ? `<div class="nt-me-grupo"><div class="nt-me-gtit"><i class="bi ${ico}"></i>${tit}<span>${itens.length}</span></div>
       ${itens.map((a) => item(a, achouEtq)).join('')}</div>` : '');
@@ -827,67 +824,73 @@ Views.newTicket = async function newTicket(el) {
       || String(a.asset_tag || '~').localeCompare(String(b.asset_tag || '~'), 'pt-BR', { numeric: true }) || String(a.name).localeCompare(String(b.name), 'pt-BR'));
     const LIMITE_OUTROS = 30;
     // (10/12/2026) não sabe a etiqueta: a TI marca depois
-    const naoSeiHtml = `<button type="button" class="nt-me-item nt-me-naosei${escolhido === 'nao_sei' ? ' sel' : ''}" data-naosei="1">
-        <span class="nt-me-foto"><i class="bi bi-question-lg"></i></span>
-        <span class="nt-me-tx"><b>Não sei o número da etiqueta</b><small>O chamado abre assim mesmo: a TI vê qual é o equipamento, marca no chamado e a manutenção abre</small></span></button>`;
+    const naoSeiHtml = `<button type="button" class="nt-me-item nt-me-naosei" data-id="nao_sei" aria-pressed="false">
+        <span class="nt-me-foto" aria-hidden="true"><i class="bi bi-question-lg"></i></span>
+        <span class="nt-me-tx"><b>Não sei o número da etiqueta</b><small>O chamado abre assim mesmo: a TI vê qual é e marca depois</small></span><i class="bi bi-check-circle-fill nt-me-ok" aria-hidden="true"></i></button>`;
+    // o escolhido fica marcado na lista e escrito no pé, que não muda de altura
+    const marcar = () => {
+      const a = equips.find((x) => String(x.id) === sel);
+      if (!a && sel !== 'nao_sei') sel = '';
+      lista.querySelectorAll('.nt-me-item').forEach((b) => { const on = !!sel && b.dataset.id === sel; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
+      bt.disabled = !sel;
+      m.querySelector('.nt-me-esc').innerHTML = !sel ? '<span class="nt-mat-nada">Toque no equipamento.</span>'
+        : `<i class="bi bi-check-circle-fill" aria-hidden="true"></i><b>${a ? esc(a.name) : 'Não sei o número da etiqueta'}</b>${a ? etqHtml(a) : ''}`;
+    };
     const pintar = () => {
       const q = inp.value.trim();
-      if (!equipsManut.length) {
-        lista.innerHTML = naoSeiHtml + '<div class="nt-me-vazio"><i class="bi bi-info-circle"></i>Não achamos equipamentos com etiqueta para você nesta empresa. Fale com a TI.</div>';
-        return;
-      }
-      if (!q) {
+      if (!equips.length) {
+        lista.innerHTML = naoSeiHtml + '<div class="nt-me-vazio"><i class="bi bi-info-circle"></i>Não achamos equipamentos com etiqueta para você nesta empresa. Use a opção acima: a TI marca qual é.</div>';
+      } else if (!q) {
         // sem busca: primeiro o que deve estar com a pessoa (cadastro dela e local do chamado)
         const usados = new Set();
-        const pega = (f) => ordenar(equipsManut.filter((a) => !usados.has(a) && f(a))).map((a) => { usados.add(a); return a; });
+        const pega = (f) => ordenar(equips.filter((a) => !usados.has(a) && f(a))).map((a) => { usados.add(a); return a; });
         const g1 = pega(comigo);
         const g2 = pega(noMeuLocal);
         const g3 = pega(noLocal);
-        const resto = ordenar(equipsManut.filter((a) => !usados.has(a)));
+        const resto = ordenar(equips.filter((a) => !usados.has(a)));
         const sug = g1.length + g2.length + g3.length;
-        lista.innerHTML = naoSeiHtml + (sug ? '<div class="nt-me-sug"><i class="bi bi-stars"></i>Sugeridos para você, pelo seu cadastro e pelo local do chamado</div>' : '')
-          + grupo('Com você', 'bi-person-check', g1)
+        lista.innerHTML = grupo('Com você', 'bi-person-check', g1)
           + grupo(`No seu local${user.location_name ? ` · ${esc(user.location_name)}` : ''}`, 'bi-house', g2)
           + grupo(`No local do chamado${locNome ? ` · ${esc(locNome)}` : ''}`, 'bi-geo-alt', g3)
+          + (sug ? naoSeiHtml : '')
           + grupo(sug ? 'Outros equipamentos' : 'Equipamentos', 'bi-pc-display', resto.slice(0, LIMITE_OUTROS))
-          + (resto.length > LIMITE_OUTROS ? `<div class="nt-me-mais"><i class="bi bi-search"></i>Mais ${resto.length - LIMITE_OUTROS} equipamentos: digite o nome ou a etiqueta para achar.</div>` : '');
-        return;
+          + (resto.length > LIMITE_OUTROS ? `<div class="nt-me-mais"><i class="bi bi-search"></i>Mais ${resto.length - LIMITE_OUTROS} equipamentos: digite o nome ou a etiqueta para achar.</div>` : '')
+          + (sug ? '' : naoSeiHtml);
+      } else {
+        // com busca: etiqueta igual primeiro; depois etiqueta parecida; depois nome, modelo, local e dono
+        const qt = tagNorm(q);
+        const palavras = semAcento(q).split(/\s+/).filter(Boolean);
+        const nota = (a) => {
+          const ts = [tagNorm(a.asset_tag), tagNorm(a.etiqueta_empresa)].filter(Boolean);
+          if (qt && ts.some((t) => t === qt)) return 0;
+          if (qt && ts.some((t) => t.startsWith(qt))) return 1;
+          if (qt && qt.length >= 2 && ts.some((t) => t.includes(qt))) return 2;
+          const tudo = semAcento([a.name, a.asset_tag, a.etiqueta_empresa, a.model, a.brand, a.serial_number, a.location_name, a.responsible_name].filter(Boolean).join(' '));
+          return palavras.every((p) => tudo.includes(p)) ? 3 : -1;
+        };
+        const achados = equips.map((a) => ({ a, n: nota(a) })).filter((x) => x.n >= 0)
+          .sort((x, y) => x.n - y.n || perto(x.a) - perto(y.a) || String(x.a.name).localeCompare(String(y.a.name), 'pt-BR'));
+        const exatos = achados.filter((x) => x.n === 0).map((x) => x.a);
+        const outros = achados.filter((x) => x.n > 0).map((x) => x.a);
+        lista.innerHTML = achados.length ? grupo('Etiqueta encontrada', 'bi-upc-scan', exatos, true) + grupo(exatos.length ? 'Parecidos' : `Resultados para "${esc(q)}"`, 'bi-search', outros.slice(0, 50))
+          : `${naoSeiHtml}<div class="nt-me-vazio"><i class="bi bi-upc-scan"></i><b>Nada encontrado para "${esc(q)}".</b>
+          Confira a etiqueta colada no equipamento (ex.: ORC-0101) ou busque pelo nome.</div>`;
       }
-      // com busca: etiqueta igual primeiro; depois etiqueta parecida; depois nome, modelo, local e dono
-      const qt = tagNorm(q);
-      const palavras = semAcento(q).split(/\s+/).filter(Boolean);
-      const nota = (a) => {
-        const ts = [tagNorm(a.asset_tag), tagNorm(a.etiqueta_empresa)].filter(Boolean);
-        if (qt && ts.some((t) => t === qt)) return 0;
-        if (qt && ts.some((t) => t.startsWith(qt))) return 1;
-        if (qt && qt.length >= 2 && ts.some((t) => t.includes(qt))) return 2;
-        const tudo = semAcento([a.name, a.asset_tag, a.etiqueta_empresa, a.model, a.brand, a.serial_number, a.location_name, a.responsible_name].filter(Boolean).join(' '));
-        return palavras.every((p) => tudo.includes(p)) ? 3 : -1;
-      };
-      const achados = equipsManut.map((a) => ({ a, n: nota(a) })).filter((x) => x.n >= 0)
-        .sort((x, y) => x.n - y.n || perto(x.a) - perto(y.a) || String(x.a.name).localeCompare(String(y.a.name), 'pt-BR'));
-      const exatos = achados.filter((x) => x.n === 0).map((x) => x.a);
-      const outros = achados.filter((x) => x.n > 0).map((x) => x.a);
-      if (!achados.length) {
-        lista.innerHTML = naoSeiHtml + `<div class="nt-me-vazio"><i class="bi bi-upc-scan"></i><b>Nada encontrado para "${esc(q)}".</b>
-          Confira a etiqueta colada no equipamento (ex.: ORC-0101) ou busque pelo nome. Se o equipamento não tiver etiqueta, escolha outra categoria (ex.: Computador com problema).</div>`;
-        return;
-      }
-      lista.innerHTML = grupo('Etiqueta encontrada', 'bi-upc-scan', exatos, true)
-        + grupo(exatos.length ? 'Parecidos' : `Resultados para "${esc(q)}"`, 'bi-search', outros.slice(0, 50));
+      marcar();
     };
     lista.addEventListener('click', (e) => {
       const b = e.target.closest('.nt-me-item');
       if (!b || b.disabled) return;
-      document.getElementById('nt-manut-equip').value = b.dataset.naosei ? 'nao_sei' : b.dataset.id;
-      pintarEscolhaManut();
-      modal.hide();
+      sel = b.dataset.id;
+      marcar();
     });
+    bt.addEventListener('click', () => { feito = { id: sel, reserva: m.querySelector('#nt-me-reserva').checked }; modal.hide(); });
     inp.addEventListener('input', pintar);
     inp.addEventListener('keydown', (e) => {
-      // Enter escolhe o primeiro (a etiqueta digitada, quando bate); seta para baixo vai para a lista
-      if (e.key === 'Enter') { e.preventDefault(); lista.querySelector('.nt-me-item:not([disabled])')?.click(); }
-      if (e.key === 'ArrowDown') { e.preventDefault(); lista.querySelector('.nt-me-item:not([disabled])')?.focus(); }
+      // Enter marca o primeiro (a etiqueta digitada, quando bate) e vai para o botão; seta para baixo vai para a lista
+      const primeiro = lista.querySelector('.nt-me-item:not([disabled])');
+      if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim() && primeiro) { primeiro.click(); bt.focus(); } }
+      if (e.key === 'ArrowDown') { e.preventDefault(); primeiro?.focus(); }
     });
     lista.addEventListener('keydown', (e) => {
       if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
@@ -897,16 +900,22 @@ Views.newTicket = async function newTicket(el) {
       e.preventDefault();
       if (e.key === 'ArrowUp' && i === 0) inp.focus(); else itens[Math.max(0, Math.min(itens.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
     });
-    m.addEventListener('shown.bs.modal', () => inp.focus());
-    m.addEventListener('hidden.bs.modal', () => { m.remove(); document.getElementById('nt-manut-btn').focus(); });
-    pintar();
-    modal.show();
+    // no celular, abrir já com o teclado na tela esconderia a lista
+    m.addEventListener('shown.bs.modal', () => { if (matchMedia('(pointer: fine)').matches) inp.focus(); });
+    ativosProntos.catch(() => {}).then(() => {
+      if (!m.isConnected) return;
+      equips = equipsDoChamado();
+      if (sel && sel !== 'nao_sei' && !podeConsertar(sel)) sel = '';
+      pintar();
+      lista.querySelector('.nt-me-item.sel')?.scrollIntoView({ block: 'nearest' });
+    });
+    return new Promise((fim) => { m.addEventListener('hidden.bs.modal', () => { m.remove(); fim(feito); }); modal.show(); });
   }
-  document.getElementById('nt-manut-btn').addEventListener('click', abrirEscolhaManut);
+
   // (07/12/2026) Antes de abrir: a categoria com checklist abre o pop-up antes (a equipe de TI não vê). O resultado vai
   //   junto com o chamado; "Resolveu!" fecha sem abrir chamado; o X volta para escolher outra categoria.
   const antesFeito = {};
-  async function escolherCategoria(id, { ir = false } = {}) {
+  async function escolherCategoria(id, { doLink = false } = {}) {
     const c0 = catsData.find((x) => String(x.id) === String(id)) || {};
     if (window.ChecklistAntes && ChecklistAntes.ativo(c0) && !Roles.isStaff(user) && !antesFeito[c0.id]) {
       const r = await ChecklistAntes.abrir(c0);
@@ -919,10 +928,21 @@ Views.newTicket = async function newTicket(el) {
       travarLocalDoPedido(true); // o toner mostra as impressoras do local do pedido
       const tem = await abrirMateriais();
       if (!document.getElementById('nt-cat-box')) return; // saiu da tela com a janela aberta
-      if (!tem) { travarLocalDoPedido(ehMaterial); pintarPedido(); document.querySelector('#nt-cat-box .nt-cat-mat')?.focus({ preventScroll: true }); return; }
+      listaCat?.focar(id);
+      if (!tem) { travarLocalDoPedido(ehMaterial); pintarPedido(); return; }
+    }
+    // (31/12/2026) a manutenção também; quem veio da ficha de um item já tem o equipamento e não precisa da janela
+    if (c0.is_manutencao) {
+      await ativosProntos.catch(() => {});
+      const daFicha = preAsset && podeConsertar(preAsset) ? String(preAsset) : '';
+      const r = doLink && daFicha ? { id: daFicha, reserva: false } : await abrirManutencao({ id: manut.id || daFicha, reserva: manut.reserva });
+      if (!document.getElementById('nt-cat-box')) return; // saiu da tela com a janela aberta
+      if (!doLink) listaCat?.focar(id);
+      if (!r) return;
+      manut = r;
     }
     pickedSimple = String(id);
-    listaCat?.marcar(id, { ir }); // a lista vira uma linha só, com "Trocar"
+    listaCat?.marcar(id);
     const c = catsData.find((x) => String(x.id) === pickedSimple) || {};
     document.getElementById('nt-net').classList.toggle('d-none', !/internet/.test(semAcento(c.name))); // (09/12/2026) teste de internet
     modoMaterial(!!c.is_material);
@@ -958,7 +978,7 @@ Views.newTicket = async function newTicket(el) {
   }
 
   // (07/12/2026) O que o chamado pode incluir (Cadastros > Categorias, chaves "Pedido de materiais" e "Manutenção"):
-  //   logo abaixo da categoria escolhida aparecem os botões. Materiais: o catálogo numa janela (PedidoItens) e os itens
+  //   embaixo da descrição aparecem os botões. Materiais: o catálogo numa janela (PedidoItens) e os itens
   //   entram no mesmo chamado (Meus pedidos, rota, entrega). Manutenção: escolher o equipamento (a mesma janela de
   //   Solicitar manutenção) e a manutenção abre junto com o chamado. Trocar de categoria ou de empresa limpa.
   let juntoCat = null;
@@ -966,7 +986,6 @@ Views.newTicket = async function newTicket(el) {
   let manutJunto = ''; // id do equipamento
   let reservaJunto = false; // precisa de um equipamento reserva enquanto este está no conserto
   function limparJunto() { juntoCat = null; itensJunto = []; manutJunto = ''; reservaJunto = false; document.getElementById('nt-extra')?.remove(); }
-  const equipsDoChamado = () => ativosCache.filter((a) => Item.ehEquipamento(a) && !['ORDERED', 'DISPOSED', 'LOST'].includes(a.status));
   function pintarExtra(c) {
     document.getElementById('nt-extra')?.remove();
     const ex = c.extras || {};
@@ -987,15 +1006,12 @@ Views.newTicket = async function newTicket(el) {
             <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="mat-tira">Tirar</button></div>`
           : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="mat"><i class="bi bi-bag-plus"></i> Incluir pedido de materiais</button>') : ''}
         ${podeMan ? (eq || manutJunto === 'nao_sei' ? `<div class="nt-extra-it"><i class="bi bi-tools"></i>
-            <span><b>Manutenção:</b> ${eq ? `${esc(eq.name)}${eq.asset_tag ? ` <span class="nt-me-etq">${esc(eq.asset_tag)}</span>` : ''}` : 'não sei o número da etiqueta (a TI marca depois)'}</span>
-            <button type="button" class="btn btn-sm btn-link p-0" data-junto="man">Trocar</button>
-            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="man-tira">Tirar</button>
-            <label class="nt-extra-res"><input type="checkbox" class="form-check-input" data-reserva ${reservaJunto ? 'checked' : ''}>
-              Precisa de um equipamento reserva enquanto este está no conserto</label></div>`
+            <span><b>Manutenção:</b> ${eq ? `${esc(eq.name)}${eq.asset_tag ? ` <span class="nt-me-etq">${esc(eq.asset_tag)}</span>` : ''}` : 'não sei o número da etiqueta (a TI marca depois)'}${reservaJunto ? ' · com um reserva' : ''}</span>
+            <button type="button" class="btn btn-sm btn-link p-0" data-junto="man">Alterar</button>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-junto="man-tira">Tirar</button></div>`
           : '<button type="button" class="btn btn-sm btn-outline-primary" data-junto="man"><i class="bi bi-tools"></i> Incluir manutenção de equipamento</button>') : ''}
       </div>`;
-    document.getElementById('nt-cat-box').append(d); // logo abaixo da categoria escolhida
-    d.querySelector('[data-reserva]')?.addEventListener('change', (e) => { reservaJunto = e.target.checked; });
+    document.getElementById('nt-junto').append(d); // embaixo da descrição: escolher a categoria não empurra o que está sendo lido
     d.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-junto]');
       if (!b) return;
@@ -1007,24 +1023,13 @@ Views.newTicket = async function newTicket(el) {
       } else if (acao === 'mat-tira') itensJunto = [];
       else if (acao === 'man-tira') { manutJunto = ''; reservaJunto = false; }
       else if (acao === 'man') {
-        equipsManut = equipsDoChamado();
-        const campo = document.getElementById('nt-manut-equip');
-        campo.value = manutJunto;
-        abrirEscolhaManut();
-        const mm = [...document.querySelectorAll('.nt-me-modal')].pop();
-        if (mm) {
-          await new Promise((ok) => mm.addEventListener('hidden.bs.modal', ok, { once: true }));
-          manutJunto = campo.value || manutJunto;
-          campo.value = '';
-        }
+        const r = await abrirManutencao({ id: manutJunto, reserva: reservaJunto });
+        if (r) { manutJunto = r.id; reservaJunto = r.reserva; }
       }
       pintarExtra(c);
       pintarColab();
     });
   }
-
-  // (10/12/2026) atalho "Não sei o número da etiqueta" (Solicitar manutenção)
-  document.getElementById('nt-manut-naosei')?.addEventListener('click', () => { document.getElementById('nt-manut-equip').value = 'nao_sei'; pintarEscolhaManut(); });
 
   // resolveu pelo checklist: não abre chamado
   function resolveuSozinho(c) {
@@ -1258,7 +1263,7 @@ Views.newTicket = async function newTicket(el) {
       if (data.mode === 'simple') {
         catsData = data.categories;
         // (30/12/2026) os problemas por assunto e, separado, os pedidos à TI (materiais, manutenção, funcionário novo)
-        listaCat = CatLista.montar(box, catsData, { aoEscolher: (id) => escolherCategoria(id, { ir: true }) });
+        listaCat = CatLista.montar(box, catsData, { aoEscolher: (id) => escolherCategoria(id) });
       } else {
         catsData = data.categories;
         box.innerHTML = `<select class="form-select" id="nt-cat">
@@ -1267,7 +1272,7 @@ Views.newTicket = async function newTicket(el) {
         box.querySelector('#nt-cat').addEventListener('change', atualizarEquip);
       }
       atualizarEquip();
-      if (pedeManutencao && catMode === 'simple') { const mc = catsData.find((c) => c.is_manutencao); if (mc) escolherCategoria(mc.id); }
+      if (pedeManutencao && catMode === 'simple') { const mc = catsData.find((c) => c.is_manutencao); if (mc) escolherCategoria(mc.id, { doLink: true }); }
       // (16/12/2026) o "Pedir material" de Meus pedidos: já abre no pedido de material
       if (hashParams.get('material') === '1' && catMode === 'simple') { const mt = catsData.find((c) => c.is_material); if (mt) escolherCategoria(mt.id); }
       // (09/12/2026) veio do teste de 15 minutos: a categoria de internet e o resumo do teste na descrição
@@ -1345,7 +1350,6 @@ Views.newTicket = async function newTicket(el) {
   }
   document.getElementById('nt-equip').addEventListener('change', (e) => e.target.classList.toggle('vazio', !e.target.value));
   document.getElementById('nt-location').addEventListener('change', atualizarEquip);
-  document.getElementById('nt-location').addEventListener('change', () => pintarManut());
 
   async function loadAssets(entityId) {
     const sel = document.getElementById('nt-asset');
@@ -1371,7 +1375,11 @@ Views.newTicket = async function newTicket(el) {
     pessoasPara = null; paraQuem = { tipo: 'local' };
     obsPick.recarregar();
     limparJunto();
-    await Promise.all([loadCategories(id), loadImpacts(id), loadLocations(id), loadAssets(id)]);
+    manut = { id: '', reserva: false };
+    if (ehManut) modoManutencao(false);
+    if (ehMaterial) modoMaterial(false);
+    ativosProntos = loadAssets(id);
+    await Promise.all([loadCategories(id), loadImpacts(id), loadLocations(id), ativosProntos]);
     updateWhere();
   };
 
@@ -1495,7 +1503,6 @@ Views.newTicket = async function newTicket(el) {
     if (ehMaterial && !itens.length && !sugestoes.length) { erroNo(document.getElementById('nt-step-3'), 'Escolha pelo menos um item (ou sugira um).'); return; }
     if (ehMaterial && paraQuem.tipo === 'outro_local' && !paraQuem.location_id) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Escolha para qual local vai o pedido.'); return; }
     if (ehMaterial && paraQuem.tipo === 'pessoa' && !paraQuem.user_id && !String(paraQuem.nome || '').trim()) { erroNo(document.getElementById('nt-para-extra') || document.getElementById('nt-para-box'), 'Diga para quem é o pedido.'); return; }
-    const manutSel = document.getElementById('nt-manut-equip');
     // (10/12/2026) notebook para colaborador novo: nome completo e WhatsApp com DDD + 9 dígitos
     const colabBox = document.getElementById('nt-colab-box');
     const colabSim = colabBox && !colabBox.classList.contains('d-none') && (colabBox.querySelector('input[name="nt-colab"]:checked') || {}).value === 'sim';
@@ -1503,7 +1510,7 @@ Views.newTicket = async function newTicket(el) {
     const colabZap = (document.getElementById('nt-colab-zap').value || '').replace(/\D/g, '');
     if (colabSim && colabNome.split(' ').length < 2) { erroNo(colabBox, 'Escreva o nome completo do colaborador novo (nome e sobrenome).'); return; }
     if (colabSim && !/^\d{2}9\d{8}$/.test(colabZap)) { erroNo(colabBox, 'Coloque o WhatsApp do colaborador novo com o DDD e os 9 dígitos do celular, ex.: (31) 98765-4321.'); return; }
-    if (ehManut && !manutSel.value) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
+    if (ehManut && !manut.id) { erroNo(document.getElementById('nt-manut-box'), 'Escolha qual equipamento precisa de manutenção.'); return; }
     if (!ehMaterial && !desc) { erroNo(document.getElementById('nt-step-3'), ehManut ? 'Conte o que está acontecendo com o equipamento.' : 'Descreva o que você precisa.'); return; }
     if (!pickedImpact) { erroNo(document.getElementById('nt-step-4'), 'Diga se isso está afetando a operação.'); return; }
     const pedeEquip = categoriaPedeEquipamento();
@@ -1524,7 +1531,7 @@ Views.newTicket = async function newTicket(el) {
     if (ehMaterial) payload.materials = itens;
     else if (itensJunto.length) payload.materials = itensJunto.map((x) => ({ material_id: x.m.id, quantity: x.qtd }));
     if (!ehManut && manutJunto) payload.manutencao_junto = manutJunto === 'nao_sei' ? { nao_sei: true, reserva: reservaJunto } : { asset_id: parseInt(manutJunto, 10), reserva: reservaJunto };
-    if (ehManut) payload.reserva = document.querySelector('input[name="nt-reserva"]:checked')?.value === 'sim';
+    if (ehManut) payload.reserva = manut.reserva;
     const pediuReserva = ehManut ? payload.reserva : (!!manutJunto && reservaJunto);
     if (ehMaterial && paraQuem.tipo !== 'local') payload.destino_pedido = { tipo: paraQuem.tipo, location_id: paraQuem.location_id || null, user_id: paraQuem.user_id || null, nome: paraQuem.nome || null };
     if (ehMaterial && sugestoes.length) payload.sugestoes = sugestoes;
@@ -1535,7 +1542,7 @@ Views.newTicket = async function newTicket(el) {
     if (chooseEntity) payload.entity_id = parseInt(entityId, 10);
     if (locSel.value) payload.location_id = parseInt(locSel.value, 10);
     const assetSel = document.getElementById('nt-asset');
-    if (ehManut) { if (manutSel.value === 'nao_sei') payload.asset_escolha = 'nao_sei'; else payload.asset_id = parseInt(manutSel.value, 10); }
+    if (ehManut) { if (manut.id === 'nao_sei') payload.asset_escolha = 'nao_sei'; else payload.asset_id = parseInt(manut.id, 10); }
     else if (pedeEquip) {
       if (['nao_aplica', 'nao_encontrei'].includes(equipSel.value)) payload.asset_escolha = equipSel.value;
       else if (equipSel.value) payload.asset_id = parseInt(equipSel.value, 10);
